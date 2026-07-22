@@ -467,10 +467,91 @@ export default async function OnboardingPage({
             </dl>
             <form
               action={confirmBrand.bind(null, String(brand.id))}
-              className="mt-8"
+              className="mt-8 grid gap-6"
             >
+              <fieldset>
+                <legend className="text-lg font-semibold">
+                  How should new posts work?
+                </legend>
+                <p className="mt-1 text-sm text-[#6c6962]">
+                  You can change this any time in Integrations &amp; autopilot.
+                </p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <label className="cursor-pointer rounded-2xl border border-[#d9d7d0] bg-white p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:ring-2 has-[:checked]:ring-[#ff5c35]/15">
+                    <input
+                      className="mr-2 accent-[#ff5c35]"
+                      type="radio"
+                      name="autopilotEnabled"
+                      value="false"
+                      defaultChecked
+                    />
+                    <span className="font-semibold">Review every post</span>
+                    <span className="mt-2 block text-sm leading-6 text-[#6c6962]">
+                      BrandForge creates drafts. Nothing is scheduled until your
+                      team chooses a time.
+                    </span>
+                  </label>
+                  <label className="cursor-pointer rounded-2xl border border-[#d9d7d0] bg-white p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:ring-2 has-[:checked]:ring-[#ff5c35]/15">
+                    <input
+                      className="mr-2 accent-[#ff5c35]"
+                      type="radio"
+                      name="autopilotEnabled"
+                      value="true"
+                    />
+                    <span className="font-semibold">Use autopilot</span>
+                    <span className="mt-2 block text-sm leading-6 text-[#6c6962]">
+                      New posts are placed into your calendar automatically
+                      using the cadence below.
+                    </span>
+                  </label>
+                </div>
+              </fieldset>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <FormField label="Posts per week" htmlFor="postsPerWeek">
+                  <select
+                    id="postsPerWeek"
+                    name="postsPerWeek"
+                    defaultValue="3"
+                    className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
+                  >
+                    {[1, 2, 3, 4, 5, 6, 7].map((count) => (
+                      <option key={count} value={count}>
+                        {count}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+                <FormField
+                  label="Preferred publishing time"
+                  htmlFor="defaultPostTime"
+                >
+                  <Input
+                    id="defaultPostTime"
+                    name="defaultPostTime"
+                    type="time"
+                    defaultValue="09:00"
+                  />
+                </FormField>
+              </div>
+              <label className="flex items-start gap-3 rounded-2xl bg-[#fff7f3] p-4 text-sm">
+                <input
+                  className="mt-1 accent-[#ff5c35]"
+                  type="checkbox"
+                  name="approvalRequired"
+                  defaultChecked
+                />
+                <span>
+                  <strong className="block">
+                    Require approval before publishing
+                  </strong>
+                  <span className="mt-1 block text-[#6c6962]">
+                    Recommended while you learn what BrandForge produces.
+                    Autopilot will schedule posts, then wait for approval.
+                  </span>
+                </span>
+              </label>
               <Button size="lg" type="submit">
-                Confirm brand and create <ArrowRight size={18} />
+                Finish setup <ArrowRight size={18} />
               </Button>
             </form>
           </div>

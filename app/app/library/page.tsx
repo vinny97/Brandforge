@@ -1,112 +1,213 @@
+/* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
-import { Download } from "lucide-react";
+import { CalendarPlus, ExternalLink, Plus, Send } from "lucide-react";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { SupabaseAssetStorage } from "@/lib/storage/supabase";
+import { listWorkspacePosts } from "@/lib/content/post-query";
+import {
+  formatInTimeZone,
+  type SocialPostStatus,
+} from "@/lib/content/scheduling";
+import { PostStatus } from "@/components/brandforge/post-status";
+import { approvePost, cancelPost, publishPostNow } from "@/app/actions/posts";
 import { Card } from "@/components/ui/card";
-import { relationOne } from "@/lib/supabase/relations";
+import { Button } from "@/components/ui/button";
 
-export default async function LibraryPage() {
+const filters: Array<{
+  label: string;
+  value: string;
+  statuses?: SocialPostStatus[];
+}> = [
+  { label: "All", value: "all" },
+  { label: "Needs approval", value: "approval", statuses: ["NEEDS_APPROVAL"] },
+  { label: "Drafts", value: "drafts", statuses: ["DRAFT", "APPROVED"] },
+  {
+    label: "Scheduled",
+    value: "scheduled",
+    statuses: ["SCHEDULED", "PUBLISHING"],
+  },
+  { label: "Published", value: "published", statuses: ["PUBLISHED"] },
+];
+
+export default async function LibraryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string }>;
+}) {
   const user = await requireUser();
   const membership = await getCurrentWorkspace(user.id);
-  let work: Array<Record<string, unknown>> = [];
-  if (membership) {
-    const { data } = await createSupabaseAdminClient()
-      .from("creative_projects")
-      .select(
-        "id,title,status,output_format,updated_at,brands(name),creative_versions(id,version_number,headline,created_at,assets!creative_versions_final_asset_id_fkey(storage_path))",
-      )
-      .eq("workspace_id", membership.workspace_id)
-      .eq("status", "READY")
-      .order("updated_at", { ascending: false });
-    const storage = new SupabaseAssetStorage();
-    work = await Promise.all(
-      (data || []).map(async (project) => {
-        const versions = [...(project.creative_versions || [])].sort(
-          (a, b) => b.version_number - a.version_number,
-        );
-        const version = versions[0];
-        const asset = relationOne(version?.assets);
-        return {
-          ...project,
-          version,
-          imageUrl: asset?.storage_path
-            ? await storage.createSignedUrl({
-                path: asset.storage_path,
-              })
-            : null,
-        };
-      }),
-    );
-  }
+  const activeFilter = (await searchParams).status ?? "all";
+  const { data: settings } = membership
+    ? await createSupabaseAdminClient()
+        .from("workspace_settings")
+        .select("timezone")
+        .eq("workspace_id", membership.workspace_id)
+        .maybeSingle()
+    : { data: null };
+  const timezone = settings?.timezone ?? "Europe/London";
+  const allPosts = membership
+    ? await listWorkspacePosts(membership.workspace_id)
+    : [];
+  const statusFilter = filters.find(
+    (filter) => filter.value === activeFilter,
+  )?.statuses;
+  const posts = statusFilter
+    ? allPosts.filter((post) => statusFilter.includes(post.status))
+    : allPosts;
   return (
     <div>
-      <div>
-        <p className="eyebrow mb-3">Your finished work</p>
-        <h1 className="text-4xl font-semibold tracking-[-.05em]">
-          Creative library
-        </h1>
-        <p className="mt-2 text-[#6c6962]">
-          A visual archive of the latest saved version from every ready project.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="eyebrow mb-3">Content operations</p>
+          <h1 className="text-4xl font-semibold tracking-[-.05em]">Posts</h1>
+          <p className="mt-2 text-[#6c6962]">
+            Every draft, approval, scheduled post and published result in one
+            place.
+          </p>
+        </div>
+        <Link
+          href="/app/create"
+          className="inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
+        >
+          <Plus size={17} /> Create post
+        </Link>
       </div>
-      <div className="mt-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-        {work.map((item) => {
-          const brand = relationOne(
-            item.brands as { name: string } | { name: string }[],
-          )!;
-          const version = item.version as {
-            version_number: number;
-            headline: string;
-          };
+      <div className="mt-7 flex gap-2 overflow-x-auto pb-2">
+        {filters.map((filter) => {
+          const count = filter.statuses
+            ? allPosts.filter((post) => filter.statuses!.includes(post.status))
+                .length
+            : allPosts.length;
           return (
-            <Card key={String(item.id)} className="group overflow-hidden">
-              <Link href={`/app/projects/${item.id}`}>
-                <div className="aspect-square overflow-hidden bg-[#e6e3da]">
-                  <img
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                    src={String(item.imageUrl)}
-                    alt={version.headline}
-                  />
-                </div>
-              </Link>
-              <div className="p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="font-semibold">{String(item.title)}</h2>
-                    <p className="mt-1 text-xs text-[#77736b]">
-                      {brand.name} · Version {version.version_number}
-                    </p>
-                  </div>
-                  <a
-                    aria-label="Download creative"
-                    href={`/app/projects/${item.id}/download`}
-                    className="grid size-9 place-items-center rounded-full border border-[#d9d7d0]"
-                  >
-                    <Download size={16} />
-                  </a>
-                </div>
-                <p className="mt-4 line-clamp-2 text-sm text-[#5f5c55]">
-                  {version.headline}
-                </p>
-              </div>
-            </Card>
+            <Link
+              key={filter.value}
+              href={`/app/library?status=${filter.value}`}
+              className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold ${activeFilter === filter.value ? "bg-[#171716] text-white" : "border border-[#d9d7d0] bg-white text-[#5f5b54]"}`}
+            >
+              {filter.label} <span className="ml-1 opacity-60">{count}</span>
+            </Link>
           );
         })}
-        {!work.length && (
-          <Card className="p-10 text-center sm:col-span-2 xl:col-span-3">
+      </div>
+      <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        {posts.map((post) => (
+          <Card key={post.id} className="group overflow-hidden">
+            <Link
+              href={`/app/projects/${post.project_id}`}
+              className="block overflow-hidden bg-[#e7e4dc]"
+            >
+              {post.imageUrl ? (
+                <img
+                  className="aspect-square w-full object-cover transition duration-500 group-hover:scale-[1.015]"
+                  src={post.imageUrl}
+                  alt={post.headline}
+                />
+              ) : (
+                <div className="grid aspect-square place-items-center text-sm text-[#77736b]">
+                  Preview unavailable
+                </div>
+              )}
+            </Link>
+            <div className="p-5">
+              <div className="flex items-center justify-between gap-3">
+                <PostStatus status={post.status} />
+                <span className="text-xs text-[#77736b]">Instagram</span>
+              </div>
+              <Link
+                href={`/app/projects/${post.project_id}`}
+                className="mt-4 block"
+              >
+                <h2 className="font-semibold">{post.title}</h2>
+                <p className="mt-1 text-xs text-[#77736b]">{post.brandName}</p>
+                <p className="mt-3 line-clamp-2 text-sm leading-6 text-[#5f5b54]">
+                  {post.caption}
+                </p>
+              </Link>
+              {post.scheduled_for && (
+                <p className="mt-4 flex items-center gap-2 text-xs font-semibold text-[#5f5b54]">
+                  <CalendarPlus size={14} />{" "}
+                  {formatInTimeZone(post.scheduled_for, timezone, {
+                    weekday: "short",
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </p>
+              )}
+              {post.failure_reason && (
+                <p className="mt-4 rounded-xl bg-[#fff1ed] p-3 text-xs leading-5 text-[#96351f]">
+                  {post.failure_reason}
+                </p>
+              )}
+              <div className="mt-5 flex flex-wrap gap-2 border-t border-[#e5e2da] pt-4">
+                {post.status === "NEEDS_APPROVAL" && (
+                  <form action={approvePost.bind(null, post.id)}>
+                    <Button type="submit" size="sm">
+                      Approve
+                    </Button>
+                  </form>
+                )}
+                {!["PUBLISHING", "PUBLISHED", "CANCELLED"].includes(
+                  post.status,
+                ) && (
+                  <Link
+                    href={`/app/projects/${post.project_id}#publishing`}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#d9d7d0] px-3 text-xs font-semibold"
+                  >
+                    <CalendarPlus size={14} /> Schedule
+                  </Link>
+                )}
+                {["APPROVED", "SCHEDULED", "FAILED"].includes(post.status) && (
+                  <form action={publishPostNow.bind(null, post.id)}>
+                    <Button type="submit" size="sm" variant="outline">
+                      <Send size={14} /> Publish now
+                    </Button>
+                  </form>
+                )}
+                {post.external_permalink && (
+                  <a
+                    href={post.external_permalink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#d9d7d0] px-3 text-xs font-semibold"
+                  >
+                    View live <ExternalLink size={13} />
+                  </a>
+                )}
+                {!["PUBLISHING", "PUBLISHED", "CANCELLED"].includes(
+                  post.status,
+                ) && (
+                  <form
+                    action={cancelPost.bind(null, post.id)}
+                    className="ml-auto"
+                  >
+                    <button
+                      className="px-2 py-2 text-xs font-semibold text-[#8b4434]"
+                      type="submit"
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                )}
+              </div>
+            </div>
+          </Card>
+        ))}
+        {!posts.length && (
+          <Card className="p-12 text-center sm:col-span-2 xl:col-span-3">
             <h2 className="text-2xl font-semibold tracking-[-.04em]">
-              Your strongest work will live here.
+              Nothing in this view yet.
             </h2>
             <p className="mt-2 text-[#6c6962]">
-              Create and finish a brief to start the visual library.
+              Create a post or choose another filter.
             </p>
             <Link
               href="/app/create"
               className="mt-6 inline-flex rounded-full bg-[#171716] px-6 py-3 font-semibold text-white"
             >
-              Create something
+              Create a post
             </Link>
           </Card>
         )}

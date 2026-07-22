@@ -39,10 +39,10 @@ export async function POST(request: NextRequest) {
   if (error) throw error;
 
   try {
-  const callbackUrl = new URL(
-    "/app/settings/connections/instagram/callback",
-    getPublicOrigin(request),
-  );
+    const callbackUrl = new URL(
+      "/app/settings/connections/instagram/callback",
+      getPublicOrigin(request),
+    );
     callbackUrl.searchParams.set("state", state);
     const result =
       await new ComposioSocialConnectionService().createInstagramConnectionLink(

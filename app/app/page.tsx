@@ -1,15 +1,33 @@
+/* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
-import { ArrowRight, Plus, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarDays,
+  CheckCircle2,
+  CircleAlert,
+  Camera,
+  Plus,
+  Sparkles,
+  Zap,
+} from "lucide-react";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { SupabaseAssetStorage } from "@/lib/storage/supabase";
+import { listWorkspacePosts } from "@/lib/content/post-query";
+import { formatInTimeZone } from "@/lib/content/scheduling";
+import { PostStatus } from "@/components/brandforge/post-status";
+import { approvePost } from "@/app/actions/posts";
 import { Card } from "@/components/ui/card";
-import { relationOne } from "@/lib/supabase/relations";
+import { Button } from "@/components/ui/button";
 
-export default async function AppHome() {
+export default async function AppHome({
+  searchParams,
+}: {
+  searchParams: Promise<{ setup?: string }>;
+}) {
   const user = await requireUser();
   const membership = await getCurrentWorkspace(user.id);
+  const params = await searchParams;
   if (!membership)
     return (
       <div className="mx-auto max-w-2xl py-12">
@@ -18,7 +36,7 @@ export default async function AppHome() {
           First, teach us the business.
         </h1>
         <p className="mt-4 text-lg leading-8 text-[#6c6962]">
-          Create a workspace and brand profile so every future brief starts with
+          Create a workspace and brand profile so every future post starts with
           the right context.
         </p>
         <Link
@@ -29,139 +47,292 @@ export default async function AppHome() {
         </Link>
       </div>
     );
+
   const admin = createSupabaseAdminClient();
-  const [{ data: projects }, { data: brands }] = await Promise.all([
-    admin
-      .from("creative_projects")
-      .select(
-        "id,title,status,updated_at,brands(name),creative_versions(version_number,headline,assets!creative_versions_final_asset_id_fkey(storage_path))",
-      )
-      .eq("workspace_id", membership.workspace_id)
-      .order("updated_at", { ascending: false })
-      .limit(6),
-    admin
-      .from("brands")
-      .select("id,name,onboarding_status")
-      .eq("workspace_id", membership.workspace_id),
-  ]);
-  const storage = new SupabaseAssetStorage();
-  const recent = await Promise.all(
-    (projects || []).map(async (project) => {
-      const latest = [...(project.creative_versions || [])].sort(
-        (a, b) => b.version_number - a.version_number,
-      )[0];
-      const asset = relationOne(latest?.assets);
-      return {
-        ...project,
-        latest,
-        imageUrl: asset?.storage_path
-          ? await storage.createSignedUrl({ path: asset.storage_path })
-          : null,
-      };
-    }),
+  const [{ data: settings }, { data: connection }, { data: brands }, posts] =
+    await Promise.all([
+      admin
+        .from("workspace_settings")
+        .select("*")
+        .eq("workspace_id", membership.workspace_id)
+        .maybeSingle(),
+      admin
+        .from("social_connections")
+        .select("id,account_name,status")
+        .eq("workspace_id", membership.workspace_id)
+        .eq("provider", "INSTAGRAM")
+        .eq("status", "ACTIVE")
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      admin
+        .from("brands")
+        .select("id,name,onboarding_status")
+        .eq("workspace_id", membership.workspace_id),
+      listWorkspacePosts(membership.workspace_id),
+    ]);
+  const timezone = settings?.timezone ?? "Europe/London";
+  const approvals = posts.filter((post) => post.status === "NEEDS_APPROVAL");
+  const scheduled = posts.filter((post) => post.status === "SCHEDULED");
+  const published = posts.filter((post) => post.status === "PUBLISHED");
+  const attention = posts.filter((post) => post.status === "FAILED");
+  const upcoming = posts
+    .filter(
+      (post) =>
+        post.scheduled_for &&
+        ["NEEDS_APPROVAL", "SCHEDULED", "PUBLISHING"].includes(post.status),
+    )
+    .sort(
+      (a, b) =>
+        new Date(a.scheduled_for!).getTime() -
+        new Date(b.scheduled_for!).getTime(),
+    )
+    .slice(0, 7);
+  const needsSetup = (brands ?? []).filter(
+    (brand) => brand.onboarding_status !== "COMPLETE",
   );
-  const needsSetup =
-    brands?.filter((brand) => brand.onboarding_status !== "COMPLETE") || [];
+
   return (
     <div>
-      <section className="rounded-[28px] bg-[#171716] p-7 text-white sm:p-10">
-        <div className="grid gap-8 lg:grid-cols-[1fr_auto] lg:items-end">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[.16em] text-[#ff7b5b]">
-              Your AI Creative Employee
-            </p>
-            <h1 className="mt-4 max-w-3xl text-4xl font-semibold tracking-[-.055em] sm:text-6xl">
-              Ready for the next brief.
-            </h1>
-            <p className="mt-4 max-w-xl text-white/60">
-              Turn a clear business objective into branded copy, imagery and a
-              finished social creative.
-            </p>
+      {params.setup === "autopilot" && (
+        <div
+          role="status"
+          className="mb-6 rounded-2xl border border-[#d7e8db] bg-[#eff8f1] px-5 py-4 text-sm text-[#265f39]"
+        >
+          Autopilot is ready. Connect Instagram before the first scheduled
+          publishing time.
+        </div>
+      )}
+      {approvals.length > 0 && (
+        <div className="mb-6 flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#efd6ae] bg-[#fff8e8] px-5 py-4 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 items-start gap-3 sm:items-center">
+            <CircleAlert className="text-[#b87800]" size={20} />
+            <div>
+              <p className="font-semibold">
+                {approvals.length} post
+                {approvals.length === 1 ? " needs" : "s need"} your approval
+              </p>
+              <p className="mt-0.5 text-xs text-[#77684a]">
+                Scheduled posts will wait safely until someone approves them.
+              </p>
+            </div>
           </div>
           <Link
-            href="/app/create"
-            className="inline-flex h-13 w-fit items-center gap-2 rounded-full bg-[#ff5c35] px-7 font-semibold"
+            href="/app/library?status=approval"
+            className="rounded-full bg-[#171716] px-4 py-2 text-sm font-semibold text-white"
           >
-            <Sparkles size={18} />
-            Start a new creative
+            Review posts
           </Link>
         </div>
+      )}
+      <section className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(320px,.8fr)]">
+        <div className="overflow-hidden rounded-[28px] bg-[#171716] p-7 text-white sm:p-9">
+          <div className="flex items-start justify-between gap-5">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[.16em] text-[#ff8a6d]">
+                Today at BrandForge
+              </p>
+              <h1 className="mt-4 max-w-2xl text-4xl font-semibold tracking-[-.055em] sm:text-5xl">
+                Your content pipeline, at a glance.
+              </h1>
+              <p className="mt-4 max-w-xl text-sm leading-6 text-white/60">
+                Create branded posts, approve the plan, and let the publishing
+                queue handle the rest.
+              </p>
+            </div>
+            <span
+              className={`hidden rounded-full px-3 py-1.5 text-xs font-semibold sm:inline-flex ${settings?.autopilot_enabled ? "bg-[#ff5c35] text-white" : "bg-white/10 text-white/70"}`}
+            >
+              <Zap size={13} className="mr-1.5" /> Autopilot{" "}
+              {settings?.autopilot_enabled ? "on" : "off"}
+            </span>
+          </div>
+          <div className="mt-9 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              {
+                value: approvals.length,
+                label: "To approve",
+                Icon: CircleAlert,
+              },
+              {
+                value: scheduled.length,
+                label: "Scheduled",
+                Icon: CalendarDays,
+              },
+              {
+                value: published.length,
+                label: "Published",
+                Icon: CheckCircle2,
+              },
+              {
+                value: attention.length,
+                label: "Needs attention",
+                Icon: CircleAlert,
+              },
+            ].map(({ value, label, Icon }) => (
+              <div key={label} className="rounded-2xl bg-white/[.07] p-4">
+                <Icon size={17} className="text-[#ff7c5b]" />
+                <p className="mt-5 text-3xl font-semibold tracking-[-.05em]">
+                  {value}
+                </p>
+                <p className="mt-1 text-xs text-white/50">{label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+        <Card className="flex flex-col p-6">
+          <p className="eyebrow">Publishing readiness</p>
+          <div className="mt-5 grid gap-3">
+            <div className="flex items-center justify-between rounded-2xl bg-[#f5f3ed] p-4">
+              <span className="flex items-center gap-3 text-sm font-semibold">
+                <Camera size={18} /> Instagram
+              </span>
+              <span
+                className={`text-xs font-bold ${connection ? "text-[#2e7d4f]" : "text-[#a94a31]"}`}
+              >
+                {connection
+                  ? `@${connection.account_name || "connected"}`
+                  : "Not connected"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between rounded-2xl bg-[#f5f3ed] p-4">
+              <span className="flex items-center gap-3 text-sm font-semibold">
+                <Zap size={18} /> Autopilot
+              </span>
+              <span className="text-xs font-bold">
+                {settings?.autopilot_enabled
+                  ? `${settings.posts_per_week}× weekly`
+                  : "Manual"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between rounded-2xl bg-[#f5f3ed] p-4">
+              <span className="flex items-center gap-3 text-sm font-semibold">
+                <CheckCircle2 size={18} /> Approval
+              </span>
+              <span className="text-xs font-bold">
+                {settings?.approval_required !== false
+                  ? "Required"
+                  : "Automatic"}
+              </span>
+            </div>
+          </div>
+          <Link
+            href="/app/settings"
+            className="mt-auto pt-5 text-sm font-semibold"
+          >
+            Manage integrations &amp; autopilot →
+          </Link>
+        </Card>
       </section>
+
       {needsSetup.length > 0 && (
         <Card className="mt-6 flex flex-wrap items-center justify-between gap-4 border-[#f0c6b8] bg-[#fff7f3] p-5">
           <div>
-            <p className="font-semibold">
-              {needsSetup.length} brand profile
-              {needsSetup.length > 1 ? "s need" : " needs"} finishing
-            </p>
+            <p className="font-semibold">Finish your brand profile</p>
             <p className="mt-1 text-sm text-[#6c6962]">
-              Confirm the profile before briefing new creative.
+              A confirmed brand is required before creating content.
             </p>
           </div>
           <Link
             href="/app/brands"
             className="text-sm font-semibold underline underline-offset-4"
           >
-            Review brands
+            Review brand
           </Link>
         </Card>
       )}
-      <section className="mt-10">
-        <div className="flex items-end justify-between">
+
+      <section className="mt-9">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="eyebrow mb-2">Pick up where you left off</p>
+            <p className="eyebrow mb-2">Next in the queue</p>
             <h2 className="text-3xl font-semibold tracking-[-.045em]">
-              Recent creative
+              Upcoming posts
             </h2>
           </div>
-          <Link href="/app/library" className="text-sm font-semibold">
-            View library →
+          <Link href="/app/calendar" className="text-sm font-semibold">
+            View full calendar →
           </Link>
         </div>
-        <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-          {recent.map((item) => (
-            <Link key={item.id} href={`/app/projects/${item.id}`}>
-              <Card className="group overflow-hidden">
-                <div className="aspect-[4/3] bg-[#e8e5dc]">
-                  {item.imageUrl ? (
+        {upcoming.length ? (
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+            {upcoming.map((post) => (
+              <Card key={post.id} className="overflow-hidden">
+                <Link
+                  href={`/app/projects/${post.project_id}`}
+                  className="block bg-[#e8e5dc]"
+                >
+                  {post.imageUrl ? (
                     <img
-                      className="h-full w-full object-cover transition-transform group-hover:scale-[1.02]"
-                      src={item.imageUrl}
-                      alt={item.latest?.headline || item.title}
+                      className="aspect-square w-full object-cover"
+                      src={post.imageUrl}
+                      alt={post.headline}
                     />
                   ) : (
-                    <div className="grid h-full place-items-center text-sm font-semibold text-[#8a867e]">
-                      {item.status.replaceAll("_", " ")}
-                    </div>
+                    <div className="aspect-square" />
+                  )}
+                </Link>
+                <div className="p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-[.1em] text-[#827d74]">
+                    {formatInTimeZone(post.scheduled_for!, timezone, {
+                      weekday: "short",
+                      day: "numeric",
+                      month: "short",
+                    })}
+                  </p>
+                  <p className="mt-2 truncate text-xs font-semibold">
+                    {post.title}
+                  </p>
+                  <div className="mt-3">
+                    <PostStatus status={post.status} />
+                  </div>
+                  {post.status === "NEEDS_APPROVAL" && (
+                    <form
+                      action={approvePost.bind(null, post.id)}
+                      className="mt-3"
+                    >
+                      <Button type="submit" size="sm" className="w-full">
+                        Approve
+                      </Button>
+                    </form>
                   )}
                 </div>
-                <div className="p-5">
-                  <div className="flex justify-between gap-3">
-                    <h3 className="font-semibold">{item.title}</h3>
-                    <ArrowRight size={17} className="shrink-0 text-[#8a867e]" />
-                  </div>
-                  <p className="mt-1 text-xs text-[#77736b]">
-                    {relationOne(item.brands)?.name} ·{" "}
-                    {new Date(item.updated_at).toLocaleDateString()}
-                  </p>
-                </div>
               </Card>
+            ))}
+          </div>
+        ) : (
+          <Card className="mt-5 flex flex-wrap items-center justify-between gap-5 p-7">
+            <div>
+              <h3 className="text-xl font-semibold">The calendar is clear.</h3>
+              <p className="mt-1 text-sm text-[#6c6962]">
+                Create a post and choose when it should go live.
+              </p>
+            </div>
+            <Link
+              href="/app/create"
+              className="inline-flex items-center gap-2 rounded-full bg-[#171716] px-5 py-3 text-sm font-semibold text-white"
+            >
+              <Plus size={16} /> Create post
             </Link>
-          ))}
-          {!recent.length && (
-            <Card className="grid min-h-56 place-items-center p-8 text-center sm:col-span-2 xl:col-span-3">
-              <div>
-                <Plus className="mx-auto text-[#ff5c35]" />
-                <h3 className="mt-3 text-xl font-semibold">
-                  Brief your first creative
-                </h3>
-                <p className="mt-2 text-sm text-[#6c6962]">
-                  No fake metrics—just useful work when you create it.
-                </p>
-              </div>
-            </Card>
-          )}
-        </div>
+          </Card>
+        )}
+      </section>
+
+      <section className="mt-10 rounded-[28px] border border-[#d9d7d0] bg-white p-7 text-center sm:p-10">
+        <Sparkles className="mx-auto text-[#ff5c35]" />
+        <h2 className="mt-4 text-3xl font-semibold tracking-[-.045em] sm:text-4xl">
+          What should we post next?
+        </h2>
+        <p className="mx-auto mt-3 max-w-xl text-[#6c6962]">
+          Give BrandForge an objective or offer. It returns a finished, on-brand
+          Instagram post ready for review.
+        </p>
+        <Link
+          href="/app/create"
+          className="mt-6 inline-flex h-12 items-center gap-2 rounded-full bg-[#ff5c35] px-6 font-semibold text-white"
+        >
+          <Sparkles size={17} /> Create the next post
+        </Link>
       </section>
     </div>
   );

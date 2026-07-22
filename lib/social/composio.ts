@@ -26,6 +26,69 @@ function createComposioClient() {
   };
 }
 
+function proxyData(response: { status: number; data?: unknown }) {
+  if (response.status < 200 || response.status >= 300) {
+    const detail =
+      typeof response.data === "object" && response.data
+        ? JSON.stringify(response.data).slice(0, 500)
+        : String(response.data ?? "Unknown provider error");
+    throw new Error(`Instagram returned ${response.status}: ${detail}`);
+  }
+  return (response.data ?? {}) as Record<string, unknown>;
+}
+
+export async function createInstagramMediaContainer(input: {
+  connectedAccountId: string;
+  instagramUserId: string;
+  imageUrl: string;
+  caption: string;
+}) {
+  const { client } = createComposioClient();
+  const response = await client.tools.proxyExecute({
+    connectedAccountId: input.connectedAccountId,
+    endpoint: `https://graph.facebook.com/v21.0/${encodeURIComponent(input.instagramUserId)}/media`,
+    method: "POST",
+    body: { image_url: input.imageUrl, caption: input.caption },
+  });
+  const data = proxyData(response);
+  if (typeof data.id !== "string")
+    throw new Error("Instagram did not return a media container identifier.");
+  return data.id;
+}
+
+export async function publishInstagramMediaContainer(input: {
+  connectedAccountId: string;
+  instagramUserId: string;
+  containerId: string;
+}) {
+  const { client } = createComposioClient();
+  const response = await client.tools.proxyExecute({
+    connectedAccountId: input.connectedAccountId,
+    endpoint: `https://graph.facebook.com/v21.0/${encodeURIComponent(input.instagramUserId)}/media_publish`,
+    method: "POST",
+    body: { creation_id: input.containerId },
+  });
+  const data = proxyData(response);
+  if (typeof data.id !== "string")
+    throw new Error("Instagram did not return the published post identifier.");
+  return data.id;
+}
+
+export async function getInstagramMediaPermalink(input: {
+  connectedAccountId: string;
+  mediaId: string;
+}) {
+  const { client } = createComposioClient();
+  const response = await client.tools.proxyExecute({
+    connectedAccountId: input.connectedAccountId,
+    endpoint: `https://graph.facebook.com/v21.0/${encodeURIComponent(input.mediaId)}`,
+    method: "GET",
+    parameters: [{ in: "query", name: "fields", value: "id,permalink" }],
+  });
+  const data = proxyData(response);
+  return typeof data.permalink === "string" ? data.permalink : undefined;
+}
+
 function mapStatus(status: string) {
   if (status === "ACTIVE") return "ACTIVE" as const;
   if (status === "FAILED") return "FAILED" as const;

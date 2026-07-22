@@ -1,14 +1,17 @@
-import { Camera, LockKeyhole } from "lucide-react";
+import { Camera, CheckCircle2, LockKeyhole, Zap } from "lucide-react";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { FormField } from "@/components/ui/form-field";
+import { saveWorkspaceAutomation } from "@/app/actions/posts";
 
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ instagram?: string }>;
+  searchParams: Promise<{ instagram?: string; automation?: string }>;
 }) {
   const user = await requireUser();
   const membership = await getCurrentWorkspace(user.id);
@@ -24,9 +27,16 @@ export default async function SettingsPage({
   const active = connections?.find(
     (connection) => connection.status === "ACTIVE",
   );
+  const { data: settings } = membership
+    ? await createSupabaseAdminClient()
+        .from("workspace_settings")
+        .select("*")
+        .eq("workspace_id", membership.workspace_id)
+        .maybeSingle()
+    : { data: null };
 
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-4xl">
       <p className="eyebrow mb-3">Workspace</p>
       <h1 className="text-4xl font-semibold tracking-[-.05em]">Settings</h1>
       <Card className="mt-8 p-6">
@@ -35,6 +45,129 @@ export default async function SettingsPage({
         </p>
         <p className="mt-2 font-semibold">{user.email}</p>
       </Card>
+
+      {params.automation === "saved" && (
+        <p
+          role="status"
+          className="mt-5 flex items-center gap-2 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]"
+        >
+          <CheckCircle2 size={17} /> Autopilot preferences saved.
+        </p>
+      )}
+
+      {membership && (
+        <Card className="mt-8 p-6 sm:p-7">
+          <div className="flex items-start gap-4">
+            <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#fff0eb] text-[#ff5c35]">
+              <Zap />
+            </span>
+            <div>
+              <h2 className="text-2xl font-semibold tracking-[-.04em]">
+                Autopilot
+              </h2>
+              <p className="mt-1 text-sm leading-6 text-[#6c6962]">
+                Choose whether BrandForge only creates drafts or also places
+                them into your publishing calendar.
+              </p>
+            </div>
+          </div>
+          <form action={saveWorkspaceAutomation} className="mt-7 grid gap-6">
+            <input
+              type="hidden"
+              name="workspaceId"
+              value={membership.workspace_id}
+            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="cursor-pointer rounded-2xl border border-[#d9d7d0] p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:ring-2 has-[:checked]:ring-[#ff5c35]/15">
+                <input
+                  className="mr-2 accent-[#ff5c35]"
+                  type="radio"
+                  name="autopilotEnabled"
+                  value="false"
+                  defaultChecked={!settings?.autopilot_enabled}
+                />
+                <strong>Manual planning</strong>
+                <span className="mt-2 block text-sm leading-6 text-[#6c6962]">
+                  New creative arrives as a draft. Your team schedules it.
+                </span>
+              </label>
+              <label className="cursor-pointer rounded-2xl border border-[#d9d7d0] p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:ring-2 has-[:checked]:ring-[#ff5c35]/15">
+                <input
+                  className="mr-2 accent-[#ff5c35]"
+                  type="radio"
+                  name="autopilotEnabled"
+                  value="true"
+                  defaultChecked={settings?.autopilot_enabled}
+                />
+                <strong>Autopilot calendar</strong>
+                <span className="mt-2 block text-sm leading-6 text-[#6c6962]">
+                  New creative is assigned the next available publishing slot.
+                </span>
+              </label>
+            </div>
+            <div className="grid gap-5 sm:grid-cols-3">
+              <FormField label="Posts per week" htmlFor="postsPerWeek">
+                <select
+                  id="postsPerWeek"
+                  name="postsPerWeek"
+                  defaultValue={String(settings?.posts_per_week ?? 3)}
+                  className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
+                >
+                  {[1, 2, 3, 4, 5, 6, 7].map((count) => (
+                    <option key={count} value={count}>
+                      {count}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              <FormField label="Publishing time" htmlFor="defaultPostTime">
+                <Input
+                  id="defaultPostTime"
+                  name="defaultPostTime"
+                  type="time"
+                  defaultValue={String(
+                    settings?.default_post_time ?? "09:00",
+                  ).slice(0, 5)}
+                />
+              </FormField>
+              <FormField label="Timezone" htmlFor="timezone">
+                <select
+                  id="timezone"
+                  name="timezone"
+                  defaultValue={settings?.timezone ?? "Europe/London"}
+                  className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
+                >
+                  <option value="Europe/London">London</option>
+                  <option value="America/New_York">New York</option>
+                  <option value="America/Los_Angeles">Los Angeles</option>
+                  <option value="Australia/Sydney">Sydney</option>
+                  <option value="UTC">UTC</option>
+                </select>
+              </FormField>
+            </div>
+            <label className="flex items-start gap-3 rounded-2xl bg-[#f6f4ee] p-4 text-sm">
+              <input
+                className="mt-1 accent-[#ff5c35]"
+                type="checkbox"
+                name="approvalRequired"
+                defaultChecked={settings?.approval_required !== false}
+              />
+              <span>
+                <strong className="block">
+                  Require approval before publishing
+                </strong>
+                <span className="mt-1 block text-[#6c6962]">
+                  Scheduled posts pause safely until an owner, admin or editor
+                  approves them.
+                </span>
+              </span>
+            </label>
+            <Button type="submit" className="w-fit">
+              Save autopilot plan
+            </Button>
+          </form>
+        </Card>
+      )}
 
       <div className="mt-9">
         <h2 className="text-2xl font-semibold tracking-[-.04em]">
@@ -95,7 +228,8 @@ export default async function SettingsPage({
           <p>
             OAuth is hosted by Composio. BrandForge stores the connection
             identifier and account status only—not Meta access or refresh
-            tokens.
+            tokens. The MVP publishes content only; it does not read or manage
+            Instagram comments or direct messages.
           </p>
         </div>
       </Card>

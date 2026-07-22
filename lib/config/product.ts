@@ -6,10 +6,21 @@ export const productConfig = {
 } as const;
 
 export const appNavigation = [
-  { href: "/app", label: "Home" },
-  { href: "/app/create", label: "Create" },
-  { href: "/app/projects", label: "Projects" },
-  { href: "/app/library", label: "Library" },
-  { href: "/app/brands", label: "Brands" },
-  { href: "/app/settings", label: "Settings" },
+  { href: "/app", label: "Home", icon: "home", section: "main" },
+  {
+    href: "/app/calendar",
+    label: "Calendar",
+    icon: "calendar",
+    section: "main",
+  },
+  { href: "/app/library", label: "Posts", icon: "posts", section: "main" },
+  { href: "/app/create", label: "Create", icon: "create", section: "main" },
+  { href: "/app/brands", label: "Brand", icon: "brand", section: "business" },
+  {
+    href: "/app/settings",
+    label: "Integrations & autopilot",
+    icon: "settings",
+    section: "business",
+  },
+  { href: "/app/team", label: "Team", icon: "team", section: "business" },
 ] as const;

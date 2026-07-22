@@ -11,6 +11,7 @@ import { TemplateStaticCreativeRenderer } from "@/lib/rendering/renderer";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import { SupabaseCreativeRepository } from "@/lib/repositories/supabase";
 import { assertWithinGenerationLimit } from "@/lib/domain/policies";
+import { ensureSocialPostForVersion } from "@/lib/content/post-service";
 
 type GenerateMode =
   | "INITIAL"
@@ -260,7 +261,7 @@ export async function runCreativeGeneration(input: {
 
     const versionNumber =
       await new SupabaseCreativeRepository().nextVersionNumber(project.id);
-    const { error: versionError } = await admin
+    const { data: createdVersion, error: versionError } = await admin
       .from("creative_versions")
       .insert({
         project_id: project.id,
@@ -289,8 +290,19 @@ export async function runCreativeGeneration(input: {
         image_prompt: brief.imagePrompt,
         generation_metadata: { idempotencyKey },
         created_by_user_id: input.userId,
-      });
+      })
+      .select("id")
+      .single();
     if (versionError) throw versionError;
+
+    await ensureSocialPostForVersion({
+      workspaceId: project.workspace_id,
+      projectId: project.id,
+      versionId: createdVersion.id,
+      caption: brief.caption,
+      hashtags: brief.hashtags,
+      userId: input.userId,
+    });
 
     if (eventType)
       await admin.from("usage_events").insert({

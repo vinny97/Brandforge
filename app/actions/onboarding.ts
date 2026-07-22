@@ -11,6 +11,7 @@ import { brandProfileInputSchema } from "@/lib/domain/schemas";
 import { SafeHtmlWebsiteAnalyzer } from "@/lib/websites/safe-analyzer";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import { getServerEnvironment } from "@/lib/config/env";
+import { scheduleDaysForFrequency } from "@/lib/content/post-service";
 
 function slugify(value: string) {
   return (
@@ -233,7 +234,7 @@ export async function uploadBrandLogo(formData: FormData) {
   revalidatePath("/app/onboarding");
 }
 
-export async function confirmBrand(brandId: string) {
+export async function confirmBrand(brandId: string, formData: FormData) {
   const user = await requireUser();
   const admin = createSupabaseAdminClient();
   const { data: brand, error } = await admin
@@ -256,6 +257,25 @@ export async function confirmBrand(brandId: string) {
     throw new Error(
       "Complete the business summary, audience and brand voice before confirming.",
     );
+  const autopilotEnabled = formData.get("autopilotEnabled") === "true";
+  const postsPerWeek = Number(formData.get("postsPerWeek") ?? 3);
+  const defaultPostTime = String(formData.get("defaultPostTime") ?? "09:00");
+  if (!Number.isInteger(postsPerWeek) || postsPerWeek < 1 || postsPerWeek > 7)
+    throw new Error("Choose between one and seven posts per week.");
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(defaultPostTime))
+    throw new Error("Choose a valid publishing time.");
+  const { error: settingsError } = await admin
+    .from("workspace_settings")
+    .upsert({
+      workspace_id: brand.workspace_id,
+      autopilot_enabled: autopilotEnabled,
+      approval_required: formData.get("approvalRequired") === "on",
+      posts_per_week: postsPerWeek,
+      schedule_days: scheduleDaysForFrequency(postsPerWeek),
+      default_post_time: defaultPostTime,
+      timezone: "Europe/London",
+    });
+  if (settingsError) throw settingsError;
   await admin
     .from("brands")
     .update({
@@ -263,5 +283,5 @@ export async function confirmBrand(brandId: string) {
       onboarding_completed_at: new Date().toISOString(),
     })
     .eq("id", brandId);
-  redirect("/app/create");
+  redirect(autopilotEnabled ? "/app?setup=autopilot" : "/app/create");
 }

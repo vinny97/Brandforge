@@ -1,0 +1,85 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  CalendarDays,
+  FolderOpen,
+  Home,
+  Palette,
+  PlugZap,
+  Sparkles,
+  UsersRound,
+} from "lucide-react";
+import { appNavigation } from "@/lib/config/product";
+
+const icons = {
+  home: Home,
+  calendar: CalendarDays,
+  posts: FolderOpen,
+  create: Sparkles,
+  brand: Palette,
+  settings: PlugZap,
+  team: UsersRound,
+};
+
+function isActive(pathname: string, href: string) {
+  if (href === "/app") return pathname === href;
+  if (href === "/app/library")
+    return (
+      pathname.startsWith("/app/library") ||
+      pathname.startsWith("/app/projects")
+    );
+  return pathname.startsWith(href);
+}
+
+export function AppNavigation({ mobile = false }: { mobile?: boolean }) {
+  const pathname = usePathname();
+  if (mobile)
+    return (
+      <nav className="flex gap-1 overflow-x-auto" aria-label="Application">
+        {appNavigation.slice(0, 5).map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            className={`shrink-0 rounded-full px-3 py-2 text-xs font-semibold ${isActive(pathname, item.href) ? "bg-[#171716] text-white" : "text-[#64615a]"}`}
+          >
+            {item.label}
+          </Link>
+        ))}
+      </nav>
+    );
+
+  return (
+    <nav className="mt-7" aria-label="Application">
+      {(["main", "business"] as const).map((section) => (
+        <div key={section} className="mb-6">
+          <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[.18em] text-[#969188]">
+            {section === "main" ? "Workspace" : "Business"}
+          </p>
+          <div className="grid gap-1">
+            {appNavigation
+              .filter((item) => item.section === section)
+              .map((item) => {
+                const Icon = icons[item.icon];
+                const active = isActive(pathname, item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${active ? "bg-white text-[#171716] shadow-[0_1px_0_rgba(20,20,18,.05)]" : "text-[#6a665e] hover:bg-white/70 hover:text-[#171716]"}`}
+                  >
+                    {active && (
+                      <span className="absolute inset-y-2 -left-5 w-1 rounded-r-full bg-[#ff5c35]" />
+                    )}
+                    <Icon size={18} strokeWidth={active ? 2.3 : 1.8} />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+          </div>
+        </div>
+      ))}
+    </nav>
+  );
+}

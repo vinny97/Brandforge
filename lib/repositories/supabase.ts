@@ -29,7 +29,9 @@ export class SupabaseBrandRepository implements BrandRepository {
   }
 
   async update(brandId: string, values: Partial<Brand>) {
-    const { id: _id, workspace_id: _workspaceId, ...safeValues } = values;
+    const safeValues = { ...values };
+    delete safeValues.id;
+    delete safeValues.workspace_id;
     const { data, error } = await createSupabaseAdminClient()
       .from("brands")
       .update(safeValues)

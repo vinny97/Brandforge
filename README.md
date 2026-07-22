@@ -1,6 +1,6 @@
 # BrandForge
 
-BrandForge is an AI Creative Employee for small businesses. It learns a business and its visual identity, accepts a plain-language marketing brief, and produces versioned branded creative.
+BrandForge is an AI content employee for small businesses. It learns a business and its visual identity, produces versioned branded creative, and manages the approval, scheduling and Instagram publishing workflow.
 
 The product name is centralised in `lib/config/product.ts` so it can be renamed later.
 
@@ -13,6 +13,10 @@ The product name is centralised in `lib/config/product.ts` so it can be renamed 
 - Deterministic mock providers and server-side Sharp composition
 - Persisted projects, jobs, usage events, immutable versions and downloads
 - Composio-managed Instagram OAuth for Business and Creator accounts
+- Operational Posts library with drafts, approvals, schedules and publish results
+- Month calendar, dashboard pipeline summary and workspace autopilot preferences
+- Two-step Instagram publishing through Composio with a retry-safe media container
+- Protected scheduled-publishing endpoint for a Render cron job
 - Typed Remotion 1080×1920 brand-motion composition and Player component
 
 ## Local setup
@@ -42,14 +46,31 @@ For real generation, set `AI_MOCK_MODE=false`, provide `OPENAI_API_KEY`, and con
 
 ## Instagram OAuth
 
-The current Composio auth config is a managed OAuth configuration named `BrandForge Instagram OAuth`. Add a server-only Composio project API key and the auth-config ID from `.env.example`. Users connect from Settings. BrandForge stores only connection IDs and account metadata; OAuth tokens remain in Composio.
+Add a server-only Composio project API key and the Instagram auth-config ID from `.env.example`. Users connect from Settings. BrandForge stores only connection IDs and account metadata; OAuth tokens remain in Composio.
 
-Publishing is not enabled yet. Connection and publishing are intentionally separate permissions and workflows.
+The Instagram auth config only needs identity/basic account access plus content publishing. Comment and direct-message management permissions are not used by the MVP.
+
+## Render deployment
+
+- Root directory: `Brandforge` when deploying from the outer repository
+- Build command: `npm install && npm run build`
+- Start command: `npm run start`
+- Health path: `/`
+
+Add every required value from `.env.example` to the Render web service. Keep the service-role, OpenAI, Composio and cron values server-only.
+
+Create a Render cron job that runs every minute and calls the protected endpoint:
+
+```bash
+curl -fsS -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/publish"
+```
+
+The web service and cron job must use the same `CRON_SECRET`.
 
 ## Known limitations
 
 - A live Supabase project is required for the authenticated end-to-end flow.
-- Generation currently runs within a server request while persisting explicit job states; a durable worker lease/claim loop is the next reliability milestone.
+- Generation currently runs within a server request while persisting explicit job states; a dedicated background generation worker is the next scaling milestone.
 - Remotion provides the first motion composition, Studio workflow and browser Player. Cloud MP4 rendering is not wired yet.
 - Instagram OAuth supports professional Business and Creator accounts managed through Meta, not personal accounts.
-- Social publishing remains disabled until explicit approval, quota checks and a two-step publish job are implemented.
+- Instagram publishing currently supports the image-post format produced by BrandForge. Reels and carousels are not part of this MVP.

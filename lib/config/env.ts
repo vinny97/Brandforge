@@ -13,6 +13,7 @@ const serverEnvironmentSchema = z.object({
     .string()
     .regex(/^ac_[A-Za-z0-9]+$/)
     .optional(),
+  CRON_SECRET: z.string().min(20).optional(),
   SUPABASE_ASSET_BUCKET: z.string().default("brandforge-assets"),
   AI_MOCK_MODE: z.enum(["true", "false"]).default("false"),
   DAILY_FULL_GENERATION_LIMIT: z.coerce.number().int().positive().default(5),

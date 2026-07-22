@@ -1,6 +1,15 @@
+/* eslint-disable @next/next/no-img-element */
 import { notFound } from "next/navigation";
-import Link from "next/link";
-import { Download, RefreshCw, RotateCcw, Save } from "lucide-react";
+import {
+  CalendarPlus,
+  Check,
+  Download,
+  ExternalLink,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Send,
+} from "lucide-react";
 import { requireUser } from "@/lib/auth/require-user";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -16,11 +25,25 @@ import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/form-field";
 import { Button } from "@/components/ui/button";
 import { templateRegistry } from "@/lib/rendering/renderer";
+import {
+  approvePost,
+  publishPostNow,
+  savePostCopy,
+  scheduleProjectPost,
+} from "@/app/actions/posts";
+import { PostStatus } from "@/components/brandforge/post-status";
+import {
+  formatInTimeZone,
+  toDateTimeLocal,
+  type SocialPostStatus,
+} from "@/lib/content/scheduling";
 
 export default async function ProjectPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ projectId: string }>;
+  searchParams: Promise<{ post?: string }>;
 }) {
   const user = await requireUser();
   const { projectId } = await params;
@@ -47,6 +70,23 @@ export default async function ProjectPage({
     })),
   );
   const current = signedVersions[0];
+  const [{ data: post }, { data: settings }] = await Promise.all([
+    admin
+      .from("social_posts")
+      .select("*")
+      .eq("project_id", project.id)
+      .not("status", "eq", "CANCELLED")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    admin
+      .from("workspace_settings")
+      .select("timezone,approval_required")
+      .eq("workspace_id", project.workspace_id)
+      .maybeSingle(),
+  ]);
+  const timezone = settings?.timezone ?? "Europe/London";
+  const pageState = await searchParams;
   if (!current)
     return (
       <Card className="p-10">
@@ -105,6 +145,135 @@ export default async function ProjectPage({
           />
         </Card>
         <div className="grid gap-5">
+          <Card id="publishing" className="scroll-mt-6 p-6">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="eyebrow mb-2">Instagram</p>
+                <h2 className="text-xl font-semibold tracking-[-.03em]">
+                  Publishing
+                </h2>
+              </div>
+              {post && <PostStatus status={post.status as SocialPostStatus} />}
+            </div>
+            {pageState.post === "scheduled" && (
+              <p
+                role="status"
+                className="mt-4 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]"
+              >
+                Post added to the calendar.
+              </p>
+            )}
+            {post?.scheduled_for && (
+              <p className="mt-4 flex items-center gap-2 rounded-xl bg-[#f4f2ec] p-3 text-sm font-semibold">
+                <CalendarPlus size={16} />{" "}
+                {formatInTimeZone(post.scheduled_for, timezone, {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </p>
+            )}
+            {post && (
+              <form
+                action={savePostCopy.bind(null, post.id)}
+                className="mt-5 grid gap-4"
+              >
+                <FormField label="Instagram caption" htmlFor="postCaption">
+                  <Textarea
+                    id="postCaption"
+                    name="caption"
+                    maxLength={2200}
+                    defaultValue={post.caption}
+                  />
+                </FormField>
+                <FormField label="Hashtags" htmlFor="postHashtags">
+                  <Input
+                    id="postHashtags"
+                    name="hashtags"
+                    defaultValue={(post.hashtags ?? []).join(" ")}
+                  />
+                </FormField>
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="outline"
+                  className="w-fit"
+                >
+                  <Save size={15} /> Save post copy
+                </Button>
+              </form>
+            )}
+            {!post?.external_permalink &&
+              !["PUBLISHING", "PUBLISHED"].includes(post?.status ?? "") && (
+                <form
+                  action={scheduleProjectPost.bind(null, project.id)}
+                  className="mt-5 grid gap-3 border-t border-[#e5e2da] pt-5"
+                >
+                  <FormField
+                    label="Publish date and time"
+                    htmlFor="scheduledFor"
+                  >
+                    <Input
+                      id="scheduledFor"
+                      name="scheduledFor"
+                      type="datetime-local"
+                      required
+                      defaultValue={
+                        post?.scheduled_for
+                          ? toDateTimeLocal(post.scheduled_for, timezone)
+                          : undefined
+                      }
+                    />
+                  </FormField>
+                  <p className="text-xs leading-5 text-[#77736b]">
+                    Times use {timezone.replaceAll("_", " ")}.{" "}
+                    {settings?.approval_required !== false && !post?.approved_at
+                      ? "This will wait for approval before publishing."
+                      : "This will enter the publishing queue."}
+                  </p>
+                  <Button type="submit">
+                    <CalendarPlus size={16} />{" "}
+                    {post?.scheduled_for
+                      ? "Update schedule"
+                      : "Add to calendar"}
+                  </Button>
+                </form>
+              )}
+            <div className="mt-4 flex flex-wrap gap-2">
+              {post?.status === "NEEDS_APPROVAL" && (
+                <form action={approvePost.bind(null, post.id)}>
+                  <Button type="submit" size="sm">
+                    <Check size={15} /> Approve
+                  </Button>
+                </form>
+              )}
+              {post &&
+                ["APPROVED", "SCHEDULED", "FAILED"].includes(post.status) && (
+                  <form action={publishPostNow.bind(null, post.id)}>
+                    <Button type="submit" size="sm" variant="outline">
+                      <Send size={15} /> Publish now
+                    </Button>
+                  </form>
+                )}
+              {post?.external_permalink && (
+                <a
+                  href={post.external_permalink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-9 items-center gap-2 rounded-full bg-[#171716] px-4 text-xs font-semibold text-white"
+                >
+                  View on Instagram <ExternalLink size={14} />
+                </a>
+              )}
+            </div>
+            {!post && (
+              <p className="mt-4 text-sm leading-6 text-[#6c6962]">
+                Save or schedule this creative to create its publishing record.
+              </p>
+            )}
+          </Card>
           <Card className="p-6">
             <h2 className="text-xl font-semibold tracking-[-.03em]">
               Refine this version
