@@ -1,0 +1,75 @@
+services:
+  - type: web
+    name: brandforge-web
+    runtime: node
+    plan: starter
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.14.1
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_TEXT_MODEL
+        value: gpt-4.1-mini
+      - key: OPENAI_IMAGE_MODEL
+        value: gpt-image-2
+      - key: OPENAI_QA_MODEL
+        value: gpt-4.1-mini
+      - key: AI_MOCK_MODE
+        value: "false"
+      - key: SUPABASE_ASSET_BUCKET
+        value: brandforge-assets
+      - key: CRON_SECRET
+        sync: false
+      - key: ENCRYPTION_KEY
+        sync: false
+
+  - type: worker
+    name: brandforge-worker
+    runtime: node
+    plan: starter
+    buildCommand: npm ci
+    startCommand: npm run start:worker
+    envVars:
+      - key: NODE_VERSION
+        value: 24.14.1
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_TEXT_MODEL
+        value: gpt-4.1-mini
+      - key: OPENAI_IMAGE_MODEL
+        value: gpt-image-2
+      - key: OPENAI_QA_MODEL
+        value: gpt-4.1-mini
+      - key: AI_MOCK_MODE
+        value: "false"
+      - key: SUPABASE_ASSET_BUCKET
+        value: brandforge-assets
+      - key: JOB_WORKER_ID
+        value: brandforge-render-1
+      - key: JOB_CONCURRENCY
+        value: "2"
+      - key: JOB_POLL_MS
+        value: "2000"
+      - key: JOB_LOCK_MINUTES
+        value: "10"
+      - key: REMOTION_RENDER_CONCURRENCY
+        value: "1"
+      - key: REMOTION_OUTPUT_CODEC
+        value: h264

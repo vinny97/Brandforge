@@ -4,8 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CalendarDays,
+  BrainCircuit,
   FolderOpen,
   Home,
+  Lightbulb,
+  Megaphone,
   Palette,
   PlugZap,
   Sparkles,
@@ -21,6 +24,9 @@ const icons = {
   brand: Palette,
   settings: PlugZap,
   team: UsersRound,
+  ideas: Lightbulb,
+  campaigns: Megaphone,
+  brain: BrainCircuit,
 };
 
 function isActive(pathname: string, href: string) {

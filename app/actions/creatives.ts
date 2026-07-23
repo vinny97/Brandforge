@@ -10,7 +10,61 @@ import {
   creativeInputSchema,
   generatedCreativeBriefSchema,
 } from "@/lib/domain/schemas";
-import { runCreativeGeneration } from "@/lib/creatives/generation-service";
+
+type QueuedGenerationInput = {
+  mode:
+    | "INITIAL"
+    | "EDIT"
+    | "REGENERATE_COPY"
+    | "REGENERATE_VISUAL"
+    | "REGENERATE_ALL"
+    | "RESTORE";
+  editedBrief?: unknown;
+  restoreVersionId?: string;
+};
+
+async function enqueueCreativeGeneration(input: {
+  projectId: string;
+  workspaceId: string;
+  userId: string;
+  idempotencyKey: string;
+  payload: QueuedGenerationInput;
+}) {
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.from("generation_jobs").insert({
+    workspace_id: input.workspaceId,
+    project_id: input.projectId,
+    job_type: "CREATIVE_PLANNING",
+    status: "QUEUED",
+    idempotency_key: input.idempotencyKey,
+    input_payload: {
+      ...input.payload,
+      userId: input.userId,
+    },
+    next_attempt_at: new Date().toISOString(),
+  });
+  if (error) throw error;
+  await admin
+    .from("creative_projects")
+    .update({ status: "QUEUED" })
+    .eq("id", input.projectId)
+    .eq("workspace_id", input.workspaceId);
+}
+
+async function projectForGeneration(projectId: string, userId: string) {
+  const { data, error } = await createSupabaseAdminClient()
+    .from("creative_projects")
+    .select("id, workspace_id")
+    .eq("id", projectId)
+    .single();
+  if (error) throw error;
+  await requireWorkspaceAccess(userId, data.workspace_id, [
+    "OWNER",
+    "ADMIN",
+    "EDITOR",
+  ]);
+  return data;
+}
 
 export async function createCreative(formData: FormData) {
   const user = await requireUser();
@@ -59,11 +113,12 @@ export async function createCreative(formData: FormData) {
     .select("id")
     .single();
   if (error) throw error;
-  await runCreativeGeneration({
+  await enqueueCreativeGeneration({
     projectId: project.id,
+    workspaceId: brand.workspace_id,
     userId: user.id,
-    mode: "INITIAL",
     idempotencyKey,
+    payload: { mode: "INITIAL" },
   });
   redirect(`/app/projects/${project.id}`);
 }
@@ -71,6 +126,7 @@ export async function createCreative(formData: FormData) {
 export async function saveCreativeEdit(projectId: string, formData: FormData) {
   const user = await requireUser();
   const admin = createSupabaseAdminClient();
+  const project = await projectForGeneration(projectId, user.id);
   const { data: previous, error } = await admin
     .from("creative_versions")
     .select("creative_brief")
@@ -91,11 +147,12 @@ export async function saveCreativeEdit(projectId: string, formData: FormData) {
       .map((tag) => (tag.startsWith("#") ? tag : `#${tag}`)),
     templateFamily: formData.get("templateKey"),
   });
-  await runCreativeGeneration({
+  await enqueueCreativeGeneration({
     projectId,
+    workspaceId: project.workspace_id,
     userId: user.id,
-    mode: "EDIT",
-    editedBrief: brief,
+    idempotencyKey: `${projectId}:EDIT:${randomUUID()}`,
+    payload: { mode: "EDIT", editedBrief: brief },
   });
   revalidatePath(`/app/projects/${projectId}`);
 }
@@ -105,17 +162,26 @@ export async function regenerateCreative(
   mode: "REGENERATE_COPY" | "REGENERATE_VISUAL" | "REGENERATE_ALL",
 ) {
   const user = await requireUser();
-  await runCreativeGeneration({ projectId, userId: user.id, mode });
+  const project = await projectForGeneration(projectId, user.id);
+  await enqueueCreativeGeneration({
+    projectId,
+    workspaceId: project.workspace_id,
+    userId: user.id,
+    idempotencyKey: `${projectId}:${mode}:${randomUUID()}`,
+    payload: { mode },
+  });
   revalidatePath(`/app/projects/${projectId}`);
 }
 
 export async function restoreCreative(projectId: string, versionId: string) {
   const user = await requireUser();
-  await runCreativeGeneration({
+  const project = await projectForGeneration(projectId, user.id);
+  await enqueueCreativeGeneration({
     projectId,
+    workspaceId: project.workspace_id,
     userId: user.id,
-    mode: "RESTORE",
-    restoreVersionId: versionId,
+    idempotencyKey: `${projectId}:RESTORE:${versionId}:${randomUUID()}`,
+    payload: { mode: "RESTORE", restoreVersionId: versionId },
   });
   revalidatePath(`/app/projects/${projectId}`);
 }

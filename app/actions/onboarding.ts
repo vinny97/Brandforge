@@ -12,6 +12,7 @@ import { SafeHtmlWebsiteAnalyzer } from "@/lib/websites/safe-analyzer";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import { getServerEnvironment } from "@/lib/config/env";
 import { scheduleDaysForFrequency } from "@/lib/content/post-service";
+import { getCreativeIntelligenceProvider } from "@/lib/brandforge/provider-registry";
 
 function slugify(value: string) {
   return (
@@ -91,15 +92,220 @@ export async function analyseBrandWebsite(brandId: string) {
       brandId,
       url: brand.website_url,
     });
+    const sourceRows = result.pages.map((page) => ({
+      brand_id: brandId,
+      source_type:
+        page.pageType === "product" ? "PRODUCT_PAGE" : "WEBSITE_PAGE",
+      source_url: page.url,
+      source_title: page.title,
+      extracted_text: page.bodyText,
+      content_hash: page.contentHash,
+      fetched_at: new Date().toISOString(),
+      metadata: {
+        description: page.description,
+        headings: page.headings,
+        pageType: page.pageType,
+        ...page.metadata,
+      },
+    }));
+    const { data: savedSources, error: sourceError } = await admin
+      .from("brand_sources")
+      .upsert(sourceRows, {
+        onConflict: "brand_id,source_type,content_hash",
+      })
+      .select("id, source_title, extracted_text");
+    if (sourceError) throw sourceError;
+
+    const synthesis =
+      await getCreativeIntelligenceProvider().generateBrandProfile({
+        sources: (savedSources ?? []).map((source) => ({
+          id: source.id,
+          title: source.source_title ?? undefined,
+          content: source.extracted_text ?? "",
+        })),
+      });
+    const profile = synthesis.data;
     await admin
       .from("brands")
       .update({
-        name: result.name || brand.name,
-        short_description: result.description || brand.short_description,
-        detailed_description: result.description || brand.detailed_description,
+        name: profile.name || result.name || brand.name,
+        industry: profile.industry || brand.industry,
+        short_description:
+          profile.shortDescription ||
+          result.description ||
+          brand.short_description,
+        detailed_description:
+          profile.longDescription ||
+          result.description ||
+          brand.detailed_description,
+        long_description: profile.longDescription,
+        mission: profile.mission,
+        value_proposition: profile.valueProposition,
+        target_audience:
+          profile.audiences
+            .slice(0, 3)
+            .map((audience) => audience.description)
+            .join("\n\n") || brand.target_audience,
+        brand_voice: profile.voice.attributes.join(", "),
+        brand_voice_summary: profile.voice.summary,
+        visual_style: profile.visual.style,
+        primary_colour:
+          profile.visual.colours[0] ||
+          result.prominentColours[0] ||
+          brand.primary_colour,
+        secondary_colour:
+          profile.visual.colours[1] ||
+          result.prominentColours[1] ||
+          brand.secondary_colour,
+        accent_colour:
+          profile.visual.colours[2] ||
+          result.prominentColours[2] ||
+          brand.accent_colour,
+        heading_font: profile.visual.headingFont || result.fonts[0] || null,
+        body_font:
+          profile.visual.bodyFont || result.fonts[1] || result.fonts[0] || null,
+        default_call_to_action:
+          result.callsToAction[0] || brand.default_call_to_action,
         onboarding_status: "REVIEW_REQUIRED",
+        analysis_status: "NEEDS_CONFIRMATION",
+        last_analysed_at: new Date().toISOString(),
       })
       .eq("id", brandId);
+
+    await Promise.all([
+      admin
+        .from("brand_facts")
+        .delete()
+        .eq("brand_id", brandId)
+        .eq("origin", "INFERRED"),
+      admin
+        .from("brand_audiences")
+        .delete()
+        .eq("brand_id", brandId)
+        .eq("provenance", "INFERRED"),
+      admin
+        .from("products_services")
+        .delete()
+        .eq("brand_id", brandId)
+        .eq("provenance", "INFERRED"),
+      admin
+        .from("brand_proof_points")
+        .delete()
+        .eq("brand_id", brandId)
+        .eq("provenance", "INFERRED"),
+      admin
+        .from("brand_content_pillars")
+        .delete()
+        .eq("brand_id", brandId)
+        .eq("provenance", "INFERRED"),
+    ]);
+
+    const allSourceIds = (savedSources ?? []).map((source) => source.id);
+    const persistenceResults = await Promise.all([
+      profile.differentiators.length
+        ? admin.from("brand_facts").insert(
+            profile.differentiators.map((fact, index) => ({
+              brand_id: brandId,
+              fact_type: "DIFFERENTIATOR",
+              key: `differentiator_${index + 1}`,
+              value_text: fact.value,
+              confidence: fact.confidence,
+              source_ids: fact.sourceIds,
+              origin: "INFERRED",
+            })),
+          )
+        : Promise.resolve(),
+      profile.audiences.length
+        ? admin.from("brand_audiences").insert(
+            profile.audiences.map((audience, index) => ({
+              brand_id: brandId,
+              name: audience.name,
+              description: audience.description,
+              pains: audience.pains,
+              desires: audience.desires,
+              objections: audience.objections,
+              priority: Math.max(1, 100 - index * 10),
+              provenance: "INFERRED",
+            })),
+          )
+        : Promise.resolve(),
+      profile.products.length || profile.services.length
+        ? admin.from("products_services").insert([
+            ...profile.products.map((product) => ({
+              brand_id: brandId,
+              type: "PRODUCT",
+              name: product.name,
+              description: product.description,
+              short_description: product.description.slice(0, 240),
+              url: product.url,
+              price_text: product.priceText,
+              benefits: product.benefits,
+              features: product.features,
+              approved_claims: product.approvedClaims,
+              source_id: product.sourceIds[0] ?? null,
+              provenance: "INFERRED",
+            })),
+            ...profile.services.map((service) => ({
+              brand_id: brandId,
+              type: "SERVICE",
+              name: service.name,
+              description: service.description,
+              short_description: service.description.slice(0, 240),
+              url: service.url,
+              benefits: service.benefits,
+              approved_claims: service.approvedClaims,
+              source_id: service.sourceIds[0] ?? null,
+              provenance: "INFERRED",
+            })),
+          ])
+        : Promise.resolve(),
+      profile.proofPoints.length
+        ? admin.from("brand_proof_points").insert(
+            profile.proofPoints.map((proof) => ({
+              brand_id: brandId,
+              proof_type: proof.type,
+              value: proof.value,
+              source_id: proof.sourceIds[0] ?? null,
+              approval_status: "INFERRED",
+              confidence: proof.confidence,
+              provenance: "INFERRED",
+            })),
+          )
+        : Promise.resolve(),
+      profile.suggestedPillars.length
+        ? admin.from("brand_content_pillars").insert(
+            profile.suggestedPillars.map((pillar) => ({
+              brand_id: brandId,
+              name: pillar.name,
+              description: pillar.description,
+              target_percentage: pillar.targetPercentage,
+              provenance: "INFERRED",
+            })),
+          )
+        : Promise.resolve(),
+      admin.from("brand_facts").insert({
+        brand_id: brandId,
+        fact_type: "IDENTITY",
+        key: "social_urls",
+        value_json: profile.socialUrls,
+        confidence: profile.confidence,
+        source_ids: allSourceIds,
+        origin: "INFERRED",
+      }),
+    ]);
+    const persistenceFailure = persistenceResults.find(
+      (result) =>
+        result &&
+        typeof result === "object" &&
+        "error" in result &&
+        result.error,
+    );
+    if (
+      persistenceFailure &&
+      typeof persistenceFailure === "object" &&
+      "error" in persistenceFailure
+    )
+      throw persistenceFailure.error;
     redirect(`/app/onboarding?brandId=${brandId}&step=review`);
   } catch (analysisError) {
     console.error("Website analysis failed", { brandId, analysisError });
@@ -281,6 +487,8 @@ export async function confirmBrand(brandId: string, formData: FormData) {
     .update({
       onboarding_status: "COMPLETE",
       onboarding_completed_at: new Date().toISOString(),
+      confirmed_at: new Date().toISOString(),
+      analysis_status: "COMPLETE",
     })
     .eq("id", brandId);
   redirect(autopilotEnabled ? "/app?setup=autopilot" : "/app/create");

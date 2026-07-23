@@ -1,0 +1,78 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { generateCampaignItem } from "@/app/actions/brandforge-production";
+import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+
+export default async function CampaignPage({
+  params,
+}: {
+  params: Promise<{ campaignId: string }>;
+}) {
+  const context = await getBrandForgePageContext();
+  const { campaignId } = await params;
+  const [{ data: campaign }, { data: items }] = await Promise.all([
+    context.database
+      .from("campaigns")
+      .select("*")
+      .eq("id", campaignId)
+      .eq("workspace_id", context.workspaceId)
+      .maybeSingle(),
+    context.database
+      .from("campaign_items")
+      .select("*")
+      .eq("campaign_id", campaignId)
+      .order("sequence_number"),
+  ]);
+  if (!campaign) notFound();
+  return (
+    <div>
+      <Link href="/app/campaigns" className="text-sm font-semibold">
+        ← Campaigns
+      </Link>
+      <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="eyebrow mb-3">{campaign.status}</p>
+          <h1 className="text-4xl font-semibold tracking-[-.05em]">
+            {campaign.name}
+          </h1>
+          <p className="mt-3 max-w-2xl text-[#6c6962]">{campaign.objective}</p>
+        </div>
+        <span className="rounded-full bg-[#f1efe9] px-4 py-2 text-xs font-bold">
+          {items?.length ?? 0} pieces
+        </span>
+      </div>
+      <div className="mt-8 grid gap-4">
+        {items?.map((item) => (
+          <Card key={item.id} className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#171716] text-sm font-bold text-white">
+              {item.sequence_number}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-semibold">{item.objective}</p>
+                <span className="rounded-full bg-[#f1efe9] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider">
+                  {item.status}
+                </span>
+              </div>
+              <p className="mt-2 text-sm leading-6 text-[#6c6962]">{item.brief}</p>
+              <p className="mt-2 text-xs uppercase tracking-wider text-[#8a867e]">
+                {item.platform} · {String(item.creative_type).replaceAll("_", " ")} · {item.planned_date}
+              </p>
+            </div>
+            {item.project_id ? (
+              <Link href={`/app/projects/${item.project_id}`} className="text-sm font-semibold">
+                Open creative →
+              </Link>
+            ) : (
+              <form action={generateCampaignItem.bind(null, item.id)}>
+                <Button type="submit" size="sm">Generate</Button>
+              </form>
+            )}
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}

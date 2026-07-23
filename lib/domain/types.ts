@@ -1,4 +1,10 @@
-export const workspaceRoles = ["OWNER", "ADMIN", "EDITOR", "VIEWER"] as const;
+export const workspaceRoles = [
+  "OWNER",
+  "ADMIN",
+  "EDITOR",
+  "REVIEWER",
+  "VIEWER",
+] as const;
 export type WorkspaceRole = (typeof workspaceRoles)[number];
 
 export type WorkspaceMembership = {

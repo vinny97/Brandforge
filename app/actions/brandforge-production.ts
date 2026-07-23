@@ -1,0 +1,298 @@
+"use server";
+
+import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { getCreativeIntelligenceProvider } from "@/lib/brandforge/provider-registry";
+import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
+import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
+
+const campaignInputSchema = z.object({
+  name: z.string().min(2).max(160),
+  objective: z.string().min(2).max(300),
+  offer: z.string().max(1_000),
+  startDate: z.string().date(),
+  endDate: z.string().date(),
+  platforms: z
+    .array(z.enum(["instagram", "facebook", "linkedin", "tiktok"]))
+    .min(1),
+  size: z.coerce.number().int().min(1).max(30),
+  instructions: z.string().max(2_000),
+});
+
+async function brandContext(
+  database: Awaited<ReturnType<typeof getBrandForgePageContext>>["database"],
+  brandId: string,
+) {
+  const [brand, facts, audiences, products, pillars, guidelines, preferences] =
+    await Promise.all([
+      database.from("brands").select("*").eq("id", brandId).single(),
+      database
+        .from("brand_facts")
+        .select("*")
+        .eq("brand_id", brandId)
+        .neq("approval_status", "REJECTED"),
+      database
+        .from("brand_audiences")
+        .select("*")
+        .eq("brand_id", brandId)
+        .eq("is_active", true),
+      database
+        .from("products_services")
+        .select("*")
+        .eq("brand_id", brandId)
+        .eq("is_active", true),
+      database
+        .from("brand_content_pillars")
+        .select("*")
+        .eq("brand_id", brandId)
+        .eq("is_active", true),
+      database
+        .from("brand_guidelines")
+        .select("*")
+        .eq("brand_id", brandId)
+        .eq("is_active", true),
+      database
+        .from("brand_preferences")
+        .select("*")
+        .eq("brand_id", brandId)
+        .neq("status", "REJECTED"),
+    ]);
+  if (brand.error) throw brand.error;
+  return JSON.stringify({
+    identity: brand.data,
+    facts: facts.data ?? [],
+    audiences: audiences.data ?? [],
+    offerings: products.data ?? [],
+    contentPillars: pillars.data ?? [],
+    guidelines: guidelines.data ?? [],
+    preferences: preferences.data ?? [],
+  });
+}
+
+export async function generateContentIdeas() {
+  const context = await getBrandForgePageContext();
+  await requireWorkspaceAccess(context.user.id, context.workspaceId, [
+    "OWNER",
+    "ADMIN",
+    "EDITOR",
+  ]);
+  const recent = await context.database
+    .from("creative_versions")
+    .select("headline, caption, creative_projects!inner(workspace_id)")
+    .eq("creative_projects.workspace_id", context.workspaceId)
+    .order("created_at", { ascending: false })
+    .limit(20);
+  const result =
+    await getCreativeIntelligenceProvider().generateContentIdeas({
+      brandContext: await brandContext(context.database, context.brand.id),
+      recentContent: (recent.data ?? []).map(
+        (item) => `${item.headline}\n${item.caption}`,
+      ),
+      count: 8,
+    });
+  await context.database
+    .from("content_ideas")
+    .delete()
+    .eq("workspace_id", context.workspaceId)
+    .eq("brand_id", context.brand.id)
+    .eq("status", "SUGGESTED");
+  const { error } = await context.database.from("content_ideas").insert(
+    result.data.ideas.map((idea) => ({
+      workspace_id: context.workspaceId,
+      brand_id: context.brand.id,
+      title: idea.title,
+      hook: idea.hook,
+      description: idea.description,
+      objective: idea.objective,
+      suggested_format: idea.suggestedFormat.toUpperCase(),
+      recipe_key: idea.recipeKey,
+      source_reason: idea.rationale,
+      expected_assets: idea.expectedAssets,
+      freshness_score: idea.freshnessScore,
+    })),
+  );
+  if (error) throw error;
+  revalidatePath("/app/ideas");
+}
+
+export async function createCampaign(formData: FormData) {
+  const context = await getBrandForgePageContext();
+  await requireWorkspaceAccess(context.user.id, context.workspaceId, [
+    "OWNER",
+    "ADMIN",
+    "EDITOR",
+  ]);
+  const parsed = campaignInputSchema.parse({
+    name: formData.get("name"),
+    objective: formData.get("objective"),
+    offer: formData.get("offer") ?? "",
+    startDate: formData.get("startDate"),
+    endDate: formData.get("endDate"),
+    platforms: formData.getAll("platform"),
+    size: formData.get("size"),
+    instructions: formData.get("instructions") ?? "",
+  });
+  const { data: campaign, error } = await context.database
+    .from("campaigns")
+    .insert({
+      workspace_id: context.workspaceId,
+      brand_id: context.brand.id,
+      name: parsed.name,
+      objective: parsed.objective,
+      offer: parsed.offer,
+      start_date: parsed.startDate,
+      end_date: parsed.endDate,
+      platforms: parsed.platforms.map((platform) => platform.toUpperCase()),
+      status: "PLANNING",
+      created_by_user_id: context.user.id,
+    })
+    .select("id")
+    .single();
+  if (error) throw error;
+
+  try {
+    const plan =
+      await getCreativeIntelligenceProvider().generateCampaignStrategy({
+        brandContext: await brandContext(context.database, context.brand.id),
+        brief: [
+          parsed.objective,
+          parsed.offer,
+          parsed.instructions,
+          `Dates: ${parsed.startDate} to ${parsed.endDate}`,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        platforms: parsed.platforms,
+        size: parsed.size,
+      });
+    const start = new Date(`${parsed.startDate}T12:00:00Z`);
+    await context.database.from("campaign_items").insert(
+      plan.data.items.map((item) => ({
+        campaign_id: campaign.id,
+        sequence_number: item.sequenceNumber,
+        planned_date: new Date(
+          start.getTime() + item.plannedOffsetDays * 86_400_000,
+        )
+          .toISOString()
+          .slice(0, 10),
+        platform: item.platform.toUpperCase(),
+        creative_type: item.creativeType.toUpperCase(),
+        recipe_key: item.recipeKey,
+        objective: item.objective,
+        brief: item.brief,
+        status: "PLANNED",
+      })),
+    );
+    await context.database
+      .from("campaigns")
+      .update({ strategy: plan.data, status: "REVIEW" })
+      .eq("id", campaign.id);
+  } catch (planningError) {
+    await context.database
+      .from("campaigns")
+      .update({ status: "FAILED" })
+      .eq("id", campaign.id);
+    throw planningError;
+  }
+  redirect(`/app/campaigns/${campaign.id}`);
+}
+
+export async function generateCampaignItem(itemId: string) {
+  const context = await getBrandForgePageContext();
+  const { data: item, error } = await context.database
+    .from("campaign_items")
+    .select("*, campaigns!inner(*)")
+    .eq("id", itemId)
+    .single();
+  if (error) throw error;
+  const campaign = item.campaigns as unknown as {
+    id: string;
+    workspace_id: string;
+    brand_id: string;
+    name: string;
+  };
+  await requireWorkspaceAccess(context.user.id, campaign.workspace_id, [
+    "OWNER",
+    "ADMIN",
+    "EDITOR",
+  ]);
+  if (item.project_id) redirect(`/app/projects/${item.project_id}`);
+  const outputFormat =
+    item.creative_type === "STORY" || item.creative_type === "SHORT_REEL"
+      ? "INSTAGRAM_STORY"
+      : item.platform === "LINKEDIN"
+        ? "LINKEDIN_SQUARE"
+        : "INSTAGRAM_PORTRAIT";
+  const { data: project, error: projectError } = await context.database
+    .from("creative_projects")
+    .insert({
+      workspace_id: campaign.workspace_id,
+      brand_id: campaign.brand_id,
+      campaign_id: campaign.id,
+      title: `${campaign.name}: ${item.brief}`.slice(0, 160),
+      objective: item.objective || "Campaign",
+      offer: item.brief,
+      output_format: outputFormat,
+      creative_type: item.creative_type,
+      platform: item.platform,
+      status: "QUEUED",
+      created_by_user_id: context.user.id,
+    })
+    .select("id")
+    .single();
+  if (projectError) throw projectError;
+  const idempotencyKey = `campaign:${item.id}:${randomUUID()}`;
+  const { error: jobError } = await context.database
+    .from("generation_jobs")
+    .insert({
+      workspace_id: campaign.workspace_id,
+      brand_id: campaign.brand_id,
+      campaign_id: campaign.id,
+      project_id: project.id,
+      job_type: "CREATIVE_PLANNING",
+      status: "QUEUED",
+      idempotency_key: idempotencyKey,
+      input_payload: { userId: context.user.id, mode: "INITIAL" },
+    });
+  if (jobError) throw jobError;
+  await context.database
+    .from("campaign_items")
+    .update({ project_id: project.id, status: "GENERATING" })
+    .eq("id", item.id);
+  redirect(`/app/projects/${project.id}`);
+}
+
+export async function setBrandFactStatus(
+  factId: string,
+  status: "CONFIRMED" | "REJECTED",
+) {
+  const context = await getBrandForgePageContext();
+  await requireWorkspaceAccess(context.user.id, context.workspaceId, [
+    "OWNER",
+    "ADMIN",
+    "EDITOR",
+  ]);
+  const { error } = await context.database
+    .from("brand_facts")
+    .update({ approval_status: status, origin: "CONFIRMED" })
+    .eq("id", factId)
+    .eq("brand_id", context.brand.id);
+  if (error) throw error;
+  revalidatePath("/app/brand/brain");
+}
+
+export async function setBrandPreferenceStatus(
+  preferenceId: string,
+  status: "CONFIRMED" | "REJECTED",
+) {
+  const context = await getBrandForgePageContext();
+  const { error } = await context.database
+    .from("brand_preferences")
+    .update({ status, confidence: status === "CONFIRMED" ? 1 : 0 })
+    .eq("id", preferenceId)
+    .eq("brand_id", context.brand.id);
+  if (error) throw error;
+  revalidatePath("/app/brand/learning");
+}

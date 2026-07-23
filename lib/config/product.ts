@@ -17,7 +17,20 @@ export const appNavigation = [
   },
   { href: "/app/library", label: "Posts", icon: "posts", section: "main" },
   { href: "/app/create", label: "Create", icon: "create", section: "main" },
+  { href: "/app/ideas", label: "Ideas", icon: "ideas", section: "main" },
+  {
+    href: "/app/campaigns",
+    label: "Campaigns",
+    icon: "campaigns",
+    section: "main",
+  },
   { href: "/app/brands", label: "Brand", icon: "brand", section: "business" },
+  {
+    href: "/app/brand/brain",
+    label: "Brand Brain",
+    icon: "brain",
+    section: "business",
+  },
   {
     href: "/app/settings",
     label: "Integrations & autopilot",

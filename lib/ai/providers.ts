@@ -233,14 +233,105 @@ export class OpenAICreativeImageProvider implements CreativeImageProvider {
   }
 }
 
+type OpenRouterImageResponse = {
+  data?: Array<{
+    b64_json?: string;
+    media_type?: string;
+  }>;
+  model?: string;
+  usage?: Record<string, unknown>;
+};
+
+export class OpenRouterCreativeImageProvider implements CreativeImageProvider {
+  private readonly env = getServerEnvironment();
+
+  async generateImage({
+    brief,
+  }: {
+    brief: GeneratedCreativeBrief;
+    format: string;
+    colours: string[];
+  }) {
+    try {
+      if (!this.env.OPENROUTER_API_KEY)
+        throw new Error("OpenRouter is not configured.");
+
+      const response = await fetch("https://openrouter.ai/api/v1/images", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.env.OPENROUTER_API_KEY}`,
+          "Content-Type": "application/json",
+          ...(this.env.OPENROUTER_SITE_URL
+            ? { "HTTP-Referer": this.env.OPENROUTER_SITE_URL }
+            : {}),
+          "X-Title": this.env.OPENROUTER_APP_NAME,
+        },
+        body: JSON.stringify({
+          model: this.env.OPENROUTER_IMAGE_MODEL,
+          prompt: brief.imagePrompt,
+        }),
+        signal: AbortSignal.timeout(120_000),
+      });
+      if (!response.ok) {
+        console.error("OpenRouter image request failed", {
+          status: response.status,
+          requestId: response.headers.get("x-request-id"),
+        });
+        throw new Error(`OpenRouter returned HTTP ${response.status}.`);
+      }
+
+      const payload = (await response.json()) as OpenRouterImageResponse;
+      const encoded = payload.data?.[0]?.b64_json;
+      if (!encoded) throw new Error("Image data was missing.");
+      const bytes = await sharp(Buffer.from(encoded, "base64"))
+        .png()
+        .toBuffer();
+      const metadata = await sharp(bytes).metadata();
+      if (!metadata.width || !metadata.height)
+        throw new Error("Generated image dimensions were missing.");
+
+      return {
+        bytes,
+        mimeType: "image/png" as const,
+        width: metadata.width,
+        height: metadata.height,
+        provider: "openrouter",
+        model: payload.model || this.env.OPENROUTER_IMAGE_MODEL,
+        providerRequestId: response.headers.get("x-request-id") || undefined,
+        metadata: payload.usage ? { usage: payload.usage } : {},
+      };
+    } catch (error) {
+      console.error("OpenRouter image generation failed", {
+        error:
+          error instanceof Error
+            ? { name: error.name, message: error.message }
+            : "Unknown error",
+      });
+      throw new ImageGenerationError();
+    }
+  }
+}
+
+export function resolveImageProviderName() {
+  const env = getServerEnvironment();
+  if (env.IMAGE_PROVIDER === "openrouter") return "openrouter" as const;
+  if (env.IMAGE_PROVIDER === "openai") return "openai" as const;
+  return env.OPENROUTER_API_KEY ? ("openrouter" as const) : ("openai" as const);
+}
+
 export function createCreativeProviders() {
-  const mock = getServerEnvironment().AI_MOCK_MODE === "true";
+  const env = getServerEnvironment();
+  const mock = env.AI_MOCK_MODE === "true";
+  const imageProvider = mock ? "mock" : resolveImageProviderName();
   return {
     intelligence: mock
       ? new MockCreativeIntelligenceProvider()
       : new OpenAICreativeIntelligenceProvider(),
-    image: mock
-      ? new MockCreativeImageProvider()
-      : new OpenAICreativeImageProvider(),
+    image:
+      imageProvider === "mock"
+        ? new MockCreativeImageProvider()
+        : imageProvider === "openrouter"
+          ? new OpenRouterCreativeImageProvider()
+          : new OpenAICreativeImageProvider(),
   };
 }

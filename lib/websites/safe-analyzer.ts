@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import * as cheerio from "cheerio";
@@ -8,9 +9,11 @@ import type {
   WebsiteAnalysisResult,
 } from "@/lib/domain/services";
 
-const MAX_RESPONSE_BYTES = 1_500_000;
-const MAX_REDIRECTS = 3;
-const TIMEOUT_MS = 8_000;
+const MAX_RESPONSE_BYTES = Number(
+  process.env.WEBSITE_MAX_RESPONSE_BYTES ?? 5_000_000,
+);
+const MAX_REDIRECTS = Number(process.env.WEBSITE_MAX_REDIRECTS ?? 5);
+const TIMEOUT_MS = Number(process.env.WEBSITE_FETCH_TIMEOUT_MS ?? 15_000);
 
 function isPrivateIp(address: string) {
   const normalised = address.toLowerCase();
@@ -123,6 +126,68 @@ function cleanText(value: string | undefined | null, max = 600) {
   );
 }
 
+const unique = <T>(values: T[]) => [...new Set(values)];
+
+function classifyPage(url: string, title = "") {
+  const value = `${new URL(url).pathname} ${title}`.toLowerCase();
+  for (const type of [
+    "about",
+    "product",
+    "service",
+    "pricing",
+    "testimonial",
+    "review",
+    "faq",
+    "contact",
+    "blog",
+  ])
+    if (value.includes(type)) return type === "review" ? "testimonial" : type;
+  return new URL(url).pathname === "/" ? "homepage" : "other";
+}
+
+function pagePriority(url: string, label: string) {
+  const value = `${new URL(url).pathname} ${label}`.toLowerCase();
+  const priorities = [
+    "about",
+    "product",
+    "shop",
+    "collection",
+    "service",
+    "pricing",
+    "testimonial",
+    "review",
+    "faq",
+    "contact",
+    "blog",
+  ];
+  const index = priorities.findIndex((token) => value.includes(token));
+  return index < 0 ? 100 : index;
+}
+
+function safePageUrl(href: string, base: URL) {
+  try {
+    const candidate = new URL(href, base);
+    candidate.hash = "";
+    if (
+      candidate.origin !== base.origin ||
+      !["http:", "https:"].includes(candidate.protocol) ||
+      /\.(?:jpg|jpeg|png|gif|webp|svg|pdf|zip|mp4|mp3)$/i.test(
+        candidate.pathname,
+      ) ||
+      /(?:logout|signout|delete|remove|checkout|cart|wp-admin|login|register)/i.test(
+        candidate.pathname,
+      )
+    )
+      return null;
+    for (const key of [...candidate.searchParams.keys()])
+      if (/^(?:utm_|gclid|fbclid|session|token)/i.test(key))
+        candidate.searchParams.delete(key);
+    return candidate.toString();
+  } catch {
+    return null;
+  }
+}
+
 export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
   async analyze({
     url,
@@ -131,48 +196,226 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
     brandId: string;
     url: string;
   }): Promise<WebsiteAnalysisResult> {
-    const { html, finalUrl } = await fetchHtml(url);
-    const $ = cheerio.load(html);
-    $("script, style, noscript, iframe, object, embed").remove();
-    const title = cleanText(
-      $("meta[property='og:site_name']").attr("content") ||
-        $("title").first().text(),
-      120,
+    const start = await assertSafeWebsiteUrl(url);
+    const maximumPages = Math.max(
+      1,
+      Math.min(50, Number(process.env.WEBSITE_MAX_PAGES ?? 20)),
     );
-    const description = cleanText(
-      $("meta[name='description']").attr("content") ||
-        $("meta[property='og:description']").attr("content") ||
-        $("main p").first().text(),
-      600,
-    );
-    const headings = $("h1, h2, h3")
-      .map((_, element) => cleanText($(element).text(), 120))
-      .get()
-      .filter(Boolean)
-      .slice(0, 12) as string[];
-    const socialLinks = $("a[href]")
-      .map((_, element) => $(element).attr("href"))
-      .get()
-      .filter((href) =>
-        /instagram|facebook|linkedin|tiktok|x\.com|twitter/.test(href),
-      )
-      .slice(0, 8);
-    const logoSource =
-      $("img[alt*='logo' i]").first().attr("src") ||
-      $("meta[property='og:image']").attr("content");
-    const logoUrl = logoSource
-      ? new URL(logoSource, finalUrl).toString()
-      : undefined;
+    const queue = [{ url: start.toString(), label: "homepage", priority: -1 }];
+    const visited = new Set<string>();
+    const pages: WebsiteAnalysisResult["pages"] = [];
+    const products: WebsiteAnalysisResult["products"] = [];
+    const services: WebsiteAnalysisResult["services"] = [];
+    const socialLinks: string[] = [];
+    const colours: string[] = [];
+    const fonts: string[] = [];
+    const callsToAction: string[] = [];
+    const logoCandidates: string[] = [];
+    const warnings: string[] = [];
+    let siteName: string | undefined;
+    let siteDescription: string | undefined;
+
+    while (queue.length && pages.length < maximumPages) {
+      queue.sort((left, right) => left.priority - right.priority);
+      const candidate = queue.shift()!;
+      if (visited.has(candidate.url)) continue;
+      visited.add(candidate.url);
+
+      try {
+        const { html, finalUrl } = await fetchHtml(candidate.url);
+        if (finalUrl.origin !== start.origin) continue;
+        const $ = cheerio.load(html);
+        const rawStyles = [
+          $("style").text(),
+          ...$("[style]")
+            .map((_, element) => $(element).attr("style") ?? "")
+            .get(),
+        ]
+          .join("\n")
+          .slice(0, 1_000_000);
+        const title = cleanText(
+          $("meta[property='og:site_name']").attr("content") ||
+            $("title").first().text(),
+          160,
+        );
+        const description = cleanText(
+          $("meta[name='description']").attr("content") ||
+            $("meta[property='og:description']").attr("content") ||
+            $("main p").first().text(),
+          1_000,
+        );
+        const headings = $("h1, h2, h3")
+          .map((_, element) => cleanText($(element).text(), 180))
+          .get()
+          .filter(Boolean)
+          .slice(0, 40) as string[];
+        const structuredData: unknown[] = [];
+        $("script[type='application/ld+json']")
+          .slice(0, 20)
+          .each((_, element) => {
+            try {
+              structuredData.push(
+                JSON.parse($(element).text().slice(0, 200_000)),
+              );
+            } catch {
+              warnings.push(`Invalid structured data on ${finalUrl}`);
+            }
+          });
+        const bodyText = cleanText(
+          $("main").text() || $("body").text(),
+          120_000,
+        ) ?? "";
+        const pageType = classifyPage(finalUrl.toString(), title);
+        const contentHash = createHash("sha256")
+          .update(`${title ?? ""}\n${description ?? ""}\n${bodyText}`)
+          .digest("hex");
+
+        if (!siteName) siteName = title?.replace(/\s*[|–—-].*$/, "");
+        if (!siteDescription) siteDescription = description;
+
+        const pageSocialLinks = $("a[href]")
+          .map((_, element) => $(element).attr("href") ?? "")
+          .get()
+          .filter((href) =>
+            /instagram\.com|facebook\.com|linkedin\.com|tiktok\.com|x\.com|twitter\.com/i.test(
+              href,
+            ),
+          )
+          .map((href) => new URL(href, finalUrl).toString());
+        socialLinks.push(...pageSocialLinks);
+
+        colours.push(
+          ...(rawStyles.match(/#[0-9a-f]{6}\b/gi) ?? []).map((colour) =>
+            colour.toUpperCase(),
+          ),
+        );
+        fonts.push(
+          ...[...rawStyles.matchAll(/font-family\s*:\s*([^;}]+)/gi)].flatMap(
+            (match) =>
+              match[1]
+                .split(",")
+                .map((font) => font.replace(/["']/g, "").trim())
+                .filter(
+                  (font) =>
+                    font &&
+                    !["inherit", "sans-serif", "serif", "system-ui"].includes(
+                      font.toLowerCase(),
+                    ),
+                ),
+          ),
+        );
+        callsToAction.push(
+          ...$("a,button")
+            .map((_, element) =>
+              cleanText($(element).text(), 80),
+            )
+            .get()
+            .filter(
+              (label): label is string =>
+                Boolean(label) &&
+                /book|buy|shop|start|contact|get|learn|visit|order|try|join|subscribe/i.test(
+                  label ?? "",
+                ),
+            ),
+        );
+        const logoSource =
+          $("img[alt*='logo' i], img[class*='logo' i]")
+            .first()
+            .attr("src") ||
+          $("meta[property='og:logo']").attr("content") ||
+          (pageType === "homepage"
+            ? $("meta[property='og:image']").attr("content")
+            : undefined);
+        if (logoSource)
+          logoCandidates.push(new URL(logoSource, finalUrl).toString());
+
+        const productNodes = structuredData.flatMap((entry) => {
+          if (!entry || typeof entry !== "object") return [];
+          const record = entry as Record<string, unknown>;
+          const graph = Array.isArray(record["@graph"]) ? record["@graph"] : [];
+          return [record, ...graph].filter(
+            (node) =>
+              node &&
+              typeof node === "object" &&
+              String((node as Record<string, unknown>)["@type"]).includes(
+                "Product",
+              ),
+          ) as Array<Record<string, unknown>>;
+        });
+        for (const product of productNodes)
+          if (product.name)
+            products.push({
+              name: String(product.name).slice(0, 200),
+              description: cleanText(String(product.description ?? ""), 2_000),
+            });
+        if (pageType === "service")
+          for (const heading of headings.slice(0, 8))
+            services.push({ name: heading, description });
+
+        pages.push({
+          url: finalUrl.toString(),
+          title,
+          description,
+          pageType,
+          headings,
+          bodyText,
+          contentHash,
+          metadata: {
+            structuredData,
+            socialLinks: pageSocialLinks,
+            colours: unique(colours).slice(0, 16),
+          },
+        });
+
+        for (const anchor of $("a[href]").toArray()) {
+          const href = $(anchor).attr("href");
+          if (!href) continue;
+          const next = safePageUrl(href, start);
+          if (!next || visited.has(next)) continue;
+          queue.push({
+            url: next,
+            label: cleanText($(anchor).text(), 100) ?? "",
+            priority: pagePriority(next, $(anchor).text()),
+          });
+        }
+      } catch (error) {
+        warnings.push(
+          error instanceof Error
+            ? error.message.slice(0, 300)
+            : "A page could not be read.",
+        );
+      }
+    }
+
+    if (!pages.length) throw new WebsiteAnalysisError();
     return {
-      name: title?.replace(/\s*[|–—-].*$/, ""),
-      description,
-      industryClues: headings.slice(0, 4),
-      products: [],
-      services: headings.slice(0, 6).map((name) => ({ name })),
+      name: siteName,
+      description: siteDescription,
+      industryClues: unique(
+        pages.flatMap((page) => page.headings.slice(0, 4)),
+      ).slice(0, 12),
+      products: unique(products.map((product) => product.name))
+        .map((name) => products.find((product) => product.name === name)!)
+        .slice(0, 100),
+      services: unique(services.map((service) => service.name))
+        .map((name) => services.find((service) => service.name === name)!)
+        .slice(0, 100),
       audienceClues: [],
-      socialLinks,
-      logoUrl,
-      prominentColours: [],
+      socialLinks: unique(socialLinks).slice(0, 20),
+      logoUrl: unique(logoCandidates)[0],
+      prominentColours: unique(colours).slice(0, 16),
+      fonts: unique(fonts).slice(0, 12),
+      callsToAction: unique(callsToAction).slice(0, 30),
+      contentHash: createHash("sha256")
+        .update(
+          pages
+            .map((page) => `${page.url}:${page.contentHash}`)
+            .sort()
+            .join("\n"),
+        )
+        .digest("hex"),
+      pages,
+      warnings: warnings.slice(0, 20),
     };
   }
 }

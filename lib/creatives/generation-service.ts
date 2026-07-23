@@ -55,6 +55,7 @@ export async function runCreativeGeneration(input: {
   userId: string;
   mode: GenerateMode;
   idempotencyKey?: string;
+  existingJobId?: string;
   editedBrief?: GeneratedCreativeBrief;
   restoreVersionId?: string;
 }) {
@@ -92,20 +93,29 @@ export async function runCreativeGeneration(input: {
 
   const idempotencyKey =
     input.idempotencyKey ?? `${project.id}:${input.mode}:${randomUUID()}`;
-  const { data: job, error: jobError } = await admin
-    .from("generation_jobs")
-    .insert({
-      workspace_id: project.workspace_id,
-      project_id: project.id,
-      job_type: "CREATIVE_PLANNING",
-      status: "PROCESSING",
-      idempotency_key: idempotencyKey,
-      attempt_count: 1,
-      started_at: new Date().toISOString(),
-    })
-    .select("*")
-    .single();
-  if (jobError) throw jobError;
+  const jobResult = input.existingJobId
+    ? await admin
+        .from("generation_jobs")
+        .select("*")
+        .eq("id", input.existingJobId)
+        .eq("project_id", project.id)
+        .single()
+    : await admin
+        .from("generation_jobs")
+        .insert({
+          workspace_id: project.workspace_id,
+          project_id: project.id,
+          job_type: "CREATIVE_PLANNING",
+          status: "PROCESSING",
+          idempotency_key: idempotencyKey,
+          attempt_count: 1,
+          started_at: new Date().toISOString(),
+        })
+        .select("*")
+        .single();
+  if (jobResult.error) throw jobResult.error;
+  const job = jobResult.data;
+  const effectiveIdempotencyKey = job.idempotency_key ?? idempotencyKey;
 
   try {
     const versionsResult = await admin
@@ -116,6 +126,13 @@ export async function runCreativeGeneration(input: {
       .limit(1);
     const previous = versionsResult.data?.[0];
     const providers = createCreativeProviders();
+    let imageProvider =
+      previous?.generation_provider ??
+      (getServerEnvironment().AI_MOCK_MODE === "true"
+        ? "brandforge-mock"
+        : "openai");
+    let imageModel =
+      previous?.image_model ?? getServerEnvironment().OPENAI_IMAGE_MODEL;
     await admin
       .from("creative_projects")
       .update({ status: "PLANNING" })
@@ -175,6 +192,8 @@ export async function runCreativeGeneration(input: {
         format: project.output_format,
         colours: [brand.primary_colour, brand.accent_colour],
       });
+      imageProvider = generated.provider;
+      imageModel = generated.model;
       sourceAssetId = randomUUID();
       const storage = new SupabaseAssetStorage();
       const stored = await storage.upload({
@@ -281,14 +300,11 @@ export async function runCreativeGeneration(input: {
         },
         source_image_asset_id: sourceAssetId,
         final_asset_id: finalAssetId,
-        generation_provider:
-          getServerEnvironment().AI_MOCK_MODE === "true"
-            ? "brandforge-mock"
-            : "openai",
+        generation_provider: imageProvider,
         text_model: getServerEnvironment().OPENAI_TEXT_MODEL,
-        image_model: getServerEnvironment().OPENAI_IMAGE_MODEL,
+        image_model: imageModel,
         image_prompt: brief.imagePrompt,
-        generation_metadata: { idempotencyKey },
+        generation_metadata: { idempotencyKey: effectiveIdempotencyKey },
         created_by_user_id: input.userId,
       })
       .select("id")
@@ -310,20 +326,45 @@ export async function runCreativeGeneration(input: {
         user_id: input.userId,
         project_id: project.id,
         event_type: eventType,
-        provider:
-          getServerEnvironment().AI_MOCK_MODE === "true"
-            ? "brandforge-mock"
-            : "openai",
+        provider: imageProvider,
         quantity: 1,
       });
     await admin
       .from("creative_projects")
       .update({ status: "READY" })
       .eq("id", project.id);
-    await admin
-      .from("generation_jobs")
-      .update({ status: "SUCCEEDED", completed_at: new Date().toISOString() })
-      .eq("id", job.id);
+    if (project.campaign_id)
+      await admin
+        .from("campaign_items")
+        .update({ status: "READY" })
+        .eq("project_id", project.id);
+    if (input.mode !== "INITIAL")
+      await admin.from("brand_learning_events").insert({
+        brand_id: brand.id,
+        project_id: project.id,
+        creative_version_id: createdVersion.id,
+        event_type:
+          input.mode === "EDIT" || input.mode === "RESTORE"
+            ? "EDITED"
+            : "REGENERATED",
+        before_value: previous?.creative_brief ?? null,
+        after_value: brief,
+        metadata: { mode: input.mode },
+        created_by_user_id: input.userId,
+      });
+    await admin.from("notifications").insert({
+      workspace_id: project.workspace_id,
+      user_id: input.userId,
+      notification_type: "CREATIVE_READY",
+      title: "Creative ready for review",
+      message: project.title,
+      action_url: `/app/projects/${project.id}`,
+    });
+    if (!input.existingJobId)
+      await admin
+        .from("generation_jobs")
+        .update({ status: "SUCCEEDED", completed_at: new Date().toISOString() })
+        .eq("id", job.id);
     return { versionNumber };
   } catch (error) {
     console.error("BrandForge generation failed", {
@@ -335,22 +376,28 @@ export async function runCreativeGeneration(input: {
       .from("creative_projects")
       .update({ status: "FAILED" })
       .eq("id", project.id);
-    await admin
-      .from("generation_jobs")
-      .update({
-        status: "FAILED",
-        error_code: error instanceof Error ? error.name : "UNKNOWN",
-        user_error_message:
-          error instanceof Error
-            ? error.message
-            : "The creative could not be completed.",
-        internal_error_message:
-          error instanceof Error
-            ? error.stack?.slice(0, 3000)
-            : "Unknown error",
-        completed_at: new Date().toISOString(),
-      })
-      .eq("id", job.id);
+    if (project.campaign_id)
+      await admin
+        .from("campaign_items")
+        .update({ status: "FAILED" })
+        .eq("project_id", project.id);
+    if (!input.existingJobId)
+      await admin
+        .from("generation_jobs")
+        .update({
+          status: "FAILED",
+          error_code: error instanceof Error ? error.name : "UNKNOWN",
+          user_error_message:
+            error instanceof Error
+              ? error.message
+              : "The creative could not be completed.",
+          internal_error_message:
+            error instanceof Error
+              ? error.stack?.slice(0, 3000)
+              : "Unknown error",
+          completed_at: new Date().toISOString(),
+        })
+        .eq("id", job.id);
     throw error;
   }
 }

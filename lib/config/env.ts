@@ -7,7 +7,23 @@ const serverEnvironmentSchema = z.object({
   APP_URL: z.string().url().optional(),
   OPENAI_API_KEY: z.string().min(20).optional(),
   OPENAI_TEXT_MODEL: z.string().default("gpt-4.1-mini"),
-  OPENAI_IMAGE_MODEL: z.string().default("gpt-image-1"),
+  OPENAI_IMAGE_MODEL: z.string().default("gpt-image-2"),
+  OPENAI_QA_MODEL: z.string().default("gpt-4.1-mini"),
+  OPENAI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
+  OPENAI_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(5_000)
+    .max(300_000)
+    .default(120_000),
+  IMAGE_PROVIDER: z.enum(["auto", "openai", "openrouter"]).default("auto"),
+  OPENROUTER_API_KEY: z.string().min(20).optional(),
+  OPENROUTER_IMAGE_MODEL: z
+    .string()
+    .min(3)
+    .default("google/gemini-3.1-flash-image"),
+  OPENROUTER_SITE_URL: z.string().url().optional(),
+  OPENROUTER_APP_NAME: z.string().min(2).max(80).default("BrandForge"),
   COMPOSIO_API_KEY: z.string().min(20).optional(),
   COMPOSIO_INSTAGRAM_AUTH_CONFIG_ID: z
     .string()
@@ -24,6 +40,41 @@ const serverEnvironmentSchema = z.object({
     .positive()
     .default(10),
   MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(20_971_520),
+  MAX_VIDEO_UPLOAD_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(104_857_600),
+  JOB_WORKER_ID: z.string().min(2).default("brandforge-local-1"),
+  JOB_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
+  JOB_POLL_MS: z.coerce.number().int().min(250).max(30_000).default(2_000),
+  JOB_LOCK_MINUTES: z.coerce.number().int().min(1).max(60).default(10),
+  WEBSITE_FETCH_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1_000)
+    .max(120_000)
+    .default(15_000),
+  WEBSITE_MAX_PAGES: z.coerce.number().int().min(1).max(50).default(20),
+  WEBSITE_MAX_RESPONSE_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(5_000_000),
+  WEBSITE_MAX_REDIRECTS: z.coerce.number().int().min(0).max(10).default(5),
+  REMOTION_RENDER_CONCURRENCY: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(4)
+    .default(1),
+  REMOTION_OUTPUT_CODEC: z.enum(["h264", "h265"]).default("h264"),
+  FEATURE_SOCIAL_PUBLISHING: z.enum(["true", "false"]).default("false"),
+  FEATURE_AUTOPILOT: z.enum(["true", "false"]).default("true"),
+  FEATURE_REELS: z.enum(["true", "false"]).default("true"),
+  FEATURE_VOICEOVER: z.enum(["true", "false"]).default("false"),
+  INTERNAL_ADMIN_EMAILS: z.string().default(""),
+  ENCRYPTION_KEY: z.string().min(32).optional(),
 });
 
 export type ServerEnvironment = z.infer<typeof serverEnvironmentSchema>;
@@ -44,7 +95,19 @@ export function getServerEnvironment(): ServerEnvironment {
   }
 
   if (parsed.data.AI_MOCK_MODE === "false" && !parsed.data.OPENAI_API_KEY) {
-    throw new Error("OPENAI_API_KEY is required when AI_MOCK_MODE is false.");
+    throw new Error(
+      "OPENAI_API_KEY is required for creative strategy when AI_MOCK_MODE is false.",
+    );
+  }
+
+  if (
+    parsed.data.AI_MOCK_MODE === "false" &&
+    parsed.data.IMAGE_PROVIDER === "openrouter" &&
+    !parsed.data.OPENROUTER_API_KEY
+  ) {
+    throw new Error(
+      "OPENROUTER_API_KEY is required when IMAGE_PROVIDER is openrouter.",
+    );
   }
 
   cachedEnvironment = parsed.data;

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import {
   CalendarPlus,
   Check,
+  Clapperboard,
   Download,
   ExternalLink,
   RefreshCw,
@@ -32,6 +33,7 @@ import {
   scheduleProjectPost,
 } from "@/app/actions/posts";
 import { PostStatus } from "@/components/brandforge/post-status";
+import { BrandMotionPreview } from "@/components/remotion/brand-motion-preview";
 import {
   formatInTimeZone,
   toDateTimeLocal,
@@ -399,6 +401,52 @@ export default async function ProjectPage({
           </Card>
         </div>
       </div>
+      <section className="mt-10">
+        <Card className="grid items-center gap-8 overflow-hidden p-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:p-8">
+          <div>
+            <div className="mb-4 inline-flex size-11 items-center justify-center rounded-2xl bg-[#171716] text-white">
+              <Clapperboard size={20} />
+            </div>
+            <p className="eyebrow mb-3">Powered by Remotion</p>
+            <h2 className="text-2xl font-semibold tracking-[-.04em]">
+              Animated Reel preview
+            </h2>
+            <p className="mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
+              The same approved visual and brand copy are turned into an
+              eight-second vertical motion design. Open Remotion Studio to
+              refine timing, transitions and future video templates.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2 text-xs font-semibold text-[#5f5c55]">
+              <span className="rounded-full bg-[#f1efe9] px-3 py-2">
+                1080 × 1920
+              </span>
+              <span className="rounded-full bg-[#f1efe9] px-3 py-2">
+                8 seconds
+              </span>
+              <span className="rounded-full bg-[#f1efe9] px-3 py-2">
+                30 fps
+              </span>
+            </div>
+          </div>
+          <div className="mx-auto w-full max-w-[300px]">
+            <BrandMotionPreview
+              inputProps={{
+                brandName: project.brands.name,
+                headline: current.headline,
+                supportingCopy: current.supporting_copy,
+                callToAction: current.call_to_action,
+                primaryColour: project.brands.primary_colour,
+                accentColour: project.brands.accent_colour,
+                backgroundColour:
+                  project.brands.light_background_colour || "#FFFDF9",
+                foregroundColour:
+                  project.brands.dark_background_colour || "#211A17",
+                imageUrl: current.imageUrl || undefined,
+              }}
+            />
+          </div>
+        </Card>
+      </section>
       <section className="mt-10">
         <h2 className="text-2xl font-semibold tracking-[-.04em]">
           Version history

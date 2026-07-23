@@ -23,8 +23,13 @@ const objectives = [
   "Create social engagement",
 ];
 
-export default async function CreatePage() {
+export default async function CreatePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ ideaId?: string }>;
+}) {
   const user = await requireUser();
+  const query = await searchParams;
   const membership = await getCurrentWorkspace(user.id);
   if (!membership)
     return (
@@ -68,6 +73,14 @@ export default async function CreatePage() {
       </Card>
     );
   const primary = brands[0];
+  const { data: selectedIdea } = query.ideaId
+    ? await createSupabaseAdminClient()
+        .from("content_ideas")
+        .select("*")
+        .eq("id", query.ideaId)
+        .eq("workspace_id", membership.workspace_id)
+        .maybeSingle()
+    : { data: null };
   return (
     <div>
       <div className="mb-8">
@@ -103,6 +116,7 @@ export default async function CreatePage() {
                 id="objective"
                 name="objective"
                 className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
+                defaultValue={selectedIdea?.objective || objectives[0]}
               >
                 {objectives.map((item) => (
                   <option key={item}>{item}</option>
@@ -120,6 +134,11 @@ export default async function CreatePage() {
                 required
                 maxLength={500}
                 placeholder="Weekday coffee and pastry for £6 before 11am"
+                defaultValue={
+                  selectedIdea
+                    ? `${selectedIdea.title}\n${selectedIdea.hook || selectedIdea.description || ""}`
+                    : undefined
+                }
               />
             </FormField>
             <FormField

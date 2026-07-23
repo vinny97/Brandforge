@@ -3,37 +3,44 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=20.11.0"
+    "node": ">=22.19.0"
   },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "build:sites": "opennextjs-cloudflare build",
     "start": "next start",
+    "start:worker": "node --conditions=react-server --import tsx workers/brandforge-worker.ts",
+    "dev:worker": "node --conditions=react-server --import tsx workers/brandforge-worker.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "remotion:studio": "remotion studio remotion/index.ts",
+    "remotion:render": "remotion render remotion/index.ts BrandForgeInstagramStory",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern .open-next",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@composio/core": "^0.9.1",
     "@hookform/resolvers": "^5.4.0",
+    "@remotion/bundler": "4.0.496",
     "@remotion/player": "4.0.496",
-    "@supabase/ssr": "^0.7.0",
-    "@supabase/supabase-js": "^2.49.1",
+    "@remotion/renderer": "4.0.496",
+    "@supabase/ssr": "^0.12.3",
+    "@supabase/supabase-js": "^2.110.8",
     "cheerio": "^1.0.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.25.0",
     "next": "16.2.11",
     "openai": "^6.48.0",
+    "postcss": "8.5.19",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "react-hook-form": "^7.82.0",
     "remotion": "4.0.496",
-    "sharp": "^0.35.3",
+    "sharp": "0.35.3",
     "tailwind-merge": "^3.6.0",
+    "tsx": "^4.20.6",
     "zod": "4.3.6"
   },
   "devDependencies": {
@@ -52,6 +59,10 @@
     "typescript": "5.9.3",
     "vitest": "^2.1.9",
     "wrangler": "^4.113.0"
+  },
+  "overrides": {
+    "postcss": "$postcss",
+    "sharp": "$sharp"
   },
   "type": "module"
 }

@@ -48,6 +48,20 @@ export type WebsiteAnalysisResult = {
   socialLinks: string[];
   logoUrl?: string;
   prominentColours: string[];
+  fonts: string[];
+  callsToAction: string[];
+  contentHash: string;
+  pages: Array<{
+    url: string;
+    title?: string;
+    description?: string;
+    pageType: string;
+    headings: string[];
+    bodyText: string;
+    contentHash: string;
+    metadata: Record<string, unknown>;
+  }>;
+  warnings: string[];
 };
 
 export interface WebsiteAnalyzer {
