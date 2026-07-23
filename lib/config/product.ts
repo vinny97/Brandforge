@@ -1,5 +1,7 @@
 export const productConfig = {
   name: "BrandForge",
+  appUrl:
+    process.env.NEXT_PUBLIC_APP_URL ?? "https://brandforge-q23p.onrender.com",
   tagline: "Your next seven days of content, handled.",
   description:
     "BrandForge creates your posts, writes the captions and fills your content calendar—so you can run the business while your content keeps moving.",

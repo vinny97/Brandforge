@@ -18,6 +18,7 @@ import {
   Zap,
 } from "lucide-react";
 import { BrandMark } from "@/components/brandforge/brand-mark";
+import { productConfig } from "@/lib/config/product";
 
 const week = [
   {
@@ -147,7 +148,10 @@ function PrimaryCta({
   className?: string;
 }) {
   return (
-    <Link href="/signup" className={`marketing-primary-cta ${className}`}>
+    <Link
+      href={`${productConfig.appUrl}/signup`}
+      className={`marketing-primary-cta ${className}`}
+    >
       {children}
       <ArrowRight aria-hidden="true" size={18} />
     </Link>
@@ -167,7 +171,10 @@ export default function Home() {
             <a href="#faq">FAQ</a>
           </div>
           <div className="marketing-nav-actions">
-            <Link className="marketing-sign-in" href="/login">
+            <Link
+              className="marketing-sign-in"
+              href={`${productConfig.appUrl}/login`}
+            >
               Sign in
             </Link>
             <PrimaryCta className="marketing-nav-cta">
@@ -560,8 +567,8 @@ export default function Home() {
             </div>
             <div>
               <strong>Account</strong>
-              <Link href="/signup">Get started</Link>
-              <Link href="/login">Sign in</Link>
+              <Link href={`${productConfig.appUrl}/signup`}>Get started</Link>
+              <Link href={`${productConfig.appUrl}/login`}>Sign in</Link>
               <a href="#faq">FAQ</a>
             </div>
           </div>
