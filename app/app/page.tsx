@@ -93,7 +93,7 @@ export default async function AppHome({
   );
 
   return (
-    <div>
+    <div className="dashboard-page">
       {params.setup === "autopilot" && (
         <div
           role="status"
@@ -126,28 +126,30 @@ export default async function AppHome({
         </div>
       )}
       <section className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(320px,.8fr)]">
-        <div className="overflow-hidden rounded-[28px] bg-[#171716] p-7 text-white sm:p-9">
+        <div className="relative overflow-hidden rounded-[28px] bg-[#24232e] p-7 text-white shadow-[0_16px_36px_rgba(32,31,41,.14)] sm:p-9">
+          <div className="absolute -right-20 -top-20 size-64 rounded-full bg-[#c988ff]/30 blur-3xl" />
+          <div className="absolute -bottom-24 right-1/3 size-56 rounded-full bg-[#ff9ac2]/20 blur-3xl" />
           <div className="flex items-start justify-between gap-5">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[.16em] text-[#ff8a6d]">
-                Today at BrandForge
+            <div className="relative">
+              <p className="text-xs font-bold uppercase tracking-[.16em] text-[#ddafff]">
+                BrandForge workspace
               </p>
-              <h1 className="mt-4 max-w-2xl text-4xl font-semibold tracking-[-.055em] sm:text-5xl">
-                Your content pipeline, at a glance.
+              <h1 className="mt-3 max-w-2xl text-4xl font-semibold tracking-[-.06em] sm:text-5xl">
+                Good to see you. Here&apos;s your content pulse.
               </h1>
-              <p className="mt-4 max-w-xl text-sm leading-6 text-white/60">
+              <p className="mt-4 max-w-xl text-sm leading-6 text-white/65">
                 Create branded posts, approve the plan, and let the publishing
                 queue handle the rest.
               </p>
             </div>
             <span
-              className={`hidden rounded-full px-3 py-1.5 text-xs font-semibold sm:inline-flex ${settings?.autopilot_enabled ? "bg-[#ff5c35] text-white" : "bg-white/10 text-white/70"}`}
+              className={`relative hidden rounded-full px-3 py-1.5 text-xs font-semibold sm:inline-flex ${settings?.autopilot_enabled ? "bg-[#e6c2ff] text-[#42215d]" : "bg-white/10 text-white/70"}`}
             >
               <Zap size={13} className="mr-1.5" /> Autopilot{" "}
               {settings?.autopilot_enabled ? "on" : "off"}
             </span>
           </div>
-          <div className="mt-9 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="relative mt-9 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
               {
                 value: approvals.length,
@@ -170,8 +172,8 @@ export default async function AppHome({
                 Icon: CircleAlert,
               },
             ].map(({ value, label, Icon }) => (
-              <div key={label} className="rounded-2xl bg-white/[.07] p-4">
-                <Icon size={17} className="text-[#ff7c5b]" />
+              <div key={label} className="rounded-2xl border border-white/[.08] bg-white/[.09] p-4 backdrop-blur-sm">
+                <Icon size={17} className="text-[#e4b7ff]" />
                 <p className="mt-5 text-3xl font-semibold tracking-[-.05em]">
                   {value}
                 </p>
@@ -180,10 +182,10 @@ export default async function AppHome({
             ))}
           </div>
         </div>
-        <Card className="flex flex-col p-6">
-          <p className="eyebrow">Publishing readiness</p>
+        <Card className="flex flex-col border-[#ece9f1] p-6 shadow-[0_12px_30px_rgba(34,31,48,.05)]">
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">Publishing readiness</p>
           <div className="mt-5 grid gap-3">
-            <div className="flex items-center justify-between rounded-2xl bg-[#f5f3ed] p-4">
+            <div className="flex items-center justify-between rounded-2xl bg-[#f7f5fa] p-4">
               <span className="flex items-center gap-3 text-sm font-semibold">
                 <Camera size={18} /> Instagram
               </span>
@@ -195,7 +197,7 @@ export default async function AppHome({
                   : "Not connected"}
               </span>
             </div>
-            <div className="flex items-center justify-between rounded-2xl bg-[#f5f3ed] p-4">
+            <div className="flex items-center justify-between rounded-2xl bg-[#f7f5fa] p-4">
               <span className="flex items-center gap-3 text-sm font-semibold">
                 <Zap size={18} /> Autopilot
               </span>
@@ -205,7 +207,7 @@ export default async function AppHome({
                   : "Manual"}
               </span>
             </div>
-            <div className="flex items-center justify-between rounded-2xl bg-[#f5f3ed] p-4">
+            <div className="flex items-center justify-between rounded-2xl bg-[#f7f5fa] p-4">
               <span className="flex items-center gap-3 text-sm font-semibold">
                 <CheckCircle2 size={18} /> Approval
               </span>
@@ -242,11 +244,11 @@ export default async function AppHome({
         </Card>
       )}
 
-      <section className="mt-9">
+      <section className="mt-10">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="eyebrow mb-2">Next in the queue</p>
-            <h2 className="text-3xl font-semibold tracking-[-.045em]">
+            <p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">Next in the queue</p>
+            <h2 className="text-3xl font-semibold tracking-[-.055em]">
               Upcoming posts
             </h2>
           </div>
@@ -257,7 +259,7 @@ export default async function AppHome({
         {upcoming.length ? (
           <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
             {upcoming.map((post) => (
-              <Card key={post.id} className="overflow-hidden">
+              <Card key={post.id} className="overflow-hidden border-[#ece9f1] transition hover:-translate-y-1 hover:shadow-[0_16px_30px_rgba(34,31,48,.1)]">
                 <Link
                   href={`/app/projects/${post.project_id}`}
                   className="block bg-[#e8e5dc]"
@@ -318,8 +320,8 @@ export default async function AppHome({
         )}
       </section>
 
-      <section className="mt-10 rounded-[28px] border border-[#d9d7d0] bg-white p-7 text-center sm:p-10">
-        <Sparkles className="mx-auto text-[#ff5c35]" />
+      <section className="mt-10 overflow-hidden rounded-[28px] border border-[#eadcf4] bg-[linear-gradient(120deg,#fff7fc,#f4e9ff_54%,#e8d6fb)] p-7 text-center shadow-[0_14px_32px_rgba(91,54,116,.07)] sm:p-10">
+        <Sparkles className="mx-auto text-[#9c55c9]" />
         <h2 className="mt-4 text-3xl font-semibold tracking-[-.045em] sm:text-4xl">
           What should we post next?
         </h2>
@@ -329,7 +331,7 @@ export default async function AppHome({
         </p>
         <Link
           href="/app/create"
-          className="mt-6 inline-flex h-12 items-center gap-2 rounded-full bg-[#ff5c35] px-6 font-semibold text-white"
+          className="mt-6 inline-flex h-12 items-center gap-2 rounded-full bg-[#24232e] px-6 font-semibold text-white shadow-[0_10px_22px_rgba(35,33,46,.2)]"
         >
           <Sparkles size={17} /> Create the next post
         </Link>

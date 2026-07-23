@@ -60,7 +60,7 @@ export function AppNavigation({ mobile = false }: { mobile?: boolean }) {
     <nav className="mt-7" aria-label="Application">
       {(["main", "business"] as const).map((section) => (
         <div key={section} className="mb-6">
-          <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[.18em] text-[#969188]">
+          <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[.18em] text-[#a19dab]">
             {section === "main" ? "Workspace" : "Business"}
           </p>
           <div className="grid gap-1">
@@ -73,10 +73,10 @@ export function AppNavigation({ mobile = false }: { mobile?: boolean }) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${active ? "bg-white text-[#171716] shadow-[0_1px_0_rgba(20,20,18,.05)]" : "text-[#6a665e] hover:bg-white/70 hover:text-[#171716]"}`}
+                    className={`relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${active ? "bg-[#20202a] text-white shadow-[0_8px_18px_rgba(31,29,40,.16)]" : "text-[#74707d] hover:bg-white hover:text-[#201f29]"}`}
                   >
                     {active && (
-                      <span className="absolute inset-y-2 -left-5 w-1 rounded-r-full bg-[#ff5c35]" />
+                      <span className="absolute inset-y-2 -left-5 w-1 rounded-r-full bg-[#c487ff]" />
                     )}
                     <Icon size={18} strokeWidth={active ? 2.3 : 1.8} />
                     <span>{item.label}</span>

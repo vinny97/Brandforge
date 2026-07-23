@@ -3,7 +3,10 @@
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export type AuthActionState = { error?: string };
+export type AuthActionState = {
+  error?: string;
+  confirmationEmailSent?: boolean;
+};
 
 export async function signIn(
   _: AuthActionState,
@@ -34,8 +37,7 @@ export async function signUp(
     options: { data: { display_name: displayName } },
   });
   if (error) return { error: error.message };
-  if (!data.session)
-    return { error: "Check your email to confirm your account, then sign in." };
+  if (!data.session) return { confirmationEmailSent: true };
   redirect("/app/onboarding");
 }
 

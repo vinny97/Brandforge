@@ -14,6 +14,30 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     mode === "login" ? signIn : signUp,
     initialState,
   );
+
+  if (mode === "signup" && state.confirmationEmailSent) {
+    return (
+      <div className="grid gap-4 text-center">
+        <h2 className="text-2xl font-semibold tracking-[-.04em]">
+          Check your email
+        </h2>
+        <p className="text-[#6c6962]">
+          We&apos;ve sent you an email. Check your inbox for the confirmation
+          link to finish creating your account.
+        </p>
+        <p className="text-sm text-[#6c6962]">
+          Already confirmed?{" "}
+          <Link
+            className="font-semibold text-[#171716] underline underline-offset-4"
+            href="/login"
+          >
+            Sign in
+          </Link>
+        </p>
+      </div>
+    );
+  }
+
   return (
     <form action={action} className="grid gap-5">
       {mode === "signup" && (
