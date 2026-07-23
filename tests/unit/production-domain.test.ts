@@ -12,6 +12,7 @@ import {normaliseWebsiteUrl} from "../../lib/brandforge/url-safety.js";
 describe("BrandForge creative domain",()=>{
   it("normalises public onboarding URLs and rejects local or private addresses",()=>{
     expect(normaliseWebsiteUrl("https://Example.com/?utm_source=test")).toBe("https://example.com/");
+    expect(normaliseWebsiteUrl("Example.com")).toBe("https://example.com/");
     expect(()=>normaliseWebsiteUrl("http://127.0.0.1")).toThrow(/private|special-use/i);
     expect(()=>normaliseWebsiteUrl("http://localhost:3000")).toThrow(/local/i);
   });

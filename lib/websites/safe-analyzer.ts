@@ -13,7 +13,16 @@ const MAX_RESPONSE_BYTES = Number(
   process.env.WEBSITE_MAX_RESPONSE_BYTES ?? 5_000_000,
 );
 const MAX_REDIRECTS = Number(process.env.WEBSITE_MAX_REDIRECTS ?? 5);
-const TIMEOUT_MS = Number(process.env.WEBSITE_FETCH_TIMEOUT_MS ?? 15_000);
+const TIMEOUT_MS = Number(process.env.WEBSITE_FETCH_TIMEOUT_MS ?? 20_000);
+
+const BROWSER_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 BrandForge/1.0",
+  Accept:
+    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+  "Accept-Language": "en-GB,en;q=0.9",
+  "Cache-Control": "no-cache",
+};
 
 function isPrivateIp(address: string) {
   const normalised = address.toLowerCase();
@@ -76,16 +85,26 @@ export async function assertSafeWebsiteUrl(rawUrl: string) {
 async function fetchHtml(initialUrl: string) {
   let url = await assertSafeWebsiteUrl(initialUrl);
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
-    const response = await fetch(url, {
-      redirect: "manual",
-      headers: {
-        "User-Agent": "BrandForgeWebsiteAnalyzer/1.0",
-        Accept: "text/html,application/xhtml+xml",
-      },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    }).catch(() => {
-      throw new WebsiteAnalysisError();
-    });
+    let response: Response | undefined;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        response = await fetch(url, {
+          redirect: "manual",
+          headers: BROWSER_HEADERS,
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+        if (response.status < 500) break;
+      } catch {
+        if (attempt === 1)
+          throw new WebsiteAnalysisError(
+            "We could not reach that website. Check the address and try again.",
+          );
+      }
+    }
+    if (!response)
+      throw new WebsiteAnalysisError(
+        "We could not reach that website. Check the address and try again.",
+      );
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("location");
       if (!location || redirects === MAX_REDIRECTS)
@@ -93,7 +112,12 @@ async function fetchHtml(initialUrl: string) {
       url = await assertSafeWebsiteUrl(new URL(location, url).toString());
       continue;
     }
-    if (!response.ok) throw new WebsiteAnalysisError();
+    if (!response.ok)
+      throw new WebsiteAnalysisError(
+        response.status === 403 || response.status === 401
+          ? "That website blocked the scan. Please retry once, or check that the website is publicly accessible."
+          : "We could not read that website. Check the address and try again.",
+      );
     const contentType =
       response.headers.get("content-type")?.toLowerCase() ?? "";
     if (
@@ -199,7 +223,7 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
     const start = await assertSafeWebsiteUrl(url);
     const maximumPages = Math.max(
       1,
-      Math.min(50, Number(process.env.WEBSITE_MAX_PAGES ?? 20)),
+      Math.min(50, Number(process.env.WEBSITE_MAX_PAGES ?? 12)),
     );
     const queue = [{ url: start.toString(), label: "homepage", priority: -1 }];
     const visited = new Set<string>();
@@ -214,6 +238,8 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
     const warnings: string[] = [];
     let siteName: string | undefined;
     let siteDescription: string | undefined;
+    let canonicalOrigin: string | undefined;
+    let canonicalBase = start;
 
     while (queue.length && pages.length < maximumPages) {
       queue.sort((left, right) => left.priority - right.priority);
@@ -223,7 +249,10 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
 
       try {
         const { html, finalUrl } = await fetchHtml(candidate.url);
-        if (finalUrl.origin !== start.origin) continue;
+        if (!canonicalOrigin) {
+          canonicalOrigin = finalUrl.origin;
+          canonicalBase = finalUrl;
+        } else if (finalUrl.origin !== canonicalOrigin) continue;
         const $ = cheerio.load(html);
         const rawStyles = [
           $("style").text(),
@@ -261,10 +290,8 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
               warnings.push(`Invalid structured data on ${finalUrl}`);
             }
           });
-        const bodyText = cleanText(
-          $("main").text() || $("body").text(),
-          120_000,
-        ) ?? "";
+        const bodyText =
+          cleanText($("main").text() || $("body").text(), 30_000) ?? "";
         const pageType = classifyPage(finalUrl.toString(), title);
         const contentHash = createHash("sha256")
           .update(`${title ?? ""}\n${description ?? ""}\n${bodyText}`)
@@ -306,9 +333,7 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
         );
         callsToAction.push(
           ...$("a,button")
-            .map((_, element) =>
-              cleanText($(element).text(), 80),
-            )
+            .map((_, element) => cleanText($(element).text(), 80))
             .get()
             .filter(
               (label): label is string =>
@@ -319,9 +344,7 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
             ),
         );
         const logoSource =
-          $("img[alt*='logo' i], img[class*='logo' i]")
-            .first()
-            .attr("src") ||
+          $("img[alt*='logo' i], img[class*='logo' i]").first().attr("src") ||
           $("meta[property='og:logo']").attr("content") ||
           (pageType === "homepage"
             ? $("meta[property='og:image']").attr("content")
@@ -370,7 +393,7 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
         for (const anchor of $("a[href]").toArray()) {
           const href = $(anchor).attr("href");
           if (!href) continue;
-          const next = safePageUrl(href, start);
+          const next = safePageUrl(href, canonicalBase);
           if (!next || visited.has(next)) continue;
           queue.push({
             url: next,

@@ -54,20 +54,15 @@ const serverEnvironmentSchema = z.object({
     .int()
     .min(1_000)
     .max(120_000)
-    .default(15_000),
-  WEBSITE_MAX_PAGES: z.coerce.number().int().min(1).max(50).default(20),
+    .default(20_000),
+  WEBSITE_MAX_PAGES: z.coerce.number().int().min(1).max(50).default(12),
   WEBSITE_MAX_RESPONSE_BYTES: z.coerce
     .number()
     .int()
     .positive()
     .default(5_000_000),
   WEBSITE_MAX_REDIRECTS: z.coerce.number().int().min(0).max(10).default(5),
-  REMOTION_RENDER_CONCURRENCY: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(4)
-    .default(1),
+  REMOTION_RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
   REMOTION_OUTPUT_CODEC: z.enum(["h264", "h265"]).default("h264"),
   FEATURE_SOCIAL_PUBLISHING: z.enum(["true", "false"]).default("false"),
   FEATURE_AUTOPILOT: z.enum(["true", "false"]).default("true"),

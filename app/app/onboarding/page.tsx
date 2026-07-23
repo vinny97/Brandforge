@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Check, Globe2, Upload } from "lucide-react";
+import { ArrowRight, Check, Upload } from "lucide-react";
 import { requireUser } from "@/lib/auth/require-user";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -16,6 +16,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/form-field";
+import { WebsiteAnalysisProgress } from "@/components/onboarding/website-analysis-progress";
 
 export const metadata: Metadata = { title: "Brand setup" };
 
@@ -42,7 +43,12 @@ const styles = [
 export default async function OnboardingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ brandId?: string; step?: string; analysis?: string }>;
+  searchParams: Promise<{
+    brandId?: string;
+    step?: string;
+    analysis?: string;
+    reason?: string;
+  }>;
 }) {
   const user = await requireUser();
   const params = await searchParams;
@@ -130,13 +136,16 @@ export default async function OnboardingPage({
             <FormField
               label="Website"
               htmlFor="websiteUrl"
-              hint="Optional — manual setup always works"
+              hint="Optional — example.com is enough"
             >
               <Input
                 id="websiteUrl"
                 name="websiteUrl"
-                type="url"
-                placeholder="https://example.com"
+                type="text"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                placeholder="example.com"
               />
             </FormField>
             <Button className="w-fit" size="lg" type="submit">
@@ -146,31 +155,12 @@ export default async function OnboardingPage({
         </Card>
       )}
       {step === "analyse" && brand && (
-        <Card className="p-7 text-center sm:p-12">
-          <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#fff0eb] text-[#ff5c35]">
-            <Globe2 />
-          </div>
-          <h2 className="mt-5 text-3xl font-semibold tracking-[-.045em]">
-            Learn from {String(brand.name)}
-          </h2>
-          <p className="mx-auto mt-3 max-w-lg text-[#6c6962]">
-            We’ll safely read the public page for useful business language.
-            You’ll review every detail before it becomes part of the brand.
-          </p>
-          <div className="mt-7 flex flex-wrap justify-center gap-3">
-            <form action={analyseBrandWebsite.bind(null, String(brand.id))}>
-              <Button size="lg" type="submit">
-                Analyse website
-              </Button>
-            </form>
-            <Link
-              href={`/app/onboarding?brandId=${brand.id}&step=review`}
-              className="inline-flex h-13 items-center rounded-full border border-[#d9d7d0] bg-white px-6 font-semibold"
-            >
-              Continue manually
-            </Link>
-          </div>
-        </Card>
+        <WebsiteAnalysisProgress
+          action={analyseBrandWebsite.bind(null, String(brand.id))}
+          brandId={String(brand.id)}
+          failed={params.analysis === "failed"}
+          reason={params.reason}
+        />
       )}
       {step === "review" && brand && (
         <Card className="p-6 sm:p-9">
@@ -183,9 +173,9 @@ export default async function OnboardingPage({
                 Edit anything that doesn’t sound or feel like the business.
               </p>
             </div>
-            {params.analysis === "failed" && (
-              <span className="rounded-full bg-[#fff1ed] px-3 py-1.5 text-xs font-semibold text-[#a53b23]">
-                Website import unavailable — manual setup is ready
+            {params.analysis === "partial" && (
+              <span className="rounded-full bg-[#fff8e7] px-3 py-1.5 text-xs font-semibold text-[#8a6417]">
+                Website details imported — please review highlighted gaps
               </span>
             )}
           </div>
@@ -204,7 +194,10 @@ export default async function OnboardingPage({
                 <Input
                   id="websiteUrl"
                   name="websiteUrl"
-                  type="url"
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   defaultValue={String(brand.website_url || "")}
                 />
               </FormField>

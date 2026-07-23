@@ -6,11 +6,13 @@ const trackingParameters = new Set(["utm_source","utm_medium","utm_campaign","ut
 const credentialParameters = /^(?:sid|session|sessionid|phpsessid|jsessionid|token)$/i;
 
 export function normaliseWebsiteUrl(input: string) {
+  const candidate = input.trim();
+  const withProtocol = candidate && !/^[a-z][a-z\d+.-]*:\/\//i.test(candidate) ? `https://${candidate}` : candidate;
   let url: URL;
   try {
-    url = new URL(input);
+    url = new URL(withProtocol);
   } catch {
-    throw new BrandForgeError("unsafe_url", "Invalid website URL.", false, "Enter a complete public website URL, including https://.");
+    throw new BrandForgeError("unsafe_url", "Invalid website URL.", false, "Enter a public website address, such as example.com.");
   }
   if (!["http:","https:"].includes(url.protocol)) throw new BrandForgeError("unsafe_url", "Unsupported website protocol.", false, "Only public HTTP and HTTPS websites can be studied.");
   if (url.username || url.password) throw new BrandForgeError("unsafe_url", "Embedded URL credentials are not allowed.", false, "Remove credentials from the website URL.");
