@@ -1,18 +1,56 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import "./globals.css";
 import { productConfig } from "@/lib/config/product";
 
-export const metadata: Metadata = {
-  title: {
-    default: productConfig.name,
-    template: `%s · ${productConfig.name}`,
-  },
-  description: productConfig.description,
-  icons: {
-    icon: "/favicon.svg",
-    shortcut: "/favicon.svg",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const requestHeaders = await headers();
+  const forwardedHost = requestHeaders.get("x-forwarded-host");
+  const host = forwardedHost ?? requestHeaders.get("host");
+  const forwardedProtocol = requestHeaders.get("x-forwarded-proto");
+  const protocol =
+    forwardedProtocol ?? (host?.includes("localhost") ? "http" : "https");
+  const fallbackOrigin =
+    process.env.NEXT_PUBLIC_APP_URL ??
+    process.env.RENDER_EXTERNAL_URL ??
+    "https://brandforge-q23p.onrender.com";
+  const origin = host ? `${protocol}://${host}` : fallbackOrigin;
+  const previewImage = new URL("/og.png", origin).toString();
+
+  return {
+    metadataBase: new URL(origin),
+    title: {
+      default: "BrandForge · 7 days of content, ready to go",
+      template: `%s · ${productConfig.name}`,
+    },
+    description: productConfig.description,
+    icons: {
+      icon: "/favicon.svg",
+      shortcut: "/favicon.svg",
+    },
+    openGraph: {
+      type: "website",
+      siteName: productConfig.name,
+      title: "7 days of content. Ready to go.",
+      description: productConfig.description,
+      url: origin,
+      images: [
+        {
+          url: previewImage,
+          width: 1200,
+          height: 630,
+          alt: "BrandForge seven-day social content calendar",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: "7 days of content. Ready to go.",
+      description: productConfig.description,
+      images: [previewImage],
+    },
+  };
+}
 
 export default function RootLayout({
   children,

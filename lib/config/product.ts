@@ -1,8 +1,8 @@
 export const productConfig = {
   name: "BrandForge",
-  tagline: "Your AI Creative Employee.",
+  tagline: "Your next seven days of content, handled.",
   description:
-    "A creative workspace that learns your business and turns clear briefs into polished, on-brand marketing.",
+    "BrandForge creates your posts, writes the captions and fills your content calendar—so you can run the business while your content keeps moving.",
 } as const;
 
 export const appNavigation = [
