@@ -5,7 +5,12 @@ import { Card } from "@/components/ui/card";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const params = await searchParams;
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
       <section className="flex flex-col bg-[#f6f5f0] p-6 sm:p-10">
@@ -19,6 +24,15 @@ export default function LoginPage() {
             Sign in to brief BrandForge and continue your latest work.
           </p>
           <Card className="mt-8 p-6 sm:p-8">
+            {params.error === "confirmation_failed" && (
+              <p
+                role="alert"
+                className="mb-5 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]"
+              >
+                That confirmation link has expired. Please sign in or request a
+                new confirmation email.
+              </p>
+            )}
             <AuthForm mode="login" />
           </Card>
         </div>
