@@ -4,7 +4,7 @@ export const productConfig = {
     process.env.NEXT_PUBLIC_APP_URL ?? "https://brandforge-q23p.onrender.com",
   tagline: "Your next seven days of content, handled.",
   description:
-    "BrandForge creates your posts, writes the captions and fills your content calendar—so you can run the business while your content keeps moving.",
+    "BrandForge creates a complete week of Instagram and TikTok content around your business, ready to review, schedule and publish.",
 } as const;
 
 export const appNavigation = [

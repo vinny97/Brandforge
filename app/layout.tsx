@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     metadataBase: new URL(origin),
     title: {
-      default: "BrandForge · 7 days of content, ready to go",
+      default: "BrandForge · Your next 7 social posts, ready",
       template: `%s · ${productConfig.name}`,
     },
     description: productConfig.description,
@@ -34,7 +34,7 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       type: "website",
       siteName: productConfig.name,
-      title: "7 days of content. Ready to go.",
+      title: "Your next 7 social posts, ready",
       description: productConfig.description,
       url: origin,
       images: [
@@ -48,7 +48,7 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     twitter: {
       card: "summary_large_image",
-      title: "7 days of content. Ready to go.",
+      title: "Your next 7 social posts, ready",
       description: productConfig.description,
       images: [previewImage],
     },
