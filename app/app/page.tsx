@@ -103,6 +103,15 @@ export default async function AppHome({
           publishing time.
         </div>
       )}
+      {params.setup === "starter-posts" && (
+        <div
+          role="status"
+          className="mb-6 rounded-2xl border border-[#d7e8db] bg-[#eff8f1] px-5 py-4 text-sm text-[#265f39]"
+        >
+          Your first 3 posts are being created and are now on the calendar for
+          the next 3 days. You can review each one before it publishes.
+        </div>
+      )}
       {approvals.length > 0 && (
         <div className="mb-6 flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#efd6ae] bg-[#fff8e8] px-5 py-4 sm:flex-row sm:items-center">
           <div className="flex min-w-0 items-start gap-3 sm:items-center">

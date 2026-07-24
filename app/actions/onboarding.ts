@@ -13,6 +13,10 @@ import { SafeHtmlWebsiteAnalyzer } from "@/lib/websites/safe-analyzer";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import { getServerEnvironment } from "@/lib/config/env";
 import { scheduleDaysForFrequency } from "@/lib/content/post-service";
+import {
+  formatDateKey,
+  zonedDateTimeToUtc,
+} from "@/lib/content/scheduling";
 import { getCreativeIntelligenceProvider } from "@/lib/brandforge/provider-registry";
 import { normaliseWebsiteUrl } from "@/lib/brandforge/url-safety";
 import type { BrandProfile } from "@/lib/brandforge/domain";
@@ -737,5 +741,246 @@ export async function confirmBrand(brandId: string, formData: FormData) {
       code: expandedStatusError.code,
     });
   revalidatePath("/app");
-  redirect(autopilotEnabled ? "/app?setup=autopilot" : "/app?setup=complete");
+  redirect(
+    `/app/onboarding?brandId=${brandId}&step=instagram${
+      autopilotEnabled ? "&autopilot=enabled" : ""
+    }`,
+  );
+}
+
+export async function createStarterPosts(brandId: string) {
+  const user = await requireUser();
+  const admin = createSupabaseAdminClient();
+  const { data: brand, error: brandError } = await admin
+    .from("brands")
+    .select(
+      "id,workspace_id,name,short_description,target_audience,default_call_to_action,onboarding_status",
+    )
+    .eq("id", brandId)
+    .single();
+  if (brandError) throw brandError;
+  await requireWorkspaceAccess(user.id, brand.workspace_id, [
+    "OWNER",
+    "ADMIN",
+    "EDITOR",
+  ]);
+  if (brand.onboarding_status !== "COMPLETE")
+    throw new Error("Confirm the brand profile before creating posts.");
+
+  const [{ data: connection, error: connectionError }, { data: settings }] =
+    await Promise.all([
+      admin
+        .from("social_connections")
+        .select("id")
+        .eq("workspace_id", brand.workspace_id)
+        .eq("provider", "INSTAGRAM")
+        .eq("status", "ACTIVE")
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      admin
+        .from("workspace_settings")
+        .select("approval_required,default_post_time,timezone")
+        .eq("workspace_id", brand.workspace_id)
+        .maybeSingle(),
+    ]);
+  if (connectionError) throw connectionError;
+  if (!connection)
+    throw new Error("Connect Instagram before creating your starter posts.");
+
+  const timezone = settings?.timezone ?? "Europe/London";
+  const defaultPostTime = String(settings?.default_post_time ?? "09:00").slice(
+    0,
+    5,
+  );
+  const today = formatDateKey(new Date(), timezone);
+  const todayCursor = new Date(`${today}T12:00:00Z`);
+  const audience =
+    String(brand.target_audience || "your customers").slice(0, 240) ||
+    "your customers";
+  const summary =
+    String(brand.short_description || brand.name).slice(0, 400) || brand.name;
+  const callToAction =
+    String(brand.default_call_to_action || "Learn more").slice(0, 40) ||
+    "Learn more";
+  const plans = [
+    {
+      title: `Meet ${brand.name}`,
+      objective: "Introduce the brand",
+      offer: `Introduce ${brand.name} and clearly explain: ${summary}`,
+      headline: `Meet ${brand.name}`,
+      templateFamily: "bold-headline",
+    },
+    {
+      title: `Made for ${audience}`,
+      objective: "Connect with the target audience",
+      offer: `Show how ${brand.name} helps ${audience}.`,
+      headline: `Made for ${audience}`,
+      templateFamily: "educational-tip",
+    },
+    {
+      title: `Why choose ${brand.name}`,
+      objective: "Build trust and consideration",
+      offer: `Explain what makes ${brand.name} useful and worth choosing.`,
+      headline: `Why choose ${brand.name}`,
+      templateFamily: "product-spotlight",
+    },
+  ] as const;
+
+  for (const [index, plan] of plans.entries()) {
+    const localDate = new Date(todayCursor);
+    localDate.setUTCDate(localDate.getUTCDate() + index + 1);
+    const dateKey = localDate.toISOString().slice(0, 10);
+    const scheduledFor = zonedDateTimeToUtc(
+      `${dateKey}T${defaultPostTime}`,
+      timezone,
+    ).toISOString();
+    const idempotencyKey = `onboarding-starter:${brand.id}:${dateKey}`;
+    const { data: existingPost, error: existingPostError } = await admin
+      .from("social_posts")
+      .select("project_id")
+      .eq("idempotency_key", idempotencyKey)
+      .maybeSingle();
+    if (existingPostError) throw existingPostError;
+    if (existingPost) {
+      const { data: existingJob, error: existingJobError } = await admin
+        .from("generation_jobs")
+        .select("id")
+        .eq("idempotency_key", idempotencyKey)
+        .maybeSingle();
+      if (existingJobError) throw existingJobError;
+      if (!existingJob) {
+        const { error: repairJobError } = await admin
+          .from("generation_jobs")
+          .insert({
+            workspace_id: brand.workspace_id,
+            brand_id: brand.id,
+            project_id: existingPost.project_id,
+            job_type: "CREATIVE_PLANNING",
+            status: "QUEUED",
+            idempotency_key: idempotencyKey,
+            input_payload: { userId: user.id, mode: "INITIAL" },
+            next_attempt_at: new Date().toISOString(),
+          });
+        if (repairJobError && repairJobError.code !== "23505")
+          throw repairJobError;
+      }
+      continue;
+    }
+
+    const { data: project, error: projectError } = await admin
+      .from("creative_projects")
+      .insert({
+        workspace_id: brand.workspace_id,
+        brand_id: brand.id,
+        title: plan.title.slice(0, 160),
+        objective: plan.objective,
+        offer: plan.offer.slice(0, 500),
+        audience_override: audience,
+        additional_instructions:
+          "Create a polished introductory Instagram post for the new content calendar.",
+        output_format: "INSTAGRAM_PORTRAIT",
+        creative_type: "IMAGE_POST",
+        platform: "INSTAGRAM",
+        status: "QUEUED",
+        scheduled_at: scheduledFor,
+        content_fingerprint: idempotencyKey,
+        created_by_user_id: user.id,
+      })
+      .select("id")
+      .single();
+    if (projectError) throw projectError;
+
+    const headline = plan.headline.slice(0, 90);
+    const placeholderCaption =
+      `BrandForge is creating “${plan.title}” for ${brand.name}. It will be ready for review shortly.`.slice(
+        0,
+        2_200,
+      );
+    const creativeBrief = {
+      objective: plan.objective,
+      intendedAudience: audience.slice(0, 300),
+      headline,
+      supportingCopy: null,
+      callToAction,
+      caption: placeholderCaption,
+      hashtags: [],
+      visualConcept: `An on-brand editorial post for ${brand.name}.`,
+      imageSubject: `${brand.name} brand story`,
+      compositionDirection:
+        "Clear mobile-first composition with readable branded typography.",
+      imagePrompt: `Create a polished Instagram image for ${brand.name}, aligned with its established visual identity.`,
+      exclusions: [],
+      templateFamily: plan.templateFamily,
+    };
+    const { data: version, error: versionError } = await admin
+      .from("creative_versions")
+      .insert({
+        project_id: project.id,
+        version_number: 1,
+        change_type: "INITIAL_PLACEHOLDER",
+        headline,
+        supporting_copy: null,
+        call_to_action: callToAction,
+        caption: placeholderCaption,
+        hashtags: [],
+        creative_brief: creativeBrief,
+        template_key: plan.templateFamily,
+        render_options: {
+          logoVisible: true,
+          textAlignment: "left",
+          focalPosition: "center",
+        },
+        generation_metadata: { starterPlaceholder: true },
+        created_by_user_id: user.id,
+      })
+      .select("id")
+      .single();
+    if (versionError) {
+      await admin.from("creative_projects").delete().eq("id", project.id);
+      throw versionError;
+    }
+
+    const { error: postError } = await admin.from("social_posts").insert({
+      workspace_id: brand.workspace_id,
+      project_id: project.id,
+      version_id: version.id,
+      connection_id: connection.id,
+      status:
+        settings?.approval_required === false ? "SCHEDULED" : "NEEDS_APPROVAL",
+      caption: placeholderCaption,
+      hashtags: [],
+      scheduled_for: scheduledFor,
+      is_autopilot: true,
+      idempotency_key: idempotencyKey,
+      metadata: {
+        starterPost: true,
+        starterDay: index + 1,
+        generationStatus: "QUEUED",
+      },
+      created_by_user_id: user.id,
+    });
+    if (postError) {
+      await admin.from("creative_projects").delete().eq("id", project.id);
+      if (postError.code === "23505") continue;
+      throw postError;
+    }
+
+    const { error: jobError } = await admin.from("generation_jobs").insert({
+      workspace_id: brand.workspace_id,
+      brand_id: brand.id,
+      project_id: project.id,
+      job_type: "CREATIVE_PLANNING",
+      status: "QUEUED",
+      idempotency_key: idempotencyKey,
+      input_payload: { userId: user.id, mode: "INITIAL" },
+      next_attempt_at: new Date().toISOString(),
+    });
+    if (jobError && jobError.code !== "23505") throw jobError;
+  }
+
+  revalidatePath("/app");
+  revalidatePath("/app/calendar");
+  revalidatePath("/app/library");
+  redirect("/app?setup=starter-posts");
 }

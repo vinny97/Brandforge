@@ -20,11 +20,22 @@ export default async function AuthenticatedLayout({
         .eq("workspace_id", membership.workspace_id)
         .eq("onboarding_status", "COMPLETE")
     : { count: 0 };
+  const { count: activeInstagramCount } = membership
+    ? await createSupabaseAdminClient()
+        .from("social_connections")
+        .select("id", { count: "exact", head: true })
+        .eq("workspace_id", membership.workspace_id)
+        .eq("provider", "INSTAGRAM")
+        .eq("status", "ACTIVE")
+    : { count: 0 };
+  const hasCompletedSetup = Boolean(
+    confirmedBrandCount && activeInstagramCount,
+  );
   return (
     <AppShell
       workspaceName={workspace?.name}
       userEmail={user.email}
-      hasConfirmedBrand={Boolean(confirmedBrandCount)}
+      hasConfirmedBrand={hasCompletedSetup}
     >
       {children}
     </AppShell>

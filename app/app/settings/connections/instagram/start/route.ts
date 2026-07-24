@@ -11,6 +11,9 @@ import { getPublicOrigin } from "@/lib/http/public-origin";
 
 export async function POST(request: NextRequest) {
   const user = await requireUser();
+  const onboardingReturn =
+    request.nextUrl.searchParams.get("returnTo") === "onboarding";
+  const onboardingBrandId = request.nextUrl.searchParams.get("brandId");
   const membership = await getCurrentWorkspace(user.id);
   if (!membership)
     return NextResponse.redirect(
@@ -44,6 +47,18 @@ export async function POST(request: NextRequest) {
       getPublicOrigin(request),
     );
     callbackUrl.searchParams.set("state", state);
+    if (onboardingReturn && onboardingBrandId) {
+      const { data: onboardingBrand } = await admin
+        .from("brands")
+        .select("id")
+        .eq("id", onboardingBrandId)
+        .eq("workspace_id", membership.workspace_id)
+        .maybeSingle();
+      if (onboardingBrand) {
+        callbackUrl.searchParams.set("returnTo", "onboarding");
+        callbackUrl.searchParams.set("brandId", onboardingBrand.id);
+      }
+    }
     const result =
       await new ComposioSocialConnectionService().createInstagramConnectionLink(
         {
@@ -65,8 +80,12 @@ export async function POST(request: NextRequest) {
       .from("social_connections")
       .update({ status: "FAILED" })
       .eq("id", connection.id);
+    const failedPath =
+      onboardingReturn && onboardingBrandId
+        ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=instagram&instagram=failed`
+        : "/app/settings?instagram=failed";
     return NextResponse.redirect(
-      new URL("/app/settings?instagram=failed", getPublicOrigin(request)),
+      new URL(failedPath, getPublicOrigin(request)),
       303,
     );
   }

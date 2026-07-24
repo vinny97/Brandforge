@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Check, Upload } from "lucide-react";
+import { ArrowRight, Camera, Check, Upload } from "lucide-react";
 import { requireUser } from "@/lib/auth/require-user";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   analyseBrandWebsite,
   confirmBrand,
+  createStarterPosts,
   createWorkspaceAndBrand,
   saveBrandProfile,
   uploadBrandLogo,
@@ -53,12 +54,18 @@ export default async function OnboardingPage({
     upload?: string;
     logo?: string;
     confirm?: string;
+    instagram?: string;
+    autopilot?: string;
   }>;
 }) {
   const user = await requireUser();
   const params = await searchParams;
   const step = params.step || "workspace";
   let brand: Record<string, unknown> | null = null;
+  let instagramConnection: {
+    account_name?: string | null;
+    status: string;
+  } | null = null;
   if (params.brandId) {
     const result = await createSupabaseAdminClient()
       .from("brands")
@@ -72,8 +79,26 @@ export default async function OnboardingPage({
       "EDITOR",
     ]);
     brand = result.data;
+    const connectionResult = await createSupabaseAdminClient()
+      .from("social_connections")
+      .select("account_name,status")
+      .eq("workspace_id", result.data.workspace_id)
+      .eq("provider", "INSTAGRAM")
+      .eq("status", "ACTIVE")
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    instagramConnection = connectionResult.data;
   }
-  const steps = ["Workspace", "Website", "Brand review", "Assets", "Confirm"];
+  const steps = [
+    "Workspace",
+    "Website",
+    "Brand review",
+    "Assets",
+    "Confirm",
+    "Instagram",
+    "Complete",
+  ];
   const activeIndex =
     step === "workspace"
       ? 0
@@ -83,7 +108,11 @@ export default async function OnboardingPage({
           ? 2
           : step === "assets"
             ? 3
-            : 4;
+            : step === "confirm"
+              ? 4
+              : step === "instagram"
+                ? 5
+                : 6;
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -97,7 +126,7 @@ export default async function OnboardingPage({
           every future creative needs.
         </p>
       </div>
-      <ol className="mb-8 grid grid-cols-5 gap-2" aria-label="Setup progress">
+      <ol className="mb-8 grid grid-cols-7 gap-2" aria-label="Setup progress">
         {steps.map((label, index) => (
           <li key={label} className="min-w-0">
             <div
@@ -588,6 +617,125 @@ export default async function OnboardingPage({
                 pendingLabel="Confirming brand…"
               />
             </form>
+          </div>
+        </Card>
+      )}
+      {step === "instagram" && brand && (
+        <Card className="overflow-hidden">
+          <div className="bg-gradient-to-br from-[#6f3cff] via-[#c13584] to-[#f77737] p-8 text-white sm:p-11">
+            <span className="grid size-14 place-items-center rounded-2xl bg-white/18 backdrop-blur">
+              <Camera size={30} />
+            </span>
+            <p className="mt-7 text-sm font-bold uppercase tracking-[.15em] text-white/75">
+              Final setup step
+            </p>
+            <h2 className="mt-2 max-w-2xl text-4xl font-semibold tracking-[-.05em]">
+              Connect Instagram so BrandForge can publish for you.
+            </h2>
+            <p className="mt-4 max-w-2xl leading-7 text-white/80">
+              Connect the professional Instagram account you want BrandForge to
+              schedule and publish approved posts to. Your Instagram password is
+              never stored by BrandForge.
+            </p>
+          </div>
+          <div className="p-7 sm:p-10">
+            {params.instagram === "failed" && (
+              <p
+                role="alert"
+                className="mb-6 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
+              >
+                Instagram could not be connected. Please try again and ensure
+                you choose a Business or Creator account.
+              </p>
+            )}
+            {instagramConnection ? (
+              <div className="flex flex-col gap-5 rounded-2xl border border-[#cfe8d4] bg-[#f2faf4] p-6 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-semibold text-[#276738]">
+                    Instagram connected
+                  </p>
+                  <p className="mt-1 text-sm text-[#55735d]">
+                    {instagramConnection.account_name
+                      ? `@${instagramConnection.account_name.replace(/^@/, "")}`
+                      : "Professional account verified"}
+                  </p>
+                </div>
+                <Link
+                  href={`/app/onboarding?brandId=${brand.id}&step=complete&instagram=active`}
+                  className="inline-flex h-12 items-center justify-center rounded-full bg-[#171716] px-6 font-semibold text-white"
+                >
+                  Finish setup <ArrowRight className="ml-2" size={18} />
+                </Link>
+              </div>
+            ) : (
+              <form
+                action={`/app/settings/connections/instagram/start?returnTo=onboarding&brandId=${brand.id}`}
+                method="post"
+              >
+                <Button size="lg" type="submit">
+                  <Camera size={18} /> Connect Instagram
+                </Button>
+              </form>
+            )}
+            <p className="mt-5 text-sm leading-6 text-[#77736b]">
+              Instagram publishing requires a professional Business or Creator
+              account connected to a Facebook Page.
+            </p>
+          </div>
+        </Card>
+      )}
+      {step === "complete" && brand && instagramConnection && (
+        <Card className="overflow-hidden text-center">
+          <div className="bg-[#171716] px-7 py-14 text-white sm:px-12">
+            <span className="mx-auto grid size-16 place-items-center rounded-full bg-[#cbffb8] text-[#225b18]">
+              <Check size={32} strokeWidth={2.5} />
+            </span>
+            <p className="mt-7 text-sm font-bold uppercase tracking-[.16em] text-[#cbffb8]">
+              Setup complete
+            </p>
+            <h2 className="mx-auto mt-3 max-w-2xl text-4xl font-semibold tracking-[-.055em] sm:text-5xl">
+              You’re all set up and ready to go.
+            </h2>
+            <p className="mx-auto mt-4 max-w-xl leading-7 text-white/65">
+              BrandForge knows the brand and is connected to Instagram. You can
+              now create, approve, schedule and publish content from one place.
+            </p>
+          </div>
+          <div className="grid gap-5 p-7 sm:grid-cols-2 sm:p-10">
+            <div className="rounded-2xl bg-[#f5f4ef] p-6 text-left">
+              <p className="text-xs font-bold uppercase tracking-[.14em] text-[#77736b]">
+                Brand
+              </p>
+              <p className="mt-2 text-lg font-semibold">{String(brand.name)}</p>
+              <p className="mt-1 text-sm text-[#6c6962]">Profile confirmed</p>
+            </div>
+            <div className="rounded-2xl bg-[#f5f4ef] p-6 text-left">
+              <p className="text-xs font-bold uppercase tracking-[.14em] text-[#77736b]">
+                Instagram
+              </p>
+              <p className="mt-2 text-lg font-semibold">
+                {instagramConnection.account_name
+                  ? `@${instagramConnection.account_name.replace(/^@/, "")}`
+                  : "Connected"}
+              </p>
+              <p className="mt-1 text-sm text-[#6c6962]">
+                Ready for approved publishing
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap justify-center gap-3 px-7 pb-10">
+            <form action={createStarterPosts.bind(null, String(brand.id))}>
+              <OnboardingSubmitButton
+                label="Let’s create posts"
+                pendingLabel="Creating your first 3 posts…"
+              />
+            </form>
+            <Link
+              href="/app?setup=complete"
+              className="inline-flex h-13 items-center rounded-full border border-[#d9d7d0] bg-white px-7 font-semibold"
+            >
+              Go to dashboard
+            </Link>
           </div>
         </Card>
       )}

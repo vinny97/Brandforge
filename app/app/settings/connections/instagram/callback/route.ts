@@ -8,10 +8,19 @@ import { getPublicOrigin } from "@/lib/http/public-origin";
 
 export async function GET(request: NextRequest) {
   const user = await requireUser();
+  const onboardingReturn =
+    request.nextUrl.searchParams.get("returnTo") === "onboarding";
+  const onboardingBrandId = request.nextUrl.searchParams.get("brandId");
+  const resultPath = (status: string) =>
+    onboardingReturn && onboardingBrandId
+      ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=${
+          status === "active" ? "complete" : "instagram"
+        }&instagram=${encodeURIComponent(status)}`
+      : `/app/settings?instagram=${encodeURIComponent(status)}`;
   const state = request.nextUrl.searchParams.get("state");
   if (!state || state.length > 100)
     return NextResponse.redirect(
-      new URL("/app/settings?instagram=invalid", getPublicOrigin(request)),
+      new URL(resultPath("invalid"), getPublicOrigin(request)),
     );
   const stateHash = createHash("sha256").update(state).digest("hex");
   const admin = createSupabaseAdminClient();
@@ -32,7 +41,7 @@ export async function GET(request: NextRequest) {
     )
   ) {
     return NextResponse.redirect(
-      new URL("/app/settings?instagram=invalid", getPublicOrigin(request)),
+      new URL(resultPath("invalid"), getPublicOrigin(request)),
     );
   }
   await requireWorkspaceAccess(user.id, connection.workspace_id, [
@@ -41,7 +50,7 @@ export async function GET(request: NextRequest) {
   ]);
   if (!connection.composio_connected_account_id) {
     return NextResponse.redirect(
-      new URL("/app/settings?instagram=failed", getPublicOrigin(request)),
+      new URL(resultPath("failed"), getPublicOrigin(request)),
     );
   }
 
@@ -65,7 +74,7 @@ export async function GET(request: NextRequest) {
       .eq("id", connection.id);
     return NextResponse.redirect(
       new URL(
-        `/app/settings?instagram=${verified.status.toLowerCase()}`,
+        resultPath(verified.status.toLowerCase()),
         getPublicOrigin(request),
       ),
     );
@@ -79,7 +88,7 @@ export async function GET(request: NextRequest) {
       .update({ status: "FAILED" })
       .eq("id", connection.id);
     return NextResponse.redirect(
-      new URL("/app/settings?instagram=failed", getPublicOrigin(request)),
+      new URL(resultPath("failed"), getPublicOrigin(request)),
     );
   }
 }
