@@ -2,7 +2,6 @@
 
 import { useActionState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { signIn, signUp, type AuthActionState } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,8 +9,13 @@ import { FormField } from "@/components/ui/form-field";
 
 const initialState: AuthActionState = {};
 
-export function AuthForm({ mode }: { mode: "login" | "signup" }) {
-  const searchParams = useSearchParams();
+export function AuthForm({
+  mode,
+  nextPath = "",
+}: {
+  mode: "login" | "signup";
+  nextPath?: string;
+}) {
   const [state, action, pending] = useActionState(
     mode === "login" ? signIn : signUp,
     initialState,
@@ -43,7 +47,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   return (
     <form action={action} className="grid gap-5">
       {mode === "login" && (
-        <input type="hidden" name="next" value={searchParams.get("next") ?? ""} />
+        <input type="hidden" name="next" value={nextPath} />
       )}
       {mode === "signup" && (
         <FormField label="Your name" htmlFor="displayName">

@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Sign in" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+    searchParams: Promise<{ error?: string; next?: string }>;
 }) {
   const params = await searchParams;
   return (
@@ -33,7 +33,7 @@ export default async function LoginPage({
                 new confirmation email.
               </p>
             )}
-            <AuthForm mode="login" />
+            <AuthForm mode="login" nextPath={params.next ?? ""} />
           </Card>
         </div>
       </section>
