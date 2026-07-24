@@ -39,7 +39,13 @@ function isActive(pathname: string, href: string) {
   return pathname.startsWith(href);
 }
 
-export function AppNavigation({ mobile = false }: { mobile?: boolean }) {
+export function AppNavigation({
+  mobile = false,
+  hasConfirmedBrand,
+}: {
+  mobile?: boolean;
+  hasConfirmedBrand: boolean;
+}) {
   const pathname = usePathname();
   if (mobile)
     return (
@@ -47,7 +53,11 @@ export function AppNavigation({ mobile = false }: { mobile?: boolean }) {
         {appNavigation.slice(0, 5).map((item) => (
           <Link
             key={item.href}
-            href={item.href}
+            href={
+              item.href === "/app/create" && !hasConfirmedBrand
+                ? "/app/onboarding"
+                : item.href
+            }
             className={`shrink-0 rounded-full px-3 py-2 text-xs font-semibold ${isActive(pathname, item.href) ? "bg-[#171716] text-white" : "text-[#64615a]"}`}
           >
             {item.label}
@@ -72,7 +82,11 @@ export function AppNavigation({ mobile = false }: { mobile?: boolean }) {
                 return (
                   <Link
                     key={item.href}
-                    href={item.href}
+                    href={
+                      item.href === "/app/create" && !hasConfirmedBrand
+                        ? "/app/onboarding"
+                        : item.href
+                    }
                     className={`relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${active ? "bg-[#20202a] text-white shadow-[0_8px_18px_rgba(31,29,40,.16)]" : "text-[#74707d] hover:bg-white hover:text-[#201f29]"}`}
                   >
                     {active && (

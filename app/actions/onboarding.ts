@@ -16,6 +16,11 @@ import { scheduleDaysForFrequency } from "@/lib/content/post-service";
 import { getCreativeIntelligenceProvider } from "@/lib/brandforge/provider-registry";
 import { normaliseWebsiteUrl } from "@/lib/brandforge/url-safety";
 import type { BrandProfile } from "@/lib/brandforge/domain";
+import {
+  chooseTargetAudience,
+  conciseIndustry,
+  oneLineSummary,
+} from "@/lib/websites/profile-heuristics";
 
 function slugify(value: string) {
   return (
@@ -33,6 +38,17 @@ function listFromForm(value: FormDataEntryValue | null) {
     .split(/[\n,]+/)
     .map((item) => item.trim())
     .filter(Boolean);
+}
+
+function textFromForm(
+  formData: FormData,
+  key: string,
+  maximumLength: number,
+) {
+  return String(formData.get(key) ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maximumLength);
 }
 
 function websiteFromForm(value: FormDataEntryValue | null) {
@@ -61,10 +77,11 @@ function fallbackBrandProfile(
   const summary =
     result.description ||
     `Public information collected from ${String(brand.name)}'s website.`;
+  const evidence = result.pages.map((page) => page.bodyText).join("\n");
   return {
     name: result.name || String(brand.name),
-    industry: result.industryClues[0] || null,
-    shortDescription: summary.slice(0, 500),
+    industry: conciseIndustry(null, evidence),
+    shortDescription: oneLineSummary(summary),
     longDescription: summary.slice(0, 4_000),
     mission: null,
     valueProposition: null,
@@ -253,21 +270,29 @@ export async function analyseBrandWebsite(brandId: string) {
       profile = fallbackBrandProfile(brand, result, savedSources);
     }
 
+    const evidence = result.pages.map((page) => page.bodyText).join("\n");
     const targetAudience =
-      profile.audiences
-        .slice(0, 3)
-        .map((audience) => audience.description)
-        .join("\n\n") ||
+      chooseTargetAudience(
+        profile.audiences
+          .slice(0, 3)
+          .map((audience) => audience.description),
+        result.audienceClues,
+      ) ||
       brand.target_audience ||
-      `People interested in ${profile.shortDescription || brand.name}.`;
+      "Please confirm the primary customer audience.";
+    const shortDescription =
+      oneLineSummary(
+        profile.shortDescription ||
+          result.description ||
+          brand.short_description,
+      ) || `${brand.name} business profile`;
     const coreProfile = {
       name: profile.name || result.name || brand.name,
-      industry: profile.industry || result.industryClues[0] || brand.industry,
-      short_description:
-        profile.shortDescription ||
-        result.description ||
-        brand.short_description ||
-        `${brand.name} business profile`,
+      industry:
+        conciseIndustry(profile.industry, evidence) ||
+        conciseIndustry(result.industryClues[0], evidence) ||
+        brand.industry,
+      short_description: shortDescription,
       detailed_description:
         profile.longDescription ||
         result.description ||
@@ -284,19 +309,24 @@ export async function analyseBrandWebsite(brandId: string) {
         brand.visual_style ||
         "Based on the current website presentation",
       primary_colour:
-        profile.visual.colours[0] ||
         result.prominentColours[0] ||
+        profile.visual.colours[0] ||
         brand.primary_colour,
       secondary_colour:
-        profile.visual.colours[1] ||
         result.prominentColours[1] ||
+        profile.visual.colours[1] ||
         brand.secondary_colour,
       accent_colour:
-        profile.visual.colours[2] ||
         result.prominentColours[2] ||
+        profile.visual.colours[2] ||
         brand.accent_colour,
       default_call_to_action:
-        result.callsToAction[0] || brand.default_call_to_action || "Learn more",
+        oneLineSummary(
+          result.callsToAction[0] ||
+            brand.default_call_to_action ||
+            "Learn more",
+          60,
+        ) || "Learn more",
       onboarding_status: "REVIEW_REQUIRED",
     };
     const { error: expandedBrandError } = await admin
@@ -486,27 +516,42 @@ export async function analyseBrandWebsite(brandId: string) {
 
 export async function saveBrandProfile(formData: FormData) {
   const user = await requireUser();
+  const brandId = String(formData.get("brandId") ?? "");
   const parsed = brandProfileInputSchema.safeParse({
-    brandId: formData.get("brandId"),
-    name: formData.get("name"),
+    brandId,
+    name: textFromForm(formData, "name", 120),
     websiteUrl: websiteFromForm(formData.get("websiteUrl")),
-    industry: formData.get("industry"),
-    shortDescription: formData.get("shortDescription"),
-    detailedDescription: formData.get("detailedDescription"),
-    targetAudience: formData.get("targetAudience"),
-    brandVoice: formData.get("brandVoice"),
-    visualStyle: formData.get("visualStyle"),
-    primaryColour: formData.get("primaryColour"),
-    secondaryColour: formData.get("secondaryColour"),
-    accentColour: formData.get("accentColour"),
-    defaultCallToAction: formData.get("defaultCallToAction"),
-    brandGuidelines: formData.get("brandGuidelines"),
-    requiredPhrases: listFromForm(formData.get("requiredPhrases")),
-    prohibitedWords: listFromForm(formData.get("prohibitedWords")),
+    industry: textFromForm(formData, "industry", 120),
+    shortDescription: textFromForm(formData, "shortDescription", 240),
+    detailedDescription: String(
+      formData.get("detailedDescription") ?? "",
+    ).trim().slice(0, 2_000),
+    targetAudience: String(formData.get("targetAudience") ?? "")
+      .trim()
+      .slice(0, 600),
+    brandVoice: textFromForm(formData, "brandVoice", 120),
+    visualStyle: textFromForm(formData, "visualStyle", 120),
+    primaryColour: textFromForm(formData, "primaryColour", 7),
+    secondaryColour: textFromForm(formData, "secondaryColour", 7),
+    accentColour: textFromForm(formData, "accentColour", 7),
+    defaultCallToAction: textFromForm(
+      formData,
+      "defaultCallToAction",
+      60,
+    ),
+    brandGuidelines: String(formData.get("brandGuidelines") ?? "")
+      .trim()
+      .slice(0, 3_000),
+    requiredPhrases: listFromForm(formData.get("requiredPhrases"))
+      .slice(0, 30)
+      .map((value) => value.slice(0, 120)),
+    prohibitedWords: listFromForm(formData.get("prohibitedWords"))
+      .slice(0, 50)
+      .map((value) => value.slice(0, 80)),
   });
   if (!parsed.success)
-    throw new Error(
-      parsed.error.issues[0]?.message || "Review the brand details.",
+    redirect(
+      `/app/onboarding?brandId=${encodeURIComponent(brandId)}&step=review&profile=invalid&reason=${encodeURIComponent(parsed.error.issues[0]?.message || "Review the brand details.")}`,
     );
   const admin = createSupabaseAdminClient();
   const { data: brand, error } = await admin
@@ -520,7 +565,7 @@ export async function saveBrandProfile(formData: FormData) {
     "ADMIN",
     "EDITOR",
   ]);
-  await admin
+  const { error: updateError } = await admin
     .from("brands")
     .update({
       name: parsed.data.name,
@@ -541,70 +586,89 @@ export async function saveBrandProfile(formData: FormData) {
       onboarding_status: "REVIEW_REQUIRED",
     })
     .eq("id", parsed.data.brandId);
+  if (updateError)
+    redirect(
+      `/app/onboarding?brandId=${parsed.data.brandId}&step=review&profile=invalid&reason=${encodeURIComponent("We could not save the brand profile. Please try again.")}`,
+    );
   redirect(`/app/onboarding?brandId=${parsed.data.brandId}&step=assets`);
 }
 
 export async function uploadBrandLogo(formData: FormData) {
   const user = await requireUser();
   const brandId = String(formData.get("brandId") ?? "");
-  const file = formData.get("logo");
-  if (!(file instanceof File)) throw new Error("Choose a logo image.");
-  const allowed = ["image/png", "image/jpeg", "image/webp"];
-  if (
-    !allowed.includes(file.type) ||
-    file.size <= 0 ||
-    file.size > getServerEnvironment().MAX_UPLOAD_BYTES
-  )
-    throw new Error("Upload a PNG, JPEG or WebP logo under 20 MB.");
-  const admin = createSupabaseAdminClient();
-  const { data: brand, error } = await admin
-    .from("brands")
-    .select("workspace_id")
-    .eq("id", brandId)
-    .single();
-  if (error) throw error;
-  await requireWorkspaceAccess(user.id, brand.workspace_id, [
-    "OWNER",
-    "ADMIN",
-    "EDITOR",
-  ]);
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const metadata = await sharp(bytes, {
-    limitInputPixels: 40_000_000,
-  }).metadata();
-  if (!metadata.width || !metadata.height)
-    throw new Error("The logo image could not be read.");
-  const assetId = randomUUID();
-  const storage = new SupabaseAssetStorage();
-  const stored = await storage.upload({
-    workspaceId: brand.workspace_id,
-    brandId,
-    assetId,
-    kind: "uploads",
-    bytes,
-    mimeType: file.type,
-    fileName: file.name,
-  });
-  const { error: assetError } = await admin.from("assets").insert({
-    id: assetId,
-    workspace_id: brand.workspace_id,
-    brand_id: brandId,
-    type: "LOGO",
-    source: "UPLOAD",
-    storage_bucket: stored.bucket,
-    storage_path: stored.path,
-    mime_type: file.type,
-    width: metadata.width,
-    height: metadata.height,
-    file_size_bytes: file.size,
-    metadata: { originalName: file.name.slice(0, 180) },
-  });
-  if (assetError) throw assetError;
-  await admin
-    .from("brands")
-    .update({ logo_asset_id: assetId })
-    .eq("id", brandId);
-  revalidatePath("/app/onboarding");
+  try {
+    const file = formData.get("logo");
+    if (!(file instanceof File)) throw new Error("Choose a logo image.");
+    const allowed = ["image/png", "image/jpeg", "image/webp"];
+    if (
+      !allowed.includes(file.type) ||
+      file.size <= 0 ||
+      file.size > getServerEnvironment().MAX_UPLOAD_BYTES
+    )
+      throw new Error("Upload a PNG, JPEG or WebP logo under 20 MB.");
+    const admin = createSupabaseAdminClient();
+    const { data: brand, error } = await admin
+      .from("brands")
+      .select("workspace_id")
+      .eq("id", brandId)
+      .single();
+    if (error) throw error;
+    await requireWorkspaceAccess(user.id, brand.workspace_id, [
+      "OWNER",
+      "ADMIN",
+      "EDITOR",
+    ]);
+    const bytes = Buffer.from(await file.arrayBuffer());
+    const metadata = await sharp(bytes, {
+      limitInputPixels: 40_000_000,
+    }).metadata();
+    if (!metadata.width || !metadata.height)
+      throw new Error("The logo image could not be read.");
+    const assetId = randomUUID();
+    const storage = new SupabaseAssetStorage();
+    const stored = await storage.upload({
+      workspaceId: brand.workspace_id,
+      brandId,
+      assetId,
+      kind: "uploads",
+      bytes,
+      mimeType: file.type,
+      fileName: file.name,
+    });
+    const { error: assetError } = await admin.from("assets").insert({
+      id: assetId,
+      workspace_id: brand.workspace_id,
+      brand_id: brandId,
+      type: "LOGO",
+      source: "UPLOAD",
+      storage_bucket: stored.bucket,
+      storage_path: stored.path,
+      mime_type: file.type,
+      width: metadata.width,
+      height: metadata.height,
+      file_size_bytes: file.size,
+      metadata: { originalName: file.name.slice(0, 180) },
+    });
+    if (assetError) throw assetError;
+    const { error: brandUpdateError } = await admin
+      .from("brands")
+      .update({ logo_asset_id: assetId })
+      .eq("id", brandId);
+    if (brandUpdateError) throw brandUpdateError;
+    revalidatePath("/app/onboarding");
+  } catch (error) {
+    const message =
+      error instanceof Error &&
+      !/supabase|database|storage|row|column/i.test(error.message)
+        ? error.message
+        : "The logo could not be uploaded. Please try another PNG, JPEG or WebP.";
+    redirect(
+      `/app/onboarding?brandId=${encodeURIComponent(brandId)}&step=assets&upload=failed&reason=${encodeURIComponent(message)}`,
+    );
+  }
+  redirect(
+    `/app/onboarding?brandId=${encodeURIComponent(brandId)}&step=confirm&logo=uploaded`,
+  );
 }
 
 export async function confirmBrand(brandId: string, formData: FormData) {
@@ -649,14 +713,29 @@ export async function confirmBrand(brandId: string, formData: FormData) {
       timezone: "Europe/London",
     });
   if (settingsError) throw settingsError;
-  await admin
+  const { error: completionError } = await admin
     .from("brands")
     .update({
       onboarding_status: "COMPLETE",
       onboarding_completed_at: new Date().toISOString(),
-      confirmed_at: new Date().toISOString(),
-      analysis_status: "COMPLETE",
     })
     .eq("id", brandId);
-  redirect(autopilotEnabled ? "/app?setup=autopilot" : "/app/create");
+  if (completionError)
+    redirect(
+      `/app/onboarding?brandId=${brandId}&step=confirm&confirm=failed&reason=${encodeURIComponent("We could not confirm the brand. Please try again.")}`,
+    );
+  const { error: expandedStatusError } = await admin
+    .from("brands")
+    .update({
+      analysis_status: "COMPLETE",
+      confirmed_at: new Date().toISOString(),
+    })
+    .eq("id", brandId);
+  if (expandedStatusError)
+    console.warn("Optional expanded confirmation fields could not be updated", {
+      brandId,
+      code: expandedStatusError.code,
+    });
+  revalidatePath("/app");
+  redirect(autopilotEnabled ? "/app?setup=autopilot" : "/app?setup=complete");
 }

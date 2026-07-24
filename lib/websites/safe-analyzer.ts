@@ -8,6 +8,11 @@ import type {
   WebsiteAnalyzer,
   WebsiteAnalysisResult,
 } from "@/lib/domain/services";
+import {
+  audienceCluesFromText,
+  extractProminentColours,
+  selectCallsToAction,
+} from "@/lib/websites/profile-heuristics";
 
 const MAX_RESPONSE_BYTES = Number(
   process.env.WEBSITE_MAX_RESPONSE_BYTES ?? 5_000_000,
@@ -254,8 +259,43 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
           canonicalBase = finalUrl;
         } else if (finalUrl.origin !== canonicalOrigin) continue;
         const $ = cheerio.load(html);
+        const stylesheetUrls = $("link[rel='stylesheet'][href]")
+          .map((_, element) => {
+            try {
+              const stylesheet = new URL($(element).attr("href")!, finalUrl);
+              return stylesheet.origin === finalUrl.origin
+                ? stylesheet.toString()
+                : null;
+            } catch {
+              return null;
+            }
+          })
+          .get()
+          .filter((value): value is string => Boolean(value))
+          .slice(0, 8);
+        const externalStyles = await Promise.all(
+          stylesheetUrls.map(async (stylesheetUrl) => {
+            try {
+              await assertSafeWebsiteUrl(stylesheetUrl);
+              const response = await fetch(stylesheetUrl, {
+                redirect: "error",
+                headers: { ...BROWSER_HEADERS, Accept: "text/css,*/*;q=0.1" },
+                signal: AbortSignal.timeout(TIMEOUT_MS),
+              });
+              if (!response.ok) return "";
+              const contentType =
+                response.headers.get("content-type")?.toLowerCase() ?? "";
+              if (!contentType.includes("text/css")) return "";
+              const text = await response.text();
+              return text.slice(0, 1_000_000);
+            } catch {
+              return "";
+            }
+          }),
+        );
         const rawStyles = [
           $("style").text(),
+          ...externalStyles,
           ...$("[style]")
             .map((_, element) => $(element).attr("style") ?? "")
             .get(),
@@ -311,11 +351,7 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
           .map((href) => new URL(href, finalUrl).toString());
         socialLinks.push(...pageSocialLinks);
 
-        colours.push(
-          ...(rawStyles.match(/#[0-9a-f]{6}\b/gi) ?? []).map((colour) =>
-            colour.toUpperCase(),
-          ),
-        );
+        colours.push(...extractProminentColours(rawStyles));
         fonts.push(
           ...[...rawStyles.matchAll(/font-family\s*:\s*([^;}]+)/gi)].flatMap(
             (match) =>
@@ -332,16 +368,12 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
           ),
         );
         callsToAction.push(
-          ...$("a,button")
+          ...selectCallsToAction(
+            $("main a,main button,header a,header button")
             .map((_, element) => cleanText($(element).text(), 80))
             .get()
-            .filter(
-              (label): label is string =>
-                Boolean(label) &&
-                /book|buy|shop|start|contact|get|learn|visit|order|try|join|subscribe/i.test(
-                  label ?? "",
-                ),
-            ),
+            .filter((label): label is string => Boolean(label)),
+          ),
         );
         const logoSource =
           $("img[alt*='logo' i], img[class*='logo' i]").first().attr("src") ||
@@ -423,7 +455,9 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
       services: unique(services.map((service) => service.name))
         .map((name) => services.find((service) => service.name === name)!)
         .slice(0, 100),
-      audienceClues: [],
+      audienceClues: audienceCluesFromText(
+        pages.flatMap((page) => [page.description ?? "", ...page.headings, page.bodyText]),
+      ),
       socialLinks: unique(socialLinks).slice(0, 20),
       logoUrl: unique(logoCandidates)[0],
       prominentColours: unique(colours).slice(0, 16),

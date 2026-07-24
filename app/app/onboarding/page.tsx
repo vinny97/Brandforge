@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/form-field";
 import { WebsiteAnalysisProgress } from "@/components/onboarding/website-analysis-progress";
+import { OnboardingSubmitButton } from "@/components/onboarding/onboarding-submit-button";
 
 export const metadata: Metadata = { title: "Brand setup" };
 
@@ -48,6 +49,10 @@ export default async function OnboardingPage({
     step?: string;
     analysis?: string;
     reason?: string;
+    profile?: string;
+    upload?: string;
+    logo?: string;
+    confirm?: string;
   }>;
 }) {
   const user = await requireUser();
@@ -180,6 +185,14 @@ export default async function OnboardingPage({
             )}
           </div>
           <form action={saveBrandProfile} className="mt-8 grid gap-6">
+            {params.profile === "invalid" && (
+              <p
+                role="alert"
+                className="rounded-xl bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
+              >
+                {params.reason || "Review the highlighted brand details."}
+              </p>
+            )}
             <input type="hidden" name="brandId" value={String(brand.id)} />
             <div className="grid gap-5 sm:grid-cols-2">
               <FormField label="Business name" htmlFor="name">
@@ -205,6 +218,7 @@ export default async function OnboardingPage({
                 <Input
                   id="industry"
                   name="industry"
+                  maxLength={120}
                   defaultValue={String(brand.industry || "")}
                   placeholder="Independent coffee shop"
                 />
@@ -216,6 +230,7 @@ export default async function OnboardingPage({
                 <Input
                   id="defaultCallToAction"
                   name="defaultCallToAction"
+                  maxLength={60}
                   defaultValue={String(brand.default_call_to_action || "")}
                   placeholder="Visit us today"
                 />
@@ -351,9 +366,10 @@ export default async function OnboardingPage({
                 />
               </FormField>
             </div>
-            <Button className="w-fit" size="lg" type="submit">
-              Save and continue <ArrowRight size={18} />
-            </Button>
+            <OnboardingSubmitButton
+              label="Save and continue"
+              pendingLabel="Saving brand profile…"
+            />
           </form>
         </Card>
       )}
@@ -366,6 +382,14 @@ export default async function OnboardingPage({
             PNG, JPEG or WebP. Files are kept private and served with
             short-lived links.
           </p>
+          {params.upload === "failed" && (
+            <p
+              role="alert"
+              className="mt-5 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
+            >
+              {params.reason || "The logo could not be uploaded."}
+            </p>
+          )}
           <form
             action={uploadBrandLogo}
             className="mt-8 rounded-2xl border border-dashed border-[#c9c5bb] bg-[#faf9f6] p-6"
@@ -387,9 +411,12 @@ export default async function OnboardingPage({
               accept="image/png,image/jpeg,image/webp"
               required
             />
-            <Button className="mt-4" type="submit">
-              Upload logo
-            </Button>
+            <div className="mt-4">
+              <OnboardingSubmitButton
+                label="Upload logo"
+                pendingLabel="Uploading logo…"
+              />
+            </div>
           </form>
           <div className="mt-7 flex flex-wrap items-center gap-3">
             <Link
@@ -416,6 +443,19 @@ export default async function OnboardingPage({
             <span className="inline-flex size-11 items-center justify-center rounded-full bg-[#e8f5e9] text-[#2e7d32]">
               <Check />
             </span>
+            {params.logo === "uploaded" && (
+              <p className="mt-5 rounded-xl bg-[#edf8ef] px-4 py-3 text-sm font-semibold text-[#276738]">
+                Logo uploaded successfully.
+              </p>
+            )}
+            {params.confirm === "failed" && (
+              <p
+                role="alert"
+                className="mt-5 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
+              >
+                {params.reason || "The brand could not be confirmed."}
+              </p>
+            )}
             <h2 className="mt-5 text-3xl font-semibold tracking-[-.045em]">
               {String(brand.name)} is ready.
             </h2>
@@ -543,9 +583,10 @@ export default async function OnboardingPage({
                   </span>
                 </span>
               </label>
-              <Button size="lg" type="submit">
-                Finish setup <ArrowRight size={18} />
-              </Button>
+              <OnboardingSubmitButton
+                label="Finish setup"
+                pendingLabel="Confirming brand…"
+              />
             </form>
           </div>
         </Card>

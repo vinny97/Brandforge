@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { AppShell } from "@/components/brandforge/app-shell";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export default async function AuthenticatedLayout({
   children,
@@ -12,8 +13,19 @@ export default async function AuthenticatedLayout({
   const workspace = membership?.workspaces as unknown as {
     name?: string;
   } | null;
+  const { count: confirmedBrandCount } = membership
+    ? await createSupabaseAdminClient()
+        .from("brands")
+        .select("id", { count: "exact", head: true })
+        .eq("workspace_id", membership.workspace_id)
+        .eq("onboarding_status", "COMPLETE")
+    : { count: 0 };
   return (
-    <AppShell workspaceName={workspace?.name} userEmail={user.email}>
+    <AppShell
+      workspaceName={workspace?.name}
+      userEmail={user.email}
+      hasConfirmedBrand={Boolean(confirmedBrandCount)}
+    >
       {children}
     </AppShell>
   );

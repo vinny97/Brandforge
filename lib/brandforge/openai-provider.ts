@@ -114,7 +114,7 @@ export class OpenAICreativeIntelligenceProvider implements CreativeIntelligenceP
       systemRole: "You are BrandForge's brand research analyst. Extract only evidence-grounded brand intelligence and preserve source IDs.",
       explicitInstructions: input.manualContext ? [input.manualContext] : undefined,
       sourceEvidence: input.sources,
-      outputInstruction: "Return the complete BrandProfile schema. Use null or incomplete markers when evidence is absent. Do not invent claims, prices, awards, or customers.",
+      outputInstruction: "Return the complete BrandProfile schema. Industry must be a concise category of at most 7 words, not a slogan or description. shortDescription must be one sentence of at most 160 characters. Audience descriptions must identify who buys or uses the product and must not repeat the business description. Use null or incomplete markers when evidence is absent. Do not invent claims, prices, awards, customers, calls to action, or brand colours.",
     }));
   }
 

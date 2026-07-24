@@ -8,10 +8,12 @@ import { AppNavigation } from "./app-navigation";
 export function AppShell({
   workspaceName,
   userEmail,
+  hasConfirmedBrand,
   children,
 }: {
   workspaceName?: string;
   userEmail?: string;
+  hasConfirmedBrand: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -32,7 +34,7 @@ export function AppShell({
             </p>
           </div>
         </div>
-        <AppNavigation />
+        <AppNavigation hasConfirmedBrand={hasConfirmedBrand} />
         <div className="mt-auto border-t border-[#ebe9f0] pt-4">
           <p className="truncate px-3 text-xs text-[#777382]">{userEmail}</p>
           <form action={signOut} className="mt-2">
@@ -57,20 +59,20 @@ export function AppShell({
             <button className="grid size-10 place-items-center rounded-full bg-[#f6f5f8] text-[#35313e]" aria-label="Filter workspace"><SlidersHorizontal size={18} /></button>
             <button className="grid size-10 place-items-center rounded-full bg-[#f6f5f8] text-[#35313e]" aria-label="Notifications"><Bell size={18} /></button>
             <span className="grid size-10 place-items-center rounded-full bg-[#ece0ff] text-sm font-bold text-[#5c347a]">{(userEmail || "U").slice(0, 1).toUpperCase()}</span>
-            <Link href="/app/create" className="ml-2 inline-flex items-center gap-2 rounded-full bg-[#201f29] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_8px_18px_rgba(31,29,40,.18)]"><Plus size={16} /> Create</Link>
+            <Link href={hasConfirmedBrand ? "/app/create" : "/app/onboarding"} className="ml-2 inline-flex items-center gap-2 rounded-full bg-[#201f29] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_8px_18px_rgba(31,29,40,.18)]"><Plus size={16} /> {hasConfirmedBrand ? "Create" : "Complete setup"}</Link>
           </div>
         </header>
         <header className="flex h-16 items-center justify-between border-b border-[#dedcd5] bg-[#f6f5f0]/95 px-4 lg:hidden">
           <BrandMark href="/app" />
           <Link
-            href="/app/create"
+            href={hasConfirmedBrand ? "/app/create" : "/app/onboarding"}
             className="rounded-full bg-[#171716] px-4 py-2 text-sm font-semibold text-white"
           >
-            Create
+            {hasConfirmedBrand ? "Create" : "Setup"}
           </Link>
         </header>
         <div className="border-b border-[#dedcd5] bg-white px-3 py-2 lg:hidden">
-          <AppNavigation mobile />
+          <AppNavigation mobile hasConfirmedBrand={hasConfirmedBrand} />
         </div>
         <main className="mx-auto w-full max-w-[1480px] p-4 sm:p-7 lg:p-8 xl:p-10">
           {children}
