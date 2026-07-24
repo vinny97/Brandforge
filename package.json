@@ -39,6 +39,7 @@
     "react-hook-form": "^7.82.0",
     "remotion": "4.0.496",
     "sharp": "0.35.3",
+    "stripe": "^22.3.2",
     "tailwind-merge": "^3.6.0",
     "tsx": "^4.20.6",
     "zod": "4.3.6"

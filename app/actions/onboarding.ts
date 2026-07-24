@@ -12,6 +12,7 @@ import { WebsiteAnalysisError } from "@/lib/domain/errors";
 import { SafeHtmlWebsiteAnalyzer } from "@/lib/websites/safe-analyzer";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import { getServerEnvironment } from "@/lib/config/env";
+import { isStripeBillingEnabled } from "@/lib/billing/config";
 import { scheduleDaysForFrequency } from "@/lib/content/post-service";
 import {
   formatDateKey,
@@ -181,9 +182,13 @@ export async function createWorkspaceAndBrand(formData: FormData) {
     .select("id")
     .single();
   if (brandError) throw brandError;
-  redirect(
-    `/app/onboarding?brandId=${brand.id}&step=${websiteUrl ? "analyse" : "review"}`,
-  );
+  const nextPath = `/app/onboarding?brandId=${brand.id}&step=${websiteUrl ? "analyse" : "review"}`;
+  if (isStripeBillingEnabled()) {
+    redirect(
+      `/billing/start?workspaceId=${workspace.id}&returnTo=${encodeURIComponent(nextPath)}`,
+    );
+  }
+  redirect(nextPath);
 }
 
 export async function analyseBrandWebsite(brandId: string) {

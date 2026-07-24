@@ -5,6 +5,7 @@ import {
   MarketingHeader,
   TrialCta,
 } from "@/components/marketing/site-chrome";
+import { getBillingPresentation } from "@/lib/billing/stripe";
 
 export const metadata: Metadata = {
   title: "Pricing",
@@ -30,6 +31,7 @@ const teamFeatures = [
 ] as const;
 
 export default function PricingPage() {
+  const billing = getBillingPresentation();
   return (
     <main className="bf-content-page">
       <MarketingHeader />
@@ -47,7 +49,10 @@ export default function PricingPage() {
         <div className="marketing-shell bf-pricing-grid">
           <article className="bf-price-card bf-price-card-featured">
             <span className="bf-price-label">START HERE</span>
-            <h2>BrandForge Core</h2>
+            <h2>{billing.planName}</h2>
+            <p className="mt-2 text-xl font-semibold text-white">
+              {billing.priceDisplay}
+            </p>
             <p>
               For independent businesses that want a reliable week of social
               content without hiring a content team.

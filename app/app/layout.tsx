@@ -1,7 +1,11 @@
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { AppShell } from "@/components/brandforge/app-shell";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { isStripeBillingEnabled } from "@/lib/billing/config";
+import { getWorkspaceBilling } from "@/lib/billing/stripe";
+import { billingStatusAllowsAccess } from "@/lib/billing/policies";
 
 export default async function AuthenticatedLayout({
   children,
@@ -10,6 +14,14 @@ export default async function AuthenticatedLayout({
 }) {
   const user = await requireUser();
   const membership = await getCurrentWorkspace(user.id);
+  if (membership && isStripeBillingEnabled()) {
+    const billing = await getWorkspaceBilling(membership.workspace_id);
+    if (!billingStatusAllowsAccess(billing?.status)) {
+      redirect(
+        `/billing/start?workspaceId=${membership.workspace_id}&returnTo=%2Fapp`,
+      );
+    }
+  }
   const workspace = membership?.workspaces as unknown as {
     name?: string;
   } | null;
