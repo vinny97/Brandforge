@@ -12,6 +12,8 @@ import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import { SupabaseCreativeRepository } from "@/lib/repositories/supabase";
 import { assertWithinGenerationLimit } from "@/lib/domain/policies";
 import { ensureSocialPostForVersion } from "@/lib/content/post-service";
+import { BrandService } from "@/lib/brand-knowledge/brand-service";
+import { isBrandKnowledgeV2Enabled } from "@/lib/config/features";
 
 type GenerateMode =
   | "INITIAL"
@@ -80,6 +82,9 @@ export async function runCreativeGeneration(input: {
     .single();
   if (brandError) throw brandError;
   if (brand.onboarding_status !== "COMPLETE") throw new BrandNotReadyError();
+  const brandKnowledge = isBrandKnowledgeV2Enabled()
+    ? await new BrandService(admin).getBrandKnowledge(brand.id)
+    : undefined;
 
   const eventType =
     input.mode === "REGENERATE_COPY"
@@ -155,11 +160,13 @@ export async function runCreativeGeneration(input: {
     else if (input.mode === "REGENERATE_COPY" && previous)
       brief = await providers.intelligence.regenerateCopy({
         brand,
+        brandKnowledge,
         previous: generatedCreativeBriefSchema.parse(previous.creative_brief),
       });
     else
       brief = await providers.intelligence.generateCreativeBrief({
         brand,
+        brandKnowledge,
         objective: project.objective,
         offer: project.offer ?? project.title,
         audience: project.audience_override ?? undefined,

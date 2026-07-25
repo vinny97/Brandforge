@@ -13,6 +13,11 @@ import {
   reverseCredits,
 } from "@/lib/billing/credits";
 import type { CreditAction } from "@/lib/billing/credit-costs";
+import {
+  BrandService,
+  serializeBrandKnowledgeForPrompt,
+} from "@/lib/brand-knowledge/brand-service";
+import { isBrandKnowledgeV2Enabled } from "@/lib/config/features";
 
 const campaignInputSchema = z.object({
   name: z.string().min(2).max(160),
@@ -56,6 +61,11 @@ async function brandContext(
   database: Awaited<ReturnType<typeof getBrandForgePageContext>>["database"],
   brandId: string,
 ) {
+  if (isBrandKnowledgeV2Enabled()) {
+    return serializeBrandKnowledgeForPrompt(
+      await new BrandService(database).getBrandKnowledge(brandId),
+    );
+  }
   const [brand, facts, audiences, products, pillars, guidelines, preferences] =
     await Promise.all([
       database.from("brands").select("*").eq("id", brandId).single(),

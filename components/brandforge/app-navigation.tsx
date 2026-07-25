@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   CalendarDays,
   BrainCircuit,
+  ChartNoAxesCombined,
   FolderOpen,
   Home,
   Lightbulb,
@@ -27,6 +28,7 @@ const icons = {
   ideas: Lightbulb,
   campaigns: Megaphone,
   brain: BrainCircuit,
+  intelligence: ChartNoAxesCombined,
 };
 
 function isActive(pathname: string, href: string) {
@@ -42,9 +44,11 @@ function isActive(pathname: string, href: string) {
 export function AppNavigation({
   mobile = false,
   hasConfirmedBrand,
+  brandKnowledgeV2 = false,
 }: {
   mobile?: boolean;
   hasConfirmedBrand: boolean;
+  brandKnowledgeV2?: boolean;
 }) {
   const pathname = usePathname();
   if (mobile)
@@ -75,7 +79,13 @@ export function AppNavigation({
           </p>
           <div className="grid gap-1">
             {appNavigation
-              .filter((item) => item.section === section)
+              .filter(
+                (item) =>
+                  item.section === section &&
+                  (!("feature" in item) ||
+                    item.feature !== "brandKnowledgeV2" ||
+                    brandKnowledgeV2),
+              )
               .map((item) => {
                 const Icon = icons[item.icon];
                 const active = isActive(pathname, item.href);

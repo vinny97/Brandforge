@@ -8,6 +8,7 @@ import type {
   CreativeIntelligenceProvider,
 } from "@/lib/domain/services";
 import type { Brand, GeneratedCreativeBrief } from "@/lib/domain/types";
+import type { BrandKnowledge } from "@/lib/brand-knowledge/types";
 import {
   CreativePlanningError,
   ImageGenerationError,
@@ -56,6 +57,7 @@ export class MockCreativeIntelligenceProvider implements CreativeIntelligencePro
   }
   async generateCreativeBrief(input: {
     brand: Brand;
+    brandKnowledge?: BrandKnowledge;
     objective: string;
     offer: string;
     audience?: string;
@@ -66,6 +68,7 @@ export class MockCreativeIntelligenceProvider implements CreativeIntelligencePro
   }
   async regenerateCopy(input: {
     brand: Brand;
+    brandKnowledge?: BrandKnowledge;
     previous: GeneratedCreativeBrief;
     instructions?: string;
   }) {
@@ -87,6 +90,7 @@ export class OpenAICreativeIntelligenceProvider implements CreativeIntelligenceP
   }
   async generateCreativeBrief(input: {
     brand: Brand;
+    brandKnowledge?: BrandKnowledge;
     objective: string;
     offer: string;
     audience?: string;
@@ -163,11 +167,13 @@ export class OpenAICreativeIntelligenceProvider implements CreativeIntelligenceP
   }
   async regenerateCopy(input: {
     brand: Brand;
+    brandKnowledge?: BrandKnowledge;
     previous: GeneratedCreativeBrief;
     instructions?: string;
   }) {
     return this.generateCreativeBrief({
       brand: input.brand,
+      brandKnowledge: input.brandKnowledge,
       objective: input.previous.objective,
       offer: input.previous.headline,
       audience: input.previous.intendedAudience,

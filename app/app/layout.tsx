@@ -10,6 +10,7 @@ import {
   ensureWorkspaceBilling,
   getWorkspaceCreditBalance,
 } from "@/lib/billing/credits";
+import { isBrandKnowledgeV2Enabled } from "@/lib/config/features";
 
 export default async function AuthenticatedLayout({
   children,
@@ -62,6 +63,7 @@ export default async function AuthenticatedLayout({
             creditBalance.purchased_credits_remaining
           : undefined
       }
+      brandKnowledgeV2={isBrandKnowledgeV2Enabled()}
     >
       {children}
     </AppShell>

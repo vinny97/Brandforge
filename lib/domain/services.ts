@@ -6,6 +6,7 @@ import type {
   WorkspaceMembership,
   WorkspaceRole,
 } from "./types";
+import type { BrandKnowledge } from "@/lib/brand-knowledge/types";
 
 export interface AuthService {
   getUser(): Promise<{ id: string; email?: string } | null>;
@@ -79,6 +80,7 @@ export interface CreativeIntelligenceProvider {
   }): Promise<Record<string, unknown>>;
   generateCreativeBrief(input: {
     brand: Brand;
+    brandKnowledge?: BrandKnowledge;
     objective: string;
     offer: string;
     audience?: string;
@@ -86,6 +88,7 @@ export interface CreativeIntelligenceProvider {
   }): Promise<GeneratedCreativeBrief>;
   regenerateCopy(input: {
     brand: Brand;
+    brandKnowledge?: BrandKnowledge;
     previous: GeneratedCreativeBrief;
     instructions?: string;
   }): Promise<GeneratedCreativeBrief>;

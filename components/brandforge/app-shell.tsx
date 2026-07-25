@@ -10,12 +10,14 @@ export function AppShell({
   userEmail,
   hasConfirmedBrand,
   credits,
+  brandKnowledgeV2,
   children,
 }: {
   workspaceName?: string;
   userEmail?: string;
   hasConfirmedBrand: boolean;
   credits?: number;
+  brandKnowledgeV2?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -36,7 +38,10 @@ export function AppShell({
               </p>
             </div>
           </div>
-          <AppNavigation hasConfirmedBrand={hasConfirmedBrand} />
+          <AppNavigation
+            hasConfirmedBrand={hasConfirmedBrand}
+            brandKnowledgeV2={brandKnowledgeV2}
+          />
           {typeof credits === "number" && (
             <Link
               href="/app/settings/billing"
@@ -117,7 +122,11 @@ export function AppShell({
             </Link>
           </header>
           <div className="border-b border-[#dedcd5] bg-white px-3 py-2 lg:hidden">
-            <AppNavigation mobile hasConfirmedBrand={hasConfirmedBrand} />
+            <AppNavigation
+              mobile
+              hasConfirmedBrand={hasConfirmedBrand}
+              brandKnowledgeV2={brandKnowledgeV2}
+            />
           </div>
           <main className="mx-auto w-full max-w-[1480px] p-4 sm:p-7 lg:p-8 xl:p-10">
             {children}

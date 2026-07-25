@@ -68,6 +68,7 @@ const serverEnvironmentSchema = z.object({
   FEATURE_AUTOPILOT: z.enum(["true", "false"]).default("true"),
   FEATURE_REELS: z.enum(["true", "false"]).default("true"),
   FEATURE_VOICEOVER: z.enum(["true", "false"]).default("false"),
+  FEATURE_BRAND_KNOWLEDGE_V2: z.enum(["true", "false"]).default("false"),
   INTERNAL_ADMIN_EMAILS: z.string().default(""),
   ENCRYPTION_KEY: z.string().min(32).optional(),
 });
