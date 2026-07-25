@@ -370,9 +370,9 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
         callsToAction.push(
           ...selectCallsToAction(
             $("main a,main button,header a,header button")
-            .map((_, element) => cleanText($(element).text(), 80))
-            .get()
-            .filter((label): label is string => Boolean(label)),
+              .map((_, element) => cleanText($(element).text(), 80))
+              .get()
+              .filter((label): label is string => Boolean(label)),
           ),
         );
         const logoSource =
@@ -456,7 +456,11 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
         .map((name) => services.find((service) => service.name === name)!)
         .slice(0, 100),
       audienceClues: audienceCluesFromText(
-        pages.flatMap((page) => [page.description ?? "", ...page.headings, page.bodyText]),
+        pages.flatMap((page) => [
+          page.description ?? "",
+          ...page.headings,
+          page.bodyText,
+        ]),
       ),
       socialLinks: unique(socialLinks).slice(0, 20),
       logoUrl: unique(logoCandidates)[0],

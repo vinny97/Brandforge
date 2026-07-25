@@ -32,7 +32,15 @@ export class BrandForgeError extends Error {
 
 export function safeDomainError(error: unknown) {
   if (error instanceof BrandForgeError) {
-    return { code: error.code, message: error.userMessage, retryable: error.retryable };
+    return {
+      code: error.code,
+      message: error.userMessage,
+      retryable: error.retryable,
+    };
   }
-  return { code: "internal_error", message: "Something went wrong. Please retry.", retryable: true };
+  return {
+    code: "internal_error",
+    message: "Something went wrong. Please retry.",
+    retryable: true,
+  };
 }

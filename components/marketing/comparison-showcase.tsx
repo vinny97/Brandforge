@@ -26,8 +26,7 @@ const examples = [
     label: "Cafe",
     handle: "fieldnote.coffee",
     location: "Bristol",
-    caption:
-      "A quiet table, a good cup and ten minutes that belong to you.",
+    caption: "A quiet table, a good cup and ten minutes that belong to you.",
     before: { likes: "41", saves: "3", clicks: "5" },
     after: { likes: "319", saves: "62", clicks: "44" },
   },
@@ -46,8 +45,7 @@ const examples = [
     label: "Pub",
     handle: "the.fox.and.fir",
     location: "York",
-    caption:
-      "The first pint of Friday always tastes a little better.",
+    caption: "The first pint of Friday always tastes a little better.",
     before: { likes: "29", saves: "1", clicks: "3" },
     after: { likes: "238", saves: "31", clicks: "29" },
   },
@@ -74,16 +72,19 @@ const examples = [
 ] as const;
 
 export function ComparisonShowcase() {
-  const [activeId, setActiveId] = useState<(typeof examples)[number]["id"]>(
-    "salon",
-  );
+  const [activeId, setActiveId] =
+    useState<(typeof examples)[number]["id"]>("salon");
   const [position, setPosition] = useState(58);
   const active = examples.find((example) => example.id === activeId)!;
   const image = `/comparisons/${active.id}.webp`;
 
   return (
     <div className="bf-comparison-wrap">
-      <div className="bf-example-tabs" role="tablist" aria-label="Business type">
+      <div
+        className="bf-example-tabs"
+        role="tablist"
+        aria-label="Business type"
+      >
         {examples.map((example) => (
           <button
             key={example.id}

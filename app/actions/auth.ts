@@ -15,10 +15,11 @@ export async function signIn(
 ): Promise<AuthActionState> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
+  const nextPath = safeReturnPath(String(formData.get("next") ?? ""));
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return { error: "Email or password is incorrect." };
-  redirect(safeReturnPath(String(formData.get("next") ?? "")));
+  redirect(nextPath);
 }
 
 export async function signUp(
@@ -28,6 +29,7 @@ export async function signUp(
   const displayName = String(formData.get("displayName") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
+  const nextPath = safeReturnPath(String(formData.get("next") ?? ""));
   if (displayName.length < 2) return { error: "Enter your name." };
   if (password.length < 8)
     return { error: "Use at least 8 characters for your password." };
@@ -37,12 +39,12 @@ export async function signUp(
     password,
     options: {
       data: { display_name: displayName },
-      emailRedirectTo: `${await getApplicationOrigin()}/auth/callback?next=%2Fapp%2Fonboarding`,
+      emailRedirectTo: `${await getApplicationOrigin()}/auth/callback?next=${encodeURIComponent(nextPath)}`,
     },
   });
   if (error) return { error: error.message };
   if (!data.session) return { confirmationEmailSent: true };
-  redirect("/app/onboarding");
+  redirect(nextPath);
 }
 
 export async function signOut() {

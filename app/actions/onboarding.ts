@@ -12,12 +12,8 @@ import { WebsiteAnalysisError } from "@/lib/domain/errors";
 import { SafeHtmlWebsiteAnalyzer } from "@/lib/websites/safe-analyzer";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import { getServerEnvironment } from "@/lib/config/env";
-import { isStripeBillingEnabled } from "@/lib/billing/config";
 import { scheduleDaysForFrequency } from "@/lib/content/post-service";
-import {
-  formatDateKey,
-  zonedDateTimeToUtc,
-} from "@/lib/content/scheduling";
+import { formatDateKey, zonedDateTimeToUtc } from "@/lib/content/scheduling";
 import { getCreativeIntelligenceProvider } from "@/lib/brandforge/provider-registry";
 import { normaliseWebsiteUrl } from "@/lib/brandforge/url-safety";
 import type { BrandProfile } from "@/lib/brandforge/domain";
@@ -45,11 +41,7 @@ function listFromForm(value: FormDataEntryValue | null) {
     .filter(Boolean);
 }
 
-function textFromForm(
-  formData: FormData,
-  key: string,
-  maximumLength: number,
-) {
+function textFromForm(formData: FormData, key: string, maximumLength: number) {
   return String(formData.get(key) ?? "")
     .replace(/\s+/g, " ")
     .trim()
@@ -183,11 +175,6 @@ export async function createWorkspaceAndBrand(formData: FormData) {
     .single();
   if (brandError) throw brandError;
   const nextPath = `/app/onboarding?brandId=${brand.id}&step=${websiteUrl ? "analyse" : "review"}`;
-  if (isStripeBillingEnabled()) {
-    redirect(
-      `/billing/start?workspaceId=${workspace.id}&returnTo=${encodeURIComponent(nextPath)}`,
-    );
-  }
   redirect(nextPath);
 }
 
@@ -282,9 +269,7 @@ export async function analyseBrandWebsite(brandId: string) {
     const evidence = result.pages.map((page) => page.bodyText).join("\n");
     const targetAudience =
       chooseTargetAudience(
-        profile.audiences
-          .slice(0, 3)
-          .map((audience) => audience.description),
+        profile.audiences.slice(0, 3).map((audience) => audience.description),
         result.audienceClues,
       ) ||
       brand.target_audience ||
@@ -532,9 +517,9 @@ export async function saveBrandProfile(formData: FormData) {
     websiteUrl: websiteFromForm(formData.get("websiteUrl")),
     industry: textFromForm(formData, "industry", 120),
     shortDescription: textFromForm(formData, "shortDescription", 240),
-    detailedDescription: String(
-      formData.get("detailedDescription") ?? "",
-    ).trim().slice(0, 2_000),
+    detailedDescription: String(formData.get("detailedDescription") ?? "")
+      .trim()
+      .slice(0, 2_000),
     targetAudience: String(formData.get("targetAudience") ?? "")
       .trim()
       .slice(0, 600),
@@ -543,11 +528,7 @@ export async function saveBrandProfile(formData: FormData) {
     primaryColour: textFromForm(formData, "primaryColour", 7),
     secondaryColour: textFromForm(formData, "secondaryColour", 7),
     accentColour: textFromForm(formData, "accentColour", 7),
-    defaultCallToAction: textFromForm(
-      formData,
-      "defaultCallToAction",
-      60,
-    ),
+    defaultCallToAction: textFromForm(formData, "defaultCallToAction", 60),
     brandGuidelines: String(formData.get("brandGuidelines") ?? "")
       .trim()
       .slice(0, 3_000),

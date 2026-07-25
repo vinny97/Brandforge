@@ -16,7 +16,9 @@ export default async function CampaignsPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow mb-3">Campaign planner</p>
-          <h1 className="text-4xl font-semibold tracking-[-.05em]">Campaigns</h1>
+          <h1 className="text-4xl font-semibold tracking-[-.05em]">
+            Campaigns
+          </h1>
           <p className="mt-3 text-[#6c6962]">
             Plan the sequence first, then generate assets with controlled worker
             concurrency.
@@ -44,8 +46,9 @@ export default async function CampaignsPage() {
                 {campaign.objective}
               </p>
               <p className="mt-5 text-xs text-[#8a867e]">
-                {(campaign.campaign_items as Array<{ count: number }> | null)?.[0]
-                  ?.count ?? 0}{" "}
+                {(
+                  campaign.campaign_items as Array<{ count: number }> | null
+                )?.[0]?.count ?? 0}{" "}
                 planned pieces
               </p>
             </Card>

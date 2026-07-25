@@ -6,6 +6,10 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isStripeBillingEnabled } from "@/lib/billing/config";
 import { getWorkspaceBilling } from "@/lib/billing/stripe";
 import { billingStatusAllowsAccess } from "@/lib/billing/policies";
+import {
+  ensureWorkspaceBilling,
+  getWorkspaceCreditBalance,
+} from "@/lib/billing/credits";
 
 export default async function AuthenticatedLayout({
   children,
@@ -14,6 +18,7 @@ export default async function AuthenticatedLayout({
 }) {
   const user = await requireUser();
   const membership = await getCurrentWorkspace(user.id);
+  if (membership) await ensureWorkspaceBilling(membership.workspace_id);
   if (membership && isStripeBillingEnabled()) {
     const billing = await getWorkspaceBilling(membership.workspace_id);
     if (!billingStatusAllowsAccess(billing?.status)) {
@@ -43,11 +48,20 @@ export default async function AuthenticatedLayout({
   const hasCompletedSetup = Boolean(
     confirmedBrandCount && activeInstagramCount,
   );
+  const creditBalance = membership
+    ? await getWorkspaceCreditBalance(membership.workspace_id)
+    : null;
   return (
     <AppShell
       workspaceName={workspace?.name}
       userEmail={user.email}
       hasConfirmedBrand={hasCompletedSetup}
+      credits={
+        creditBalance
+          ? creditBalance.monthly_credits_remaining +
+            creditBalance.purchased_credits_remaining
+          : undefined
+      }
     >
       {children}
     </AppShell>

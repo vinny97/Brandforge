@@ -1,94 +1,93 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Check } from "lucide-react";
 import {
   MarketingFooter,
   MarketingHeader,
-  TrialCta,
 } from "@/components/marketing/site-chrome";
-import { getBillingPresentation } from "@/lib/billing/stripe";
+import { PLAN_CONFIG } from "@/lib/billing/plans";
 
 export const metadata: Metadata = {
   title: "Pricing",
   description:
-    "Start BrandForge free for seven days. A card is required and you can cancel at any time.",
+    "Start free, then choose BrandForge Starter or Growth when you need more content.",
 };
 
-const coreFeatures = [
-  "Seven days free",
-  "Instagram and TikTok content",
-  "Branded creative and captions",
-  "Content calendar and scheduling",
-  "Approval mode and autopilot",
-  "Cancel at any time",
-] as const;
-
-const teamFeatures = [
-  "Everything in the core plan",
-  "Multiple brands and workspaces",
-  "Team approvals",
-  "Shared asset library",
-  "Priority support",
-] as const;
+const features = {
+  FREE: ["10 credits each month", "1 brand", "Basic scheduling", "1 user"],
+  STARTER: [
+    "100 credits each month",
+    "Images, carousels and captions",
+    "Brand Brain and content calendar",
+    "Scheduling and publishing",
+    "Up to 5 social accounts",
+  ],
+  GROWTH: [
+    "300 credits each month",
+    "Up to 3 brands and 3 users",
+    "Automatic content plans and campaigns",
+    "Video, approvals and analytics",
+    "Up to 15 social accounts",
+  ],
+} as const;
 
 export default function PricingPage() {
-  const billing = getBillingPresentation();
   return (
     <main className="bf-content-page">
       <MarketingHeader />
       <section className="bf-content-hero">
         <div className="marketing-shell">
-          <p className="marketing-kicker">SIMPLE, CLEAR PRICING</p>
-          <h1>Try the complete workflow for seven days.</h1>
+          <p className="marketing-kicker">SIMPLE, FLEXIBLE PRICING</p>
+          <h1>Start creating for free. Upgrade when you are ready.</h1>
           <p>
-            A payment card is required when you start. Your selected paid plan
-            begins automatically after the trial unless you cancel.
+            Credits are used only when BrandForge creates new AI content.
+            Editing, scheduling and publishing are free.
           </p>
         </div>
       </section>
       <section className="bf-content-body">
-        <div className="marketing-shell bf-pricing-grid">
-          <article className="bf-price-card bf-price-card-featured">
-            <span className="bf-price-label">START HERE</span>
-            <h2>{billing.planName}</h2>
-            <p className="mt-2 text-xl font-semibold text-white">
-              {billing.priceDisplay}
-            </p>
-            <p>
-              For independent businesses that want a reliable week of social
-              content without hiring a content team.
-            </p>
-            <ul>
-              {coreFeatures.map((feature) => (
-                <li key={feature}>
-                  <Check size={16} aria-hidden="true" />
-                  {feature}
-                </li>
-              ))}
-            </ul>
-            <TrialCta>Start 7 days free</TrialCta>
-          </article>
-          <article className="bf-price-card">
-            <span className="bf-price-label">GROWING TEAMS</span>
-            <h2>BrandForge Teams</h2>
-            <p>
-              For teams managing more than one brand, location or approval
-              workflow. Join the early access list from your account.
-            </p>
-            <ul>
-              {teamFeatures.map((feature) => (
-                <li key={feature}>
-                  <Check size={16} aria-hidden="true" />
-                  {feature}
-                </li>
-              ))}
-            </ul>
-          </article>
+        <div className="marketing-shell grid gap-5 lg:grid-cols-3">
+          {(["FREE", "STARTER", "GROWTH"] as const).map((plan) => {
+            const config = PLAN_CONFIG[plan];
+            return (
+              <article
+                key={plan}
+                className={`bf-price-card ${plan === "GROWTH" ? "bf-price-card-featured" : ""}`}
+              >
+                <span className="bf-price-label">
+                  {plan === "GROWTH"
+                    ? "MOST POPULAR"
+                    : plan === "FREE"
+                      ? "START FREE"
+                      : "FOR INDEPENDENTS"}
+                </span>
+                <h2>{config.name}</h2>
+                <p className="mt-2 text-xl font-semibold">
+                  {config.priceDisplay}
+                </p>
+                <p>{config.description}</p>
+                <ul>
+                  {features[plan].map((feature) => (
+                    <li key={feature}>
+                      <Check size={16} aria-hidden="true" />
+                      {feature}
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  href={`/signup?plan=${plan}`}
+                  className="mt-5 inline-flex rounded-full bg-[#201f29] px-5 py-3 text-sm font-semibold text-white"
+                >
+                  {plan === "FREE" ? "Start free" : `Choose ${config.name}`}
+                </Link>
+              </article>
+            );
+          })}
         </div>
         <div className="marketing-shell">
           <p className="bf-billing-note">
-            Your exact monthly price and renewal date must be shown before you
-            confirm the trial. If you cancel before the seven-day trial ends,
-            you will not be charged for the next plan.
+            Need extra capacity without changing plans? Buy a one-time credit
+            pack from your billing page. Purchased credits never expire.
           </p>
         </div>
       </section>

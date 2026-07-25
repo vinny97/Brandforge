@@ -7,6 +7,12 @@ import { z } from "zod";
 import { getCreativeIntelligenceProvider } from "@/lib/brandforge/provider-registry";
 import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
+import {
+  finalizeCredits,
+  reserveCredits,
+  reverseCredits,
+} from "@/lib/billing/credits";
+import type { CreditAction } from "@/lib/billing/credit-costs";
 
 const campaignInputSchema = z.object({
   name: z.string().min(2).max(160),
@@ -20,6 +26,31 @@ const campaignInputSchema = z.object({
   size: z.coerce.number().int().min(1).max(30),
   instructions: z.string().max(2_000),
 });
+
+async function withGenerationCredits<T>(input: {
+  workspaceId: string;
+  userId: string;
+  action: CreditAction;
+  idempotencyKey: string;
+  contentItemId?: string | null;
+  operation: () => Promise<T>;
+}) {
+  await reserveCredits({
+    workspaceId: input.workspaceId,
+    userId: input.userId,
+    action: input.action,
+    idempotencyKey: input.idempotencyKey,
+    contentItemId: input.contentItemId,
+  });
+  try {
+    const result = await input.operation();
+    await finalizeCredits(input.idempotencyKey);
+    return result;
+  } catch (error) {
+    await reverseCredits(input.idempotencyKey, "Generation failed.");
+    throw error;
+  }
+}
 
 async function brandContext(
   database: Awaited<ReturnType<typeof getBrandForgePageContext>>["database"],
@@ -84,14 +115,20 @@ export async function generateContentIdeas() {
     .eq("creative_projects.workspace_id", context.workspaceId)
     .order("created_at", { ascending: false })
     .limit(20);
-  const result =
-    await getCreativeIntelligenceProvider().generateContentIdeas({
-      brandContext: await brandContext(context.database, context.brand.id),
-      recentContent: (recent.data ?? []).map(
-        (item) => `${item.headline}\n${item.caption}`,
-      ),
-      count: 8,
-    });
+  const result = await withGenerationCredits({
+    workspaceId: context.workspaceId,
+    userId: context.user.id,
+    action: "CONTENT_IDEA",
+    idempotencyKey: `content-ideas:${context.workspaceId}:${randomUUID()}`,
+    operation: async () =>
+      getCreativeIntelligenceProvider().generateContentIdeas({
+        brandContext: await brandContext(context.database, context.brand.id),
+        recentContent: (recent.data ?? []).map(
+          (item) => `${item.headline}\n${item.caption}`,
+        ),
+        count: 8,
+      }),
+  });
   await context.database
     .from("content_ideas")
     .delete()
@@ -153,20 +190,27 @@ export async function createCampaign(formData: FormData) {
   if (error) throw error;
 
   try {
-    const plan =
-      await getCreativeIntelligenceProvider().generateCampaignStrategy({
-        brandContext: await brandContext(context.database, context.brand.id),
-        brief: [
-          parsed.objective,
-          parsed.offer,
-          parsed.instructions,
-          `Dates: ${parsed.startDate} to ${parsed.endDate}`,
-        ]
-          .filter(Boolean)
-          .join("\n"),
-        platforms: parsed.platforms,
-        size: parsed.size,
-      });
+    const plan = await withGenerationCredits({
+      workspaceId: context.workspaceId,
+      userId: context.user.id,
+      action: "CONTENT_PLAN",
+      idempotencyKey: `campaign-plan:${campaign.id}`,
+      contentItemId: campaign.id,
+      operation: async () =>
+        getCreativeIntelligenceProvider().generateCampaignStrategy({
+          brandContext: await brandContext(context.database, context.brand.id),
+          brief: [
+            parsed.objective,
+            parsed.offer,
+            parsed.instructions,
+            `Dates: ${parsed.startDate} to ${parsed.endDate}`,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+          platforms: parsed.platforms,
+          size: parsed.size,
+        }),
+    });
     const start = new Date(`${parsed.startDate}T12:00:00Z`);
     await context.database.from("campaign_items").insert(
       plan.data.items.map((item) => ({
@@ -244,6 +288,28 @@ export async function generateCampaignItem(itemId: string) {
     .single();
   if (projectError) throw projectError;
   const idempotencyKey = `campaign:${item.id}:${randomUUID()}`;
+  const creditAction: CreditAction =
+    item.creative_type === "SHORT_REEL"
+      ? "SHORT_VIDEO"
+      : item.creative_type === "CAROUSEL"
+        ? "CAROUSEL_GENERATION"
+        : "SINGLE_IMAGE_POST";
+  try {
+    await reserveCredits({
+      workspaceId: campaign.workspace_id,
+      userId: context.user.id,
+      action: creditAction,
+      idempotencyKey,
+      contentItemId: project.id,
+      metadata: { campaignId: campaign.id, campaignItemId: item.id },
+    });
+  } catch (creditError) {
+    await context.database
+      .from("creative_projects")
+      .delete()
+      .eq("id", project.id);
+    throw creditError;
+  }
   const { error: jobError } = await context.database
     .from("generation_jobs")
     .insert({
@@ -256,7 +322,14 @@ export async function generateCampaignItem(itemId: string) {
       idempotency_key: idempotencyKey,
       input_payload: { userId: context.user.id, mode: "INITIAL" },
     });
-  if (jobError) throw jobError;
+  if (jobError) {
+    await reverseCredits(idempotencyKey, "Generation was not queued.");
+    await context.database
+      .from("creative_projects")
+      .delete()
+      .eq("id", project.id);
+    throw jobError;
+  }
   await context.database
     .from("campaign_items")
     .update({ project_id: project.id, status: "GENERATING" })

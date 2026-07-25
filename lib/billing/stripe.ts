@@ -3,16 +3,22 @@ import Stripe from "stripe";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   getStripeEnvironment,
+  planForStripePrice,
   requireStripeEnvironment,
 } from "@/lib/billing/config";
 import { unixToIso } from "@/lib/billing/policies";
+import { PLAN_CONFIG, type PlanKey } from "@/lib/billing/plans";
+import {
+  ensureWorkspaceBilling,
+  setPlanAllowance,
+} from "@/lib/billing/credits";
 
 let stripeClient: Stripe | undefined;
 
 export function getStripeClient() {
   if (!stripeClient) {
     const environment = requireStripeEnvironment();
-    stripeClient = new Stripe(environment.STRIPE_SECRET_KEY);
+    stripeClient = new Stripe(environment.apiKey);
   }
   return stripeClient;
 }
@@ -33,6 +39,7 @@ export async function createOrGetStripeCustomer(input: {
   email: string;
   name?: string | null;
 }) {
+  await ensureWorkspaceBilling(input.workspaceId);
   const existing = await getWorkspaceBilling(input.workspaceId);
   if (existing?.stripe_customer_id) return existing.stripe_customer_id;
 
@@ -88,23 +95,46 @@ export async function syncStripeSubscription(
   }
 
   const primaryItem = subscription.items.data[0];
+  const priceId = primaryItem?.price.id ?? null;
+  const plan = priceId ? planForStripePrice(priceId) : null;
+  if (!plan || plan === "FREE") {
+    throw new Error(
+      `Stripe subscription ${subscription.id} uses an unknown price.`,
+    );
+  }
   const { error } = await admin.rpc("sync_billing_subscription", {
     p_workspace_id: workspaceId,
     p_stripe_customer_id: customerId,
     p_stripe_subscription_id: subscription.id,
-    p_stripe_price_id: primaryItem?.price.id ?? null,
+    p_stripe_price_id: priceId,
     p_status: subscription.status,
     p_trial_started_at: unixToIso(subscription.trial_start),
     p_trial_ends_at: unixToIso(subscription.trial_end),
-    p_current_period_started_at: unixToIso(
-      primaryItem?.current_period_start,
-    ),
+    p_current_period_started_at: unixToIso(primaryItem?.current_period_start),
     p_current_period_ends_at: unixToIso(primaryItem?.current_period_end),
     p_cancel_at_period_end: subscription.cancel_at_period_end,
     p_canceled_at: unixToIso(subscription.canceled_at),
     p_event_created: eventCreated,
   });
   if (error) throw error;
+  const periodStart = unixToIso(primaryItem?.current_period_start);
+  const periodEnd = unixToIso(primaryItem?.current_period_end);
+  if (periodStart && periodEnd) {
+    const existingPlan = (await getWorkspaceBilling(workspaceId))?.plan as
+      | PlanKey
+      | undefined;
+    await setPlanAllowance({
+      workspaceId,
+      plan,
+      periodStart,
+      periodEnd,
+      idempotencyKey: `subscription-plan:${subscription.id}:${priceId}:${primaryItem?.current_period_start}`,
+      reset:
+        existingPlan === "FREE" ||
+        PLAN_CONFIG[plan].monthlyCredits <
+          PLAN_CONFIG[existingPlan ?? "FREE"].monthlyCredits,
+    });
+  }
 }
 
 export async function syncCheckoutSession(
@@ -116,18 +146,16 @@ export async function syncCheckoutSession(
     typeof session.subscription === "string"
       ? session.subscription
       : session.subscription.id;
-  const subscription = await getStripeClient().subscriptions.retrieve(
-    subscriptionId,
-  );
+  const subscription =
+    await getStripeClient().subscriptions.retrieve(subscriptionId);
   await syncStripeSubscription(subscription, eventCreated);
 }
 
 export function getBillingPresentation() {
-  const environment = getStripeEnvironment();
   return {
-    enabled: environment.STRIPE_BILLING_ENABLED === "true",
-    planName: environment.STRIPE_PLAN_NAME,
-    priceDisplay: environment.STRIPE_PRICE_DISPLAY,
-    trialDays: environment.STRIPE_TRIAL_DAYS,
+    enabled: getStripeEnvironment().STRIPE_BILLING_ENABLED === "true",
+    planName: PLAN_CONFIG.STARTER.name,
+    priceDisplay: PLAN_CONFIG.STARTER.priceDisplay,
+    trialDays: 0,
   };
 }

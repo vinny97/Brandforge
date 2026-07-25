@@ -20,8 +20,9 @@ export default function TermsPage() {
       <section className="bf-content-body">
         <div className="marketing-shell bf-prose">
           <p>
-            These terms govern access to BrandForge, including the free trial,
-            paid plans, generated content and connected social publishing.
+            These terms govern access to BrandForge, including the Free plan,
+            paid subscriptions, credit purchases, generated content and
+            connected social publishing.
           </p>
           <h2>Accounts</h2>
           <p>
@@ -29,20 +30,27 @@ export default function TermsPage() {
             details secure and use BrandForge only for businesses and social
             accounts you are authorised to manage.
           </p>
-          <h2>Seven-day free trial</h2>
+          <h2>Free plan and generation credits</h2>
           <p>
-            Eligible new customers receive seven days of access without a
-            subscription charge. A valid payment card is required to begin. The
-            signup and checkout flow must show the plan, price and renewal date
-            before you confirm the trial.
+            The Free plan does not require a payment card and includes a monthly
+            generation allowance. Monthly credits reset and do not roll over.
+            Purchased top-up credits do not expire and are used only after
+            monthly credits are exhausted.
           </p>
-          <h2>Automatic renewal and cancellation</h2>
+          <h2>Paid subscriptions and cancellation</h2>
           <p>
-            Unless you cancel before the trial ends, your selected paid plan
-            starts automatically and the payment method on file is charged. You
+            Starter and Growth subscriptions renew monthly until cancelled. You
             can cancel at any time from your account. Cancellation takes effect
             at the end of the current paid billing period unless the checkout
-            terms state otherwise.
+            terms state otherwise. Purchased credits remain available after a
+            subscription ends.
+          </p>
+          <h2>Credit purchases and usage</h2>
+          <p>
+            Credit-pack prices and quantities are shown before payment.
+            Generation credits are charged only for the stated AI creation
+            actions. Failed generations are reversed automatically. Consumed
+            credits are not automatically refundable.
           </p>
           <h2>Your content and brand assets</h2>
           <p>

@@ -30,8 +30,14 @@ export function conciseIndustry(
 
   const text = evidence.toLowerCase();
   const rules: Array<[RegExp, string]> = [
-    [/(?:influencer|creator) (?:campaign|marketing)/, "Influencer marketing software"],
-    [/(?:ecommerce|e-commerce).*(?:software|platform|workflow)/, "Ecommerce software"],
+    [
+      /(?:influencer|creator) (?:campaign|marketing)/,
+      "Influencer marketing software",
+    ],
+    [
+      /(?:ecommerce|e-commerce).*(?:software|platform|workflow)/,
+      "Ecommerce software",
+    ],
     [/(?:restaurant|café|cafe|coffee shop)/, "Hospitality"],
     [/(?:accounting|bookkeeping)/, "Accounting"],
     [/(?:property|real estate)/, "Real estate"],
@@ -57,7 +63,10 @@ export function audienceCluesFromText(values: string[]) {
         .map((value) =>
           value
             .replace(/^who\s+.+?\s+for\??\s*/i, "")
-            .replace(/^[^.]*?\b(?:is|are)\s+(?:built|designed|made)\s+for\s+/i, "")
+            .replace(
+              /^[^.]*?\b(?:is|are)\s+(?:built|designed|made)\s+for\s+/i,
+              "",
+            )
             .replace(/^(?:built|designed|made|ideal|best)\s+for\s+/i, "")
             .replace(/[.!?]+$/, "")
             .trim(),
@@ -67,10 +76,7 @@ export function audienceCluesFromText(values: string[]) {
   ].slice(0, 8);
 }
 
-export function chooseTargetAudience(
-  generated: string[],
-  extracted: string[],
-) {
+export function chooseTargetAudience(generated: string[], extracted: string[]) {
   const candidates = [...generated, ...extracted]
     .map((value) => oneLineSummary(value, 220))
     .filter((value): value is string => Boolean(value))

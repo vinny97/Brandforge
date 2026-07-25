@@ -4,10 +4,7 @@ import {
   getCurrentWorkspace,
   requireWorkspaceAccess,
 } from "@/lib/auth/workspace-access";
-import {
-  getStripeClient,
-  getWorkspaceBilling,
-} from "@/lib/billing/stripe";
+import { getStripeClient, getWorkspaceBilling } from "@/lib/billing/stripe";
 import { assertSameOrigin } from "@/lib/billing/request-security";
 
 export const runtime = "nodejs";
@@ -25,13 +22,16 @@ export async function POST(request: NextRequest) {
         ])
       : await getCurrentWorkspace(user.id);
     if (!membership) {
-      return NextResponse.json({ error: "Workspace not found." }, { status: 404 });
+      return NextResponse.json(
+        { error: "Workspace not found." },
+        { status: 404 },
+      );
     }
     const billing = await getWorkspaceBilling(membership.workspace_id);
     if (!billing?.stripe_customer_id) {
       return NextResponse.redirect(
         new URL(
-          `/billing/start?workspaceId=${membership.workspace_id}`,
+          `/app/settings/billing?workspaceId=${membership.workspace_id}`,
           request.url,
         ),
         303,
@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
     }
     const portal = await getStripeClient().billingPortal.sessions.create({
       customer: billing.stripe_customer_id,
-      return_url: new URL("/app/settings/account", request.url).toString(),
+      return_url: new URL("/app/settings/billing", request.url).toString(),
     });
     return NextResponse.redirect(portal.url, 303);
   } catch (error) {
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
       error: error instanceof Error ? error.message : String(error),
     });
     return NextResponse.redirect(
-      new URL("/app/settings/account?billing=portal_error", request.url),
+      new URL("/app/settings/billing?checkout=portal_error", request.url),
       303,
     );
   }

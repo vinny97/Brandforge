@@ -10,6 +10,12 @@ import {
   creativeInputSchema,
   generatedCreativeBriefSchema,
 } from "@/lib/domain/schemas";
+import {
+  finalizeCredits,
+  reserveCredits,
+  reverseCredits,
+} from "@/lib/billing/credits";
+import { creativeModeCreditAction } from "@/lib/billing/credit-costs";
 
 type QueuedGenerationInput = {
   mode:
@@ -31,6 +37,16 @@ async function enqueueCreativeGeneration(input: {
   payload: QueuedGenerationInput;
 }) {
   const admin = createSupabaseAdminClient();
+  const action = creativeModeCreditAction(input.payload.mode);
+  if (action)
+    await reserveCredits({
+      workspaceId: input.workspaceId,
+      userId: input.userId,
+      action,
+      idempotencyKey: input.idempotencyKey,
+      contentItemId: input.projectId,
+      metadata: { mode: input.payload.mode },
+    });
   const { error } = await admin.from("generation_jobs").insert({
     workspace_id: input.workspaceId,
     project_id: input.projectId,
@@ -43,7 +59,12 @@ async function enqueueCreativeGeneration(input: {
     },
     next_attempt_at: new Date().toISOString(),
   });
-  if (error) throw error;
+  if (error) {
+    if (action)
+      await reverseCredits(input.idempotencyKey, "Generation was not queued.");
+    throw error;
+  }
+  if (!action) await finalizeCredits(input.idempotencyKey);
   await admin
     .from("creative_projects")
     .update({ status: "QUEUED" })
@@ -113,13 +134,22 @@ export async function createCreative(formData: FormData) {
     .select("id")
     .single();
   if (error) throw error;
-  await enqueueCreativeGeneration({
-    projectId: project.id,
-    workspaceId: brand.workspace_id,
-    userId: user.id,
-    idempotencyKey,
-    payload: { mode: "INITIAL" },
-  });
+  try {
+    await enqueueCreativeGeneration({
+      projectId: project.id,
+      workspaceId: brand.workspace_id,
+      userId: user.id,
+      idempotencyKey,
+      payload: { mode: "INITIAL" },
+    });
+  } catch (queueError) {
+    await admin
+      .from("creative_projects")
+      .delete()
+      .eq("id", project.id)
+      .eq("workspace_id", brand.workspace_id);
+    throw queueError;
+  }
   redirect(`/app/projects/${project.id}`);
 }
 

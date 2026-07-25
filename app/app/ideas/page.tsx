@@ -30,7 +30,8 @@ export default async function IdeasPage() {
         </div>
         <form action={generateContentIdeas}>
           <Button type="submit">
-            <RefreshCw size={16} /> {ideas?.length ? "Refresh ideas" : "Generate ideas"}
+            <RefreshCw size={16} />{" "}
+            {ideas?.length ? "Refresh ideas" : "Generate ideas"}
           </Button>
         </form>
       </div>
@@ -68,7 +69,9 @@ export default async function IdeasPage() {
       ) : (
         <Card className="mt-8 p-10 text-center">
           <Lightbulb className="mx-auto text-[#ff5c35]" />
-          <h2 className="mt-4 text-2xl font-semibold">Your idea queue is ready.</h2>
+          <h2 className="mt-4 text-2xl font-semibold">
+            Your idea queue is ready.
+          </h2>
           <p className="mx-auto mt-2 max-w-lg text-[#6c6962]">
             Generate a fresh set of grounded recommendations whenever you need
             direction.

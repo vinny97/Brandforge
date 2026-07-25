@@ -35,16 +35,22 @@ export default function PrivacyPage() {
           <h2>How we use information</h2>
           <ul>
             <li>To create and manage your BrandForge account.</li>
-            <li>To generate, store, schedule and publish content you request.</li>
-            <li>To maintain security, prevent abuse and troubleshoot problems.</li>
-            <li>To communicate about your account, trial and service updates.</li>
+            <li>
+              To generate, store, schedule and publish content you request.
+            </li>
+            <li>
+              To maintain security, prevent abuse and troubleshoot problems.
+            </li>
+            <li>
+              To communicate about your account, plan and service updates.
+            </li>
             <li>To improve product reliability and the user experience.</li>
           </ul>
           <h2>Payments</h2>
           <p>
-            Payment card details should be handled by the payment provider used
-            at checkout. BrandForge should not store full card numbers or card
-            security codes on its own systems.
+            Stripe handles payment card details at checkout. BrandForge stores
+            Stripe customer, subscription and transaction references but does
+            not store full card numbers or card security codes.
           </p>
           <h2>Connected social accounts</h2>
           <p>
@@ -62,9 +68,9 @@ export default function PrivacyPage() {
           <h2>Retention and your choices</h2>
           <p>
             Information is retained while your account is active and as needed
-            for legal, security and operational purposes. You may request access,
-            correction or deletion of your personal information through the
-            support channel provided in your account.
+            for legal, security and operational purposes. You may request
+            access, correction or deletion of your personal information through
+            the support channel provided in your account.
           </p>
           <h2>Policy status</h2>
           <p>

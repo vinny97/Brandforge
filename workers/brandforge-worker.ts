@@ -1,6 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { runCreativeGeneration } from "../lib/creatives/generation-service";
+import {
+  finalizeCredits,
+  reverseCredits,
+} from "../lib/billing/credits";
 
 const environmentSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
@@ -36,6 +40,7 @@ type ClaimedJob = {
   id: string;
   project_id: string | null;
   job_type: string;
+  idempotency_key: string;
   input_payload: unknown;
 };
 
@@ -96,6 +101,7 @@ async function processJob(job: ClaimedJob) {
       output: result,
     });
     if (error) throw error;
+    await finalizeCredits(job.idempotency_key);
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Unknown generation failure";
@@ -108,6 +114,13 @@ async function processJob(job: ClaimedJob) {
         "BrandForge could not complete this creative. It will retry automatically when safe.",
       internal_message: message.slice(0, 3_000),
     });
+    const { data: failedJob } = await database
+      .from("generation_jobs")
+      .select("status")
+      .eq("id", job.id)
+      .single();
+    if (failedJob?.status === "FAILED")
+      await reverseCredits(job.idempotency_key, "Generation failed.");
   } finally {
     clearInterval(heartbeat);
     active -= 1;

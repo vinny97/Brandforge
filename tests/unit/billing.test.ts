@@ -7,7 +7,8 @@ import {
 import { readFileSync } from "node:fs";
 
 describe("billing access policy", () => {
-  it("allows only active subscriptions and trials", () => {
+  it("allows Free workspaces, active subscriptions and trials", () => {
+    expect(billingStatusAllowsAccess("not_started")).toBe(true);
     expect(billingStatusAllowsAccess("trialing")).toBe(true);
     expect(billingStatusAllowsAccess("active")).toBe(true);
     expect(billingStatusAllowsAccess("past_due")).toBe(false);

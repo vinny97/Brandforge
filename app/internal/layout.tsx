@@ -16,7 +16,9 @@ export default async function InternalLayout({
           <Link href="/internal/errors">Errors</Link>
           <Link href="/internal/usage">Usage</Link>
           <Link href="/internal/system">System</Link>
-          <Link href="/app" className="ml-auto text-white/60">Back to app</Link>
+          <Link href="/app" className="ml-auto text-white/60">
+            Back to app
+          </Link>
         </nav>
       </header>
       <main className="mx-auto max-w-7xl p-6">{children}</main>

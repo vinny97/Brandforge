@@ -8,13 +8,12 @@ import {
   createOrGetStripeCustomer,
   getStripeClient,
   getWorkspaceBilling,
+  syncStripeSubscription,
 } from "@/lib/billing/stripe";
-import { requireStripeEnvironment } from "@/lib/billing/config";
-import {
-  billingStatusAllowsAccess,
-  safeBillingReturnPath,
-} from "@/lib/billing/policies";
+import { planForStripePrice, stripePriceForPlan } from "@/lib/billing/config";
+import { safeBillingReturnPath } from "@/lib/billing/policies";
 import { assertSameOrigin } from "@/lib/billing/request-security";
+import { paidPlan, PLAN_CONFIG } from "@/lib/billing/plans";
 
 export const runtime = "nodejs";
 
@@ -27,6 +26,15 @@ export async function POST(request: NextRequest) {
     const returnTo = safeBillingReturnPath(
       String(formData.get("returnTo") ?? ""),
     );
+    const requestedPlan = String(formData.get("plan") ?? "STARTER");
+    if (!paidPlan(requestedPlan)) {
+      return NextResponse.json(
+        { error: "Invalid subscription plan." },
+        {
+          status: 400,
+        },
+      );
+    }
     const membership = requestedWorkspaceId
       ? await requireWorkspaceAccess(user.id, requestedWorkspaceId, [
           "OWNER",
@@ -34,24 +42,66 @@ export async function POST(request: NextRequest) {
         ])
       : await getCurrentWorkspace(user.id);
 
-    if (
-      !membership ||
-      !["OWNER", "ADMIN"].includes(String(membership.role))
-    ) {
-      return NextResponse.json({ error: "Workspace access denied." }, {
-        status: 403,
-      });
+    if (!membership || !["OWNER", "ADMIN"].includes(String(membership.role))) {
+      return NextResponse.json(
+        { error: "Workspace access denied." },
+        {
+          status: 403,
+        },
+      );
     }
 
     const billing = await getWorkspaceBilling(membership.workspace_id);
-    if (billingStatusAllowsAccess(billing?.status)) {
+    if (
+      billing?.status === "active" &&
+      billing.stripe_subscription_id &&
+      billing.stripe_price_id
+    ) {
+      const currentPlan = planForStripePrice(billing.stripe_price_id);
+      if (currentPlan === requestedPlan) {
+        return NextResponse.redirect(
+          new URL("/app/settings/billing?checkout=already_active", request.url),
+          303,
+        );
+      }
+      if (
+        currentPlan &&
+        PLAN_CONFIG[requestedPlan].monthlyPricePence <
+          PLAN_CONFIG[currentPlan].monthlyPricePence
+      ) {
+        return NextResponse.redirect(
+          new URL("/app/settings/billing?checkout=downgrade_in_portal", request.url),
+          303,
+        );
+      }
+      const existing = await getStripeClient().subscriptions.retrieve(
+        billing.stripe_subscription_id,
+      );
+      const item = existing.items.data[0];
+      if (!item) throw new Error("The current subscription has no price item.");
+      const updated = await getStripeClient().subscriptions.update(existing.id, {
+        items: [{ id: item.id, price: stripePriceForPlan(requestedPlan) }],
+        proration_behavior: "create_prorations",
+        metadata: {
+          workspace_id: membership.workspace_id,
+          owner_user_id: user.id,
+          plan: requestedPlan,
+        },
+      });
+      await syncStripeSubscription(updated);
+      return NextResponse.redirect(
+        new URL("/app/settings/billing?checkout=plan_updated", request.url),
+        303,
+      );
+    }
+
+    if (billing?.status === "trialing") {
       return NextResponse.redirect(
         new URL("/app/settings/account?billing=already_active", request.url),
         303,
       );
     }
 
-    const environment = requireStripeEnvironment();
     const customerId = await createOrGetStripeCustomer({
       workspaceId: membership.workspace_id,
       userId: user.id,
@@ -64,37 +114,34 @@ export async function POST(request: NextRequest) {
     const successUrl = new URL("/api/stripe/checkout/success", request.url);
     successUrl.searchParams.set("return_to", returnTo);
     const successUrlWithSession = `${successUrl.toString()}&session_id={CHECKOUT_SESSION_ID}`;
-    const cancelUrl = new URL("/billing/start", request.url);
-    cancelUrl.searchParams.set("workspaceId", membership.workspace_id);
-    cancelUrl.searchParams.set("returnTo", returnTo);
-    cancelUrl.searchParams.set("billing", "cancelled");
+    const cancelUrl = new URL("/app/settings/billing", request.url);
+    cancelUrl.searchParams.set("checkout", "cancelled");
 
     const session = await getStripeClient().checkout.sessions.create(
       {
         mode: "subscription",
         customer: customerId,
         client_reference_id: membership.workspace_id,
-        line_items: [{ price: environment.STRIPE_PRICE_ID, quantity: 1 }],
-        payment_method_collection: "always",
+        line_items: [{ price: stripePriceForPlan(requestedPlan), quantity: 1 }],
         success_url: successUrlWithSession,
         cancel_url: cancelUrl.toString(),
         subscription_data: {
-          trial_period_days: environment.STRIPE_TRIAL_DAYS,
-          trial_settings: {
-            end_behavior: { missing_payment_method: "cancel" },
-          },
           metadata: {
             workspace_id: membership.workspace_id,
             owner_user_id: user.id,
+            plan: requestedPlan,
           },
         },
         metadata: {
           workspace_id: membership.workspace_id,
           owner_user_id: user.id,
+          plan: requestedPlan,
+          purchase_type: "SUBSCRIPTION",
         },
+        integration_identifier: "brandforge_checkout_kqmtzvra",
       },
       {
-        idempotencyKey: `brandforge-checkout-${membership.workspace_id}-${Math.floor(Date.now() / 60_000)}`,
+        idempotencyKey: `brandforge-checkout-${membership.workspace_id}-${requestedPlan}-${Math.floor(Date.now() / 60_000)}`,
       },
     );
 
@@ -107,7 +154,7 @@ export async function POST(request: NextRequest) {
       error: error instanceof Error ? error.message : String(error),
     });
     return NextResponse.redirect(
-      new URL("/billing/start?billing=unavailable", request.url),
+      new URL("/app/settings/billing?checkout=unavailable", request.url),
       303,
     );
   }

@@ -45,7 +45,10 @@ export default async function CampaignPage({
       </div>
       <div className="mt-8 grid gap-4">
         {items?.map((item) => (
-          <Card key={item.id} className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center">
+          <Card
+            key={item.id}
+            className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center"
+          >
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#171716] text-sm font-bold text-white">
               {item.sequence_number}
             </span>
@@ -56,18 +59,27 @@ export default async function CampaignPage({
                   {item.status}
                 </span>
               </div>
-              <p className="mt-2 text-sm leading-6 text-[#6c6962]">{item.brief}</p>
+              <p className="mt-2 text-sm leading-6 text-[#6c6962]">
+                {item.brief}
+              </p>
               <p className="mt-2 text-xs uppercase tracking-wider text-[#8a867e]">
-                {item.platform} · {String(item.creative_type).replaceAll("_", " ")} · {item.planned_date}
+                {item.platform} ·{" "}
+                {String(item.creative_type).replaceAll("_", " ")} ·{" "}
+                {item.planned_date}
               </p>
             </div>
             {item.project_id ? (
-              <Link href={`/app/projects/${item.project_id}`} className="text-sm font-semibold">
+              <Link
+                href={`/app/projects/${item.project_id}`}
+                className="text-sm font-semibold"
+              >
                 Open creative →
               </Link>
             ) : (
               <form action={generateCampaignItem.bind(null, item.id)}>
-                <Button type="submit" size="sm">Generate</Button>
+                <Button type="submit" size="sm">
+                  Generate
+                </Button>
               </form>
             )}
           </Card>

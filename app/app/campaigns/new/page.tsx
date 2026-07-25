@@ -31,25 +31,53 @@ export default function NewCampaignPage() {
           </FormField>
           <div className="grid gap-5 sm:grid-cols-2">
             <FormField label="Start date" htmlFor="startDate">
-              <Input id="startDate" name="startDate" type="date" defaultValue={today} required />
+              <Input
+                id="startDate"
+                name="startDate"
+                type="date"
+                defaultValue={today}
+                required
+              />
             </FormField>
             <FormField label="End date" htmlFor="endDate">
-              <Input id="endDate" name="endDate" type="date" min={today} required />
+              <Input
+                id="endDate"
+                name="endDate"
+                type="date"
+                min={today}
+                required
+              />
             </FormField>
           </div>
           <fieldset>
             <legend className="text-sm font-semibold">Platforms</legend>
             <div className="mt-3 flex flex-wrap gap-3">
-              {["instagram", "facebook", "linkedin", "tiktok"].map((platform) => (
-                <label key={platform} className="rounded-full border border-[#d9d7d0] bg-white px-4 py-2 text-sm capitalize">
-                  <input className="mr-2" type="checkbox" name="platform" value={platform} defaultChecked={platform === "instagram"} />
-                  {platform}
-                </label>
-              ))}
+              {["instagram", "facebook", "linkedin", "tiktok"].map(
+                (platform) => (
+                  <label
+                    key={platform}
+                    className="rounded-full border border-[#d9d7d0] bg-white px-4 py-2 text-sm capitalize"
+                  >
+                    <input
+                      className="mr-2"
+                      type="checkbox"
+                      name="platform"
+                      value={platform}
+                      defaultChecked={platform === "instagram"}
+                    />
+                    {platform}
+                  </label>
+                ),
+              )}
             </div>
           </fieldset>
           <FormField label="Campaign size" htmlFor="size">
-            <select id="size" name="size" defaultValue="7" className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4">
+            <select
+              id="size"
+              name="size"
+              defaultValue="7"
+              className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
+            >
               <option value="3">Quick · 3 pieces</option>
               <option value="7">Standard · 7 pieces</option>
               <option value="14">Full · 14 pieces</option>

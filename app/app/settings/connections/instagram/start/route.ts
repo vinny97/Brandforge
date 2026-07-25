@@ -8,6 +8,7 @@ import {
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { ComposioSocialConnectionService } from "@/lib/social/composio";
 import { getPublicOrigin } from "@/lib/http/public-origin";
+import { canConnectSocialAccount, isPlanKey } from "@/lib/billing/plans";
 
 export async function POST(request: NextRequest) {
   const user = await requireUser();
@@ -28,6 +29,29 @@ export async function POST(request: NextRequest) {
   const state = randomBytes(32).toString("base64url");
   const stateHash = createHash("sha256").update(state).digest("hex");
   const admin = createSupabaseAdminClient();
+  const [{ data: subscription }, { count: socialAccountCount }] =
+    await Promise.all([
+      admin
+        .from("billing_subscriptions")
+        .select("plan")
+        .eq("workspace_id", membership.workspace_id)
+        .maybeSingle(),
+      admin
+        .from("social_connections")
+        .select("id", { count: "exact", head: true })
+        .eq("workspace_id", membership.workspace_id)
+        .in("status", ["PENDING", "ACTIVE"]),
+    ]);
+  const plan = isPlanKey(subscription?.plan) ? subscription.plan : "FREE";
+  if (!canConnectSocialAccount(plan, socialAccountCount ?? 0)) {
+    return NextResponse.redirect(
+      new URL(
+        "/app/settings/billing?limit=social_accounts",
+        getPublicOrigin(request),
+      ),
+      303,
+    );
+  }
   const { data: connection, error } = await admin
     .from("social_connections")
     .insert({

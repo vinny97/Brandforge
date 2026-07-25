@@ -1,4 +1,8 @@
-export const ACCESSIBLE_BILLING_STATUSES = ["trialing", "active"] as const;
+export const ACCESSIBLE_BILLING_STATUSES = [
+  "not_started",
+  "trialing",
+  "active",
+] as const;
 
 export function billingStatusAllowsAccess(status?: string | null) {
   return ACCESSIBLE_BILLING_STATUSES.includes(

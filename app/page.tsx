@@ -39,14 +39,14 @@ const testimonials = [
 
 const faqs = [
   {
-    question: "What happens after the free trial?",
+    question: "Can I use BrandForge for free?",
     answer:
-      "Your first seven days are free. A payment card is required when you start. When the trial ends, your selected paid plan begins automatically unless you cancel before the renewal date.",
+      "Yes. The Free plan includes 10 generation credits every month and does not require a payment card. Upgrade only when you need more content or features.",
   },
   {
-    question: "Can I cancel during the trial?",
+    question: "Can I cancel a paid plan?",
     answer:
-      "Yes. You can cancel at any time from your account. If you cancel before the seven-day trial ends, you will not be charged for the next plan.",
+      "Yes. You can cancel through your billing page at any time. Your paid features continue until the end of the current billing period, then your workspace moves to Free.",
   },
   {
     question: "Does BrandForge publish automatically?",
@@ -87,17 +87,17 @@ export default function Home() {
               you are ready.
             </p>
             <div className="bf-hero-actions">
-              <TrialCta>Create my free content week</TrialCta>
+              <TrialCta>Start creating free</TrialCta>
               <Link className="bf-secondary-cta" href="#examples">
                 See real examples
               </Link>
             </div>
             <div className="bf-trial-line">
               <span>
-                <Check size={14} aria-hidden="true" /> 7 days free
+                <Check size={14} aria-hidden="true" /> 10 free credits monthly
               </span>
-              <span>Card required</span>
-              <span>Cancel anytime</span>
+              <span>No card required</span>
+              <span>Upgrade anytime</span>
             </div>
           </div>
 
@@ -258,17 +258,16 @@ export default function Home() {
       <section className="bf-trial-card-section">
         <div className="marketing-shell bf-trial-card">
           <div>
-            <p className="marketing-kicker">TRY THE WHOLE WORKFLOW</p>
-            <h2>Your first content week is free.</h2>
+            <p className="marketing-kicker">START WITHOUT A CARD</p>
+            <h2>Create your first content for free.</h2>
             <p>
-              Start with seven days at no cost. A card is required. Your
-              selected paid plan begins automatically after the trial unless
-              you cancel.
+              The Free plan includes 10 generation credits every month. Move to
+              Starter or Growth only when your business needs more.
             </p>
           </div>
           <div>
-            <TrialCta>Start my 7-day trial</TrialCta>
-            <Link href="/pricing">See pricing and trial details</Link>
+            <TrialCta>Start free</TrialCta>
+            <Link href="/pricing">See plans and credits</Link>
           </div>
         </div>
       </section>
@@ -303,7 +302,7 @@ export default function Home() {
             publish.
           </p>
           <TrialCta>Create my free content week</TrialCta>
-          <small>7 days free. Card required. Cancel anytime.</small>
+          <small>10 free credits monthly. No card required.</small>
         </div>
       </section>
 

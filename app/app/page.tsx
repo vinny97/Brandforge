@@ -181,7 +181,10 @@ export default async function AppHome({
                 Icon: CircleAlert,
               },
             ].map(({ value, label, Icon }) => (
-              <div key={label} className="rounded-2xl border border-white/[.08] bg-white/[.09] p-4 backdrop-blur-sm">
+              <div
+                key={label}
+                className="rounded-2xl border border-white/[.08] bg-white/[.09] p-4 backdrop-blur-sm"
+              >
                 <Icon size={17} className="text-[#e4b7ff]" />
                 <p className="mt-5 text-3xl font-semibold tracking-[-.05em]">
                   {value}
@@ -192,7 +195,9 @@ export default async function AppHome({
           </div>
         </div>
         <Card className="flex flex-col border-[#ece9f1] p-6 shadow-[0_12px_30px_rgba(34,31,48,.05)]">
-          <p className="text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">Publishing readiness</p>
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
+            Publishing readiness
+          </p>
           <div className="mt-5 grid gap-3">
             <div className="flex items-center justify-between rounded-2xl bg-[#f7f5fa] p-4">
               <span className="flex items-center gap-3 text-sm font-semibold">
@@ -256,7 +261,9 @@ export default async function AppHome({
       <section className="mt-10">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">Next in the queue</p>
+            <p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
+              Next in the queue
+            </p>
             <h2 className="text-3xl font-semibold tracking-[-.055em]">
               Upcoming posts
             </h2>
@@ -268,7 +275,10 @@ export default async function AppHome({
         {upcoming.length ? (
           <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
             {upcoming.map((post) => (
-              <Card key={post.id} className="overflow-hidden border-[#ece9f1] transition hover:-translate-y-1 hover:shadow-[0_16px_30px_rgba(34,31,48,.1)]">
+              <Card
+                key={post.id}
+                className="overflow-hidden border-[#ece9f1] transition hover:-translate-y-1 hover:shadow-[0_16px_30px_rgba(34,31,48,.1)]"
+              >
                 <Link
                   href={`/app/projects/${post.project_id}`}
                   className="block bg-[#e8e5dc]"

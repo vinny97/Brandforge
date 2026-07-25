@@ -1,0 +1,315 @@
+import { Coins, CreditCard, ExternalLink, Sparkles } from "lucide-react";
+import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
+import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
+import { getWorkspaceBilling } from "@/lib/billing/stripe";
+import { getWorkspaceCreditBalance } from "@/lib/billing/credits";
+import { isPlanKey, PLAN_CONFIG, type PlanKey } from "@/lib/billing/plans";
+import { CREDIT_PACKS } from "@/lib/billing/credit-packs";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { Button } from "@/components/ui/button";
+
+export default async function BillingSettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ checkout?: string }>;
+}) {
+  const params = await searchParams;
+  const context = await getBrandForgePageContext();
+  const membership = await requireWorkspaceAccess(
+    context.user.id,
+    context.workspaceId,
+  );
+  const canManage = ["OWNER", "ADMIN"].includes(membership.role);
+  const [subscription, credits, transactionsResult] = await Promise.all([
+    getWorkspaceBilling(context.workspaceId),
+    getWorkspaceCreditBalance(context.workspaceId),
+    createSupabaseAdminClient()
+      .from("credit_transactions")
+      .select("*")
+      .eq("workspace_id", context.workspaceId)
+      .order("created_at", { ascending: false })
+      .limit(10),
+  ]);
+  if (transactionsResult.error) throw transactionsResult.error;
+  const plan: PlanKey = isPlanKey(subscription?.plan)
+    ? subscription.plan
+    : "FREE";
+  const planConfig = PLAN_CONFIG[plan];
+  const total =
+    credits.monthly_credits_remaining + credits.purchased_credits_remaining;
+  const usedPercent = Math.min(
+    100,
+    Math.max(
+      0,
+      ((credits.monthly_credits_allowance - credits.monthly_credits_remaining) /
+        Math.max(credits.monthly_credits_allowance, 1)) *
+        100,
+    ),
+  );
+
+  return (
+    <div className="space-y-7">
+      <header>
+        <p className="eyebrow">Billing and usage</p>
+        <h1 className="mt-2 text-3xl font-semibold text-[#201f29]">
+          Plan and credits
+        </h1>
+        <p className="mt-2 max-w-2xl text-sm text-[#716d79]">
+          Credits are used when BrandForge creates new AI content. Editing,
+          scheduling and publishing do not use credits.
+        </p>
+      </header>
+
+      {params.checkout === "credits_success" && (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+          Payment received. Your credits will appear as soon as Stripe confirms
+          the payment.
+        </div>
+      )}
+      {params.checkout === "cancelled" && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          Checkout was cancelled and no payment was taken.
+        </div>
+      )}
+      {params.checkout === "plan_updated" && (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+          Your plan has been updated. Stripe will show any applicable prorated
+          charge on your next invoice.
+        </div>
+      )}
+      {params.checkout === "downgrade_in_portal" && (
+        <div className="rounded-2xl border border-[#e6d9f5] bg-[#faf5ff] p-4 text-sm text-[#643986]">
+          To keep your current Growth access until the end of the billing
+          period, schedule this downgrade from Manage subscription.
+        </div>
+      )}
+
+      <section className="grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
+        <article className="rounded-[26px] border border-[#e9e6ef] bg-white p-6 shadow-sm">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[.14em] text-[#918c99]">
+                Current plan
+              </p>
+              <h2 className="mt-2 text-2xl font-semibold">{planConfig.name}</h2>
+              <p className="mt-1 text-sm text-[#716d79]">
+                {planConfig.priceDisplay}
+              </p>
+            </div>
+            <span className="rounded-full bg-[#f3e9ff] px-3 py-1 text-xs font-bold uppercase text-[#643986]">
+              {subscription?.status === "active"
+                ? "Active"
+                : plan === "FREE"
+                  ? "Free"
+                  : String(subscription?.status ?? "Pending").replaceAll(
+                      "_",
+                      " ",
+                    )}
+            </span>
+          </div>
+          {subscription?.current_period_ends_at && (
+            <p className="mt-5 text-sm text-[#716d79]">
+              {subscription.cancel_at_period_end ? "Ends" : "Renews"}{" "}
+              {new Date(subscription.current_period_ends_at).toLocaleDateString(
+                "en-GB",
+                {
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric",
+                },
+              )}
+            </p>
+          )}
+          {canManage && subscription?.stripe_customer_id && (
+            <form
+              action="/api/billing/customer-portal"
+              method="post"
+              className="mt-5"
+            >
+              <input
+                type="hidden"
+                name="workspaceId"
+                value={context.workspaceId}
+              />
+              <Button type="submit" variant="outline">
+                Manage subscription
+                <ExternalLink size={15} />
+              </Button>
+            </form>
+          )}
+        </article>
+
+        <article className="rounded-[26px] bg-[#221f2b] p-6 text-white shadow-[0_18px_42px_rgba(42,31,61,.18)]">
+          <div className="flex items-center gap-2 text-[#d7b9ff]">
+            <Coins size={19} />
+            <p className="text-xs font-bold uppercase tracking-[.14em]">
+              Available credits
+            </p>
+          </div>
+          <p className="mt-3 text-4xl font-semibold">{total}</p>
+          <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/15">
+            <div
+              className="h-full rounded-full bg-[#c487ff]"
+              style={{ width: `${100 - usedPercent}%` }}
+            />
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+            <div className="rounded-xl bg-white/8 p-3">
+              <span className="text-white/60">Monthly</span>
+              <strong className="mt-1 block text-lg">
+                {credits.monthly_credits_remaining}
+              </strong>
+            </div>
+            <div className="rounded-xl bg-white/8 p-3">
+              <span className="text-white/60">Top-up</span>
+              <strong className="mt-1 block text-lg">
+                {credits.purchased_credits_remaining}
+              </strong>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      {canManage && (
+        <section>
+          <div className="mb-4 flex items-center gap-2">
+            <Sparkles size={18} className="text-[#7b45a0]" />
+            <h2 className="text-xl font-semibold">Choose your plan</h2>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            {(["STARTER", "GROWTH"] as const).map((candidate) => {
+              const config = PLAN_CONFIG[candidate];
+              return (
+                <article
+                  key={candidate}
+                  className={`rounded-2xl border bg-white p-5 ${candidate === "GROWTH" ? "border-[#c99ff0] ring-2 ring-[#ead9fa]" : "border-[#e9e6ef]"}`}
+                >
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <h3 className="text-lg font-semibold">{config.name}</h3>
+                      <p className="mt-1 text-sm text-[#716d79]">
+                        {config.priceDisplay}
+                      </p>
+                    </div>
+                    {candidate === "GROWTH" && (
+                      <span className="rounded-full bg-[#f3e9ff] px-2.5 py-1 text-[10px] font-bold uppercase text-[#643986]">
+                        Most popular
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-4 text-sm text-[#716d79]">
+                    {config.monthlyCredits} credits each month, up to{" "}
+                    {config.maxBrands}{" "}
+                    {config.maxBrands === 1 ? "brand" : "brands"}.
+                  </p>
+                  {plan === candidate ? (
+                    <p className="mt-5 text-sm font-semibold text-[#643986]">
+                      Current plan
+                    </p>
+                  ) : (
+                    <form
+                      action="/api/billing/checkout/subscription"
+                      method="post"
+                      className="mt-5"
+                    >
+                      <input
+                        type="hidden"
+                        name="workspaceId"
+                        value={context.workspaceId}
+                      />
+                      <input type="hidden" name="plan" value={candidate} />
+                      <input
+                        type="hidden"
+                        name="returnTo"
+                        value="/app/settings/billing"
+                      />
+                      <Button type="submit">Choose {config.name}</Button>
+                    </form>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {canManage && (
+        <section>
+          <div className="mb-4 flex items-center gap-2">
+            <CreditCard size={18} className="text-[#7b45a0]" />
+            <h2 className="text-xl font-semibold">Buy more credits</h2>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {Object.entries(CREDIT_PACKS).map(([key, pack]) => (
+              <article
+                key={key}
+                className="rounded-2xl border border-[#e9e6ef] bg-white p-5"
+              >
+                <p className="text-2xl font-semibold">{pack.credits}</p>
+                <p className="text-sm text-[#716d79]">credits</p>
+                <p className="mt-3 font-semibold">{pack.priceDisplay}</p>
+                <p className="mt-1 text-xs text-[#918c99]">
+                  One-time purchase. Never expires.
+                </p>
+                <form
+                  action="/api/billing/checkout/credits"
+                  method="post"
+                  className="mt-4"
+                >
+                  <input
+                    type="hidden"
+                    name="workspaceId"
+                    value={context.workspaceId}
+                  />
+                  <input type="hidden" name="creditPack" value={key} />
+                  <Button type="submit" variant="outline">
+                    Buy credits
+                  </Button>
+                </form>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section className="rounded-[26px] border border-[#e9e6ef] bg-white p-6">
+        <h2 className="text-xl font-semibold">Recent credit activity</h2>
+        <div className="mt-4 divide-y divide-[#efedf3]">
+          {(transactionsResult.data ?? []).map((transaction) => (
+            <div
+              key={transaction.id}
+              className="flex items-center justify-between gap-4 py-3 text-sm"
+            >
+              <div>
+                <p className="font-medium">
+                  {transaction.description ||
+                    String(transaction.action ?? transaction.transaction_type)
+                      .toLowerCase()
+                      .replaceAll("_", " ")}
+                </p>
+                <p className="mt-0.5 text-xs text-[#918c99]">
+                  {new Date(transaction.created_at).toLocaleDateString("en-GB")}
+                </p>
+              </div>
+              <strong
+                className={
+                  transaction.amount >= 0
+                    ? "text-emerald-700"
+                    : "text-[#7b45a0]"
+                }
+              >
+                {transaction.amount > 0 ? "+" : ""}
+                {transaction.amount}
+              </strong>
+            </div>
+          ))}
+          {!transactionsResult.data?.length && (
+            <p className="py-5 text-sm text-[#716d79]">
+              No credit activity yet.
+            </p>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

@@ -13,8 +13,16 @@
 
 .dashboard-shell {
   background:
-    radial-gradient(circle at 88% 8%, rgba(213, 181, 255, 0.44), transparent 25rem),
-    radial-gradient(circle at 8% 90%, rgba(255, 200, 218, 0.32), transparent 28rem),
+    radial-gradient(
+      circle at 88% 8%,
+      rgba(213, 181, 255, 0.44),
+      transparent 25rem
+    ),
+    radial-gradient(
+      circle at 8% 90%,
+      rgba(255, 200, 218, 0.32),
+      transparent 28rem
+    ),
     #f2f0f5;
 }
 
@@ -22,8 +30,8 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans:
-    var(--font-dm-sans), Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
+    var(--font-dm-sans), Inter, ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 html {
@@ -34,7 +42,8 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family:
-    var(--font-dm-sans), Inter,
+    var(--font-dm-sans),
+    Inter,
     ui-sans-serif,
     system-ui,
     -apple-system,
@@ -1563,10 +1572,17 @@ select {
 .bf-hero {
   position: relative;
   background:
-    radial-gradient(circle at 18% 18%, rgba(255, 92, 53, 0.13), transparent 30rem),
+    radial-gradient(
+      circle at 18% 18%,
+      rgba(255, 92, 53, 0.13),
+      transparent 30rem
+    ),
     linear-gradient(rgba(24, 24, 22, 0.025) 1px, transparent 1px),
     linear-gradient(90deg, rgba(24, 24, 22, 0.025) 1px, transparent 1px);
-  background-size: auto, 56px 56px, 56px 56px;
+  background-size:
+    auto,
+    56px 56px,
+    56px 56px;
   padding: 4.25rem 0 4.5rem;
 }
 
@@ -1746,7 +1762,12 @@ select {
   aspect-ratio: 0.82;
   border-radius: 10px;
   background:
-    linear-gradient(160deg, transparent 0 46%, rgba(255, 255, 255, 0.42) 47% 51%, transparent 52%),
+    linear-gradient(
+      160deg,
+      transparent 0 46%,
+      rgba(255, 255, 255, 0.42) 47% 51%,
+      transparent 52%
+    ),
     radial-gradient(circle at 65% 34%, #ffb197 0 11%, transparent 12%),
     linear-gradient(145deg, #ff5c35, #702f20);
 }
@@ -1759,20 +1780,23 @@ select {
 
 .bf-mini-calendar > div:nth-child(3) i {
   background:
-    linear-gradient(45deg, rgba(255, 255, 255, 0.25) 25%, transparent 25% 75%, rgba(255, 255, 255, 0.25) 75%),
+    linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.25) 25%,
+      transparent 25% 75%,
+      rgba(255, 255, 255, 0.25) 75%
+    ),
     #d28b4f;
 }
 
 .bf-mini-calendar > div:nth-child(4) i {
   background:
-    radial-gradient(circle at 50% 50%, #55281f 0 20%, transparent 21%),
-    #e7dcc7;
+    radial-gradient(circle at 50% 50%, #55281f 0 20%, transparent 21%), #e7dcc7;
 }
 
 .bf-mini-calendar > div:nth-child(5) i {
   background:
-    linear-gradient(145deg, rgba(255, 255, 255, 0.08), transparent),
-    #1b2d3d;
+    linear-gradient(145deg, rgba(255, 255, 255, 0.08), transparent), #1b2d3d;
 }
 
 .bf-mini-calendar small {
@@ -2446,7 +2470,11 @@ select {
   justify-content: center;
   border-radius: 30px;
   background:
-    radial-gradient(circle at 50% 100%, rgba(255, 92, 53, 0.27), transparent 44%),
+    radial-gradient(
+      circle at 50% 100%,
+      rgba(255, 92, 53, 0.27),
+      transparent 44%
+    ),
     #11120f;
   color: #fff;
   padding: 3rem 1.5rem;
@@ -2537,7 +2565,11 @@ select {
 .bf-content-hero {
   border-bottom: 1px solid #dfdcd2;
   background:
-    radial-gradient(circle at 80% 20%, rgba(255, 92, 53, 0.12), transparent 26rem),
+    radial-gradient(
+      circle at 80% 20%,
+      rgba(255, 92, 53, 0.12),
+      transparent 26rem
+    ),
     #f7f5ef;
   padding: 7rem 0 5rem;
 }

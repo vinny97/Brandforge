@@ -1,9 +1,4 @@
-import {
-  Check,
-  Database,
-  ShieldAlert,
-  X,
-} from "lucide-react";
+import { Check, Database, ShieldAlert, X } from "lucide-react";
 import { setBrandFactStatus } from "@/app/actions/brandforge-production";
 import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
 import { Card } from "@/components/ui/card";
@@ -70,14 +65,19 @@ export default async function BrandBrainPage() {
             {[
               ["Positioning", context.brand.value_proposition],
               ["Mission", context.brand.mission],
-              ["Voice", context.brand.brand_voice_summary || context.brand.brand_voice],
+              [
+                "Voice",
+                context.brand.brand_voice_summary || context.brand.brand_voice,
+              ],
               ["Visual style", context.brand.visual_style],
             ].map(([label, value]) => (
               <div key={String(label)}>
                 <dt className="text-xs font-bold uppercase tracking-wider text-[#8a867e]">
                   {label}
                 </dt>
-                <dd className="mt-1 leading-6">{String(value || "Not confirmed yet")}</dd>
+                <dd className="mt-1 leading-6">
+                  {String(value || "Not confirmed yet")}
+                </dd>
               </div>
             ))}
           </dl>
@@ -90,7 +90,12 @@ export default async function BrandBrainPage() {
               context.brand.secondary_colour,
               context.brand.accent_colour,
             ].map((colour) => (
-              <span key={colour} className="size-14 rounded-2xl border border-black/10" style={{ background: colour }} title={colour} />
+              <span
+                key={colour}
+                className="size-14 rounded-2xl border border-black/10"
+                style={{ background: colour }}
+                title={colour}
+              />
             ))}
           </div>
           <p className="mt-5 text-sm">
@@ -104,10 +109,15 @@ export default async function BrandBrainPage() {
         <h2 className="text-2xl font-semibold">Facts awaiting judgement</h2>
         <div className="mt-4 grid gap-3">
           {facts.data?.map((fact) => (
-            <Card key={fact.id} className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
+            <Card
+              key={fact.id}
+              className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center"
+            >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-semibold">{fact.key.replaceAll("_", " ")}</p>
+                  <p className="font-semibold">
+                    {fact.key.replaceAll("_", " ")}
+                  </p>
                   <span className="rounded-full bg-[#f1efe9] px-2.5 py-1 text-[10px] font-bold uppercase">
                     {fact.approval_status}
                   </span>
@@ -121,11 +131,19 @@ export default async function BrandBrainPage() {
               </div>
               {fact.approval_status === "INFERRED" && (
                 <div className="flex gap-2">
-                  <form action={setBrandFactStatus.bind(null, fact.id, "CONFIRMED")}>
-                    <Button type="submit" size="sm"><Check size={15} /> Confirm</Button>
+                  <form
+                    action={setBrandFactStatus.bind(null, fact.id, "CONFIRMED")}
+                  >
+                    <Button type="submit" size="sm">
+                      <Check size={15} /> Confirm
+                    </Button>
                   </form>
-                  <form action={setBrandFactStatus.bind(null, fact.id, "REJECTED")}>
-                    <Button type="submit" size="sm" variant="secondary"><X size={15} /> Reject</Button>
+                  <form
+                    action={setBrandFactStatus.bind(null, fact.id, "REJECTED")}
+                  >
+                    <Button type="submit" size="sm" variant="secondary">
+                      <X size={15} /> Reject
+                    </Button>
                   </form>
                 </div>
               )}
@@ -133,7 +151,8 @@ export default async function BrandBrainPage() {
           ))}
           {!facts.data?.length && (
             <Card className="flex items-center gap-3 p-5 text-sm text-[#6c6962]">
-              <ShieldAlert size={18} /> Analyse the website or add facts manually.
+              <ShieldAlert size={18} /> Analyse the website or add facts
+              manually.
             </Card>
           )}
         </div>
@@ -151,9 +170,18 @@ export default async function BrandBrainPage() {
             <h2 className="text-xl font-semibold">{String(title)}</h2>
             <div className="mt-4 grid gap-3">
               {(rows as Array<Record<string, unknown>> | null)?.map((row) => (
-                <div key={String(row.id)} className="rounded-2xl bg-[#f5f3ed] p-4">
-                  <p className="font-semibold">{String(row.name || row.proof_type || row.guideline_type || "")}</p>
-                  <p className="mt-1 text-sm leading-6 text-[#6c6962]">{String(row[String(field)] || "")}</p>
+                <div
+                  key={String(row.id)}
+                  className="rounded-2xl bg-[#f5f3ed] p-4"
+                >
+                  <p className="font-semibold">
+                    {String(
+                      row.name || row.proof_type || row.guideline_type || "",
+                    )}
+                  </p>
+                  <p className="mt-1 text-sm leading-6 text-[#6c6962]">
+                    {String(row[String(field)] || "")}
+                  </p>
                 </div>
               ))}
               {!(rows as unknown[] | null)?.length && (

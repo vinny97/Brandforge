@@ -5,7 +5,9 @@ import { getPublicOrigin } from "@/lib/http/public-origin";
 
 export async function GET(request: NextRequest) {
   const next = safeReturnPath(request.nextUrl.searchParams.get("next"));
-  const response = NextResponse.redirect(new URL(next, getPublicOrigin(request)));
+  const response = NextResponse.redirect(
+    new URL(next, getPublicOrigin(request)),
+  );
   const env = getPublicEnvironment();
   const supabase = createServerClient(
     env.NEXT_PUBLIC_SUPABASE_URL,
@@ -25,7 +27,9 @@ export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
   const { error } = code
     ? await supabase.auth.exchangeCodeForSession(code)
-    : { error: new Error("The confirmation link is missing its session code.") };
+    : {
+        error: new Error("The confirmation link is missing its session code."),
+      };
 
   if (!error) return response;
 

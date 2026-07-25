@@ -46,9 +46,7 @@ export function AuthForm({
 
   return (
     <form action={action} className="grid gap-5">
-      {mode === "login" && (
-        <input type="hidden" name="next" value={nextPath} />
-      )}
+      {nextPath && <input type="hidden" name="next" value={nextPath} />}
       {mode === "signup" && (
         <FormField label="Your name" htmlFor="displayName">
           <Input
