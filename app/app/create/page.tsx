@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/form-field";
 import { Button } from "@/components/ui/button";
+import { isOpportunityEngineV1Enabled } from "@/lib/config/features";
 
 const objectives = [
   "Promote an offer",
@@ -26,7 +27,7 @@ const objectives = [
 export default async function CreatePage({
   searchParams,
 }: {
-  searchParams: Promise<{ ideaId?: string }>;
+  searchParams: Promise<{ ideaId?: string; opportunityId?: string }>;
 }) {
   const user = await requireUser();
   const query = await searchParams;
@@ -81,6 +82,29 @@ export default async function CreatePage({
         .eq("workspace_id", membership.workspace_id)
         .maybeSingle()
     : { data: null };
+  const { data: selectedOpportunity } =
+    query.opportunityId && isOpportunityEngineV1Enabled()
+      ? await createSupabaseAdminClient()
+          .from("opportunities")
+          .select("*")
+          .eq("id", query.opportunityId)
+          .eq("brand_id", primary.id)
+          .in("status", ["NEW", "VIEWED"])
+          .gt("expires_at", new Date().toISOString())
+          .maybeSingle()
+      : { data: null };
+  const opportunityMetadata = selectedOpportunity?.metadata as
+    | {
+        audience?: string;
+        recommendedFormats?: string[];
+        reasons?: Array<{ label: string }>;
+      }
+    | undefined;
+  const opportunityOutput = opportunityMetadata?.recommendedFormats?.includes(
+    "INSTAGRAM_POST",
+  )
+    ? "INSTAGRAM_PORTRAIT"
+    : "INSTAGRAM_STORY";
   return (
     <div>
       <div className="mb-8">
@@ -97,6 +121,13 @@ export default async function CreatePage({
         <Card className="p-6 sm:p-9">
           <form action={createCreative} className="grid gap-6">
             <input type="hidden" name="idempotencyKey" value={randomUUID()} />
+            {selectedOpportunity && (
+              <input
+                type="hidden"
+                name="opportunityId"
+                value={selectedOpportunity.id}
+              />
+            )}
             <FormField label="Brand" htmlFor="brandId">
               <select
                 id="brandId"
@@ -116,7 +147,12 @@ export default async function CreatePage({
                 id="objective"
                 name="objective"
                 className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
-                defaultValue={selectedIdea?.objective || objectives[0]}
+                defaultValue={
+                  selectedIdea?.objective ||
+                  (selectedOpportunity
+                    ? objectiveForCategory(selectedOpportunity.category)
+                    : objectives[0])
+                }
               >
                 {objectives.map((item) => (
                   <option key={item}>{item}</option>
@@ -137,7 +173,9 @@ export default async function CreatePage({
                 defaultValue={
                   selectedIdea
                     ? `${selectedIdea.title}\n${selectedIdea.hook || selectedIdea.description || ""}`
-                    : undefined
+                    : selectedOpportunity
+                      ? `${selectedOpportunity.title}\n${selectedOpportunity.summary}`
+                      : undefined
                 }
               />
             </FormField>
@@ -150,6 +188,7 @@ export default async function CreatePage({
                 id="audienceOverride"
                 name="audienceOverride"
                 placeholder="Commuters near our city-centre shop"
+                defaultValue={opportunityMetadata?.audience}
               />
             </FormField>
             <FormField label="Output format" htmlFor="outputFormat">
@@ -168,7 +207,12 @@ export default async function CreatePage({
                       type="radio"
                       name="outputFormat"
                       value={value}
-                      defaultChecked={value === "INSTAGRAM_SQUARE"}
+                      defaultChecked={
+                        value ===
+                        (selectedOpportunity
+                          ? opportunityOutput
+                          : "INSTAGRAM_SQUARE")
+                      }
                     />
                     <span className="font-semibold">{label}</span>
                     <span className="mt-1 block pl-5 text-xs text-[#77736b]">
@@ -188,6 +232,16 @@ export default async function CreatePage({
                 name="additionalInstructions"
                 maxLength={1000}
                 placeholder="Keep the tone confident, not pushy. Leave plenty of breathing room."
+                defaultValue={
+                  selectedOpportunity
+                    ? `Use this opportunity because: ${(
+                        opportunityMetadata?.reasons ?? []
+                      )
+                        .slice(0, 3)
+                        .map((reason) => reason.label)
+                        .join("; ")}`
+                    : undefined
+                }
               />
             </FormField>
             <Button size="lg" className="w-fit" type="submit">
@@ -259,4 +313,14 @@ export default async function CreatePage({
       </div>
     </div>
   );
+}
+
+function objectiveForCategory(category: string) {
+  if (category === "PRODUCT" || category === "PROMOTION")
+    return "Sell a product";
+  if (category === "SERVICE") return "Promote a service";
+  if (category === "ANNOUNCEMENT") return "Announce something";
+  if (["SPORTS", "EVENT", "LOCAL"].includes(category))
+    return "Create social engagement";
+  return "Build awareness";
 }

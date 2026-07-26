@@ -35,6 +35,8 @@ services:
         sync: false
       - key: FEATURE_CONTEXT_HUB
         value: "false"
+      - key: FEATURE_OPPORTUNITY_ENGINE_V1
+        value: "false"
       - key: OPEN_METEO_API_KEY
         sync: false
       - key: OPEN_METEO_BASE_URL
@@ -83,6 +85,8 @@ services:
         value: "1"
       - key: REMOTION_OUTPUT_CODEC
         value: h264
+      - key: FEATURE_OPPORTUNITY_ENGINE_V1
+        value: "false"
 
   - type: cron
     name: brandforge-context-refresh
@@ -90,6 +94,20 @@ services:
     schedule: "0 * * * *"
     buildCommand: npm ci
     startCommand: node scripts/refresh-context.mjs
+    envVars:
+      - key: NODE_VERSION
+        value: 24.14.1
+      - key: APP_URL
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+
+  - type: cron
+    name: brandforge-opportunity-refresh
+    runtime: node
+    schedule: "5 * * * *"
+    buildCommand: npm ci
+    startCommand: node scripts/refresh-opportunities.mjs
     envVars:
       - key: NODE_VERSION
         value: 24.14.1

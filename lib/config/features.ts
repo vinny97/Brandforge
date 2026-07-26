@@ -9,3 +9,7 @@ export function isWebsiteIntelligenceV1Enabled() {
 export function isContextHubEnabled() {
   return process.env.FEATURE_CONTEXT_HUB === "true";
 }
+
+export function isOpportunityEngineV1Enabled() {
+  return process.env.FEATURE_OPPORTUNITY_ENGINE_V1 === "true";
+}

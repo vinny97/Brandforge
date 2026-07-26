@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import { getServerEnvironment } from "@/lib/config/env";
-import { isContextHubEnabled } from "@/lib/config/features";
+import {
+  isContextHubEnabled,
+  isOpportunityEngineV1Enabled,
+} from "@/lib/config/features";
 import { ContextService } from "@/lib/context-hub/context-service";
 import { createContextProviders } from "@/lib/context-hub/providers";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { OpportunityEngine } from "@/lib/opportunities/engine";
 
 async function run(request: Request) {
   if (!isContextHubEnabled())
@@ -25,7 +29,10 @@ async function run(request: Request) {
     database,
     createContextProviders(database),
   ).refresh();
-  return NextResponse.json({ results });
+  const opportunities = isOpportunityEngineV1Enabled()
+    ? await new OpportunityEngine(database).refreshAll()
+    : [];
+  return NextResponse.json({ results, opportunities });
 }
 
 export const GET = run;

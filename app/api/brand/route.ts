@@ -8,6 +8,8 @@ import {
 import { BrandService } from "@/lib/brand-knowledge/brand-service";
 import { isBrandKnowledgeV2Enabled } from "@/lib/config/features";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { isOpportunityEngineV1Enabled } from "@/lib/config/features";
+import { refreshOpportunityBrandSafely } from "@/lib/opportunities/engine";
 
 async function currentBrand() {
   const user = await requireUser();
@@ -71,6 +73,12 @@ export async function PATCH(request: Request) {
       userId: context.user.id,
       knowledge: await request.json(),
     });
+    if (isOpportunityEngineV1Enabled())
+      await refreshOpportunityBrandSafely(
+        context.database,
+        context.brand.id,
+        "BRAND_KNOWLEDGE",
+      );
     return NextResponse.json({ brand: context.brand, knowledge });
   } catch (error) {
     if (error instanceof ZodError) {

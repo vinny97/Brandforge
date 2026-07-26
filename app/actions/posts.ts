@@ -42,7 +42,7 @@ async function postForProject(projectId: string) {
   const admin = createSupabaseAdminClient();
   const { data: project, error } = await admin
     .from("creative_projects")
-    .select("id,workspace_id")
+    .select("id,workspace_id,opportunity_id")
     .eq("id", projectId)
     .single();
   if (error) throw error;
@@ -67,14 +67,14 @@ async function postForProject(projectId: string) {
     hashtags: version.hashtags,
     userId: user.id,
   });
-  return { user, admin, post };
+  return { user, admin, post, opportunityId: project.opportunity_id };
 }
 
 export async function scheduleProjectPost(
   projectId: string,
   formData: FormData,
 ) {
-  const { admin, post } = await postForProject(projectId);
+  const { user, admin, post, opportunityId } = await postForProject(projectId);
   const settings = await getOrCreateWorkspaceSettings(post.workspace_id);
   const scheduledFor = zonedDateTimeToUtc(
     String(formData.get("scheduledFor") ?? ""),
@@ -93,6 +93,26 @@ export async function scheduleProjectPost(
     })
     .eq("id", post.id);
   if (error) throw error;
+  if (opportunityId) {
+    const { error: opportunityError } = await admin
+      .from("opportunities")
+      .update({ status: "SCHEDULED" })
+      .eq("id", opportunityId)
+      .eq("status", "GENERATED");
+    if (opportunityError) throw opportunityError;
+    const { error: eventError } = await admin.from("usage_events").insert({
+      workspace_id: post.workspace_id,
+      user_id: user.id,
+      event_type: "OPPORTUNITY_SCHEDULED",
+      quantity: 1,
+      metadata: {
+        opportunity_id: opportunityId,
+        project_id: projectId,
+        scheduled_for: scheduledFor.toISOString(),
+      },
+    });
+    if (eventError) throw eventError;
+  }
   refreshPostViews(projectId);
   redirect(`/app/projects/${projectId}?post=scheduled`);
 }

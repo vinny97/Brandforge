@@ -11,6 +11,8 @@ import {
 import { KnowledgeExtractorService } from "./extraction/knowledge-extractor";
 import { ImageExtractionService } from "./extraction/image-extractor";
 import { BrandStyleDetectorService } from "./extraction/style-detector";
+import { isOpportunityEngineV1Enabled } from "@/lib/config/features";
+import { refreshOpportunityBrandSafely } from "@/lib/opportunities/engine";
 
 export class WebsiteIntelligenceService {
   constructor(private readonly database: SupabaseClient) {}
@@ -247,6 +249,12 @@ export class WebsiteIntelligenceService {
         products: extracted.products.length,
         assets: images.length,
       });
+      if (isOpportunityEngineV1Enabled())
+        await refreshOpportunityBrandSafely(
+          this.database,
+          connection.brand_id,
+          "WEBSITE_SCAN",
+        );
       return {
         connectionId: connection.id,
         pages: website.pages.length,

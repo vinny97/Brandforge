@@ -22,9 +22,15 @@ import { PostStatus } from "@/components/brandforge/post-status";
 import { approvePost } from "@/app/actions/posts";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { isContextHubEnabled } from "@/lib/config/features";
+import {
+  isContextHubEnabled,
+  isOpportunityEngineV1Enabled,
+} from "@/lib/config/features";
 import { ContextService } from "@/lib/context-hub/context-service";
 import type { ContextSignal } from "@/lib/context-hub/types";
+import { OpportunityStore } from "@/lib/opportunities/store";
+import { OpportunityActions } from "@/components/opportunities/opportunity-actions";
+import type { Opportunity } from "@/lib/opportunities/types";
 
 export default async function AppHome({
   searchParams,
@@ -99,7 +105,19 @@ export default async function AppHome({
     (brand) => brand.onboarding_status !== "COMPLETE",
   );
   let brandSignals: ContextSignal[] = [];
-  if (isContextHubEnabled() && brands?.[0]) {
+  const opportunityEnabled = isOpportunityEngineV1Enabled();
+  let opportunities: Opportunity[] = [];
+  if (opportunityEnabled && brands?.[0]) {
+    try {
+      opportunities = await new OpportunityStore(admin).listActive({
+        brandId: brands[0].id,
+        limit: 6,
+        prioritizeNext24Hours: true,
+      });
+    } catch {
+      opportunities = [];
+    }
+  } else if (isContextHubEnabled() && brands?.[0]) {
     try {
       brandSignals = (
         await new ContextService(admin).getContext(brands[0].id, { limit: 5 })
@@ -275,7 +293,77 @@ export default async function AppHome({
         </Card>
       )}
 
-      {isContextHubEnabled() && (
+      {opportunityEnabled ? (
+        <section className="mt-8 rounded-[28px] border border-[#eadcf4] bg-[linear-gradient(135deg,#fff9fd,#f4ecfb)] p-6 shadow-[0_12px_30px_rgba(78,46,99,.06)] sm:p-7">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
+                Today&apos;s Opportunities
+              </p>
+              <h2 className="mt-2 text-2xl font-semibold tracking-[-.04em]">
+                What should this business post next?
+              </h2>
+              <p className="mt-1 text-sm text-[#706976]">
+                Ranked recommendations with the evidence behind every score.
+              </p>
+            </div>
+          </div>
+          {opportunities.length ? (
+            <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {opportunities.map((opportunity) => (
+                <Card
+                  key={opportunity.id}
+                  className="flex flex-col border-[#e8dfed] bg-white p-5"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                        opportunity.priority === "HIGH"
+                          ? "bg-[#ffe0d5] text-[#9b351b]"
+                          : opportunity.priority === "MEDIUM"
+                            ? "bg-[#fff0c7] text-[#875b00]"
+                            : "bg-[#ece8f0] text-[#665c6d]"
+                      }`}
+                    >
+                      {opportunity.priority} · {opportunity.score}
+                    </span>
+                    <span className="text-[10px] font-bold uppercase tracking-[.12em] text-[#938b98]">
+                      {opportunity.category}
+                    </span>
+                  </div>
+                  <Link
+                    href={`/app/opportunities/${opportunity.id}`}
+                    className="mt-4 text-lg font-semibold leading-6 tracking-[-.025em] hover:underline"
+                  >
+                    {opportunity.title}
+                  </Link>
+                  <p className="mt-2 line-clamp-2 text-sm leading-6 text-[#706976]">
+                    {opportunity.summary}
+                  </p>
+                  <div className="mt-4 rounded-xl bg-[#faf7fc] p-3">
+                    <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#9161b0]">
+                      Because
+                    </p>
+                    <ul className="mt-2 grid gap-1 text-xs text-[#625b67]">
+                      {opportunity.reasons.slice(0, 2).map((reason) => (
+                        <li key={reason.code}>• {reason.label}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="mt-auto">
+                    <OpportunityActions opportunity={opportunity} compact />
+                  </div>
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-5 rounded-2xl border border-dashed border-[#cfc0d7] bg-white/60 p-6 text-sm text-[#706976]">
+              No active opportunities yet. The hourly refresh will evaluate
+              approved brand knowledge, website offerings, and business context.
+            </div>
+          )}
+        </section>
+      ) : isContextHubEnabled() ? (
         <section className="mt-8 rounded-[28px] border border-[#dfe8ee] bg-[linear-gradient(135deg,#f8fbfd,#eef6f8)] p-6 shadow-[0_12px_30px_rgba(34,65,73,.05)] sm:p-7">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -356,7 +444,7 @@ export default async function AppHome({
             </div>
           )}
         </section>
-      )}
+      ) : null}
 
       <section className="mt-10">
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -439,22 +527,24 @@ export default async function AppHome({
         )}
       </section>
 
-      <section className="mt-10 overflow-hidden rounded-[28px] border border-[#eadcf4] bg-[linear-gradient(120deg,#fff7fc,#f4e9ff_54%,#e8d6fb)] p-7 text-center shadow-[0_14px_32px_rgba(91,54,116,.07)] sm:p-10">
-        <Sparkles className="mx-auto text-[#9c55c9]" />
-        <h2 className="mt-4 text-3xl font-semibold tracking-[-.045em] sm:text-4xl">
-          What should we post next?
-        </h2>
-        <p className="mx-auto mt-3 max-w-xl text-[#6c6962]">
-          Give BrandForge an objective or offer. It returns a finished, on-brand
-          Instagram post ready for review.
-        </p>
-        <Link
-          href="/app/create"
-          className="mt-6 inline-flex h-12 items-center gap-2 rounded-full bg-[#24232e] px-6 font-semibold text-white shadow-[0_10px_22px_rgba(35,33,46,.2)]"
-        >
-          <Sparkles size={17} /> Create the next post
-        </Link>
-      </section>
+      {!opportunityEnabled && (
+        <section className="mt-10 overflow-hidden rounded-[28px] border border-[#eadcf4] bg-[linear-gradient(120deg,#fff7fc,#f4e9ff_54%,#e8d6fb)] p-7 text-center shadow-[0_14px_32px_rgba(91,54,116,.07)] sm:p-10">
+          <Sparkles className="mx-auto text-[#9c55c9]" />
+          <h2 className="mt-4 text-3xl font-semibold tracking-[-.045em] sm:text-4xl">
+            What should we post next?
+          </h2>
+          <p className="mx-auto mt-3 max-w-xl text-[#6c6962]">
+            Give BrandForge an objective or offer. It returns a finished,
+            on-brand Instagram post ready for review.
+          </p>
+          <Link
+            href="/app/create"
+            className="mt-6 inline-flex h-12 items-center gap-2 rounded-full bg-[#24232e] px-6 font-semibold text-white shadow-[0_10px_22px_rgba(35,33,46,.2)]"
+          >
+            <Sparkles size={17} /> Create the next post
+          </Link>
+        </section>
+      )}
     </div>
   );
 }

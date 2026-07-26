@@ -16,6 +16,7 @@ import {
   reverseCredits,
 } from "@/lib/billing/credits";
 import { creativeModeCreditAction } from "@/lib/billing/credit-costs";
+import { isOpportunityEngineV1Enabled } from "@/lib/config/features";
 
 type QueuedGenerationInput = {
   mode:
@@ -99,6 +100,9 @@ export async function createCreative(formData: FormData) {
   });
   if (!parsed.success) throw new Error("Please complete the creative brief.");
   const admin = createSupabaseAdminClient();
+  const opportunityId = isOpportunityEngineV1Enabled()
+    ? String(formData.get("opportunityId") || "")
+    : "";
   const { data: brand, error: brandError } = await admin
     .from("brands")
     .select("id, workspace_id, onboarding_status")
@@ -110,13 +114,39 @@ export async function createCreative(formData: FormData) {
     "ADMIN",
     "EDITOR",
   ]);
+  const { data: opportunity, error: opportunityError } = opportunityId
+    ? await admin
+        .from("opportunities")
+        .select("id,status,expires_at")
+        .eq("id", opportunityId)
+        .eq("brand_id", brand.id)
+        .in("status", ["NEW", "VIEWED"])
+        .gt("expires_at", new Date().toISOString())
+        .maybeSingle()
+    : { data: null, error: null };
+  if (opportunityError) throw opportunityError;
+  if (opportunityId && !opportunity)
+    throw new Error("This opportunity is no longer available.");
   const idempotencyKey = String(formData.get("idempotencyKey") || randomUUID());
   const { data: existing } = await admin
     .from("generation_jobs")
     .select("project_id")
     .eq("idempotency_key", idempotencyKey)
     .maybeSingle();
-  if (existing?.project_id) redirect(`/app/projects/${existing.project_id}`);
+  if (existing?.project_id) {
+    if (opportunity) {
+      const { error: statusError } = await admin
+        .from("opportunities")
+        .update({
+          status: "GENERATED",
+          generated_project_id: existing.project_id,
+        })
+        .eq("id", opportunity.id)
+        .in("status", ["NEW", "VIEWED"]);
+      if (statusError) throw statusError;
+    }
+    redirect(`/app/projects/${existing.project_id}`);
+  }
   const { data: project, error } = await admin
     .from("creative_projects")
     .insert({
@@ -129,6 +159,7 @@ export async function createCreative(formData: FormData) {
       additional_instructions: parsed.data.additionalInstructions,
       output_format: parsed.data.outputFormat,
       status: "QUEUED",
+      opportunity_id: opportunity?.id ?? null,
       created_by_user_id: user.id,
     })
     .select("id")
@@ -149,6 +180,26 @@ export async function createCreative(formData: FormData) {
       .eq("id", project.id)
       .eq("workspace_id", brand.workspace_id);
     throw queueError;
+  }
+  if (opportunity) {
+    const { error: statusError } = await admin
+      .from("opportunities")
+      .update({ status: "GENERATED", generated_project_id: project.id })
+      .eq("id", opportunity.id)
+      .in("status", ["NEW", "VIEWED"]);
+    if (statusError) throw statusError;
+    const { error: eventError } = await admin.from("usage_events").insert({
+      workspace_id: brand.workspace_id,
+      user_id: user.id,
+      event_type: "OPPORTUNITY_GENERATED",
+      quantity: 1,
+      metadata: {
+        brand_id: brand.id,
+        opportunity_id: opportunity.id,
+        project_id: project.id,
+      },
+    });
+    if (eventError) throw eventError;
   }
   redirect(`/app/projects/${project.id}`);
 }
