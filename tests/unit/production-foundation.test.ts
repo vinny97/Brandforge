@@ -65,9 +65,14 @@ describe("BrandForge production database", () => {
 });
 
 describe("Render deployment contract", () => {
-  it("declares separate web and generation worker services", () => {
+  it("runs one embedded worker inside the free web service", () => {
     expect(render).toContain("name: brandforge-web");
-    expect(render).toContain("name: brandforge-worker");
+    expect(render).toContain("plan: free");
+    expect(render).toContain("startCommand: npm run start");
+    expect(render).toContain("value: brandforge-web-embedded");
+    expect(render).toContain('value: "1"');
+    expect(render).not.toContain("type: worker");
+    expect(render).not.toContain("type: cron");
     expect(render).toContain("healthCheckPath: /api/health");
   });
 

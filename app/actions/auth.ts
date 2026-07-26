@@ -29,10 +29,13 @@ export async function signUp(
   const displayName = String(formData.get("displayName") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
+  const confirmPassword = String(formData.get("confirmPassword") ?? "");
   const nextPath = safeReturnPath(String(formData.get("next") ?? ""));
   if (displayName.length < 2) return { error: "Enter your name." };
   if (password.length < 8)
     return { error: "Use at least 8 characters for your password." };
+  if (password !== confirmPassword)
+    return { error: "Passwords do not match." };
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.signUp({
     email,

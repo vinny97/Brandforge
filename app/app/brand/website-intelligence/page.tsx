@@ -13,15 +13,7 @@ export default async function WebsiteIntelligencePage() {
   ).getDiscoveries(context.brand.id);
   return (
     <div className="mx-auto max-w-5xl">
-      <p className="eyebrow mb-3">Brand settings</p>
-      <h1 className="text-4xl font-semibold tracking-[-.05em]">
-        Website Intelligence
-      </h1>
-      <p className="mt-3 max-w-2xl text-[#6c6962]">
-        Discover products, services, imagery and brand signals from your public
-        website, then decide what becomes trusted Brand Knowledge.
-      </p>
-      <div className="mt-8">
+      <div>
         <WebsiteIntelligencePanel
           initialDiscoveries={discoveries}
           initialUrl={context.brand.website_url ?? ""}

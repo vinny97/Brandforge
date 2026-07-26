@@ -2,7 +2,7 @@ services:
   - type: web
     name: brandforge-web
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: npm ci && npm run build
     startCommand: npm run start
     healthCheckPath: /api/health
@@ -29,6 +29,14 @@ services:
         value: "false"
       - key: SUPABASE_ASSET_BUCKET
         value: brandforge-assets
+      - key: JOB_WORKER_ID
+        value: brandforge-web-embedded
+      - key: JOB_CONCURRENCY
+        value: "1"
+      - key: JOB_POLL_MS
+        value: "2000"
+      - key: JOB_LOCK_MINUTES
+        value: "10"
       - key: CRON_SECRET
         sync: false
       - key: ENCRYPTION_KEY
@@ -44,74 +52,4 @@ services:
       - key: OPEN_METEO_GEOCODING_BASE_URL
         value: https://geocoding-api.open-meteo.com
       - key: THESPORTSDB_API_KEY
-        sync: false
-
-  - type: worker
-    name: brandforge-worker
-    runtime: node
-    plan: starter
-    buildCommand: npm ci
-    startCommand: npm run start:worker
-    envVars:
-      - key: NODE_VERSION
-        value: 24.14.1
-      - key: NEXT_PUBLIC_SUPABASE_URL
-        sync: false
-      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: OPENAI_API_KEY
-        sync: false
-      - key: OPENAI_TEXT_MODEL
-        value: gpt-4.1-mini
-      - key: OPENAI_IMAGE_MODEL
-        value: gpt-image-2
-      - key: OPENAI_QA_MODEL
-        value: gpt-4.1-mini
-      - key: AI_MOCK_MODE
-        value: "false"
-      - key: SUPABASE_ASSET_BUCKET
-        value: brandforge-assets
-      - key: JOB_WORKER_ID
-        value: brandforge-render-1
-      - key: JOB_CONCURRENCY
-        value: "2"
-      - key: JOB_POLL_MS
-        value: "2000"
-      - key: JOB_LOCK_MINUTES
-        value: "10"
-      - key: REMOTION_RENDER_CONCURRENCY
-        value: "1"
-      - key: REMOTION_OUTPUT_CODEC
-        value: h264
-      - key: FEATURE_OPPORTUNITY_ENGINE_V1
-        value: "false"
-
-  - type: cron
-    name: brandforge-context-refresh
-    runtime: node
-    schedule: "0 * * * *"
-    buildCommand: npm ci
-    startCommand: node scripts/refresh-context.mjs
-    envVars:
-      - key: NODE_VERSION
-        value: 24.14.1
-      - key: APP_URL
-        sync: false
-      - key: CRON_SECRET
-        sync: false
-
-  - type: cron
-    name: brandforge-opportunity-refresh
-    runtime: node
-    schedule: "5 * * * *"
-    buildCommand: npm ci
-    startCommand: node scripts/refresh-opportunities.mjs
-    envVars:
-      - key: NODE_VERSION
-        value: 24.14.1
-      - key: APP_URL
-        sync: false
-      - key: CRON_SECRET
         sync: false

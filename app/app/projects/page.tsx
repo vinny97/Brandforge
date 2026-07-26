@@ -21,14 +21,7 @@ export default async function ProjectsPage() {
     : [];
   return (
     <div>
-      <div className="flex items-end justify-between">
-        <div>
-          <p className="eyebrow mb-3">The workbench</p>
-          <h1 className="text-4xl font-semibold tracking-[-.05em]">Projects</h1>
-          <p className="mt-2 text-[#6c6962]">
-            Every brief, result and saved version.
-          </p>
-        </div>
+      <div className="flex justify-end">
         <Link
           href="/app/create"
           className="inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
@@ -37,7 +30,7 @@ export default async function ProjectsPage() {
           New creative
         </Link>
       </div>
-      <div className="mt-8 grid gap-3">
+      <div className="mt-4 grid gap-3">
         {projects?.map((project) => (
           <Link key={project.id} href={`/app/projects/${project.id}`}>
             <Card className="grid gap-3 p-5 transition-transform hover:-translate-y-0.5 sm:grid-cols-[1fr_auto_auto] sm:items-center">

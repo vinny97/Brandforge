@@ -23,8 +23,8 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="dashboard-shell min-h-screen lg:p-5">
-      <div className="mx-auto min-h-screen max-w-[1760px] overflow-hidden bg-white lg:grid lg:grid-cols-[272px_minmax(0,1fr)] lg:rounded-[32px] lg:border lg:border-white/80 lg:shadow-[0_28px_80px_rgba(73,53,116,.13)]">
+    <div className="dashboard-shell min-h-screen lg:h-screen lg:overflow-hidden">
+      <div className="min-h-screen bg-white lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[252px_minmax(0,1fr)]">
         <aside className="sticky top-0 hidden h-screen border-r border-[#ebe9f0] bg-[#fbfbfd] p-5 lg:flex lg:flex-col">
           <BrandMark href="/app" />
           <div className="mt-8 flex items-center gap-3 rounded-2xl border border-[#ebe9f0] bg-white px-3 py-3 shadow-[0_8px_24px_rgba(25,19,50,.035)]">
@@ -72,8 +72,8 @@ export function AppShell({
             </form>
           </div>
         </aside>
-        <div className="min-w-0 bg-[#fcfcfe]">
-          <header className="hidden h-[82px] items-center justify-between border-b border-[#efedf3] bg-white/80 px-8 backdrop-blur lg:flex">
+        <div className="min-w-0 bg-[#fcfcfe] lg:flex lg:h-screen lg:min-h-0 lg:flex-col">
+          <header className="hidden h-[72px] shrink-0 items-center justify-between border-b border-[#efedf3] bg-white/90 px-6 backdrop-blur lg:flex">
             <div className="flex w-full max-w-xl items-center gap-3 rounded-full bg-[#f6f5f8] px-4 py-3 text-sm text-[#817d8d]">
               <Search size={18} />
               <span className="flex-1">Search workspace</span>
@@ -132,7 +132,7 @@ export function AppShell({
               websiteIntelligenceV1={websiteIntelligenceV1}
             />
           </div>
-          <main className="mx-auto w-full max-w-[1480px] p-4 sm:p-7 lg:p-8 xl:p-10">
+          <main className="w-full p-4 sm:p-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-6">
             {children}
           </main>
         </div>

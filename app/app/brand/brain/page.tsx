@@ -39,26 +39,16 @@ export default async function BrandBrainPage() {
         .eq("brand_id", context.brand.id)
         .eq("is_active", true)
         .order("priority", { ascending: false }),
-    ]);
+  ]);
   return (
     <div>
-      <div className="flex flex-wrap items-start justify-between gap-5">
-        <div>
-          <p className="eyebrow mb-3">Central source of truth</p>
-          <h1 className="text-4xl font-semibold tracking-[-.05em]">
-            {context.brand.name} Brand Brain
-          </h1>
-          <p className="mt-3 max-w-2xl text-[#6c6962]">
-            Confirmed facts outrank inference. Every uncertain claim stays
-            visible for review rather than quietly entering generated content.
-          </p>
-        </div>
+      <div className="flex justify-end">
         <span className="inline-flex items-center gap-2 rounded-full bg-[#e7f3e9] px-4 py-2 text-xs font-bold text-[#25613a]">
           <Database size={14} /> {context.brand.analysis_status || "READY"}
         </span>
       </div>
 
-      <section className="mt-8 grid gap-5 lg:grid-cols-2">
+      <section className="mt-4 grid gap-5 lg:grid-cols-2">
         <Card className="p-6">
           <p className="eyebrow">Identity</p>
           <dl className="mt-5 grid gap-4 text-sm">

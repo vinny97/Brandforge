@@ -39,6 +39,7 @@ import {
   toDateTimeLocal,
   type SocialPostStatus,
 } from "@/lib/content/scheduling";
+import { GenerationRefresh } from "@/components/brandforge/generation-refresh";
 
 export default async function ProjectPage({
   params,
@@ -72,51 +73,75 @@ export default async function ProjectPage({
     })),
   );
   const current = signedVersions[0];
-  const [{ data: post }, { data: settings }] = await Promise.all([
-    admin
-      .from("social_posts")
-      .select("*")
-      .eq("project_id", project.id)
-      .not("status", "eq", "CANCELLED")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    admin
-      .from("workspace_settings")
-      .select("timezone,approval_required")
-      .eq("workspace_id", project.workspace_id)
-      .maybeSingle(),
-  ]);
+  const [{ data: post }, { data: settings }, { data: generationJob }] =
+    await Promise.all([
+      admin
+        .from("social_posts")
+        .select("*")
+        .eq("project_id", project.id)
+        .not("status", "eq", "CANCELLED")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      admin
+        .from("workspace_settings")
+        .select("timezone,approval_required")
+        .eq("workspace_id", project.workspace_id)
+        .maybeSingle(),
+      admin
+        .from("generation_jobs")
+        .select("status,user_error_message")
+        .eq("project_id", project.id)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
   const timezone = settings?.timezone ?? "Europe/London";
   const pageState = await searchParams;
-  if (!current)
+  if (!current?.imageUrl) {
+    const isGenerating =
+      ["QUEUED", "PROCESSING"].includes(generationJob?.status ?? "") ||
+      ["QUEUED", "PLANNING", "GENERATING_IMAGE", "RENDERING"].includes(
+        project.status,
+      );
     return (
       <Card className="p-10">
+        <GenerationRefresh active={isGenerating} />
         <p className="eyebrow mb-3">{project.status.replaceAll("_", " ")}</p>
         <h1 className="text-3xl font-semibold tracking-[-.04em]">
-          We’re preparing your creative.
+          {generationJob?.status === "FAILED" || project.status === "FAILED"
+            ? "This creative could not be completed."
+            : "We’re preparing your creative."}
         </h1>
-        <ol
-          className="mt-6 grid gap-3 text-sm text-[#6c6962]"
-          aria-live="polite"
-        >
-          {[
-            "Preparing your brief",
-            "Planning the creative",
-            "Generating the visual",
-            "Applying your brand",
-            "Finalising the design",
-          ].map((item, index) => (
-            <li key={item} className="flex items-center gap-3">
-              <span
-                className={`size-2 rounded-full ${index === 0 ? "bg-[#ff5c35]" : "bg-[#d6d2c9]"}`}
-              />
-              {item}
-            </li>
-          ))}
-        </ol>
+        {generationJob?.status === "FAILED" || project.status === "FAILED" ? (
+          <p className="mt-4 max-w-2xl rounded-xl bg-[#fff1ed] p-4 text-sm leading-6 text-[#96351f]">
+            {generationJob?.user_error_message ||
+              "Image generation failed. Retry the visual from this project once the image provider is available."}
+          </p>
+        ) : (
+          <ol
+            className="mt-6 grid gap-3 text-sm text-[#6c6962]"
+            aria-live="polite"
+          >
+            {[
+              "Preparing your brief",
+              "Planning the creative",
+              "Generating the visual",
+              "Applying your brand",
+              "Finalising the design",
+            ].map((item, index) => (
+              <li key={item} className="flex items-center gap-3">
+                <span
+                  className={`size-2 rounded-full ${index === 0 ? "bg-[#ff5c35]" : "bg-[#d6d2c9]"}`}
+                />
+                {item}
+              </li>
+            ))}
+          </ol>
+        )}
       </Card>
     );
+  }
   return (
     <div>
       <div className="mb-7 flex flex-wrap items-end justify-between gap-4">

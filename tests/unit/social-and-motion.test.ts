@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { toComposioUserId } from "@/lib/social/composio";
+import {
+  BRANDFORGE_COMPOSIO_PROJECT_ID,
+  toComposioUserId,
+} from "@/lib/social/composio";
 import {
   brandMotionPropsSchema,
   demoBrandMotionProps,
@@ -10,6 +13,10 @@ describe("social connection identity", () => {
     expect(toComposioUserId("11111111-1111-4111-8111-111111111111")).toBe(
       "brandforge:workspace:11111111-1111-4111-8111-111111111111",
     );
+  });
+
+  it("pins social OAuth to the dedicated Brandforge project", () => {
+    expect(BRANDFORGE_COMPOSIO_PROJECT_ID).toBe("pr_GW3P1rEZe5xV");
   });
 });
 

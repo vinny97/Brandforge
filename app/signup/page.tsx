@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Check } from "lucide-react";
 import { AuthForm } from "@/components/brandforge/auth-form";
 import { BrandMark } from "@/components/brandforge/brand-mark";
@@ -22,19 +21,19 @@ export default async function SignupPage({
       : `/app/onboarding?next=${encodeURIComponent(`/app/settings/billing?plan=${selectedPlan}`)}`;
   const plan = PLAN_CONFIG[selectedPlan];
   return (
-    <main className="grid min-h-screen lg:grid-cols-2">
-      <section className="flex flex-col bg-[#f6f5f0] p-6 sm:p-10">
+    <main className="grid min-h-screen bg-[#f6f5f0] lg:h-screen lg:grid-cols-[minmax(560px,1.08fr)_minmax(420px,.92fr)] lg:overflow-hidden">
+      <section className="flex min-h-0 flex-col p-5 sm:p-7 lg:p-8">
         <BrandMark />
-        <div className="mx-auto my-auto w-full max-w-md py-14">
-          <p className="eyebrow mb-4">YOUR AI CREATIVE EMPLOYEE</p>
-          <h1 className="text-4xl font-semibold tracking-[-.05em]">
+        <div className="mx-auto my-auto w-full max-w-[520px] py-5">
+          <p className="eyebrow mb-2.5">Create your account</p>
+          <h1 className="text-3xl font-semibold tracking-[-.05em] sm:text-[2.15rem]">
             Start creating with BrandForge.
           </h1>
-          <p className="mt-3 text-[#6c6962]">
-            Create your account and teach BrandForge what makes your business
-            different. Every workspace starts with usable generation credits.
+          <p className="mt-2 max-w-lg text-sm leading-6 text-[#6c6962]">
+            Give BrandForge the context it needs to create content that sounds
+            and looks like your business.
           </p>
-          <div className="mt-5 grid gap-2 text-sm text-[#5d5a53]">
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[#5d5a53]">
             <span className="flex items-center gap-2">
               <Check className="text-[#ff5c35]" size={15} /> Selected plan:{" "}
               {plan.name}
@@ -48,26 +47,19 @@ export default async function SignupPage({
               TikTok content
             </span>
           </div>
-          <Card className="mt-8 p-6 sm:p-8">
+          <Card className="mt-4 p-4 sm:p-5">
             <AuthForm mode="signup" nextPath={nextPath} />
           </Card>
-          <p className="mt-4 text-center text-xs leading-5 text-[#77736b]">
-            No card is required for Free. Paid plans use secure Stripe Checkout.{" "}
-            <Link className="underline underline-offset-4" href="/pricing">
-              See pricing details
-            </Link>
-            .
-          </p>
         </div>
       </section>
-      <aside className="surface-grid hidden bg-[#efece3] p-12 lg:grid lg:place-items-center">
-        <div className="aspect-square w-full max-w-lg rotate-[-2deg] rounded-[30px] bg-[#ff5c35] p-12 text-white shadow-2xl">
+      <aside className="surface-grid hidden min-h-0 bg-[#efece3] p-8 lg:grid lg:place-items-center">
+        <div className="flex aspect-square w-full max-w-[500px] rotate-[-2deg] flex-col rounded-[28px] bg-[#ff5c35] p-10 text-white shadow-2xl">
           <p className="text-sm font-bold tracking-[.16em]">A CLEAR BRIEF IN</p>
-          <p className="mt-10 text-6xl font-semibold leading-[.92] tracking-[-.07em]">
+          <p className="mt-8 text-5xl font-semibold leading-[.92] tracking-[-.07em]">
             A polished creative out.
           </p>
-          <div className="mt-14 h-px bg-white/35" />
-          <p className="mt-6 max-w-sm text-lg text-white/80">
+          <div className="mt-auto h-px bg-white/35" />
+          <p className="mt-5 max-w-sm text-base text-white/80">
             Brand strategy, copy, imagery and exact composition, working as one.
           </p>
         </div>

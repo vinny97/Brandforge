@@ -16,14 +16,7 @@ export default async function BrandsPage() {
     .order("updated_at", { ascending: false });
   return (
     <div>
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <p className="eyebrow mb-3">Brand memory</p>
-          <h1 className="text-4xl font-semibold tracking-[-.05em]">Brands</h1>
-          <p className="mt-2 text-[#6c6962]">
-            The context behind every new creative.
-          </p>
-        </div>
+      <div className="flex justify-end">
         <Link
           href="/app/brands/new"
           className="inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
@@ -32,7 +25,7 @@ export default async function BrandsPage() {
           Add brand
         </Link>
       </div>
-      <div className="mt-8 grid gap-4 md:grid-cols-2">
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
         {brands?.map((brand) => (
           <Link key={brand.id} href={`/app/brands/${brand.id}`}>
             <Card className="group p-6 transition-transform hover:-translate-y-0.5">

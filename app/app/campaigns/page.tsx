@@ -13,17 +13,7 @@ export default async function CampaignsPage() {
   if (error) throw error;
   return (
     <div>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="eyebrow mb-3">Campaign planner</p>
-          <h1 className="text-4xl font-semibold tracking-[-.05em]">
-            Campaigns
-          </h1>
-          <p className="mt-3 text-[#6c6962]">
-            Plan the sequence first, then generate assets with controlled worker
-            concurrency.
-          </p>
-        </div>
+      <div className="flex justify-end">
         <Link
           href="/app/campaigns/new"
           className="inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
@@ -31,7 +21,7 @@ export default async function CampaignsPage() {
           <Plus size={16} /> New campaign
         </Link>
       </div>
-      <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {campaigns?.map((campaign) => (
           <Link key={campaign.id} href={`/app/campaigns/${campaign.id}`}>
             <Card className="h-full p-6 transition hover:-translate-y-0.5">
@@ -56,7 +46,7 @@ export default async function CampaignsPage() {
         ))}
       </div>
       {!campaigns?.length && (
-        <Card className="mt-8 p-10 text-center">
+        <Card className="mt-4 p-10 text-center">
           <h2 className="text-2xl font-semibold">Build your first campaign.</h2>
           <p className="mt-2 text-[#6c6962]">
             Start with 3, 7 or 14 coordinated pieces.

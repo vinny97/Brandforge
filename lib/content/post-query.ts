@@ -25,18 +25,38 @@ export type WorkspacePost = {
   brandName: string;
   headline: string;
   imageUrl: string | null;
+  projectStatus: string;
+  generationStatus: string | null;
+  generationError: string | null;
 };
 
 export async function listWorkspacePosts(workspaceId: string, limit = 250) {
   const { data, error } = await createSupabaseAdminClient()
     .from("social_posts")
     .select(
-      "id,workspace_id,project_id,version_id,status,caption,hashtags,scheduled_for,published_at,approved_at,external_permalink,failure_reason,is_autopilot,created_at,updated_at,creative_projects(title,output_format,brands(name)),creative_versions(headline,assets!creative_versions_final_asset_id_fkey(storage_path))",
+      "id,workspace_id,project_id,version_id,status,caption,hashtags,scheduled_for,published_at,approved_at,external_permalink,failure_reason,is_autopilot,created_at,updated_at,creative_projects(title,output_format,status,brands(name)),creative_versions(headline,assets!creative_versions_final_asset_id_fkey(storage_path))",
     )
     .eq("workspace_id", workspaceId)
     .order("updated_at", { ascending: false })
     .limit(limit);
   if (error) throw error;
+  const projectIds = [...new Set((data ?? []).map((post) => post.project_id))];
+  const { data: jobs, error: jobsError } = projectIds.length
+    ? await createSupabaseAdminClient()
+        .from("generation_jobs")
+        .select("project_id,status,user_error_message,updated_at")
+        .in("project_id", projectIds)
+        .order("updated_at", { ascending: false })
+    : { data: [], error: null };
+  if (jobsError) throw jobsError;
+  const latestJobByProject = new Map<
+    string,
+    { status: string; user_error_message: string | null }
+  >();
+  for (const job of jobs ?? []) {
+    if (job.project_id && !latestJobByProject.has(job.project_id))
+      latestJobByProject.set(job.project_id, job);
+  }
   const storage = new SupabaseAssetStorage();
   return Promise.all(
     (data ?? []).map(async (post) => {
@@ -44,6 +64,7 @@ export async function listWorkspacePosts(workspaceId: string, limit = 250) {
       const version = relationOne(post.creative_versions);
       const brand = relationOne(project?.brands);
       const asset = relationOne(version?.assets);
+      const job = latestJobByProject.get(post.project_id);
       return {
         ...post,
         status: post.status as SocialPostStatus,
@@ -51,6 +72,9 @@ export async function listWorkspacePosts(workspaceId: string, limit = 250) {
         outputFormat: project?.output_format ?? "INSTAGRAM_SQUARE",
         brandName: brand?.name ?? "Brand",
         headline: version?.headline ?? project?.title ?? "Post",
+        projectStatus: project?.status ?? "QUEUED",
+        generationStatus: job?.status ?? null,
+        generationError: job?.user_error_message ?? null,
         imageUrl: asset?.storage_path
           ? await storage.createSignedUrl({
               path: asset.storage_path,

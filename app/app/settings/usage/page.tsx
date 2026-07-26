@@ -11,9 +11,7 @@ export default async function UsageSettingsPage() {
     .limit(100);
   return (
     <div>
-      <p className="eyebrow mb-3">Safeguards</p>
-      <h1 className="text-4xl font-semibold tracking-[-.05em]">Usage</h1>
-      <div className="mt-8 grid gap-3">
+      <div className="grid gap-3">
         {events?.map((event, index) => (
           <Card
             key={`${event.created_at}-${index}`}

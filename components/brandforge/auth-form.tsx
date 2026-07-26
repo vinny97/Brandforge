@@ -45,15 +45,19 @@ export function AuthForm({
   }
 
   return (
-    <form action={action} className="grid gap-5">
+    <form
+      action={action}
+      className={`grid ${mode === "signup" ? "gap-3" : "gap-4"}`}
+    >
       {nextPath && <input type="hidden" name="next" value={nextPath} />}
       {mode === "signup" && (
         <FormField label="Your name" htmlFor="displayName">
           <Input
-            id="displayName"
-            name="displayName"
-            autoComplete="name"
-            required
+          id="displayName"
+          name="displayName"
+          autoComplete="name"
+          className="h-10"
+          required
           />
         </FormField>
       )}
@@ -63,6 +67,7 @@ export function AuthForm({
           name="email"
           type="email"
           autoComplete="email"
+          className={mode === "signup" ? "h-10" : undefined}
           required
         />
       </FormField>
@@ -76,10 +81,24 @@ export function AuthForm({
           name="password"
           type="password"
           autoComplete={mode === "login" ? "current-password" : "new-password"}
+          className={mode === "signup" ? "h-10" : undefined}
           minLength={8}
           required
         />
       </FormField>
+      {mode === "signup" && (
+        <FormField label="Confirm password" htmlFor="confirmPassword">
+          <Input
+            id="confirmPassword"
+            name="confirmPassword"
+            type="password"
+            autoComplete="new-password"
+            className="h-10"
+            minLength={8}
+            required
+          />
+        </FormField>
+      )}
       {state.error && (
         <p
           role="alert"
@@ -88,7 +107,11 @@ export function AuthForm({
           {state.error}
         </p>
       )}
-      <Button type="submit" size="lg" disabled={pending}>
+      <Button
+        type="submit"
+        size={mode === "signup" ? "default" : "lg"}
+        disabled={pending}
+      >
         {pending
           ? "One moment…"
           : mode === "login"

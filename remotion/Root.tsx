@@ -2,6 +2,9 @@ import { Composition } from "remotion";
 import { BrandMotionComposition } from "./BrandMotionComposition";
 import { brandMotionPropsSchema, demoBrandMotionProps } from "./schema";
 import { BrandForgeReel } from "./BrandForgeReel";
+import { FounderReality } from "./FounderReality";
+import { ProductFeatures } from "./ProductFeatures";
+import { ApplicationTour } from "./ApplicationTour";
 import {
   reelDuration,
   reelInputSchema,
@@ -76,6 +79,30 @@ export function RemotionRoot() {
         height={1920}
         schema={brandMotionPropsSchema}
         defaultProps={demoBrandMotionProps}
+      />
+      <Composition
+        id="FounderReality"
+        component={FounderReality}
+        durationInFrames={600}
+        fps={30}
+        width={1080}
+        height={1920}
+      />
+      <Composition
+        id="ProductFeatures"
+        component={ProductFeatures}
+        durationInFrames={750}
+        fps={30}
+        width={1080}
+        height={1920}
+      />
+      <Composition
+        id="ApplicationTour"
+        component={ApplicationTour}
+        durationInFrames={780}
+        fps={30}
+        width={1920}
+        height={1080}
       />
       {reelCompositions.map((composition) => (
         <Composition

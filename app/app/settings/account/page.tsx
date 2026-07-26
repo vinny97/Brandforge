@@ -23,12 +23,10 @@ export default async function AccountSettingsPage({
 
   return (
     <div>
-      <p className="eyebrow mb-3">Account</p>
-      <h1 className="text-4xl font-semibold tracking-[-.05em]">Your account</h1>
       {params.billing === "success" && (
         <p
           role="status"
-          className="mt-6 rounded-2xl border border-[#d7e8db] bg-[#eff8f1] px-5 py-4 text-sm text-[#265f39]"
+          className="mb-5 rounded-2xl border border-[#d7e8db] bg-[#eff8f1] px-5 py-4 text-sm text-[#265f39]"
         >
           Your Stripe subscription is ready.
         </p>
@@ -36,13 +34,13 @@ export default async function AccountSettingsPage({
       {params.billing === "portal_error" && (
         <p
           role="alert"
-          className="mt-6 rounded-2xl border border-[#f0cbc1] bg-[#fff1ed] px-5 py-4 text-sm text-[#9f3219]"
+          className="mb-5 rounded-2xl border border-[#f0cbc1] bg-[#fff1ed] px-5 py-4 text-sm text-[#9f3219]"
         >
           The billing portal could not be opened. Please try again.
         </p>
       )}
 
-      <div className="mt-8 grid gap-6 xl:grid-cols-2">
+      <div className="grid gap-6 xl:grid-cols-2">
         <Card className="p-6">
           <p className="text-xs font-bold uppercase tracking-wider text-[#8a867e]">
             Email

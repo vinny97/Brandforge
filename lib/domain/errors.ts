@@ -72,10 +72,12 @@ export class AssetUploadError extends DomainError {
   }
 }
 export class ProviderConfigurationError extends DomainError {
-  constructor() {
+  constructor(
+    message = "The creative provider is not configured.",
+  ) {
     super(
       "PROVIDER_NOT_CONFIGURED",
-      "The creative provider is not configured.",
+      message,
       503,
     );
   }

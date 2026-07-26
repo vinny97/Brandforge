@@ -37,9 +37,7 @@ export default async function SettingsPage({
 
   return (
     <div className="max-w-4xl">
-      <p className="eyebrow mb-3">Workspace</p>
-      <h1 className="text-4xl font-semibold tracking-[-.05em]">Settings</h1>
-      <Card className="mt-8 p-6">
+      <Card className="p-6">
         <p className="text-xs font-semibold uppercase tracking-wider text-[#77736b]">
           Signed in as
         </p>
@@ -185,6 +183,16 @@ export default async function SettingsPage({
         >
           Instagram could not be verified. Confirm that it is a Business or
           Creator account managed through Meta.
+        </p>
+      )}
+      {params.instagram === "configuration" && (
+        <p
+          role="alert"
+          className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]"
+        >
+          Instagram is not configured for the Brandforge Composio project.
+          Add BrandForge&apos;s own project API key and Instagram auth config
+          before connecting an account.
         </p>
       )}
       {params.instagram === "active" && (

@@ -107,16 +107,6 @@ export default async function CreatePage({
     : "INSTAGRAM_STORY";
   return (
     <div>
-      <div className="mb-8">
-        <p className="eyebrow mb-3">Brief your creative employee</p>
-        <h1 className="text-4xl font-semibold tracking-[-.05em] sm:text-5xl">
-          What are we making?
-        </h1>
-        <p className="mt-3 text-[#6c6962]">
-          Focus on the business outcome. BrandForge handles the creative
-          strategy and composition.
-        </p>
-      </div>
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_340px]">
         <Card className="p-6 sm:p-9">
           <form action={createCreative} className="grid gap-6">

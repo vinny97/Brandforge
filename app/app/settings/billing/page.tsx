@@ -49,17 +49,6 @@ export default async function BillingSettingsPage({
 
   return (
     <div className="space-y-7">
-      <header>
-        <p className="eyebrow">Billing and usage</p>
-        <h1 className="mt-2 text-3xl font-semibold text-[#201f29]">
-          Plan and credits
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm text-[#716d79]">
-          Credits are used when BrandForge creates new AI content. Editing,
-          scheduling and publishing do not use credits.
-        </p>
-      </header>
-
       {params.checkout === "credits_success" && (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
           Payment received. Your credits will appear as soon as Stripe confirms

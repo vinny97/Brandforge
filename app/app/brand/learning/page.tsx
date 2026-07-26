@@ -21,15 +21,7 @@ export default async function BrandLearningPage() {
   ]);
   return (
     <div>
-      <p className="eyebrow mb-3">Preference memory</p>
-      <h1 className="text-4xl font-semibold tracking-[-.05em]">
-        What BrandForge has learned
-      </h1>
-      <p className="mt-3 max-w-2xl text-[#6c6962]">
-        One edit creates a tentative observation. Repetition increases
-        confidence; explicit confirmation turns it into a rule.
-      </p>
-      <div className="mt-8 grid gap-4">
+      <div className="grid gap-4">
         {preferences?.map((preference) => (
           <Card
             key={preference.id}

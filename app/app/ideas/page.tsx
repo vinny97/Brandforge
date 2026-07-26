@@ -17,17 +17,7 @@ export default async function IdeasPage() {
   if (error) throw error;
   return (
     <div>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="eyebrow mb-3">Creative direction</p>
-          <h1 className="text-4xl font-semibold tracking-[-.05em]">
-            What should we post next?
-          </h1>
-          <p className="mt-3 max-w-2xl text-[#6c6962]">
-            Recommendations use your Brand Brain, recent work and content-pillar
-            balance. They do not invent offers or performance claims.
-          </p>
-        </div>
+      <div className="flex justify-end">
         <form action={generateContentIdeas}>
           <Button type="submit">
             <RefreshCw size={16} />{" "}
@@ -36,7 +26,7 @@ export default async function IdeasPage() {
         </form>
       </div>
       {ideas?.length ? (
-        <div className="mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-4 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {ideas.map((idea) => (
             <Card key={idea.id} className="flex flex-col p-6">
               <div className="flex items-start justify-between gap-4">
@@ -67,7 +57,7 @@ export default async function IdeasPage() {
           ))}
         </div>
       ) : (
-        <Card className="mt-8 p-10 text-center">
+        <Card className="mt-4 p-10 text-center">
           <Lightbulb className="mx-auto text-[#ff5c35]" />
           <h2 className="mt-4 text-2xl font-semibold">
             Your idea queue is ready.

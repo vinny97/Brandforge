@@ -9,6 +9,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { ComposioSocialConnectionService } from "@/lib/social/composio";
 import { getPublicOrigin } from "@/lib/http/public-origin";
 import { canConnectSocialAccount, isPlanKey } from "@/lib/billing/plans";
+import { ProviderConfigurationError } from "@/lib/domain/errors";
 
 export async function POST(request: NextRequest) {
   const user = await requireUser();
@@ -104,10 +105,13 @@ export async function POST(request: NextRequest) {
       .from("social_connections")
       .update({ status: "FAILED" })
       .eq("id", connection.id);
+    const result = oauthError instanceof ProviderConfigurationError
+      ? "configuration"
+      : "failed";
     const failedPath =
       onboardingReturn && onboardingBrandId
-        ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=instagram&instagram=failed`
-        : "/app/settings?instagram=failed";
+        ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=instagram&instagram=${result}`
+        : `/app/settings?instagram=${result}`;
     return NextResponse.redirect(
       new URL(failedPath, getPublicOrigin(request)),
       303,

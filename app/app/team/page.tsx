@@ -41,15 +41,7 @@ export default async function TeamPage() {
   );
   return (
     <div>
-      <div>
-        <p className="eyebrow mb-3">Workspace access</p>
-        <h1 className="text-4xl font-semibold tracking-[-.05em]">Team</h1>
-        <p className="mt-2 text-[#6c6962]">
-          Everyone who can review, schedule or publish content in this
-          workspace.
-        </p>
-      </div>
-      <Card className="mt-8 overflow-hidden">
+      <Card className="overflow-hidden">
         <div className="hidden grid-cols-[minmax(0,1fr)_180px_120px] border-b border-[#e5e2da] bg-[#f7f6f2] px-6 py-4 text-[10px] font-bold uppercase tracking-[.15em] text-[#87827a] sm:grid">
           <span>Member</span>
           <span>Role</span>

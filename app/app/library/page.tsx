@@ -1,10 +1,20 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
-import { CalendarPlus, ExternalLink, Plus, Send } from "lucide-react";
+import {
+  CalendarPlus,
+  ExternalLink,
+  LoaderCircle,
+  Plus,
+  Send,
+  TriangleAlert,
+} from "lucide-react";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { listWorkspacePosts } from "@/lib/content/post-query";
+import {
+  listWorkspacePosts,
+  type WorkspacePost,
+} from "@/lib/content/post-query";
 import {
   formatInTimeZone,
   type SocialPostStatus,
@@ -13,6 +23,7 @@ import { PostStatus } from "@/components/brandforge/post-status";
 import { approvePost, cancelPost, publishPostNow } from "@/app/actions/posts";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { GenerationRefresh } from "@/components/brandforge/generation-refresh";
 
 const filters: Array<{
   label: string;
@@ -29,6 +40,16 @@ const filters: Array<{
   },
   { label: "Published", value: "published", statuses: ["PUBLISHED"] },
 ];
+
+function isPostGenerating(post: WorkspacePost) {
+  return (
+    !post.imageUrl &&
+    (["QUEUED", "PROCESSING"].includes(post.generationStatus ?? "") ||
+      ["QUEUED", "PLANNING", "GENERATING_IMAGE", "RENDERING"].includes(
+        post.projectStatus,
+      ))
+  );
+}
 
 export default async function LibraryPage({
   searchParams,
@@ -55,16 +76,28 @@ export default async function LibraryPage({
   const posts = statusFilter
     ? allPosts.filter((post) => statusFilter.includes(post.status))
     : allPosts;
+  const hasActiveGeneration = posts.some(isPostGenerating);
   return (
     <div>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="eyebrow mb-3">Content operations</p>
-          <h1 className="text-4xl font-semibold tracking-[-.05em]">Posts</h1>
-          <p className="mt-2 text-[#6c6962]">
-            Every draft, approval, scheduled post and published result in one
-            place.
-          </p>
+      <GenerationRefresh active={hasActiveGeneration} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {filters.map((filter) => {
+            const count = filter.statuses
+              ? allPosts.filter((post) =>
+                  filter.statuses!.includes(post.status),
+                ).length
+              : allPosts.length;
+            return (
+              <Link
+                key={filter.value}
+                href={`/app/library?status=${filter.value}`}
+                className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold ${activeFilter === filter.value ? "bg-[#171716] text-white" : "border border-[#d9d7d0] bg-white text-[#5f5b54]"}`}
+              >
+                {filter.label} <span className="ml-1 opacity-60">{count}</span>
+              </Link>
+            );
+          })}
         </div>
         <Link
           href="/app/create"
@@ -72,23 +105,6 @@ export default async function LibraryPage({
         >
           <Plus size={17} /> Create post
         </Link>
-      </div>
-      <div className="mt-7 flex gap-2 overflow-x-auto pb-2">
-        {filters.map((filter) => {
-          const count = filter.statuses
-            ? allPosts.filter((post) => filter.statuses!.includes(post.status))
-                .length
-            : allPosts.length;
-          return (
-            <Link
-              key={filter.value}
-              href={`/app/library?status=${filter.value}`}
-              className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold ${activeFilter === filter.value ? "bg-[#171716] text-white" : "border border-[#d9d7d0] bg-white text-[#5f5b54]"}`}
-            >
-              {filter.label} <span className="ml-1 opacity-60">{count}</span>
-            </Link>
-          );
-        })}
       </div>
       <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {posts.map((post) => (
@@ -104,14 +120,46 @@ export default async function LibraryPage({
                   alt={post.headline}
                 />
               ) : (
-                <div className="grid aspect-square place-items-center text-sm text-[#77736b]">
-                  Preview unavailable
+                <div className="grid aspect-square place-items-center px-8 text-center">
+                  {isPostGenerating(post) ? (
+                    <div>
+                      <LoaderCircle className="mx-auto animate-spin text-[#8e55ba]" />
+                      <p className="mt-4 text-sm font-semibold text-[#4f4955]">
+                        Generating image
+                      </p>
+                      <p className="mt-1 text-xs leading-5 text-[#817a86]">
+                        BrandForge is creating and rendering this post.
+                      </p>
+                    </div>
+                  ) : post.generationStatus === "FAILED" ||
+                    post.projectStatus === "FAILED" ? (
+                    <div>
+                      <TriangleAlert className="mx-auto text-[#b14a32]" />
+                      <p className="mt-4 text-sm font-semibold text-[#7f3524]">
+                        Image generation failed
+                      </p>
+                      <p className="mt-1 text-xs leading-5 text-[#8b655c]">
+                        {post.generationError ||
+                          "Open the post to retry generation."}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-[#77736b]">
+                      Preview unavailable
+                    </p>
+                  )}
                 </div>
               )}
             </Link>
             <div className="p-5">
               <div className="flex items-center justify-between gap-3">
-                <PostStatus status={post.status} />
+                {isPostGenerating(post) ? (
+                  <span className="rounded-full bg-[#f1e8f8] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#6f3f91]">
+                    Generating
+                  </span>
+                ) : (
+                  <PostStatus status={post.status} />
+                )}
                 <span className="text-xs text-[#77736b]">Instagram</span>
               </div>
               <Link
@@ -142,30 +190,32 @@ export default async function LibraryPage({
                 </p>
               )}
               <div className="mt-5 flex flex-wrap gap-2 border-t border-[#e5e2da] pt-4">
-                {post.status === "NEEDS_APPROVAL" && (
+                {post.imageUrl && post.status === "NEEDS_APPROVAL" && (
                   <form action={approvePost.bind(null, post.id)}>
                     <Button type="submit" size="sm">
                       Approve
                     </Button>
                   </form>
                 )}
-                {!["PUBLISHING", "PUBLISHED", "CANCELLED"].includes(
-                  post.status,
-                ) && (
-                  <Link
-                    href={`/app/projects/${post.project_id}#publishing`}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#d9d7d0] px-3 text-xs font-semibold"
-                  >
-                    <CalendarPlus size={14} /> Schedule
-                  </Link>
-                )}
-                {["APPROVED", "SCHEDULED", "FAILED"].includes(post.status) && (
-                  <form action={publishPostNow.bind(null, post.id)}>
-                    <Button type="submit" size="sm" variant="outline">
-                      <Send size={14} /> Publish now
-                    </Button>
-                  </form>
-                )}
+                {post.imageUrl &&
+                  !["PUBLISHING", "PUBLISHED", "CANCELLED"].includes(
+                    post.status,
+                  ) && (
+                    <Link
+                      href={`/app/projects/${post.project_id}#publishing`}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#d9d7d0] px-3 text-xs font-semibold"
+                    >
+                      <CalendarPlus size={14} /> Schedule
+                    </Link>
+                  )}
+                {post.imageUrl &&
+                  ["APPROVED", "SCHEDULED", "FAILED"].includes(post.status) && (
+                    <form action={publishPostNow.bind(null, post.id)}>
+                      <Button type="submit" size="sm" variant="outline">
+                        <Send size={14} /> Publish now
+                      </Button>
+                    </form>
+                  )}
                 {post.external_permalink && (
                   <a
                     href={post.external_permalink}

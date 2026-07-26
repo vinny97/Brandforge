@@ -648,6 +648,16 @@ export default async function OnboardingPage({
                 you choose a Business or Creator account.
               </p>
             )}
+            {params.instagram === "configuration" && (
+              <p
+                role="alert"
+                className="mb-6 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
+              >
+                Instagram is not configured for the Brandforge Composio
+                project. BrandForge needs its own project API key and Instagram
+                auth config before you can continue.
+              </p>
+            )}
             {instagramConnection ? (
               <div className="flex flex-col gap-5 rounded-2xl border border-[#cfe8d4] bg-[#f2faf4] p-6 sm:flex-row sm:items-center sm:justify-between">
                 <div>

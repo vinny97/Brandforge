@@ -5,6 +5,7 @@ import { ProviderConfigurationError } from "@/lib/domain/errors";
 import type { SocialConnectionService } from "@/lib/domain/services";
 
 const INSTAGRAM_TOOL_VERSION = "20260721_00";
+export const BRANDFORGE_COMPOSIO_PROJECT_ID = "pr_GW3P1rEZe5xV";
 
 /**
  * A Composio entity represents one BrandForge workspace, never a person using
@@ -17,8 +18,14 @@ export function toComposioUserId(workspaceId: string) {
 
 function createComposioClient() {
   const env = getServerEnvironment();
-  if (!env.COMPOSIO_API_KEY || !env.COMPOSIO_INSTAGRAM_AUTH_CONFIG_ID) {
-    throw new ProviderConfigurationError();
+  if (
+    env.COMPOSIO_PROJECT_ID !== BRANDFORGE_COMPOSIO_PROJECT_ID ||
+    !env.COMPOSIO_API_KEY ||
+    !env.COMPOSIO_INSTAGRAM_AUTH_CONFIG_ID
+  ) {
+    throw new ProviderConfigurationError(
+      "Instagram must use the Brandforge Composio project and its dedicated auth configuration.",
+    );
   }
   return {
     client: new Composio({ apiKey: env.COMPOSIO_API_KEY }),

@@ -12,11 +12,15 @@ import {
   CloudSun,
   Trophy,
   Globe2,
+  LoaderCircle,
 } from "lucide-react";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { listWorkspacePosts } from "@/lib/content/post-query";
+import {
+  listWorkspacePosts,
+  type WorkspacePost,
+} from "@/lib/content/post-query";
 import { formatInTimeZone } from "@/lib/content/scheduling";
 import { PostStatus } from "@/components/brandforge/post-status";
 import { approvePost } from "@/app/actions/posts";
@@ -31,6 +35,17 @@ import type { ContextSignal } from "@/lib/context-hub/types";
 import { OpportunityStore } from "@/lib/opportunities/store";
 import { OpportunityActions } from "@/components/opportunities/opportunity-actions";
 import type { Opportunity } from "@/lib/opportunities/types";
+import { GenerationRefresh } from "@/components/brandforge/generation-refresh";
+
+function isPostGenerating(post: WorkspacePost) {
+  return (
+    !post.imageUrl &&
+    (["QUEUED", "PROCESSING"].includes(post.generationStatus ?? "") ||
+      ["QUEUED", "PLANNING", "GENERATING_IMAGE", "RENDERING"].includes(
+        post.projectStatus,
+      ))
+  );
+}
 
 export default async function AppHome({
   searchParams,
@@ -89,6 +104,7 @@ export default async function AppHome({
   const scheduled = posts.filter((post) => post.status === "SCHEDULED");
   const published = posts.filter((post) => post.status === "PUBLISHED");
   const attention = posts.filter((post) => post.status === "FAILED");
+  const hasActiveGeneration = posts.some(isPostGenerating);
   const upcoming = posts
     .filter(
       (post) =>
@@ -129,6 +145,7 @@ export default async function AppHome({
 
   return (
     <div className="dashboard-page">
+      <GenerationRefresh active={hasActiveGeneration} />
       {params.setup === "autopilot" && (
         <div
           role="status"
@@ -143,8 +160,8 @@ export default async function AppHome({
           role="status"
           className="mb-6 rounded-2xl border border-[#d7e8db] bg-[#eff8f1] px-5 py-4 text-sm text-[#265f39]"
         >
-          Your first 3 posts are being created and are now on the calendar for
-          the next 3 days. You can review each one before it publishes.
+          Your first 3 posts are queued for the next 3 days. Images can take a
+          minute or two; this page refreshes automatically as each one is ready.
         </div>
       )}
       {approvals.length > 0 && (
@@ -478,7 +495,23 @@ export default async function AppHome({
                       alt={post.headline}
                     />
                   ) : (
-                    <div className="aspect-square" />
+                    <div className="grid aspect-square place-items-center px-3 text-center">
+                      {isPostGenerating(post) ? (
+                        <div>
+                          <LoaderCircle
+                            size={20}
+                            className="mx-auto animate-spin text-[#8e55ba]"
+                          />
+                          <p className="mt-2 text-[10px] font-bold uppercase tracking-[.1em] text-[#6f3f91]">
+                            Generating
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-[#77736b]">
+                          Preview unavailable
+                        </p>
+                      )}
+                    </div>
                   )}
                 </Link>
                 <div className="p-3">
@@ -493,9 +526,15 @@ export default async function AppHome({
                     {post.title}
                   </p>
                   <div className="mt-3">
-                    <PostStatus status={post.status} />
+                    {isPostGenerating(post) ? (
+                      <span className="rounded-full bg-[#f1e8f8] px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[#6f3f91]">
+                        Generating
+                      </span>
+                    ) : (
+                      <PostStatus status={post.status} />
+                    )}
                   </div>
-                  {post.status === "NEEDS_APPROVAL" && (
+                  {post.imageUrl && post.status === "NEEDS_APPROVAL" && (
                     <form
                       action={approvePost.bind(null, post.id)}
                       className="mt-3"

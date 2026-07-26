@@ -24,6 +24,7 @@ const serverEnvironmentSchema = z.object({
     .default("google/gemini-3.1-flash-image"),
   OPENROUTER_SITE_URL: z.string().url().optional(),
   OPENROUTER_APP_NAME: z.string().min(2).max(80).default("BrandForge"),
+  COMPOSIO_PROJECT_ID: z.string().regex(/^pr_[A-Za-z0-9]+$/).optional(),
   COMPOSIO_API_KEY: z.string().min(20).optional(),
   COMPOSIO_INSTAGRAM_AUTH_CONFIG_ID: z
     .string()

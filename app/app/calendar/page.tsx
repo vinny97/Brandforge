@@ -65,23 +65,8 @@ export default async function CalendarPage({
   const days = monthGrid(year, monthIndex);
   const today = formatDateKey(new Date(), timezone);
   return (
-    <div>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="eyebrow mb-3">Publishing plan</p>
-          <h1 className="text-4xl font-semibold tracking-[-.05em]">Calendar</h1>
-          <p className="mt-2 text-[#6c6962]">
-            Review every scheduled and published Instagram post.
-          </p>
-        </div>
-        <Link
-          href="/app/create"
-          className="inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
-        >
-          <Plus size={17} /> Create post
-        </Link>
-      </div>
-      <div className="mt-8 overflow-x-auto rounded-[24px] border border-[#d9d7d0] bg-white shadow-[0_18px_50px_rgba(30,27,21,.06)]">
+    <div className="lg:h-full">
+      <div className="overflow-x-auto bg-white lg:flex lg:h-full lg:flex-col">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e4e1da] px-5 py-4">
           <div className="flex items-center gap-2">
             <Link
@@ -106,12 +91,20 @@ export default async function CalendarPage({
               <ChevronRight size={18} />
             </Link>
           </div>
-          <Link
-            href="/app/calendar"
-            className="rounded-full border border-[#dedbd4] px-4 py-2 text-sm font-semibold"
-          >
-            Today
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/app/calendar"
+              className="rounded-full border border-[#dedbd4] px-4 py-2 text-sm font-semibold"
+            >
+              Today
+            </Link>
+            <Link
+              href="/app/create"
+              className="inline-flex h-10 items-center gap-2 rounded-full bg-[#171716] px-4 text-sm font-semibold text-white"
+            >
+              <Plus size={16} /> Create post
+            </Link>
+          </div>
         </div>
         <div className="grid min-w-[760px] grid-cols-7 border-b border-[#e4e1da] bg-[#faf9f6]">
           {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
@@ -123,7 +116,7 @@ export default async function CalendarPage({
             </div>
           ))}
         </div>
-        <div className="grid min-w-[760px] grid-cols-7">
+        <div className="grid min-w-[760px] grid-cols-7 lg:min-h-0 lg:flex-1 lg:grid-rows-6">
           {days.map((day) => {
             const key = day.toISOString().slice(0, 10);
             const dayPosts = postsByDay.get(key) ?? [];
@@ -131,7 +124,7 @@ export default async function CalendarPage({
             return (
               <div
                 key={key}
-                className={`min-h-28 border-b border-r border-[#e7e4dd] p-1.5 sm:min-h-36 sm:p-2 ${inMonth ? "bg-white" : "bg-[#faf9f6]"}`}
+                className={`min-h-28 border-b border-r border-[#e7e4dd] p-1.5 sm:p-2 lg:min-h-0 ${inMonth ? "bg-white" : "bg-[#faf9f6]"}`}
               >
                 <div
                   className={`mb-1 grid size-7 place-items-center rounded-full text-xs font-semibold ${key === today ? "bg-[#ff5c35] text-white" : inMonth ? "text-[#4e4a44]" : "text-[#aaa69e]"}`}
