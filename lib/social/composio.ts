@@ -16,20 +16,24 @@ export function toComposioUserId(workspaceId: string) {
   return `brandforge:workspace:${workspaceId}`;
 }
 
-function createComposioClient() {
+function createComposioClient(provider: "instagram" | "tiktok") {
   const env = getServerEnvironment();
+  const authConfigId =
+    provider === "instagram"
+      ? env.COMPOSIO_INSTAGRAM_AUTH_CONFIG_ID
+      : env.COMPOSIO_TIKTOK_AUTH_CONFIG_ID;
   if (
     env.COMPOSIO_PROJECT_ID !== BRANDFORGE_COMPOSIO_PROJECT_ID ||
     !env.COMPOSIO_API_KEY ||
-    !env.COMPOSIO_INSTAGRAM_AUTH_CONFIG_ID
+    !authConfigId
   ) {
     throw new ProviderConfigurationError(
-      "Instagram must use the Brandforge Composio project and its dedicated auth configuration.",
+      `${provider === "instagram" ? "Instagram" : "TikTok"} must use the Brandforge Composio project and its dedicated auth configuration.`,
     );
   }
   return {
     client: new Composio({ apiKey: env.COMPOSIO_API_KEY }),
-    authConfigId: env.COMPOSIO_INSTAGRAM_AUTH_CONFIG_ID,
+    authConfigId,
   };
 }
 
@@ -50,7 +54,7 @@ export async function createInstagramMediaContainer(input: {
   imageUrl: string;
   caption: string;
 }) {
-  const { client } = createComposioClient();
+  const { client } = createComposioClient("instagram");
   const response = await client.tools.proxyExecute({
     connectedAccountId: input.connectedAccountId,
     endpoint: `https://graph.facebook.com/v21.0/${encodeURIComponent(input.instagramUserId)}/media`,
@@ -68,7 +72,7 @@ export async function publishInstagramMediaContainer(input: {
   instagramUserId: string;
   containerId: string;
 }) {
-  const { client } = createComposioClient();
+  const { client } = createComposioClient("instagram");
   const response = await client.tools.proxyExecute({
     connectedAccountId: input.connectedAccountId,
     endpoint: `https://graph.facebook.com/v21.0/${encodeURIComponent(input.instagramUserId)}/media_publish`,
@@ -85,7 +89,7 @@ export async function getInstagramMediaPermalink(input: {
   connectedAccountId: string;
   mediaId: string;
 }) {
-  const { client } = createComposioClient();
+  const { client } = createComposioClient("instagram");
   const response = await client.tools.proxyExecute({
     connectedAccountId: input.connectedAccountId,
     endpoint: `https://graph.facebook.com/v21.0/${encodeURIComponent(input.mediaId)}`,
@@ -132,7 +136,7 @@ export class ComposioSocialConnectionService implements SocialConnectionService 
     workspaceId: string;
     callbackUrl: string;
   }) {
-    const { client, authConfigId } = createComposioClient();
+    const { client, authConfigId } = createComposioClient("instagram");
     const request = await client.connectedAccounts.link(
       toComposioUserId(input.workspaceId),
       authConfigId,
@@ -148,7 +152,7 @@ export class ComposioSocialConnectionService implements SocialConnectionService 
     workspaceId: string;
     connectedAccountId: string;
   }) {
-    const { client } = createComposioClient();
+    const { client } = createComposioClient("instagram");
     const account = await client.connectedAccounts.get(
       input.connectedAccountId,
     );
@@ -165,5 +169,40 @@ export class ComposioSocialConnectionService implements SocialConnectionService 
       arguments: { ig_user_id: "me", graph_api_version: "v21.0" },
     });
     return { status, ...extractInstagramIdentity(result) };
+  }
+
+  async createTikTokConnectionLink(input: {
+    workspaceId: string;
+    callbackUrl: string;
+  }) {
+    const { client, authConfigId } = createComposioClient("tiktok");
+    const request = await client.connectedAccounts.link(
+      toComposioUserId(input.workspaceId),
+      authConfigId,
+      { callbackUrl: input.callbackUrl, allowMultiple: false },
+    );
+    if (!request.redirectUrl) {
+      throw new Error("Composio did not return a TikTok OAuth redirect URL.");
+    }
+    return { connectedAccountId: request.id, redirectUrl: request.redirectUrl };
+  }
+
+  async verifyTikTokConnection(input: {
+    workspaceId: string;
+    connectedAccountId: string;
+  }) {
+    const { client } = createComposioClient("tiktok");
+    const account = await client.connectedAccounts.get(
+      input.connectedAccountId,
+    );
+    if (account.toolkit.slug !== "tiktok") {
+      return { status: "FAILED" as const };
+    }
+    const status = mapStatus(account.status);
+    if (status !== "ACTIVE") return { status };
+    return {
+      status,
+      metadata: { toolkit: "tiktok", connectionId: input.connectedAccountId },
+    };
   }
 }

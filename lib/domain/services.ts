@@ -132,6 +132,19 @@ export interface SocialConnectionService {
     accountName?: string;
     metadata?: Record<string, unknown>;
   }>;
+  createTikTokConnectionLink(input: {
+    workspaceId: string;
+    callbackUrl: string;
+  }): Promise<{ connectedAccountId: string; redirectUrl: string }>;
+  verifyTikTokConnection(input: {
+    workspaceId: string;
+    connectedAccountId: string;
+  }): Promise<{
+    status: "ACTIVE" | "PENDING" | "FAILED" | "EXPIRED" | "DISABLED";
+    accountExternalId?: string;
+    accountName?: string;
+    metadata?: Record<string, unknown>;
+  }>;
 }
 
 export interface MotionCreativeRenderer {

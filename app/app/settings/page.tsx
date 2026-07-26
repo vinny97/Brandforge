@@ -1,4 +1,4 @@
-import { Camera, CheckCircle2, LockKeyhole, Zap } from "lucide-react";
+import { AtSign, Camera, CheckCircle2, LockKeyhole, Music2, Zap } from "lucide-react";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -11,12 +11,16 @@ import { saveWorkspaceAutomation } from "@/app/actions/posts";
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ instagram?: string; automation?: string }>;
+  searchParams: Promise<{
+    instagram?: string;
+    tiktok?: string;
+    automation?: string;
+  }>;
 }) {
   const user = await requireUser();
   const membership = await getCurrentWorkspace(user.id);
   const params = await searchParams;
-  const { data: connections } = membership
+  const { data: instagramConnections } = membership
     ? await createSupabaseAdminClient()
         .from("social_connections")
         .select("id, status, account_name, last_verified_at")
@@ -24,7 +28,18 @@ export default async function SettingsPage({
         .eq("provider", "INSTAGRAM")
         .order("updated_at", { ascending: false })
     : { data: [] };
-  const active = connections?.find(
+  const activeInstagram = instagramConnections?.find(
+    (connection) => connection.status === "ACTIVE",
+  );
+  const { data: tiktokConnections } = membership
+    ? await createSupabaseAdminClient()
+        .from("social_connections")
+        .select("id, status, account_name, last_verified_at")
+        .eq("workspace_id", membership.workspace_id)
+        .eq("provider", "TIKTOK")
+        .order("updated_at", { ascending: false })
+    : { data: [] };
+  const activeTikTok = tiktokConnections?.find(
     (connection) => connection.status === "ACTIVE",
   );
   const { data: settings } = membership
@@ -203,6 +218,32 @@ export default async function SettingsPage({
           Instagram is connected and verified.
         </p>
       )}
+      {params.tiktok === "failed" && (
+        <p
+          role="alert"
+          className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]"
+        >
+          TikTok could not be verified. Please try again with an account allowed
+          by the TikTok sandbox.
+        </p>
+      )}
+      {params.tiktok === "configuration" && (
+        <p
+          role="alert"
+          className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]"
+        >
+          TikTok is not configured for the Brandforge Composio project. Add the
+          TikTok auth-config ID in Render before connecting an account.
+        </p>
+      )}
+      {params.tiktok === "active" && (
+        <p
+          role="status"
+          className="mt-4 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]"
+        >
+          TikTok is connected and verified.
+        </p>
+      )}
       <Card className="mt-5 p-6">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
@@ -212,13 +253,13 @@ export default async function SettingsPage({
             <div>
               <h3 className="font-semibold">Instagram</h3>
               <p className="mt-1 text-sm text-[#77736b]">
-                {active
-                  ? `Connected as ${active.account_name || "a verified professional account"}`
+                {activeInstagram
+                  ? `Connected as ${activeInstagram.account_name || "a verified professional account"}`
                   : "Business and Creator accounts"}
               </p>
             </div>
           </div>
-          {active ? (
+          {activeInstagram ? (
             <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
               Connected
             </span>
@@ -239,6 +280,58 @@ export default async function SettingsPage({
             tokens. The MVP publishes content only; it does not read or manage
             Instagram comments or direct messages.
           </p>
+        </div>
+      </Card>
+      <Card className="mt-5 p-6">
+        <div className="flex flex-wrap items-center justify-between gap-5">
+          <div className="flex items-center gap-4">
+            <span className="grid size-12 place-items-center rounded-2xl bg-[#181816] text-white">
+              <Music2 />
+            </span>
+            <div>
+              <h3 className="font-semibold">TikTok</h3>
+              <p className="mt-1 text-sm text-[#77736b]">
+                {activeTikTok
+                  ? activeTikTok.account_name || "Connected TikTok account"
+                  : "Connect your TikTok sandbox account"}
+              </p>
+            </div>
+          </div>
+          {activeTikTok ? (
+            <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
+              Connected
+            </span>
+          ) : (
+            <form action="/app/settings/connections/tiktok/start" method="post">
+              <Button type="submit">Connect TikTok</Button>
+            </form>
+          )}
+        </div>
+        <div className="mt-5 flex items-start gap-3 border-t border-[#e5e2da] pt-5 text-xs leading-5 text-[#77736b]">
+          <LockKeyhole className="mt-0.5 shrink-0" size={15} />
+          <p>
+            TikTok authorization is hosted by Composio. BrandForge stores only
+            the connection identifier and status. Sandbox accounts are for
+            testing; public customer connections will use the TikTok production app.
+          </p>
+        </div>
+      </Card>
+      <Card className="mt-5 border-dashed p-6 opacity-75">
+        <div className="flex flex-wrap items-center justify-between gap-5">
+          <div className="flex items-center gap-4">
+            <span className="grid size-12 place-items-center rounded-2xl bg-[#e8f3ff] text-[#1d6fa5]">
+              <AtSign />
+            </span>
+            <div>
+              <h3 className="font-semibold">X / Twitter</h3>
+              <p className="mt-1 text-sm text-[#77736b]">
+                Coming soon — we’ll add its secure connection next.
+              </p>
+            </div>
+          </div>
+          <span className="rounded-full bg-[#f1efe8] px-4 py-2 text-sm font-semibold text-[#77736b]">
+            Coming soon
+          </span>
         </div>
       </Card>
     </div>
