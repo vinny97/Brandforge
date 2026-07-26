@@ -10,6 +10,7 @@ import {
   daysOfWeek,
   goalTypes,
 } from "@/lib/brand-knowledge/types";
+import { ContextHubSettings } from "@/components/context-hub/context-settings";
 
 const label = (value: string) =>
   value
@@ -280,9 +281,11 @@ export function OperatingHoursEditor({
 export function KnowledgeEditor({
   initialKnowledge,
   canEdit,
+  contextHubEnabled = false,
 }: {
   initialKnowledge: BrandKnowledge;
   canEdit: boolean;
+  contextHubEnabled?: boolean;
 }) {
   const [knowledge, setKnowledge] = useState(initialKnowledge);
   const [contextDraft, setContextDraft] = useState("");
@@ -302,6 +305,8 @@ export function KnowledgeEditor({
         businessProfile: knowledge.businessProfile,
         goals: knowledge.goals,
         contextPreferences: knowledge.contextPreferences,
+        primaryLocation: knowledge.primaryLocation,
+        sportsInterests: knowledge.sportsInterests,
         seasonalProducts: knowledge.seasonalProducts,
         operatingHours: knowledge.operatingHours,
       }),
@@ -367,88 +372,112 @@ export function KnowledgeEditor({
       </KnowledgeSection>
 
       <KnowledgeSection
-        title="Context"
-        description="Static categories future context systems may use as filters."
+        title={contextHubEnabled ? "Context Hub" : "Context"}
+        description={
+          contextHubEnabled
+            ? "Choose the factual signals BrandForge should collect and prioritise."
+            : "Static categories future context systems may use as filters."
+        }
       >
-        <div className="flex gap-2">
-          <Input
-            value={contextDraft}
-            disabled={!canEdit}
-            placeholder="e.g. Premier League"
-            onChange={(event) => setContextDraft(event.target.value)}
+        {contextHubEnabled ? (
+          <ContextHubSettings
+            location={knowledge.primaryLocation}
+            preferences={knowledge.contextPreferences}
+            sportsInterests={knowledge.sportsInterests}
+            canEdit={canEdit}
+            onLocationChange={(primaryLocation) =>
+              update("primaryLocation", primaryLocation)
+            }
+            onPreferencesChange={(contextPreferences) =>
+              update("contextPreferences", contextPreferences)
+            }
+            onSportsInterestsChange={(sportsInterests) =>
+              update("sportsInterests", sportsInterests)
+            }
           />
-          <Button
-            type="button"
-            disabled={!canEdit || !contextDraft.trim()}
-            onClick={() => {
-              update("contextPreferences", [
-                ...knowledge.contextPreferences,
-                {
-                  category: contextDraft.trim(),
-                  enabled: true,
-                  priority: 3,
-                },
-              ]);
-              setContextDraft("");
-            }}
-          >
-            <Plus size={16} /> Add
-          </Button>
-        </div>
-        <div className="mt-4 grid gap-3">
-          {knowledge.contextPreferences.map((preference, index) => (
-            <div
-              key={`${preference.category}-${index}`}
-              className="flex items-center gap-3 rounded-2xl border border-[#e2dfd7] bg-white p-4"
-            >
-              <input
-                type="checkbox"
-                checked={preference.enabled}
+        ) : (
+          <>
+            <div className="flex gap-2">
+              <Input
+                value={contextDraft}
                 disabled={!canEdit}
-                onChange={(event) =>
-                  update(
-                    "contextPreferences",
-                    knowledge.contextPreferences.map((item, itemIndex) =>
-                      index === itemIndex
-                        ? { ...item, enabled: event.target.checked }
-                        : item,
-                    ),
-                  )
-                }
+                placeholder="e.g. Premier League"
+                onChange={(event) => setContextDraft(event.target.value)}
               />
-              <span className="min-w-0 flex-1 text-sm font-semibold">
-                {preference.category}
-              </span>
-              <PrioritySelector
-                value={preference.priority}
-                disabled={!canEdit}
-                onChange={(priority) =>
-                  update(
-                    "contextPreferences",
-                    knowledge.contextPreferences.map((item, itemIndex) =>
-                      index === itemIndex ? { ...item, priority } : item,
-                    ),
-                  )
-                }
-              />
-              <button
+              <Button
                 type="button"
-                disabled={!canEdit}
-                aria-label={`Remove ${preference.category}`}
-                onClick={() =>
-                  update(
-                    "contextPreferences",
-                    knowledge.contextPreferences.filter(
-                      (_, itemIndex) => itemIndex !== index,
-                    ),
-                  )
-                }
+                disabled={!canEdit || !contextDraft.trim()}
+                onClick={() => {
+                  update("contextPreferences", [
+                    ...knowledge.contextPreferences,
+                    {
+                      category: contextDraft.trim(),
+                      enabled: true,
+                      priority: 3,
+                    },
+                  ]);
+                  setContextDraft("");
+                }}
               >
-                <Trash2 size={17} />
-              </button>
+                <Plus size={16} /> Add
+              </Button>
             </div>
-          ))}
-        </div>
+            <div className="mt-4 grid gap-3">
+              {knowledge.contextPreferences.map((preference, index) => (
+                <div
+                  key={`${preference.category}-${index}`}
+                  className="flex items-center gap-3 rounded-2xl border border-[#e2dfd7] bg-white p-4"
+                >
+                  <input
+                    type="checkbox"
+                    checked={preference.enabled}
+                    disabled={!canEdit}
+                    onChange={(event) =>
+                      update(
+                        "contextPreferences",
+                        knowledge.contextPreferences.map((item, itemIndex) =>
+                          index === itemIndex
+                            ? { ...item, enabled: event.target.checked }
+                            : item,
+                        ),
+                      )
+                    }
+                  />
+                  <span className="min-w-0 flex-1 text-sm font-semibold">
+                    {preference.category}
+                  </span>
+                  <PrioritySelector
+                    value={preference.priority}
+                    disabled={!canEdit}
+                    onChange={(priority) =>
+                      update(
+                        "contextPreferences",
+                        knowledge.contextPreferences.map((item, itemIndex) =>
+                          index === itemIndex ? { ...item, priority } : item,
+                        ),
+                      )
+                    }
+                  />
+                  <button
+                    type="button"
+                    disabled={!canEdit}
+                    aria-label={`Remove ${preference.category}`}
+                    onClick={() =>
+                      update(
+                        "contextPreferences",
+                        knowledge.contextPreferences.filter(
+                          (_, itemIndex) => itemIndex !== index,
+                        ),
+                      )
+                    }
+                  >
+                    <Trash2 size={17} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </KnowledgeSection>
 
       <KnowledgeSection

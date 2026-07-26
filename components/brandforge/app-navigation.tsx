@@ -14,6 +14,7 @@ import {
   PlugZap,
   Sparkles,
   UsersRound,
+  ScanSearch,
 } from "lucide-react";
 import { appNavigation } from "@/lib/config/product";
 
@@ -29,6 +30,7 @@ const icons = {
   campaigns: Megaphone,
   brain: BrainCircuit,
   intelligence: ChartNoAxesCombined,
+  websiteIntelligence: ScanSearch,
 };
 
 function isActive(pathname: string, href: string) {
@@ -45,10 +47,12 @@ export function AppNavigation({
   mobile = false,
   hasConfirmedBrand,
   brandKnowledgeV2 = false,
+  websiteIntelligenceV1 = false,
 }: {
   mobile?: boolean;
   hasConfirmedBrand: boolean;
   brandKnowledgeV2?: boolean;
+  websiteIntelligenceV1?: boolean;
 }) {
   const pathname = usePathname();
   if (mobile)
@@ -83,8 +87,9 @@ export function AppNavigation({
                 (item) =>
                   item.section === section &&
                   (!("feature" in item) ||
-                    item.feature !== "brandKnowledgeV2" ||
-                    brandKnowledgeV2),
+                    (item.feature === "brandKnowledgeV2" && brandKnowledgeV2) ||
+                    (item.feature === "websiteIntelligenceV1" &&
+                      websiteIntelligenceV1)),
               )
               .map((item) => {
                 const Icon = icons[item.icon];

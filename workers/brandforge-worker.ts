@@ -1,10 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { runCreativeGeneration } from "../lib/creatives/generation-service";
-import {
-  finalizeCredits,
-  reverseCredits,
-} from "../lib/billing/credits";
+import { finalizeCredits, reverseCredits } from "../lib/billing/credits";
+import { WebsiteIntelligenceService } from "../lib/website-intelligence/website-service";
 
 const environmentSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
@@ -35,6 +33,10 @@ const creativeJobSchema = z.object({
   editedBrief: z.unknown().optional(),
   restoreVersionId: z.string().uuid().optional(),
 });
+const websiteScanJobSchema = z.object({
+  connectionId: z.string().uuid(),
+  userId: z.string().uuid(),
+});
 
 type ClaimedJob = {
   id: string;
@@ -59,7 +61,8 @@ async function recordWorkerHeartbeat(status = "ACTIVE") {
     heartbeat_at: new Date().toISOString(),
     metadata: { pid: process.pid, concurrency: environment.JOB_CONCURRENCY },
   });
-  if (error) console.error("Worker heartbeat failed", { message: error.message });
+  if (error)
+    console.error("Worker heartbeat failed", { message: error.message });
 }
 
 async function claimJob() {
@@ -83,25 +86,33 @@ async function processJob(job: ClaimedJob) {
   heartbeat.unref();
 
   try {
-    if (job.job_type !== "CREATIVE_PLANNING" || !job.project_id)
+    let result: Record<string, unknown>;
+    if (job.job_type === "CREATIVE_PLANNING" && job.project_id) {
+      const input = creativeJobSchema.parse(job.input_payload);
+      result = await runCreativeGeneration({
+        projectId: job.project_id,
+        userId: input.userId,
+        mode: input.mode,
+        editedBrief: input.editedBrief as never,
+        restoreVersionId: input.restoreVersionId,
+        existingJobId: job.id,
+      });
+    } else if (job.job_type === "WEBSITE_ANALYSIS") {
+      const input = websiteScanJobSchema.parse(job.input_payload);
+      result = await new WebsiteIntelligenceService(database).processScan(
+        input,
+      );
+    } else {
       throw new Error(`Unsupported queued job type: ${job.job_type}`);
-
-    const input = creativeJobSchema.parse(job.input_payload);
-    const result = await runCreativeGeneration({
-      projectId: job.project_id,
-      userId: input.userId,
-      mode: input.mode,
-      editedBrief: input.editedBrief as never,
-      restoreVersionId: input.restoreVersionId,
-      existingJobId: job.id,
-    });
+    }
     const { error } = await database.rpc("complete_generation_job", {
       job_id: job.id,
       worker: environment.JOB_WORKER_ID,
       output: result,
     });
     if (error) throw error;
-    await finalizeCredits(job.idempotency_key);
+    if (job.job_type === "CREATIVE_PLANNING")
+      await finalizeCredits(job.idempotency_key);
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Unknown generation failure";
@@ -111,7 +122,9 @@ async function processJob(job: ClaimedJob) {
       worker: environment.JOB_WORKER_ID,
       code: error instanceof Error ? error.name : "UNKNOWN",
       user_message:
-        "BrandForge could not complete this creative. It will retry automatically when safe.",
+        job.job_type === "WEBSITE_ANALYSIS"
+          ? "BrandForge could not complete this website scan. It will retry automatically when safe."
+          : "BrandForge could not complete this creative. It will retry automatically when safe.",
       internal_message: message.slice(0, 3_000),
     });
     const { data: failedJob } = await database
@@ -119,7 +132,7 @@ async function processJob(job: ClaimedJob) {
       .select("status")
       .eq("id", job.id)
       .single();
-    if (failedJob?.status === "FAILED")
+    if (failedJob?.status === "FAILED" && job.job_type === "CREATIVE_PLANNING")
       await reverseCredits(job.idempotency_key, "Generation failed.");
   } finally {
     clearInterval(heartbeat);
@@ -139,7 +152,8 @@ async function workerLoop() {
       }
     } catch (error) {
       console.error("BrandForge worker polling failed", {
-        message: error instanceof Error ? error.message : "Unknown polling error",
+        message:
+          error instanceof Error ? error.message : "Unknown polling error",
       });
     }
     await delay(environment.JOB_POLL_MS);

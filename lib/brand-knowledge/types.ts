@@ -1,4 +1,5 @@
 import type { Brand } from "@/lib/domain/types";
+import type { ContextLocation, SportsInterest } from "@/lib/context-hub/types";
 
 export const businessTypes = [
   "SPORTS_BAR",
@@ -89,6 +90,8 @@ export interface BrandKnowledge {
   audience: { description: string | null };
   goals: BusinessGoal[];
   contextPreferences: ContextPreference[];
+  primaryLocation: ContextLocation | null;
+  sportsInterests: SportsInterest[];
   seasonalProducts: SeasonalProduct[];
   operatingHours: OperatingHoursEntry[];
   assets: {

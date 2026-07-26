@@ -62,6 +62,17 @@ const serverEnvironmentSchema = z.object({
     .positive()
     .default(5_000_000),
   WEBSITE_MAX_REDIRECTS: z.coerce.number().int().min(0).max(10).default(5),
+  OPEN_METEO_API_KEY: z.string().min(2).optional(),
+  OPEN_METEO_BASE_URL: z.string().url().default("https://api.open-meteo.com"),
+  OPEN_METEO_GEOCODING_BASE_URL: z
+    .string()
+    .url()
+    .default("https://geocoding-api.open-meteo.com"),
+  THESPORTSDB_API_KEY: z.string().min(1).default("123"),
+  THESPORTSDB_BASE_URL: z
+    .string()
+    .url()
+    .default("https://www.thesportsdb.com/api/v1/json"),
   REMOTION_RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
   REMOTION_OUTPUT_CODEC: z.enum(["h264", "h265"]).default("h264"),
   FEATURE_SOCIAL_PUBLISHING: z.enum(["true", "false"]).default("false"),
@@ -69,6 +80,8 @@ const serverEnvironmentSchema = z.object({
   FEATURE_REELS: z.enum(["true", "false"]).default("true"),
   FEATURE_VOICEOVER: z.enum(["true", "false"]).default("false"),
   FEATURE_BRAND_KNOWLEDGE_V2: z.enum(["true", "false"]).default("false"),
+  FEATURE_WEBSITE_INTELLIGENCE_V1: z.enum(["true", "false"]).default("false"),
+  FEATURE_CONTEXT_HUB: z.enum(["true", "false"]).default("false"),
   INTERNAL_ADMIN_EMAILS: z.string().default(""),
   ENCRYPTION_KEY: z.string().min(32).optional(),
 });
@@ -103,6 +116,17 @@ export function getServerEnvironment(): ServerEnvironment {
   ) {
     throw new Error(
       "OPENROUTER_API_KEY is required when IMAGE_PROVIDER is openrouter.",
+    );
+  }
+
+  if (
+    parsed.data.FEATURE_CONTEXT_HUB === "true" &&
+    process.env.NODE_ENV === "production" &&
+    (!parsed.data.OPEN_METEO_API_KEY ||
+      parsed.data.THESPORTSDB_API_KEY === "123")
+  ) {
+    throw new Error(
+      "Production Context Hub requires commercial Open-Meteo and TheSportsDB credentials.",
     );
   }
 

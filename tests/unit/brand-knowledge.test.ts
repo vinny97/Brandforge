@@ -12,6 +12,8 @@ const validKnowledge = {
   },
   goals: [{ goalType: "INCREASE_WALK_INS", priority: 5 }],
   contextPreferences: [{ category: "Autumn", enabled: true, priority: 4 }],
+  primaryLocation: null,
+  sportsInterests: [],
   seasonalProducts: [
     {
       productName: "Pumpkin Spice Latte",

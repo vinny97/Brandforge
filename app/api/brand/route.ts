@@ -41,6 +41,8 @@ export async function GET() {
     knowledge,
     goals: knowledge.goals,
     contextPreferences: knowledge.contextPreferences,
+    primaryLocation: knowledge.primaryLocation,
+    sportsInterests: knowledge.sportsInterests,
     seasonalProducts: knowledge.seasonalProducts,
     operatingHours: knowledge.operatingHours,
   });

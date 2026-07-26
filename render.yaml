@@ -33,6 +33,16 @@ services:
         sync: false
       - key: ENCRYPTION_KEY
         sync: false
+      - key: FEATURE_CONTEXT_HUB
+        value: "false"
+      - key: OPEN_METEO_API_KEY
+        sync: false
+      - key: OPEN_METEO_BASE_URL
+        value: https://api.open-meteo.com
+      - key: OPEN_METEO_GEOCODING_BASE_URL
+        value: https://geocoding-api.open-meteo.com
+      - key: THESPORTSDB_API_KEY
+        sync: false
 
   - type: worker
     name: brandforge-worker
@@ -73,3 +83,17 @@ services:
         value: "1"
       - key: REMOTION_OUTPUT_CODEC
         value: h264
+
+  - type: cron
+    name: brandforge-context-refresh
+    runtime: node
+    schedule: "0 * * * *"
+    buildCommand: npm ci
+    startCommand: node scripts/refresh-context.mjs
+    envVars:
+      - key: NODE_VERSION
+        value: 24.14.1
+      - key: APP_URL
+        sync: false
+      - key: CRON_SECRET
+        sync: false

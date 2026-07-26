@@ -9,6 +9,9 @@ import {
   Plus,
   Sparkles,
   Zap,
+  CloudSun,
+  Trophy,
+  Globe2,
 } from "lucide-react";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
@@ -19,6 +22,9 @@ import { PostStatus } from "@/components/brandforge/post-status";
 import { approvePost } from "@/app/actions/posts";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { isContextHubEnabled } from "@/lib/config/features";
+import { ContextService } from "@/lib/context-hub/context-service";
+import type { ContextSignal } from "@/lib/context-hub/types";
 
 export default async function AppHome({
   searchParams,
@@ -68,7 +74,8 @@ export default async function AppHome({
       admin
         .from("brands")
         .select("id,name,onboarding_status")
-        .eq("workspace_id", membership.workspace_id),
+        .eq("workspace_id", membership.workspace_id)
+        .order("updated_at", { ascending: false }),
       listWorkspacePosts(membership.workspace_id),
     ]);
   const timezone = settings?.timezone ?? "Europe/London";
@@ -91,6 +98,16 @@ export default async function AppHome({
   const needsSetup = (brands ?? []).filter(
     (brand) => brand.onboarding_status !== "COMPLETE",
   );
+  let brandSignals: ContextSignal[] = [];
+  if (isContextHubEnabled() && brands?.[0]) {
+    try {
+      brandSignals = (
+        await new ContextService(admin).getContext(brands[0].id, { limit: 5 })
+      ).signals;
+    } catch {
+      brandSignals = [];
+    }
+  }
 
   return (
     <div className="dashboard-page">
@@ -256,6 +273,89 @@ export default async function AppHome({
             Review brand
           </Link>
         </Card>
+      )}
+
+      {isContextHubEnabled() && (
+        <section className="mt-8 rounded-[28px] border border-[#dfe8ee] bg-[linear-gradient(135deg,#f8fbfd,#eef6f8)] p-6 shadow-[0_12px_30px_rgba(34,65,73,.05)] sm:p-7">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[.16em] text-[#427181]">
+                Brand Signals
+              </p>
+              <h2 className="mt-2 text-2xl font-semibold tracking-[-.04em]">
+                What&apos;s happening this week
+              </h2>
+              <p className="mt-1 text-sm text-[#637177]">
+                Cached facts matched to this brand. No recommendations or AI.
+              </p>
+            </div>
+            <Link
+              href="/app/brand/business-intelligence"
+              className="text-sm font-semibold"
+            >
+              Manage signals →
+            </Link>
+          </div>
+          {brandSignals.length ? (
+            <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+              {brandSignals.map((signal) => {
+                const Icon =
+                  signal.category === "WEATHER"
+                    ? CloudSun
+                    : ["FOOTBALL", "BOXING", "F1"].includes(signal.category)
+                      ? Trophy
+                      : Globe2;
+                const allDayDate =
+                  typeof signal.facts.forecastDate === "string"
+                    ? signal.facts.forecastDate
+                    : typeof signal.facts.date === "string"
+                      ? signal.facts.date
+                      : typeof signal.facts.startDate === "string"
+                        ? signal.facts.startDate
+                        : null;
+                return (
+                  <div
+                    key={signal.id}
+                    className="rounded-2xl border border-white/80 bg-white/85 p-4"
+                  >
+                    <div className="flex items-center justify-between">
+                      <Icon size={17} className="text-[#427181]" />
+                      {signal.freshness.stale && (
+                        <span className="rounded-full bg-[#fff2d8] px-2 py-0.5 text-[10px] font-bold text-[#8a5c00]">
+                          Cached
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-4 text-sm font-semibold leading-5">
+                      {signal.title}
+                    </p>
+                    <p className="mt-2 text-xs text-[#6c777b]">
+                      {allDayDate
+                        ? new Intl.DateTimeFormat("en-GB", {
+                            weekday: "short",
+                            day: "numeric",
+                            month: "short",
+                            timeZone: "UTC",
+                          }).format(new Date(`${allDayDate}T12:00:00Z`))
+                        : formatInTimeZone(signal.startsAt, signal.timezone, {
+                            weekday: "short",
+                            day: "numeric",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="mt-5 rounded-2xl border border-dashed border-[#bdcfd5] bg-white/60 p-5 text-sm text-[#637177]">
+              Add a primary location and enable signal categories in Business
+              Intelligence. Named sports interests are required for fixtures.
+            </div>
+          )}
+        </section>
       )}
 
       <section className="mt-10">

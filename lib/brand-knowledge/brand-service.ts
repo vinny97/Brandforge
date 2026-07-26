@@ -13,6 +13,7 @@ import type {
   OperatingHoursEntry,
   SeasonalProduct,
 } from "./types";
+import type { ContextLocation, SportsInterest } from "@/lib/context-hub/types";
 
 const asRows = <T>(value: T[] | null) => value ?? [];
 
@@ -32,6 +33,8 @@ export class BrandService {
       seasonalResult,
       hoursResult,
       offeringsResult,
+      locationResult,
+      sportsInterestsResult,
     ] = await Promise.all([
       this.database.from("brands").select("*").eq("id", brandId).single(),
       this.database
@@ -64,6 +67,16 @@ export class BrandService {
         .select("*")
         .eq("brand_id", brandId)
         .eq("is_active", true),
+      this.database
+        .from("context_locations")
+        .select("*")
+        .eq("brand_id", brandId)
+        .maybeSingle(),
+      this.database
+        .from("brand_sports_interests")
+        .select("*")
+        .eq("brand_id", brandId)
+        .order("priority", { ascending: false }),
     ]);
     if (brandResult.error) throw brandResult.error;
     for (const result of [
@@ -73,6 +86,8 @@ export class BrandService {
       seasonalResult,
       hoursResult,
       offeringsResult,
+      locationResult,
+      sportsInterestsResult,
     ]) {
       if (result.error) throw result.error;
     }
@@ -117,6 +132,33 @@ export class BrandService {
             enabled: row.enabled,
             priority: row.priority,
           }) as ContextPreference,
+      ),
+      primaryLocation: locationResult.data
+        ? ({
+            id: locationResult.data.id,
+            provider: locationResult.data.provider,
+            providerLocationId: locationResult.data.provider_location_id,
+            locationKey: locationResult.data.location_key,
+            displayName: locationResult.data.display_name,
+            latitude: Number(locationResult.data.latitude),
+            longitude: Number(locationResult.data.longitude),
+            countryCode: locationResult.data.country_code,
+            subdivisionCode: locationResult.data.subdivision_code,
+            timezone: locationResult.data.timezone,
+          } as ContextLocation)
+        : null,
+      sportsInterests: asRows(sportsInterestsResult.data).map(
+        (row) =>
+          ({
+            id: row.id,
+            sport: row.sport,
+            entityType: row.entity_type,
+            provider: row.provider,
+            providerEntityId: row.provider_entity_id,
+            name: row.name,
+            enabled: row.enabled,
+            priority: row.priority,
+          }) as SportsInterest,
       ),
       seasonalProducts: asRows(seasonalResult.data).map(
         (row) =>
@@ -193,6 +235,47 @@ export class BrandService {
         priority: preference.priority,
       })),
     );
+    if (knowledge.primaryLocation) {
+      const location = knowledge.primaryLocation;
+      const { error: locationError } = await this.database
+        .from("context_locations")
+        .upsert(
+          {
+            brand_id: input.brandId,
+            provider: location.provider,
+            provider_location_id: location.providerLocationId,
+            location_key: location.locationKey,
+            display_name: location.displayName,
+            latitude: location.latitude,
+            longitude: location.longitude,
+            country_code: location.countryCode,
+            subdivision_code: location.subdivisionCode,
+            timezone: location.timezone,
+          },
+          { onConflict: "brand_id" },
+        );
+      if (locationError) throw locationError;
+    } else {
+      const { error: locationError } = await this.database
+        .from("context_locations")
+        .delete()
+        .eq("brand_id", input.brandId);
+      if (locationError) throw locationError;
+    }
+    await this.replaceRows(
+      "brand_sports_interests",
+      input.brandId,
+      knowledge.sportsInterests.map((interest) => ({
+        brand_id: input.brandId,
+        sport: interest.sport,
+        entity_type: interest.entityType,
+        provider: interest.provider,
+        provider_entity_id: interest.providerEntityId,
+        name: interest.name,
+        enabled: interest.enabled,
+        priority: interest.priority,
+      })),
+    );
     await this.replaceRows(
       "brand_seasonal_products",
       input.brandId,
@@ -223,6 +306,10 @@ export class BrandService {
       ...(knowledge.goals.length ? ["BRAND_KNOWLEDGE_GOALS_UPDATED"] : []),
       ...(knowledge.contextPreferences.length
         ? ["BRAND_KNOWLEDGE_CONTEXT_UPDATED"]
+        : []),
+      ...(knowledge.primaryLocation ? ["CONTEXT_HUB_LOCATION_UPDATED"] : []),
+      ...(knowledge.sportsInterests.length
+        ? ["CONTEXT_HUB_SPORTS_INTERESTS_UPDATED"]
         : []),
       ...(knowledge.seasonalProducts.length
         ? ["BRAND_KNOWLEDGE_SEASONAL_PRODUCTS_UPDATED"]

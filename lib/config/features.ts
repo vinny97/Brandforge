@@ -1,3 +1,11 @@
 export function isBrandKnowledgeV2Enabled() {
   return process.env.FEATURE_BRAND_KNOWLEDGE_V2 === "true";
 }
+
+export function isWebsiteIntelligenceV1Enabled() {
+  return process.env.FEATURE_WEBSITE_INTELLIGENCE_V1 === "true";
+}
+
+export function isContextHubEnabled() {
+  return process.env.FEATURE_CONTEXT_HUB === "true";
+}

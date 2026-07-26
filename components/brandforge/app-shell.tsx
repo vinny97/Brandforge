@@ -11,6 +11,7 @@ export function AppShell({
   hasConfirmedBrand,
   credits,
   brandKnowledgeV2,
+  websiteIntelligenceV1,
   children,
 }: {
   workspaceName?: string;
@@ -18,6 +19,7 @@ export function AppShell({
   hasConfirmedBrand: boolean;
   credits?: number;
   brandKnowledgeV2?: boolean;
+  websiteIntelligenceV1?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -41,6 +43,7 @@ export function AppShell({
           <AppNavigation
             hasConfirmedBrand={hasConfirmedBrand}
             brandKnowledgeV2={brandKnowledgeV2}
+            websiteIntelligenceV1={websiteIntelligenceV1}
           />
           {typeof credits === "number" && (
             <Link
@@ -126,6 +129,7 @@ export function AppShell({
               mobile
               hasConfirmedBrand={hasConfirmedBrand}
               brandKnowledgeV2={brandKnowledgeV2}
+              websiteIntelligenceV1={websiteIntelligenceV1}
             />
           </div>
           <main className="mx-auto w-full max-w-[1480px] p-4 sm:p-7 lg:p-8 xl:p-10">

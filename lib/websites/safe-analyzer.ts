@@ -87,7 +87,7 @@ export async function assertSafeWebsiteUrl(rawUrl: string) {
   return url;
 }
 
-async function fetchHtml(initialUrl: string) {
+async function fetchHtml(initialUrl: string, timeoutMs = TIMEOUT_MS) {
   let url = await assertSafeWebsiteUrl(initialUrl);
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
     let response: Response | undefined;
@@ -96,7 +96,7 @@ async function fetchHtml(initialUrl: string) {
         response = await fetch(url, {
           redirect: "manual",
           headers: BROWSER_HEADERS,
-          signal: AbortSignal.timeout(TIMEOUT_MS),
+          signal: AbortSignal.timeout(timeoutMs),
         });
         if (response.status < 500) break;
       } catch {
@@ -162,6 +162,9 @@ function classifyPage(url: string, title = "") {
   for (const type of [
     "about",
     "product",
+    "shop",
+    "collection",
+    "menu",
     "service",
     "pricing",
     "testimonial",
@@ -170,7 +173,12 @@ function classifyPage(url: string, title = "") {
     "contact",
     "blog",
   ])
-    if (value.includes(type)) return type === "review" ? "testimonial" : type;
+    if (value.includes(type))
+      return type === "review"
+        ? "testimonial"
+        : ["shop", "collection", "menu"].includes(type)
+          ? "product"
+          : type;
   return new URL(url).pathname === "/" ? "homepage" : "other";
 }
 
@@ -203,7 +211,7 @@ function safePageUrl(href: string, base: URL) {
       /\.(?:jpg|jpeg|png|gif|webp|svg|pdf|zip|mp4|mp3)$/i.test(
         candidate.pathname,
       ) ||
-      /(?:logout|signout|delete|remove|checkout|cart|wp-admin|login|register)/i.test(
+      /(?:logout|signout|delete|remove|checkout|cart|wp-admin|login|register|privacy|terms|cookies?)/i.test(
         candidate.pathname,
       )
     )
@@ -218,6 +226,14 @@ function safePageUrl(href: string, base: URL) {
 }
 
 export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
+  constructor(
+    private readonly options: {
+      maximumPages?: number;
+      maximumDepth?: number;
+      timeoutMs?: number;
+    } = {},
+  ) {}
+
   async analyze({
     url,
   }: {
@@ -228,9 +244,23 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
     const start = await assertSafeWebsiteUrl(url);
     const maximumPages = Math.max(
       1,
-      Math.min(50, Number(process.env.WEBSITE_MAX_PAGES ?? 12)),
+      Math.min(
+        50,
+        this.options.maximumPages ??
+          Number(process.env.WEBSITE_MAX_PAGES ?? 12),
+      ),
     );
-    const queue = [{ url: start.toString(), label: "homepage", priority: -1 }];
+    const maximumDepth = Math.max(
+      0,
+      Math.min(5, this.options.maximumDepth ?? 3),
+    );
+    const timeoutMs = Math.max(
+      1_000,
+      Math.min(120_000, this.options.timeoutMs ?? TIMEOUT_MS),
+    );
+    const queue = [
+      { url: start.toString(), label: "homepage", priority: -1, depth: 0 },
+    ];
     const visited = new Set<string>();
     const pages: WebsiteAnalysisResult["pages"] = [];
     const products: WebsiteAnalysisResult["products"] = [];
@@ -253,7 +283,7 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
       visited.add(candidate.url);
 
       try {
-        const { html, finalUrl } = await fetchHtml(candidate.url);
+        const { html, finalUrl } = await fetchHtml(candidate.url, timeoutMs);
         if (!canonicalOrigin) {
           canonicalOrigin = finalUrl.origin;
           canonicalBase = finalUrl;
@@ -280,7 +310,7 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
               const response = await fetch(stylesheetUrl, {
                 redirect: "error",
                 headers: { ...BROWSER_HEADERS, Accept: "text/css,*/*;q=0.1" },
-                signal: AbortSignal.timeout(TIMEOUT_MS),
+                signal: AbortSignal.timeout(timeoutMs),
               });
               if (!response.ok) return "";
               const contentType =
@@ -383,6 +413,22 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
             : undefined);
         if (logoSource)
           logoCandidates.push(new URL(logoSource, finalUrl).toString());
+        const pageImages = unique(
+          [
+            $("meta[property='og:image']").attr("content"),
+            ...$("main img[src], article img[src], img[itemprop='image'][src]")
+              .map((_, element) => $(element).attr("src"))
+              .get(),
+          ]
+            .filter((source): source is string => Boolean(source))
+            .flatMap((source) => {
+              try {
+                return [new URL(source, finalUrl).toString()];
+              } catch {
+                return [];
+              }
+            }),
+        ).slice(0, 40);
 
         const productNodes = structuredData.flatMap((entry) => {
           if (!entry || typeof entry !== "object") return [];
@@ -403,6 +449,14 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
               name: String(product.name).slice(0, 200),
               description: cleanText(String(product.description ?? ""), 2_000),
             });
+        if (pageType === "product" && !productNodes.length)
+          for (const heading of headings.slice(0, 12))
+            if (
+              !/^(?:products?|shop|menu|collections?|featured|our range)$/i.test(
+                heading,
+              )
+            )
+              products.push({ name: heading, description });
         if (pageType === "service")
           for (const heading of headings.slice(0, 8))
             services.push({ name: heading, description });
@@ -419,9 +473,11 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
             structuredData,
             socialLinks: pageSocialLinks,
             colours: unique(colours).slice(0, 16),
+            images: pageImages,
           },
         });
 
+        if (candidate.depth >= maximumDepth) continue;
         for (const anchor of $("a[href]").toArray()) {
           const href = $(anchor).attr("href");
           if (!href) continue;
@@ -431,6 +487,7 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
             url: next,
             label: cleanText($(anchor).text(), 100) ?? "",
             priority: pagePriority(next, $(anchor).text()),
+            depth: candidate.depth + 1,
           });
         }
       } catch (error) {

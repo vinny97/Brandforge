@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { businessTypes, daysOfWeek, goalTypes } from "./types";
+import { contextSports, sportsEntityTypes } from "@/lib/context-hub/types";
 
 const prioritySchema = z.coerce.number().int().min(1).max(5);
 
@@ -39,6 +40,45 @@ export const updateContextPreferencesDTOSchema = z
 export type UpdateContextPreferencesDTO = z.infer<
   typeof updateContextPreferencesDTOSchema
 >;
+
+export const contextLocationSchema = z
+  .object({
+    provider: z.literal("OPEN_METEO"),
+    providerLocationId: z.string().trim().min(1).max(100),
+    locationKey: z.string().trim().min(1).max(160),
+    displayName: z.string().trim().min(1).max(240),
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    countryCode: z.string().regex(/^[A-Z]{2}$/),
+    subdivisionCode: z.string().trim().max(100).nullable(),
+    timezone: z.string().trim().min(1).max(100),
+  })
+  .strict();
+
+export const sportsInterestsSchema = z
+  .array(
+    z
+      .object({
+        sport: z.enum(contextSports),
+        entityType: z.enum(sportsEntityTypes),
+        provider: z.literal("THESPORTSDB"),
+        providerEntityId: z.string().trim().min(1).max(100),
+        name: z.string().trim().min(1).max(180),
+        enabled: z.boolean(),
+        priority: prioritySchema,
+      })
+      .strict(),
+  )
+  .max(50)
+  .refine(
+    (interests) =>
+      new Set(
+        interests.map(
+          (interest) => `${interest.provider}:${interest.providerEntityId}`,
+        ),
+      ).size === interests.length,
+    "Each sports interest can only be added once.",
+  );
 
 export const updateSeasonalProductsDTOSchema = z
   .array(
@@ -102,6 +142,8 @@ export const updateBrandKnowledgeSchema = z.object({
   businessProfile: updateBusinessProfileDTOSchema,
   goals: updateGoalsDTOSchema,
   contextPreferences: updateContextPreferencesDTOSchema.default([]),
+  primaryLocation: contextLocationSchema.nullable().default(null),
+  sportsInterests: sportsInterestsSchema.default([]),
   seasonalProducts: updateSeasonalProductsDTOSchema.default([]),
   operatingHours: updateOperatingHoursDTOSchema.default([]),
 });

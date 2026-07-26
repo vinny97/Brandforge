@@ -10,7 +10,10 @@ import {
   ensureWorkspaceBilling,
   getWorkspaceCreditBalance,
 } from "@/lib/billing/credits";
-import { isBrandKnowledgeV2Enabled } from "@/lib/config/features";
+import {
+  isBrandKnowledgeV2Enabled,
+  isWebsiteIntelligenceV1Enabled,
+} from "@/lib/config/features";
 
 export default async function AuthenticatedLayout({
   children,
@@ -64,6 +67,7 @@ export default async function AuthenticatedLayout({
           : undefined
       }
       brandKnowledgeV2={isBrandKnowledgeV2Enabled()}
+      websiteIntelligenceV1={isWebsiteIntelligenceV1Enabled()}
     >
       {children}
     </AppShell>
