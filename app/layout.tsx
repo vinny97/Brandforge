@@ -28,8 +28,15 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     description: productConfig.description,
     icons: {
-      icon: "/favicon.svg",
-      shortcut: "/favicon.svg",
+      icon: [
+        {
+          url: "/brand/brandforge-app-icon-1024.png",
+          type: "image/png",
+          sizes: "1024x1024",
+        },
+      ],
+      shortcut: "/brand/brandforge-app-icon-1024.png",
+      apple: "/brand/brandforge-app-icon-1024.png",
     },
     openGraph: {
       type: "website",
