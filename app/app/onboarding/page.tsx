@@ -170,7 +170,7 @@ export default async function OnboardingPage({
             <FormField
               label="Website"
               htmlFor="websiteUrl"
-              hint="Optional — example.com is enough"
+              hint="Optional. example.com is enough"
             >
               <Input
                 id="websiteUrl"
@@ -209,7 +209,7 @@ export default async function OnboardingPage({
             </div>
             {params.analysis === "partial" && (
               <span className="rounded-full bg-[#fff8e7] px-3 py-1.5 text-xs font-semibold text-[#8a6417]">
-                Website details imported — please review highlighted gaps
+                Website details imported. Please review highlighted gaps
               </span>
             )}
           </div>

@@ -859,7 +859,7 @@ export function ProductFeatures() {
                 maxWidth: 830,
               }}
             >
-              Brand-aware ideas, creatives, captions and publishing—handled.
+              Brand-aware ideas, creatives, captions and publishing, handled.
             </p>
           </div>
         </AbsoluteFill>
@@ -875,7 +875,7 @@ export function ProductFeatures() {
               your business <span style={{ color: PURPLE }}>yours.</span>
             </>
           }
-          body="Your website, voice, colours, audience, products and offers—understood once, then used everywhere."
+          body="Your website, voice, colours, audience, products and offers are understood once, then used everywhere."
           start={118}
         />
         <BrowserCard start={142} />

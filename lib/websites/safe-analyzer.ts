@@ -367,7 +367,8 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
           .update(`${title ?? ""}\n${description ?? ""}\n${bodyText}`)
           .digest("hex");
 
-        if (!siteName) siteName = title?.replace(/\s*[|–—-].*$/, "");
+        if (!siteName)
+          siteName = title?.replace(/\s*[|\u2013\u2014-].*$/, "");
         if (!siteDescription) siteDescription = description;
 
         const pageSocialLinks = $("a[href]")

@@ -56,7 +56,7 @@ export function mergeCandidates(candidates: CandidateOpportunity[]) {
       group.find((item) => item !== primary) ?? group[1] ?? primary;
     const title = offering
       ? `${primary.title}: promote ${offering}`
-      : `${primary.title} — ${supporting.title}`;
+      : `${primary.title}: ${supporting.title}`;
     return {
       ...primary,
       candidateKey: group

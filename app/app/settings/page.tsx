@@ -235,7 +235,7 @@ export default async function SettingsPage({
           <LockKeyhole className="mt-0.5 shrink-0" size={15} />
           <p>
             OAuth is hosted by Composio. BrandForge stores the connection
-            identifier and account status only—not Meta access or refresh
+            identifier and account status only, not Meta access or refresh
             tokens. The MVP publishes content only; it does not read or manage
             Instagram comments or direct messages.
           </p>
