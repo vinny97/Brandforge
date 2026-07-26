@@ -155,6 +155,22 @@ export default function Home() {
               cleaner, more distinctive direction BrandForge builds towards.
             </p>
           </div>
+          <div className="bf-product-tour">
+            <video
+              aria-label="A tour of the BrandForge application and autopilot features"
+              autoPlay
+              controls
+              loop
+              muted
+              playsInline
+              preload="metadata"
+            >
+              <source
+                src="/videos/brandforge-application-tour.mp4"
+                type="video/mp4"
+              />
+            </video>
+          </div>
           <ComparisonShowcase />
         </div>
       </section>

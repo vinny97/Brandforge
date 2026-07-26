@@ -1878,6 +1878,17 @@ select {
 .bf-examples {
   background: #11120f;
   color: #fff;
+  padding-top: clamp(4rem, 7vw, 6.5rem);
+}
+
+.bf-examples .bf-section-heading {
+  max-width: 630px;
+}
+
+.bf-examples .bf-section-heading h2 {
+  font-size: clamp(2.35rem, 4vw, 4.2rem);
+  letter-spacing: -0.055em;
+  line-height: 1;
 }
 
 .bf-section-heading {
@@ -1912,8 +1923,36 @@ select {
   color: #9d9d93;
 }
 
+.bf-product-tour {
+  position: relative;
+  overflow: hidden;
+  max-width: 1120px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 26px;
+  background: #1a1b18;
+  box-shadow: 0 38px 90px rgba(0, 0, 0, 0.42);
+  margin: clamp(2.25rem, 4vw, 3.5rem) auto 0;
+}
+
+.bf-product-tour::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
+}
+
+.bf-product-tour video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #11120f;
+  object-fit: cover;
+}
+
 .bf-comparison-wrap {
-  margin-top: 3.5rem;
+  margin-top: clamp(3.75rem, 7vw, 6.5rem);
 }
 
 .bf-example-tabs {
@@ -2857,6 +2896,19 @@ select {
 
   .bf-example-tabs {
     justify-content: flex-start;
+  }
+
+  .bf-examples {
+    padding-top: 3.75rem;
+  }
+
+  .bf-examples .bf-section-heading h2 {
+    font-size: clamp(2.15rem, 10vw, 3rem);
+  }
+
+  .bf-product-tour {
+    border-radius: 16px;
+    margin-top: 2rem;
   }
 
   .bf-proof-grid {
