@@ -147,8 +147,9 @@ function fallbackBrandProfile(
 
 export async function createWorkspaceAndBrand(formData: FormData) {
   const user = await requireUser();
-  const workspaceName = String(formData.get("workspaceName") ?? "").trim();
   const businessName = String(formData.get("businessName") ?? "").trim();
+  const workspaceName =
+    String(formData.get("workspaceName") ?? "").trim() || businessName;
   const websiteUrl = websiteFromForm(formData.get("websiteUrl"));
   if (workspaceName.length < 2 || businessName.length < 2)
     throw new Error("Enter a workspace and business name.");
@@ -580,7 +581,7 @@ export async function saveBrandProfile(formData: FormData) {
     redirect(
       `/app/onboarding?brandId=${parsed.data.brandId}&step=review&profile=invalid&reason=${encodeURIComponent("We could not save the brand profile. Please try again.")}`,
     );
-  redirect(`/app/onboarding?brandId=${parsed.data.brandId}&step=assets`);
+  redirect(`/app/onboarding?brandId=${parsed.data.brandId}&step=generate`);
 }
 
 export async function uploadBrandLogo(formData: FormData) {
@@ -685,6 +686,7 @@ export async function confirmBrand(brandId: string, formData: FormData) {
       "Complete the business summary, audience and brand voice before confirming.",
     );
   const autopilotEnabled = formData.get("autopilotEnabled") === "true";
+  const approvalRequired = formData.get("approvalRequired") === "on";
   const postsPerWeek = Number(formData.get("postsPerWeek") ?? 3);
   const defaultPostTime = String(formData.get("defaultPostTime") ?? "09:00");
   if (!Number.isInteger(postsPerWeek) || postsPerWeek < 1 || postsPerWeek > 7)
@@ -696,7 +698,7 @@ export async function confirmBrand(brandId: string, formData: FormData) {
     .upsert({
       workspace_id: brand.workspace_id,
       autopilot_enabled: autopilotEnabled,
-      approval_required: formData.get("approvalRequired") === "on",
+      approval_required: approvalRequired,
       posts_per_week: postsPerWeek,
       schedule_days: scheduleDaysForFrequency(postsPerWeek),
       default_post_time: defaultPostTime,
@@ -726,15 +728,36 @@ export async function confirmBrand(brandId: string, formData: FormData) {
       brandId,
       code: expandedStatusError.code,
     });
+  const starterPosts = admin
+    .from("social_posts")
+    .update(
+      autopilotEnabled
+        ? {
+            status: approvalRequired ? "NEEDS_APPROVAL" : "SCHEDULED",
+            is_autopilot: true,
+          }
+        : {
+            status: "DRAFT",
+            scheduled_for: null,
+            is_autopilot: false,
+          },
+    )
+    .eq("workspace_id", brand.workspace_id)
+    .contains("metadata", { starterPost: true });
+  const { error: starterPostError } = await starterPosts;
+  if (starterPostError)
+    console.warn("Starter post workflow state could not be updated", {
+      brandId,
+      code: starterPostError.code,
+    });
   revalidatePath("/app");
-  redirect(
-    `/app/onboarding?brandId=${brandId}&step=instagram${
-      autopilotEnabled ? "&autopilot=enabled" : ""
-    }`,
-  );
+  revalidatePath("/app/autopilot");
+  revalidatePath("/app/calendar");
+  revalidatePath("/app/library");
+  redirect(`/app?setup=${autopilotEnabled ? "starter-posts" : "review-first"}`);
 }
 
-export async function createStarterPosts(brandId: string) {
+export async function createStarterPosts(brandId: string, formData?: FormData) {
   const user = await requireUser();
   const admin = createSupabaseAdminClient();
   const { data: brand, error: brandError } = await admin
@@ -750,8 +773,8 @@ export async function createStarterPosts(brandId: string) {
     "ADMIN",
     "EDITOR",
   ]);
-  if (brand.onboarding_status !== "COMPLETE")
-    throw new Error("Confirm the brand profile before creating posts.");
+  if (!["REVIEW_REQUIRED", "COMPLETE"].includes(brand.onboarding_status))
+    throw new Error("Approve the brand summary before creating posts.");
 
   const [{ data: connection, error: connectionError }, { data: settings }] =
     await Promise.all([
@@ -771,9 +794,6 @@ export async function createStarterPosts(brandId: string) {
         .maybeSingle(),
     ]);
   if (connectionError) throw connectionError;
-  if (!connection)
-    throw new Error("Connect Instagram before creating your starter posts.");
-
   const timezone = settings?.timezone ?? "Europe/London";
   const defaultPostTime = String(settings?.default_post_time ?? "09:00").slice(
     0,
@@ -931,9 +951,13 @@ export async function createStarterPosts(brandId: string) {
       workspace_id: brand.workspace_id,
       project_id: project.id,
       version_id: version.id,
-      connection_id: connection.id,
+      connection_id: connection?.id ?? null,
       status:
-        settings?.approval_required === false ? "SCHEDULED" : "NEEDS_APPROVAL",
+        brand.onboarding_status === "COMPLETE"
+          ? settings?.approval_required === false
+            ? "SCHEDULED"
+            : "NEEDS_APPROVAL"
+          : "DRAFT",
       caption: placeholderCaption,
       hashtags: [],
       scheduled_for: scheduledFor,
@@ -966,7 +990,13 @@ export async function createStarterPosts(brandId: string) {
   }
 
   revalidatePath("/app");
+  revalidatePath("/app/onboarding");
+  revalidatePath("/app/autopilot");
   revalidatePath("/app/calendar");
   revalidatePath("/app/library");
+  if (formData?.get("onboarding") === "true")
+    redirect(
+      `/app/onboarding?brandId=${encodeURIComponent(brandId)}&step=generate&generation=started`,
+    );
   redirect("/app?setup=starter-posts");
 }

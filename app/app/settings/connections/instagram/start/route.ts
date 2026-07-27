@@ -105,12 +105,13 @@ export async function POST(request: NextRequest) {
       .from("social_connections")
       .update({ status: "FAILED" })
       .eq("id", connection.id);
-    const result = oauthError instanceof ProviderConfigurationError
-      ? "configuration"
-      : "failed";
+    const result =
+      oauthError instanceof ProviderConfigurationError
+        ? "configuration"
+        : "failed";
     const failedPath =
       onboardingReturn && onboardingBrandId
-        ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=instagram&instagram=${result}`
+        ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=channels&instagram=${result}`
         : `/app/settings?instagram=${result}`;
     return NextResponse.redirect(
       new URL(failedPath, getPublicOrigin(request)),

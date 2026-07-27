@@ -171,6 +171,19 @@ export interface SocialConnectionService {
     accountName?: string;
     metadata?: Record<string, unknown>;
   }>;
+  createLinkedInConnectionLink(input: {
+    workspaceId: string;
+    callbackUrl: string;
+  }): Promise<{ connectedAccountId: string; redirectUrl: string }>;
+  verifyLinkedInConnection(input: {
+    workspaceId: string;
+    connectedAccountId: string;
+  }): Promise<{
+    status: "ACTIVE" | "PENDING" | "FAILED" | "EXPIRED" | "DISABLED";
+    accountExternalId?: string;
+    accountName?: string;
+    metadata?: Record<string, unknown>;
+  }>;
 }
 
 export interface MotionCreativeRenderer {

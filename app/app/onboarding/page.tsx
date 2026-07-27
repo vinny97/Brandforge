@@ -1,6 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Camera, Check, Upload } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Clock3,
+  Globe2,
+  LockKeyhole,
+  Zap,
+} from "lucide-react";
+import { FaLinkedinIn } from "react-icons/fa6";
+import { SiInstagram, SiTiktok, SiX, SiYoutube } from "react-icons/si";
 import { requireUser } from "@/lib/auth/require-user";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -10,17 +20,24 @@ import {
   createStarterPosts,
   createWorkspaceAndBrand,
   saveBrandProfile,
-  uploadBrandLogo,
 } from "@/app/actions/onboarding";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/form-field";
 import { WebsiteAnalysisProgress } from "@/components/onboarding/website-analysis-progress";
 import { OnboardingSubmitButton } from "@/components/onboarding/onboarding-submit-button";
+import {
+  StarterContentProgress,
+  type StarterPreview,
+} from "@/components/onboarding/starter-content-progress";
+import {
+  listWorkspacePosts,
+  type WorkspacePost,
+} from "@/lib/content/post-query";
+import { GenerationRefresh } from "@/components/brandforge/generation-refresh";
 
-export const metadata: Metadata = { title: "Brand setup" };
+export const metadata: Metadata = { title: "Set up BrandForge" };
 
 const voices = [
   "Friendly",
@@ -30,8 +47,8 @@ const voices = [
   "Bold",
   "Educational",
   "Minimal",
-  "Custom",
 ];
+
 const styles = [
   "Clean and minimal",
   "Bold and colourful",
@@ -39,8 +56,82 @@ const styles = [
   "Friendly and approachable",
   "Modern technology",
   "Local and community-led",
-  "Custom",
 ];
+
+const onboardingSteps = [
+  "Business",
+  "Brand Brain",
+  "Review",
+  "First content",
+  "Channels",
+  "Automation",
+] as const;
+
+const channelOptions = [
+  {
+    provider: "INSTAGRAM",
+    slug: "instagram",
+    query: "instagram",
+    label: "Instagram",
+    detail: "Images, carousels and approved publishing",
+    Icon: SiInstagram,
+  },
+  {
+    provider: "TIKTOK",
+    slug: "tiktok",
+    query: "tiktok",
+    label: "TikTok",
+    detail: "Short-form content and account connection",
+    Icon: SiTiktok,
+  },
+  {
+    provider: "TWITTER",
+    slug: "twitter",
+    query: "twitter",
+    label: "X",
+    detail: "Posts and connected account access",
+    Icon: SiX,
+  },
+  {
+    provider: "YOUTUBE",
+    slug: "youtube",
+    query: "youtube",
+    label: "YouTube",
+    detail: "Video channel connection",
+    Icon: SiYoutube,
+  },
+  {
+    provider: "LINKEDIN",
+    slug: "linkedin",
+    query: "linkedin",
+    label: "LinkedIn",
+    detail: "Professional posts and company content",
+    Icon: FaLinkedinIn,
+  },
+] as const;
+
+function stepIndex(step: string) {
+  if (step === "workspace") return 0;
+  if (step === "analyse") return 1;
+  if (step === "review") return 2;
+  if (step === "generate") return 3;
+  if (step === "channels") return 4;
+  return 5;
+}
+
+function previewState(post: WorkspacePost): StarterPreview["state"] {
+  if (post.imageUrl) return "ready";
+  if (post.generationStatus === "FAILED" || post.projectStatus === "FAILED")
+    return "failed";
+  if (
+    ["QUEUED", "PROCESSING"].includes(post.generationStatus ?? "") ||
+    ["QUEUED", "PLANNING", "GENERATING_IMAGE", "RENDERING"].includes(
+      post.projectStatus,
+    )
+  )
+    return "creating";
+  return "waiting";
+}
 
 export default async function OnboardingPage({
   searchParams,
@@ -51,23 +142,28 @@ export default async function OnboardingPage({
     analysis?: string;
     reason?: string;
     profile?: string;
-    upload?: string;
-    logo?: string;
-    confirm?: string;
+    generation?: string;
     instagram?: string;
-    autopilot?: string;
+    tiktok?: string;
+    twitter?: string;
+    youtube?: string;
+    linkedin?: string;
   }>;
 }) {
   const user = await requireUser();
   const params = await searchParams;
   const step = params.step || "workspace";
+  const admin = createSupabaseAdminClient();
   let brand: Record<string, unknown> | null = null;
-  let instagramConnection: {
-    account_name?: string | null;
+  let connections: Array<{
+    provider: string;
     status: string;
-  } | null = null;
+    account_name: string | null;
+  }> = [];
+  let starterPosts: WorkspacePost[] = [];
+
   if (params.brandId) {
-    const result = await createSupabaseAdminClient()
+    const result = await admin
       .from("brands")
       .select("*")
       .eq("id", params.brandId)
@@ -79,115 +175,130 @@ export default async function OnboardingPage({
       "EDITOR",
     ]);
     brand = result.data;
-    const connectionResult = await createSupabaseAdminClient()
-      .from("social_connections")
-      .select("account_name,status")
-      .eq("workspace_id", result.data.workspace_id)
-      .eq("provider", "INSTAGRAM")
-      .eq("status", "ACTIVE")
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    instagramConnection = connectionResult.data;
+
+    if (step === "channels") {
+      const connectionResult = await admin
+        .from("social_connections")
+        .select("provider,status,account_name")
+        .eq("workspace_id", result.data.workspace_id)
+        .in("provider", [
+          "INSTAGRAM",
+          "TIKTOK",
+          "TWITTER",
+          "YOUTUBE",
+          "LINKEDIN",
+        ])
+        .order("updated_at", { ascending: false });
+      if (connectionResult.error) throw connectionResult.error;
+      connections = connectionResult.data ?? [];
+    }
+
+    if (step === "generate") {
+      starterPosts = (await listWorkspacePosts(result.data.workspace_id))
+        .filter(
+          (post) =>
+            post.brandId === result.data.id &&
+            (post.is_autopilot ||
+              post.title.startsWith("Meet ") ||
+              post.title.startsWith("Made for ") ||
+              post.title.startsWith("Why choose ")),
+        )
+        .slice(0, 3);
+    }
   }
-  const steps = [
-    "Workspace",
-    "Website",
-    "Brand review",
-    "Assets",
-    "Confirm",
-    "Instagram",
-    "Complete",
-  ];
-  const activeIndex =
-    step === "workspace"
-      ? 0
-      : step === "analyse"
-        ? 1
-        : step === "review"
-          ? 2
-          : step === "assets"
-            ? 3
-            : step === "confirm"
-              ? 4
-              : step === "instagram"
-                ? 5
-                : 6;
+
+  const activeIndex = stepIndex(step);
+  const starterPreviews: StarterPreview[] = starterPosts.map((post) => ({
+    id: post.id,
+    projectId: post.project_id,
+    title: post.title,
+    imageUrl: post.imageUrl,
+    state: previewState(post),
+  }));
+  const generationActive = starterPreviews.some(
+    (preview) => preview.state === "creating" || preview.state === "waiting",
+  );
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <div className="mb-8">
-        <p className="eyebrow mb-3">Teach BrandForge your business</p>
-        <h1 className="text-4xl font-semibold tracking-[-.05em]">
-          Build your brand memory.
-        </h1>
-        <p className="mt-3 max-w-2xl text-[#6c6962]">
-          The better BrandForge understands the business, the less explaining
-          every future creative needs.
-        </p>
-      </div>
-      <ol className="mb-8 grid grid-cols-7 gap-2" aria-label="Setup progress">
-        {steps.map((label, index) => (
+    <div className="mx-auto max-w-5xl pb-12">
+      <GenerationRefresh active={generationActive} />
+
+      <ol
+        className="mx-auto mb-9 grid max-w-3xl grid-cols-6 gap-2"
+        aria-label="Setup progress"
+      >
+        {onboardingSteps.map((label, index) => (
           <li key={label} className="min-w-0">
             <div
-              className={`h-1.5 rounded-full ${index <= activeIndex ? "bg-[#ff5c35]" : "bg-[#ddd9d0]"}`}
+              className={`h-1.5 rounded-full ${
+                index <= activeIndex ? "bg-[#ff5c35]" : "bg-[#ddd9e1]"
+              }`}
             />
-            <span className="mt-2 hidden text-xs font-medium text-[#6c6962] sm:block">
+            <span
+              className={`mt-2 hidden truncate text-[10px] font-bold uppercase tracking-[.1em] md:block ${
+                index === activeIndex ? "text-[#3b3640]" : "text-[#aaa5af]"
+              }`}
+            >
               {label}
             </span>
           </li>
         ))}
       </ol>
+
       {step === "workspace" && (
-        <Card className="p-6 sm:p-9">
-          <h2 className="text-2xl font-semibold tracking-[-.035em]">
-            Start with the basics
-          </h2>
-          <p className="mt-2 text-sm text-[#6c6962]">
-            Your workspace securely owns every brand, project and creative.
+        <div className="mx-auto max-w-2xl py-5 text-center">
+          <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#fff0eb] text-[#ff5c35]">
+            <Globe2 size={25} />
+          </span>
+          <p className="mt-6 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
+            Start with your website
           </p>
-          <form action={createWorkspaceAndBrand} className="mt-8 grid gap-6">
-            <FormField
-              label="Workspace name"
-              htmlFor="workspaceName"
-              hint="Usually your company or studio"
-            >
-              <Input
-                id="workspaceName"
-                name="workspaceName"
-                required
-                placeholder="Canal Street Coffee team"
+          <h1 className="mt-2 text-4xl font-semibold tracking-[-.055em] sm:text-5xl">
+            Let BrandForge learn your business.
+          </h1>
+          <p className="mx-auto mt-4 max-w-xl leading-7 text-[#6c6962]">
+            Enter two details. We’ll build the Brand Brain and show you the
+            first content before asking for anything else.
+          </p>
+          <Card className="mt-8 p-6 text-left sm:p-8">
+            <form action={createWorkspaceAndBrand} className="grid gap-6">
+              <FormField label="Business name" htmlFor="businessName">
+                <Input
+                  id="businessName"
+                  name="businessName"
+                  required
+                  autoFocus
+                  placeholder="Canal Street Coffee"
+                />
+              </FormField>
+              <FormField
+                label="Website"
+                htmlFor="websiteUrl"
+                hint="We’ll use public information only"
+              >
+                <Input
+                  id="websiteUrl"
+                  name="websiteUrl"
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  required
+                  placeholder="example.com"
+                />
+              </FormField>
+              <OnboardingSubmitButton
+                label="Build my Brand Brain"
+                pendingLabel="Starting your setup…"
               />
-            </FormField>
-            <FormField label="Business name" htmlFor="businessName">
-              <Input
-                id="businessName"
-                name="businessName"
-                required
-                placeholder="Canal Street Coffee"
-              />
-            </FormField>
-            <FormField
-              label="Website"
-              htmlFor="websiteUrl"
-              hint="Optional. example.com is enough"
-            >
-              <Input
-                id="websiteUrl"
-                name="websiteUrl"
-                type="text"
-                inputMode="url"
-                autoCapitalize="none"
-                autoCorrect="off"
-                placeholder="example.com"
-              />
-            </FormField>
-            <Button className="w-fit" size="lg" type="submit">
-              Create workspace <ArrowRight size={18} />
-            </Button>
-          </form>
-        </Card>
+            </form>
+          </Card>
+          <p className="mt-4 flex items-center justify-center gap-2 text-xs text-[#777382]">
+            <LockKeyhole size={13} /> You review everything before it is used.
+          </p>
+        </div>
       )}
+
       {step === "analyse" && brand && (
         <WebsiteAnalysisProgress
           action={analyseBrandWebsite.bind(null, String(brand.id))}
@@ -196,378 +307,329 @@ export default async function OnboardingPage({
           reason={params.reason}
         />
       )}
+
       {step === "review" && brand && (
-        <Card className="p-6 sm:p-9">
-          <div className="flex items-start justify-between gap-5">
-            <div>
-              <h2 className="text-2xl font-semibold tracking-[-.035em]">
-                Review the brand profile
-              </h2>
-              <p className="mt-2 text-sm text-[#6c6962]">
-                Edit anything that doesn’t sound or feel like the business.
-              </p>
-            </div>
-            {params.analysis === "partial" && (
-              <span className="rounded-full bg-[#fff8e7] px-3 py-1.5 text-xs font-semibold text-[#8a6417]">
-                Website details imported. Please review highlighted gaps
-              </span>
-            )}
+        <div className="mx-auto max-w-3xl">
+          <div className="text-center">
+            <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#eaf7ee] text-[#2f7046]">
+              <Check size={25} />
+            </span>
+            <p className="mt-5 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
+              Brand Brain built
+            </p>
+            <h1 className="mt-2 text-4xl font-semibold tracking-[-.05em]">
+              Does this sound like your business?
+            </h1>
+            <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
+              Make any quick corrections. The deeper brand details remain
+              available in Brand settings later.
+            </p>
           </div>
-          <form action={saveBrandProfile} className="mt-8 grid gap-6">
+
+          <Card className="mt-8 p-6 sm:p-8">
+            {params.analysis === "partial" && (
+              <p className="mb-6 rounded-xl bg-[#fff8e7] px-4 py-3 text-sm font-medium text-[#8a6417]">
+                We found useful website details, but a few fields still need
+                your confirmation.
+              </p>
+            )}
             {params.profile === "invalid" && (
               <p
                 role="alert"
-                className="rounded-xl bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
+                className="mb-6 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
               >
                 {params.reason || "Review the highlighted brand details."}
               </p>
             )}
-            <input type="hidden" name="brandId" value={String(brand.id)} />
-            <div className="grid gap-5 sm:grid-cols-2">
-              <FormField label="Business name" htmlFor="name">
-                <Input
-                  id="name"
-                  name="name"
-                  required
-                  defaultValue={String(brand.name || "")}
-                />
-              </FormField>
-              <FormField label="Website" htmlFor="websiteUrl">
-                <Input
-                  id="websiteUrl"
-                  name="websiteUrl"
-                  type="text"
-                  inputMode="url"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  defaultValue={String(brand.website_url || "")}
-                />
-              </FormField>
-              <FormField label="Industry" htmlFor="industry">
-                <Input
-                  id="industry"
-                  name="industry"
-                  maxLength={120}
-                  defaultValue={String(brand.industry || "")}
-                  placeholder="Independent coffee shop"
-                />
-              </FormField>
-              <FormField
-                label="Default call to action"
-                htmlFor="defaultCallToAction"
-              >
-                <Input
-                  id="defaultCallToAction"
-                  name="defaultCallToAction"
-                  maxLength={60}
-                  defaultValue={String(brand.default_call_to_action || "")}
-                  placeholder="Visit us today"
-                />
-              </FormField>
-            </div>
-            <FormField
-              label="One-line business summary"
-              htmlFor="shortDescription"
-              hint="Shown while creating"
-            >
-              <Input
-                id="shortDescription"
-                name="shortDescription"
-                required
-                maxLength={240}
-                defaultValue={String(brand.short_description || "")}
+            <form action={saveBrandProfile} className="grid gap-6">
+              <input type="hidden" name="brandId" value={String(brand.id)} />
+              <input
+                type="hidden"
+                name="websiteUrl"
+                value={String(brand.website_url || "")}
               />
-            </FormField>
-            <FormField
-              label="Detailed business description"
-              htmlFor="detailedDescription"
-            >
-              <Textarea
-                id="detailedDescription"
+              <input
+                type="hidden"
+                name="industry"
+                value={String(brand.industry || "")}
+              />
+              <input
+                type="hidden"
                 name="detailedDescription"
-                defaultValue={String(brand.detailed_description || "")}
+                value={String(brand.detailed_description || "")}
               />
-            </FormField>
-            <FormField label="Target audience" htmlFor="targetAudience">
-              <Textarea
-                id="targetAudience"
-                name="targetAudience"
-                required
-                defaultValue={String(brand.target_audience || "")}
+              <input
+                type="hidden"
+                name="defaultCallToAction"
+                value={String(brand.default_call_to_action || "Learn more")}
               />
-            </FormField>
-            <div className="grid gap-5 sm:grid-cols-2">
-              <FormField label="Brand voice" htmlFor="brandVoice">
-                <select
-                  id="brandVoice"
-                  name="brandVoice"
-                  required
-                  defaultValue={String(brand.brand_voice || "Friendly")}
-                  className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
-                >
-                  {voices.map((item) => (
-                    <option key={item}>{item}</option>
-                  ))}
-                </select>
-              </FormField>
-              <FormField label="Visual style" htmlFor="visualStyle">
-                <select
-                  id="visualStyle"
-                  name="visualStyle"
-                  required
-                  defaultValue={String(
-                    brand.visual_style || "Clean and minimal",
-                  )}
-                  className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
-                >
-                  {styles.map((item) => (
-                    <option key={item}>{item}</option>
-                  ))}
-                </select>
-              </FormField>
-            </div>
-            <div className="grid gap-5 sm:grid-cols-3">
-              {[
-                ["Primary", "primaryColour", brand.primary_colour],
-                ["Secondary", "secondaryColour", brand.secondary_colour],
-                ["Accent", "accentColour", brand.accent_colour],
-              ].map(([label, name, value]) => (
-                <FormField
-                  key={String(name)}
-                  label={`${label} colour`}
-                  htmlFor={String(name)}
-                >
-                  <div className="flex gap-2">
-                    <input
-                      aria-label={`${label} colour picker`}
-                      className="h-12 w-14 rounded-xl border border-[#d9d7d0] bg-white p-1"
-                      type="color"
-                      defaultValue={String(value || "#6F4E37")}
-                    />
-                    <Input
-                      id={String(name)}
-                      name={String(name)}
-                      required
-                      pattern="^#[0-9A-Fa-f]{6}$"
-                      defaultValue={String(value || "#6F4E37")}
-                    />
-                  </div>
-                </FormField>
-              ))}
-            </div>
-            <FormField label="Brand guidelines" htmlFor="brandGuidelines">
-              <Textarea
-                id="brandGuidelines"
+              <input
+                type="hidden"
                 name="brandGuidelines"
-                defaultValue={String(brand.brand_guidelines || "")}
-                placeholder="What should every creative feel like?"
+                value={String(brand.brand_guidelines || "")}
               />
-            </FormField>
-            <div className="grid gap-5 sm:grid-cols-2">
+              <input type="hidden" name="requiredPhrases" value="" />
+              <input type="hidden" name="prohibitedWords" value="" />
+
+              <div className="grid gap-5 sm:grid-cols-2">
+                <FormField label="Business name" htmlFor="name">
+                  <Input
+                    id="name"
+                    name="name"
+                    required
+                    defaultValue={String(brand.name || "")}
+                  />
+                </FormField>
+                <FormField label="Brand voice" htmlFor="brandVoice">
+                  <select
+                    id="brandVoice"
+                    name="brandVoice"
+                    required
+                    defaultValue={String(brand.brand_voice || "Friendly")}
+                    className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
+                  >
+                    {voices.map((voice) => (
+                      <option key={voice}>{voice}</option>
+                    ))}
+                  </select>
+                </FormField>
+              </div>
+
               <FormField
-                label="Required phrases"
-                htmlFor="requiredPhrases"
-                hint="One per line"
+                label="What the business does"
+                htmlFor="shortDescription"
               >
                 <Textarea
-                  id="requiredPhrases"
-                  name="requiredPhrases"
-                  defaultValue={
-                    Array.isArray(brand.required_phrases)
-                      ? brand.required_phrases.join("\n")
-                      : ""
-                  }
+                  id="shortDescription"
+                  name="shortDescription"
+                  required
+                  maxLength={240}
+                  defaultValue={String(brand.short_description || "")}
                 />
               </FormField>
-              <FormField
-                label="Prohibited words"
-                htmlFor="prohibitedWords"
-                hint="One per line"
-              >
+
+              <FormField label="Ideal customers" htmlFor="targetAudience">
                 <Textarea
-                  id="prohibitedWords"
-                  name="prohibitedWords"
-                  defaultValue={
-                    Array.isArray(brand.prohibited_words)
-                      ? brand.prohibited_words.join("\n")
-                      : ""
-                  }
+                  id="targetAudience"
+                  name="targetAudience"
+                  required
+                  maxLength={600}
+                  defaultValue={String(brand.target_audience || "")}
                 />
               </FormField>
-            </div>
-            <OnboardingSubmitButton
-              label="Save and continue"
-              pendingLabel="Saving brand profile…"
-            />
-          </form>
-        </Card>
-      )}
-      {step === "assets" && brand && (
-        <Card className="p-6 sm:p-9">
-          <h2 className="text-2xl font-semibold tracking-[-.035em]">
-            Add your logo
-          </h2>
-          <p className="mt-2 text-sm text-[#6c6962]">
-            PNG, JPEG or WebP. Files are kept private and served with
-            short-lived links.
-          </p>
-          {params.upload === "failed" && (
-            <p
-              role="alert"
-              className="mt-5 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
-            >
-              {params.reason || "The logo could not be uploaded."}
-            </p>
-          )}
-          <form
-            action={uploadBrandLogo}
-            className="mt-8 rounded-2xl border border-dashed border-[#c9c5bb] bg-[#faf9f6] p-6"
-          >
-            <input type="hidden" name="brandId" value={String(brand.id)} />
-            <label
-              htmlFor="logo"
-              className="flex cursor-pointer flex-col items-center text-center"
-            >
-              <Upload className="text-[#ff5c35]" />
-              <span className="mt-3 font-semibold">Choose a logo file</span>
-              <span className="mt-1 text-xs text-[#77736b]">Up to 20 MB</span>
-            </label>
-            <Input
-              id="logo"
-              className="mt-5 bg-white"
-              name="logo"
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              required
-            />
-            <div className="mt-4">
+
+              <div className="grid gap-5 sm:grid-cols-[1fr_auto]">
+                <FormField label="Visual direction" htmlFor="visualStyle">
+                  <select
+                    id="visualStyle"
+                    name="visualStyle"
+                    required
+                    defaultValue={String(
+                      brand.visual_style || "Clean and minimal",
+                    )}
+                    className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
+                  >
+                    {styles.map((style) => (
+                      <option key={style}>{style}</option>
+                    ))}
+                  </select>
+                </FormField>
+                <div>
+                  <p className="mb-2 text-sm font-semibold">Brand colours</p>
+                  <div className="flex gap-2">
+                    {[
+                      [
+                        "primaryColour",
+                        String(brand.primary_colour || "#6F4E37"),
+                      ],
+                      [
+                        "secondaryColour",
+                        String(brand.secondary_colour || "#F4E7D3"),
+                      ],
+                      [
+                        "accentColour",
+                        String(brand.accent_colour || "#FF5C35"),
+                      ],
+                    ].map(([name, value]) => (
+                      <input
+                        key={name}
+                        aria-label={name}
+                        className="h-12 w-14 rounded-xl border border-[#d9d7d0] bg-white p-1"
+                        type="color"
+                        name={name}
+                        defaultValue={value}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+
               <OnboardingSubmitButton
-                label="Upload logo"
-                pendingLabel="Uploading logo…"
+                label="Approve and create my first posts"
+                pendingLabel="Saving your Brand Brain…"
               />
-            </div>
-          </form>
-          <div className="mt-7 flex flex-wrap items-center gap-3">
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {step === "generate" && brand && (
+        <StarterContentProgress
+          action={createStarterPosts.bind(null, String(brand.id))}
+          brandId={String(brand.id)}
+          previews={starterPreviews}
+          started={
+            params.generation === "started" || starterPreviews.length > 0
+          }
+        />
+      )}
+
+      {step === "channels" && brand && (
+        <div className="mx-auto max-w-3xl">
+          <div className="text-center">
+            <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#f1e7f8] text-[#794d98]">
+              <Zap size={25} />
+            </span>
+            <p className="mt-5 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
+              Connect your channels
+            </p>
+            <h1 className="mt-2 text-4xl font-semibold tracking-[-.05em]">
+              Where should your content go?
+            </h1>
+            <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
+              Connect one now or skip this step. Your content stays safely in
+              BrandForge until publishing is enabled.
+            </p>
+          </div>
+
+          <div className="mt-8 grid gap-3">
+            {channelOptions.map(
+              ({ provider, slug, query, label, detail, Icon }) => {
+                const active = connections.find(
+                  (connection) =>
+                    connection.provider === provider &&
+                    connection.status === "ACTIVE",
+                );
+                const result = params[query];
+                return (
+                  <div
+                    key={provider}
+                    className="flex flex-col gap-4 rounded-2xl border border-[#e4e0e7] bg-white p-5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex items-center gap-4">
+                      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#f5f2f7] text-[#332e38]">
+                        <Icon size={21} />
+                      </span>
+                      <div>
+                        <p className="font-semibold">{label}</p>
+                        <p className="mt-1 text-xs text-[#777382]">{detail}</p>
+                        {result === "configuration" && (
+                          <p className="mt-1 text-xs font-semibold text-[#a34831]">
+                            Auth configuration required
+                          </p>
+                        )}
+                        {result &&
+                          !["active", "configuration"].includes(result) && (
+                            <p className="mt-1 text-xs font-semibold text-[#a34831]">
+                              Connection failed. Please try again.
+                            </p>
+                          )}
+                      </div>
+                    </div>
+                    {active ? (
+                      <span className="inline-flex items-center gap-2 self-start rounded-full bg-[#eaf7ee] px-3 py-2 text-xs font-bold text-[#2f7046] sm:self-auto">
+                        <CheckCircle2 size={15} />
+                        {active.account_name
+                          ? `@${active.account_name.replace(/^@/, "")}`
+                          : "Connected"}
+                      </span>
+                    ) : (
+                      <form
+                        action={`/app/settings/connections/${slug}/start?returnTo=onboarding&brandId=${encodeURIComponent(String(brand.id))}`}
+                        method="post"
+                      >
+                        <button
+                          type="submit"
+                          className="h-10 rounded-full border border-[#d9d4df] bg-white px-4 text-sm font-semibold transition hover:border-[#a97ac9]"
+                        >
+                          Connect
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                );
+              },
+            )}
+          </div>
+
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-4">
             <Link
-              href={`/app/onboarding?brandId=${brand.id}&step=confirm`}
-              className="inline-flex h-13 items-center rounded-full bg-[#171716] px-7 font-semibold text-white"
+              href={`/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=mode`}
+              className="inline-flex h-12 items-center gap-2 rounded-full bg-[#201f29] px-6 font-semibold text-white"
             >
-              Continue to summary <ArrowRight className="ml-2" size={18} />
+              Choose automation mode <ArrowRight size={17} />
             </Link>
-            <span className="text-sm text-[#77736b]">
-              A logo can also be added later.
+            <span className="text-xs text-[#777382]">
+              You can add or change accounts later.
             </span>
           </div>
-        </Card>
+        </div>
       )}
-      {step === "confirm" && brand && (
-        <Card className="overflow-hidden">
-          <div
-            className="h-3"
-            style={{
-              background: `linear-gradient(90deg, ${brand.primary_colour}, ${brand.accent_colour})`,
-            }}
-          />
-          <div className="p-7 sm:p-10">
-            <span className="inline-flex size-11 items-center justify-center rounded-full bg-[#e8f5e9] text-[#2e7d32]">
-              <Check />
+
+      {step === "mode" && brand && (
+        <div className="mx-auto max-w-3xl">
+          <div className="text-center">
+            <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#fff0eb] text-[#ff5c35]">
+              <Clock3 size={25} />
             </span>
-            {params.logo === "uploaded" && (
-              <p className="mt-5 rounded-xl bg-[#edf8ef] px-4 py-3 text-sm font-semibold text-[#276738]">
-                Logo uploaded successfully.
-              </p>
-            )}
-            {params.confirm === "failed" && (
-              <p
-                role="alert"
-                className="mt-5 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
-              >
-                {params.reason || "The brand could not be confirmed."}
-              </p>
-            )}
-            <h2 className="mt-5 text-3xl font-semibold tracking-[-.045em]">
-              {String(brand.name)} is ready.
-            </h2>
-            <p className="mt-3 max-w-2xl text-[#6c6962]">
-              BrandForge will use this confirmed profile for new creatives.
-              Historical versions always retain the brand choices used at
-              creation.
+            <p className="mt-5 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
+              Final choice
             </p>
-            <dl className="mt-8 grid gap-5 rounded-2xl bg-[#f5f4ef] p-6 sm:grid-cols-2">
-              <div>
-                <dt className="text-xs font-semibold uppercase tracking-wider text-[#77736b]">
-                  Audience
-                </dt>
-                <dd className="mt-2 text-sm">
-                  {String(brand.target_audience || "Not set")}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold uppercase tracking-wider text-[#77736b]">
-                  Voice
-                </dt>
-                <dd className="mt-2 text-sm">
-                  {String(brand.brand_voice || "Not set")}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold uppercase tracking-wider text-[#77736b]">
-                  Visual style
-                </dt>
-                <dd className="mt-2 text-sm">
-                  {String(brand.visual_style || "Not set")}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold uppercase tracking-wider text-[#77736b]">
-                  Default action
-                </dt>
-                <dd className="mt-2 text-sm">
-                  {String(brand.default_call_to_action || "Not set")}
-                </dd>
-              </div>
-            </dl>
+            <h1 className="mt-2 text-4xl font-semibold tracking-[-.05em]">
+              How hands-off should BrandForge be?
+            </h1>
+            <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
+              Start safely with review, or let Autopilot keep the calendar
+              filled. You can change this whenever you like.
+            </p>
+          </div>
+
+          <Card className="mt-8 p-6 sm:p-8">
             <form
               action={confirmBrand.bind(null, String(brand.id))}
-              className="mt-8 grid gap-6"
+              className="grid gap-6"
             >
-              <fieldset>
-                <legend className="text-lg font-semibold">
-                  How should new posts work?
-                </legend>
-                <p className="mt-1 text-sm text-[#6c6962]">
-                  You can change this any time in Integrations &amp; autopilot.
-                </p>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <label className="cursor-pointer rounded-2xl border border-[#d9d7d0] bg-white p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:ring-2 has-[:checked]:ring-[#ff5c35]/15">
-                    <input
-                      className="mr-2 accent-[#ff5c35]"
-                      type="radio"
-                      name="autopilotEnabled"
-                      value="false"
-                      defaultChecked
-                    />
-                    <span className="font-semibold">Review every post</span>
-                    <span className="mt-2 block text-sm leading-6 text-[#6c6962]">
-                      BrandForge creates drafts. Nothing is scheduled until your
-                      team chooses a time.
-                    </span>
-                  </label>
-                  <label className="cursor-pointer rounded-2xl border border-[#d9d7d0] bg-white p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:ring-2 has-[:checked]:ring-[#ff5c35]/15">
-                    <input
-                      className="mr-2 accent-[#ff5c35]"
-                      type="radio"
-                      name="autopilotEnabled"
-                      value="true"
-                    />
-                    <span className="font-semibold">Use autopilot</span>
-                    <span className="mt-2 block text-sm leading-6 text-[#6c6962]">
-                      New posts are placed into your calendar automatically
-                      using the cadence below.
-                    </span>
-                  </label>
-                </div>
-              </fieldset>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="cursor-pointer rounded-2xl border border-[#d9d7d0] bg-white p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:ring-2 has-[:checked]:ring-[#ff5c35]/15">
+                  <input
+                    className="accent-[#ff5c35]"
+                    type="radio"
+                    name="autopilotEnabled"
+                    value="false"
+                    defaultChecked
+                  />
+                  <strong className="mt-4 block text-lg">Review first</strong>
+                  <span className="mt-2 block text-sm leading-6 text-[#6c6962]">
+                    BrandForge creates the posts. You approve and schedule each
+                    one.
+                  </span>
+                </label>
+                <label className="cursor-pointer rounded-2xl border border-[#d9d7d0] bg-white p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:ring-2 has-[:checked]:ring-[#ff5c35]/15">
+                  <input
+                    className="accent-[#ff5c35]"
+                    type="radio"
+                    name="autopilotEnabled"
+                    value="true"
+                  />
+                  <strong className="mt-4 flex items-center gap-2 text-lg">
+                    <Zap size={18} className="text-[#ff5c35]" /> Autopilot
+                  </strong>
+                  <span className="mt-2 block text-sm leading-6 text-[#6c6962]">
+                    BrandForge keeps your content calendar filled automatically.
+                  </span>
+                </label>
+              </div>
+
               <div className="grid gap-5 sm:grid-cols-2">
                 <FormField label="Posts per week" htmlFor="postsPerWeek">
                   <select
@@ -583,10 +645,7 @@ export default async function OnboardingPage({
                     ))}
                   </select>
                 </FormField>
-                <FormField
-                  label="Preferred publishing time"
-                  htmlFor="defaultPostTime"
-                >
+                <FormField label="Preferred time" htmlFor="defaultPostTime">
                   <Input
                     id="defaultPostTime"
                     name="defaultPostTime"
@@ -595,7 +654,8 @@ export default async function OnboardingPage({
                   />
                 </FormField>
               </div>
-              <label className="flex items-start gap-3 rounded-2xl bg-[#fff7f3] p-4 text-sm">
+
+              <label className="flex items-start gap-3 rounded-2xl bg-[#f7f5f9] p-4 text-sm">
                 <input
                   className="mt-1 accent-[#ff5c35]"
                   type="checkbox"
@@ -607,147 +667,19 @@ export default async function OnboardingPage({
                     Require approval before publishing
                   </strong>
                   <span className="mt-1 block text-[#6c6962]">
-                    Recommended while you learn what BrandForge produces.
-                    Autopilot will schedule posts, then wait for approval.
+                    Recommended while BrandForge learns what performs best for
+                    you.
                   </span>
                 </span>
               </label>
+
               <OnboardingSubmitButton
-                label="Finish setup"
-                pendingLabel="Confirming brand…"
+                label="Finish and open my content week"
+                pendingLabel="Preparing your dashboard…"
               />
             </form>
-          </div>
-        </Card>
-      )}
-      {step === "instagram" && brand && (
-        <Card className="overflow-hidden">
-          <div className="bg-gradient-to-br from-[#6f3cff] via-[#c13584] to-[#f77737] p-8 text-white sm:p-11">
-            <span className="grid size-14 place-items-center rounded-2xl bg-white/18 backdrop-blur">
-              <Camera size={30} />
-            </span>
-            <p className="mt-7 text-sm font-bold uppercase tracking-[.15em] text-white/75">
-              Final setup step
-            </p>
-            <h2 className="mt-2 max-w-2xl text-4xl font-semibold tracking-[-.05em]">
-              Connect Instagram so BrandForge can publish for you.
-            </h2>
-            <p className="mt-4 max-w-2xl leading-7 text-white/80">
-              Connect the professional Instagram account you want BrandForge to
-              schedule and publish approved posts to. Your Instagram password is
-              never stored by BrandForge.
-            </p>
-          </div>
-          <div className="p-7 sm:p-10">
-            {params.instagram === "failed" && (
-              <p
-                role="alert"
-                className="mb-6 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
-              >
-                Instagram could not be connected. Please try again and ensure
-                you choose a Business or Creator account.
-              </p>
-            )}
-            {params.instagram === "configuration" && (
-              <p
-                role="alert"
-                className="mb-6 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
-              >
-                Instagram is not configured for the Brandforge Composio
-                project. BrandForge needs its own project API key and Instagram
-                auth config before you can continue.
-              </p>
-            )}
-            {instagramConnection ? (
-              <div className="flex flex-col gap-5 rounded-2xl border border-[#cfe8d4] bg-[#f2faf4] p-6 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-semibold text-[#276738]">
-                    Instagram connected
-                  </p>
-                  <p className="mt-1 text-sm text-[#55735d]">
-                    {instagramConnection.account_name
-                      ? `@${instagramConnection.account_name.replace(/^@/, "")}`
-                      : "Professional account verified"}
-                  </p>
-                </div>
-                <Link
-                  href={`/app/onboarding?brandId=${brand.id}&step=complete&instagram=active`}
-                  className="inline-flex h-12 items-center justify-center rounded-full bg-[#171716] px-6 font-semibold text-white"
-                >
-                  Finish setup <ArrowRight className="ml-2" size={18} />
-                </Link>
-              </div>
-            ) : (
-              <form
-                action={`/app/settings/connections/instagram/start?returnTo=onboarding&brandId=${brand.id}`}
-                method="post"
-              >
-                <Button size="lg" type="submit">
-                  <Camera size={18} /> Connect Instagram
-                </Button>
-              </form>
-            )}
-            <p className="mt-5 text-sm leading-6 text-[#77736b]">
-              Instagram publishing requires a professional Business or Creator
-              account connected to a Facebook Page.
-            </p>
-          </div>
-        </Card>
-      )}
-      {step === "complete" && brand && instagramConnection && (
-        <Card className="overflow-hidden text-center">
-          <div className="bg-[#171716] px-7 py-14 text-white sm:px-12">
-            <span className="mx-auto grid size-16 place-items-center rounded-full bg-[#cbffb8] text-[#225b18]">
-              <Check size={32} strokeWidth={2.5} />
-            </span>
-            <p className="mt-7 text-sm font-bold uppercase tracking-[.16em] text-[#cbffb8]">
-              Setup complete
-            </p>
-            <h2 className="mx-auto mt-3 max-w-2xl text-4xl font-semibold tracking-[-.055em] sm:text-5xl">
-              You’re all set up and ready to go.
-            </h2>
-            <p className="mx-auto mt-4 max-w-xl leading-7 text-white/65">
-              BrandForge knows the brand and is connected to Instagram. You can
-              now create, approve, schedule and publish content from one place.
-            </p>
-          </div>
-          <div className="grid gap-5 p-7 sm:grid-cols-2 sm:p-10">
-            <div className="rounded-2xl bg-[#f5f4ef] p-6 text-left">
-              <p className="text-xs font-bold uppercase tracking-[.14em] text-[#77736b]">
-                Brand
-              </p>
-              <p className="mt-2 text-lg font-semibold">{String(brand.name)}</p>
-              <p className="mt-1 text-sm text-[#6c6962]">Profile confirmed</p>
-            </div>
-            <div className="rounded-2xl bg-[#f5f4ef] p-6 text-left">
-              <p className="text-xs font-bold uppercase tracking-[.14em] text-[#77736b]">
-                Instagram
-              </p>
-              <p className="mt-2 text-lg font-semibold">
-                {instagramConnection.account_name
-                  ? `@${instagramConnection.account_name.replace(/^@/, "")}`
-                  : "Connected"}
-              </p>
-              <p className="mt-1 text-sm text-[#6c6962]">
-                Ready for approved publishing
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap justify-center gap-3 px-7 pb-10">
-            <form action={createStarterPosts.bind(null, String(brand.id))}>
-              <OnboardingSubmitButton
-                label="Let’s create posts"
-                pendingLabel="Creating your first 3 posts…"
-              />
-            </form>
-            <Link
-              href="/app?setup=complete"
-              className="inline-flex h-13 items-center rounded-full border border-[#d9d7d0] bg-white px-7 font-semibold"
-            >
-              Go to dashboard
-            </Link>
-          </div>
-        </Card>
+          </Card>
+        </div>
       )}
     </div>
   );

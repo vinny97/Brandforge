@@ -8,8 +8,13 @@ import { getPublicOrigin } from "@/lib/http/public-origin";
 
 export async function GET(request: NextRequest) {
   const user = await requireUser();
+  const onboardingReturn =
+    request.nextUrl.searchParams.get("returnTo") === "onboarding";
+  const onboardingBrandId = request.nextUrl.searchParams.get("brandId");
   const resultPath = (status: string) =>
-    `/app/settings?tiktok=${encodeURIComponent(status)}`;
+    onboardingReturn && onboardingBrandId
+      ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=channels&tiktok=${encodeURIComponent(status)}`
+      : `/app/settings?tiktok=${encodeURIComponent(status)}`;
   const state = request.nextUrl.searchParams.get("state");
   if (!state || state.length > 100)
     return NextResponse.redirect(
@@ -63,7 +68,10 @@ export async function GET(request: NextRequest) {
       })
       .eq("id", connection.id);
     return NextResponse.redirect(
-      new URL(resultPath(verified.status.toLowerCase()), getPublicOrigin(request)),
+      new URL(
+        resultPath(verified.status.toLowerCase()),
+        getPublicOrigin(request),
+      ),
     );
   } catch (verificationError) {
     console.error("TikTok connection verification failed", {

@@ -1,4 +1,5 @@
 import { Camera, CheckCircle2, LockKeyhole, Music2, Zap } from "lucide-react";
+import { FaLinkedinIn } from "react-icons/fa6";
 import { SiX, SiYoutube } from "react-icons/si";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
@@ -17,6 +18,7 @@ export default async function SettingsPage({
     tiktok?: string;
     twitter?: string;
     youtube?: string;
+    linkedin?: string;
     automation?: string;
   }>;
 }) {
@@ -28,7 +30,13 @@ export default async function SettingsPage({
         .from("social_connections")
         .select("id, provider, status, account_name, last_verified_at")
         .eq("workspace_id", membership.workspace_id)
-        .in("provider", ["INSTAGRAM", "TIKTOK", "TWITTER", "YOUTUBE"])
+        .in("provider", [
+          "INSTAGRAM",
+          "TIKTOK",
+          "TWITTER",
+          "YOUTUBE",
+          "LINKEDIN",
+        ])
         .order("updated_at", { ascending: false })
     : { data: [] };
   const activeConnection = (provider: string) =>
@@ -40,6 +48,7 @@ export default async function SettingsPage({
   const activeTikTok = activeConnection("TIKTOK");
   const activeTwitter = activeConnection("TWITTER");
   const activeYouTube = activeConnection("YOUTUBE");
+  const activeLinkedIn = activeConnection("LINKEDIN");
   const { data: settings } = membership
     ? await createSupabaseAdminClient()
         .from("workspace_settings")
@@ -292,6 +301,32 @@ export default async function SettingsPage({
           YouTube is connected and verified.
         </p>
       )}
+      {params.linkedin === "failed" && (
+        <p
+          role="alert"
+          className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]"
+        >
+          LinkedIn could not be verified. Please try connecting the account
+          again.
+        </p>
+      )}
+      {params.linkedin === "configuration" && (
+        <p
+          role="alert"
+          className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]"
+        >
+          LinkedIn needs a Composio auth configuration before accounts can be
+          connected.
+        </p>
+      )}
+      {params.linkedin === "active" && (
+        <p
+          role="status"
+          className="mt-4 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]"
+        >
+          LinkedIn is connected and verified.
+        </p>
+      )}
       <Card className="mt-5 p-6">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
@@ -327,6 +362,42 @@ export default async function SettingsPage({
             identifier and account status only, not Meta access or refresh
             tokens. The MVP publishes content only; it does not read or manage
             Instagram comments or direct messages.
+          </p>
+        </div>
+      </Card>
+      <Card className="mt-5 p-6">
+        <div className="flex flex-wrap items-center justify-between gap-5">
+          <div className="flex items-center gap-4">
+            <span className="grid size-12 place-items-center rounded-2xl bg-[#0a66c2] text-white">
+              <FaLinkedinIn />
+            </span>
+            <div>
+              <h3 className="font-semibold">LinkedIn</h3>
+              <p className="mt-1 text-sm text-[#77736b]">
+                {activeLinkedIn
+                  ? activeLinkedIn.account_name || "Connected LinkedIn account"
+                  : "Connect a LinkedIn profile or organisation"}
+              </p>
+            </div>
+          </div>
+          {activeLinkedIn ? (
+            <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
+              Connected
+            </span>
+          ) : (
+            <form
+              action="/app/settings/connections/linkedin/start"
+              method="post"
+            >
+              <Button type="submit">Connect LinkedIn</Button>
+            </form>
+          )}
+        </div>
+        <div className="mt-5 flex items-start gap-3 border-t border-[#e5e2da] pt-5 text-xs leading-5 text-[#77736b]">
+          <LockKeyhole className="mt-0.5 shrink-0" size={15} />
+          <p>
+            LinkedIn authorization is hosted by Composio. Add the BrandForge
+            LinkedIn auth configuration before using this connection.
           </p>
         </div>
       </Card>

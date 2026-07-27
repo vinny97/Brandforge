@@ -164,6 +164,15 @@ export default async function AppHome({
           minute or two; this page refreshes automatically as each one is ready.
         </div>
       )}
+      {params.setup === "review-first" && (
+        <div
+          role="status"
+          className="mb-6 rounded-2xl border border-[#d7e8db] bg-[#eff8f1] px-5 py-4 text-sm text-[#265f39]"
+        >
+          Your first 3 posts are being prepared as drafts. Review each one
+          before choosing a publishing time.
+        </div>
+      )}
       {approvals.length > 0 && (
         <div className="mb-6 flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#efd6ae] bg-[#fff8e8] px-5 py-4 sm:flex-row sm:items-center">
           <div className="flex min-w-0 items-start gap-3 sm:items-center">

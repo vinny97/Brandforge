@@ -13,6 +13,9 @@ import { ProviderConfigurationError } from "@/lib/domain/errors";
 
 export async function POST(request: NextRequest) {
   const user = await requireUser();
+  const onboardingReturn =
+    request.nextUrl.searchParams.get("returnTo") === "onboarding";
+  const onboardingBrandId = request.nextUrl.searchParams.get("brandId");
   const membership = await getCurrentWorkspace(user.id);
   if (!membership)
     return NextResponse.redirect(
@@ -70,6 +73,10 @@ export async function POST(request: NextRequest) {
       getPublicOrigin(request),
     );
     callbackUrl.searchParams.set("state", state);
+    if (onboardingReturn && onboardingBrandId) {
+      callbackUrl.searchParams.set("returnTo", "onboarding");
+      callbackUrl.searchParams.set("brandId", onboardingBrandId);
+    }
     const result =
       await new ComposioSocialConnectionService().createYouTubeConnectionLink({
         workspaceId: membership.workspace_id,
@@ -89,12 +96,14 @@ export async function POST(request: NextRequest) {
       .from("social_connections")
       .update({ status: "FAILED" })
       .eq("id", connection.id);
-    return NextResponse.redirect(
-      new URL(
-        `/app/settings?youtube=${oauthError instanceof ProviderConfigurationError ? "configuration" : "failed"}`,
-        getPublicOrigin(request),
-      ),
-      303,
-    );
+    const status =
+      oauthError instanceof ProviderConfigurationError
+        ? "configuration"
+        : "failed";
+    const path =
+      onboardingReturn && onboardingBrandId
+        ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=channels&youtube=${status}`
+        : `/app/settings?youtube=${status}`;
+    return NextResponse.redirect(new URL(path, getPublicOrigin(request)), 303);
   }
 }

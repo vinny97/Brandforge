@@ -1,0 +1,109 @@
+import { createHash, randomBytes } from "node:crypto";
+import { NextResponse, type NextRequest } from "next/server";
+import { requireUser } from "@/lib/auth/require-user";
+import {
+  getCurrentWorkspace,
+  requireWorkspaceAccess,
+} from "@/lib/auth/workspace-access";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { ComposioSocialConnectionService } from "@/lib/social/composio";
+import { getPublicOrigin } from "@/lib/http/public-origin";
+import { canConnectSocialAccount, isPlanKey } from "@/lib/billing/plans";
+import { ProviderConfigurationError } from "@/lib/domain/errors";
+
+export async function POST(request: NextRequest) {
+  const user = await requireUser();
+  const onboardingReturn =
+    request.nextUrl.searchParams.get("returnTo") === "onboarding";
+  const onboardingBrandId = request.nextUrl.searchParams.get("brandId");
+  const membership = await getCurrentWorkspace(user.id);
+  if (!membership)
+    return NextResponse.redirect(
+      new URL("/app/onboarding", getPublicOrigin(request)),
+      303,
+    );
+  await requireWorkspaceAccess(user.id, membership.workspace_id, [
+    "OWNER",
+    "ADMIN",
+  ]);
+
+  const admin = createSupabaseAdminClient();
+  const [{ data: subscription }, { count: socialAccountCount }] =
+    await Promise.all([
+      admin
+        .from("billing_subscriptions")
+        .select("plan")
+        .eq("workspace_id", membership.workspace_id)
+        .maybeSingle(),
+      admin
+        .from("social_connections")
+        .select("id", { count: "exact", head: true })
+        .eq("workspace_id", membership.workspace_id)
+        .in("status", ["PENDING", "ACTIVE"]),
+    ]);
+  const plan = isPlanKey(subscription?.plan) ? subscription.plan : "FREE";
+  if (!canConnectSocialAccount(plan, socialAccountCount ?? 0)) {
+    return NextResponse.redirect(
+      new URL(
+        "/app/settings/billing?limit=social_accounts",
+        getPublicOrigin(request),
+      ),
+      303,
+    );
+  }
+
+  const state = randomBytes(32).toString("base64url");
+  const stateHash = createHash("sha256").update(state).digest("hex");
+  const { data: connection, error } = await admin
+    .from("social_connections")
+    .insert({
+      workspace_id: membership.workspace_id,
+      connected_by_user_id: user.id,
+      provider: "LINKEDIN",
+      status: "PENDING",
+      oauth_state_hash: stateHash,
+    })
+    .select("id")
+    .single();
+  if (error) throw error;
+
+  try {
+    const callbackUrl = new URL(
+      "/app/settings/connections/linkedin/callback",
+      getPublicOrigin(request),
+    );
+    callbackUrl.searchParams.set("state", state);
+    if (onboardingReturn && onboardingBrandId) {
+      callbackUrl.searchParams.set("returnTo", "onboarding");
+      callbackUrl.searchParams.set("brandId", onboardingBrandId);
+    }
+    const result =
+      await new ComposioSocialConnectionService().createLinkedInConnectionLink({
+        workspaceId: membership.workspace_id,
+        callbackUrl: callbackUrl.toString(),
+      });
+    await admin
+      .from("social_connections")
+      .update({ composio_connected_account_id: result.connectedAccountId })
+      .eq("id", connection.id);
+    return NextResponse.redirect(result.redirectUrl, 303);
+  } catch (oauthError) {
+    console.error("LinkedIn OAuth link creation failed", {
+      connectionId: connection.id,
+      oauthError,
+    });
+    await admin
+      .from("social_connections")
+      .update({ status: "FAILED" })
+      .eq("id", connection.id);
+    const status =
+      oauthError instanceof ProviderConfigurationError
+        ? "configuration"
+        : "failed";
+    const path =
+      onboardingReturn && onboardingBrandId
+        ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=channels&linkedin=${status}`
+        : `/app/settings?linkedin=${status}`;
+    return NextResponse.redirect(new URL(path, getPublicOrigin(request)), 303);
+  }
+}

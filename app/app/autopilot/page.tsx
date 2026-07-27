@@ -13,6 +13,7 @@ import {
   Sparkles,
   Zap,
 } from "lucide-react";
+import { FaLinkedinIn } from "react-icons/fa6";
 import { SiInstagram, SiTiktok, SiX, SiYoutube } from "react-icons/si";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
@@ -30,6 +31,7 @@ const channels = [
   { provider: "TIKTOK", label: "TikTok", Icon: SiTiktok },
   { provider: "TWITTER", label: "X", Icon: SiX },
   { provider: "YOUTUBE", label: "YouTube", Icon: SiYoutube },
+  { provider: "LINKEDIN", label: "LinkedIn", Icon: FaLinkedinIn },
 ] as const;
 
 function isPostGenerating(post: WorkspacePost) {
@@ -109,7 +111,13 @@ export default async function AutopilotPage({
         .from("social_connections")
         .select("provider,status,account_name")
         .eq("workspace_id", membership.workspace_id)
-        .in("provider", ["INSTAGRAM", "TIKTOK", "TWITTER", "YOUTUBE"])
+        .in("provider", [
+          "INSTAGRAM",
+          "TIKTOK",
+          "TWITTER",
+          "YOUTUBE",
+          "LINKEDIN",
+        ])
         .eq("status", "ACTIVE"),
       listWorkspacePosts(membership.workspace_id),
     ]);

@@ -13,9 +13,7 @@ export async function GET(request: NextRequest) {
   const onboardingBrandId = request.nextUrl.searchParams.get("brandId");
   const resultPath = (status: string) =>
     onboardingReturn && onboardingBrandId
-      ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=${
-          status === "active" ? "complete" : "instagram"
-        }&instagram=${encodeURIComponent(status)}`
+      ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=channels&instagram=${encodeURIComponent(status)}`
       : `/app/settings?instagram=${encodeURIComponent(status)}`;
   const state = request.nextUrl.searchParams.get("state");
   if (!state || state.length > 100)

@@ -6,13 +6,19 @@ import type { SocialConnectionService } from "@/lib/domain/services";
 
 const INSTAGRAM_TOOL_VERSION = "20260721_00";
 export const BRANDFORGE_COMPOSIO_PROJECT_ID = "pr_GW3P1rEZe5xV";
-type ComposioSocialProvider = "instagram" | "tiktok" | "twitter" | "youtube";
+type ComposioSocialProvider =
+  | "instagram"
+  | "tiktok"
+  | "twitter"
+  | "youtube"
+  | "linkedin";
 
 const providerLabels: Record<ComposioSocialProvider, string> = {
   instagram: "Instagram",
   tiktok: "TikTok",
   twitter: "X / Twitter",
   youtube: "YouTube",
+  linkedin: "LinkedIn",
 };
 
 /**
@@ -31,6 +37,7 @@ function createComposioClient(provider: ComposioSocialProvider) {
     tiktok: env.COMPOSIO_TIKTOK_AUTH_CONFIG_ID,
     twitter: env.COMPOSIO_TWITTER_AUTH_CONFIG_ID,
     youtube: env.COMPOSIO_YOUTUBE_AUTH_CONFIG_ID,
+    linkedin: env.COMPOSIO_LINKEDIN_AUTH_CONFIG_ID,
   }[provider];
   if (
     env.COMPOSIO_PROJECT_ID !== BRANDFORGE_COMPOSIO_PROJECT_ID ||
@@ -256,5 +263,19 @@ export class ComposioSocialConnectionService implements SocialConnectionService 
     connectedAccountId: string;
   }) {
     return verifyBasicConnection("youtube", input.connectedAccountId);
+  }
+
+  createLinkedInConnectionLink(input: {
+    workspaceId: string;
+    callbackUrl: string;
+  }) {
+    return createBasicConnectionLink("linkedin", input);
+  }
+
+  verifyLinkedInConnection(input: {
+    workspaceId: string;
+    connectedAccountId: string;
+  }) {
+    return verifyBasicConnection("linkedin", input.connectedAccountId);
   }
 }

@@ -8,8 +8,13 @@ import { getPublicOrigin } from "@/lib/http/public-origin";
 
 export async function GET(request: NextRequest) {
   const user = await requireUser();
+  const onboardingReturn =
+    request.nextUrl.searchParams.get("returnTo") === "onboarding";
+  const onboardingBrandId = request.nextUrl.searchParams.get("brandId");
   const resultPath = (status: string) =>
-    `/app/settings?youtube=${encodeURIComponent(status)}`;
+    onboardingReturn && onboardingBrandId
+      ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=channels&youtube=${encodeURIComponent(status)}`
+      : `/app/settings?youtube=${encodeURIComponent(status)}`;
   const state = request.nextUrl.searchParams.get("state");
   if (!state || state.length > 100)
     return NextResponse.redirect(
