@@ -5,6 +5,7 @@ import { ProviderConfigurationError } from "@/lib/domain/errors";
 import type { SocialConnectionService } from "@/lib/domain/services";
 
 const INSTAGRAM_TOOL_VERSION = "20260721_00";
+const TIKTOK_TOOL_VERSION = "20260721_00";
 export const BRANDFORGE_COMPOSIO_PROJECT_ID = "pr_GW3P1rEZe5xV";
 type ComposioSocialProvider =
   | "instagram"
@@ -115,6 +116,81 @@ export async function getInstagramMediaPermalink(input: {
   });
   const data = proxyData(response);
   return typeof data.permalink === "string" ? data.permalink : undefined;
+}
+
+function nestedRecord(value: unknown): Record<string, unknown> {
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    if (record.data && typeof record.data === "object")
+      return nestedRecord(record.data);
+    return record;
+  }
+  return {};
+}
+
+function requiredString(
+  value: Record<string, unknown>,
+  keys: string[],
+  message: string,
+) {
+  for (const key of keys) {
+    if (typeof value[key] === "string" && value[key]) return value[key];
+  }
+  throw new Error(message);
+}
+
+export async function publishTikTokVideo(input: {
+  workspaceId: string;
+  connectedAccountId: string;
+  videoUrl: string;
+  caption: string;
+  privacyLevel:
+    | "PUBLIC_TO_EVERYONE"
+    | "MUTUAL_FOLLOW_FRIENDS"
+    | "FOLLOWER_OF_CREATOR"
+    | "SELF_ONLY";
+  disableComment: boolean;
+  disableDuet: boolean;
+  disableStitch: boolean;
+}) {
+  const { client } = createComposioClient("tiktok");
+  const result = await client.tools.execute("TIKTOK_PUBLISH_VIDEO", {
+    userId: toComposioUserId(input.workspaceId),
+    connectedAccountId: input.connectedAccountId,
+    version: TIKTOK_TOOL_VERSION,
+    arguments: {
+      video_url: input.videoUrl,
+      title: input.caption,
+      privacy_level: input.privacyLevel,
+      disable_comment: input.disableComment,
+      disable_duet: input.disableDuet,
+      disable_stitch: input.disableStitch,
+    },
+  });
+  const data = nestedRecord(result);
+  return {
+    publishId: requiredString(
+      data,
+      ["publish_id", "publishId"],
+      "TikTok did not return a publish identifier.",
+    ),
+    response: data,
+  };
+}
+
+export async function getTikTokPublishStatus(input: {
+  workspaceId: string;
+  connectedAccountId: string;
+  publishId: string;
+}) {
+  const { client } = createComposioClient("tiktok");
+  const result = await client.tools.execute("TIKTOK_FETCH_PUBLISH_STATUS", {
+    userId: toComposioUserId(input.workspaceId),
+    connectedAccountId: input.connectedAccountId,
+    version: TIKTOK_TOOL_VERSION,
+    arguments: { publish_id: input.publishId },
+  });
+  return nestedRecord(result);
 }
 
 function mapStatus(status: string) {

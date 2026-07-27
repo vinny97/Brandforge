@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Camera, CheckCircle2, LockKeyhole, Music2, Zap } from "lucide-react";
 import { FaLinkedinIn } from "react-icons/fa6";
 import { SiX, SiYoutube } from "react-icons/si";
@@ -417,9 +418,17 @@ export default async function SettingsPage({
             </div>
           </div>
           {activeTikTok ? (
-            <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
-              Connected
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
+                Connected
+              </span>
+              <Link
+                href="/app/tiktok-publish"
+                className="rounded-full bg-[#181816] px-4 py-2 text-sm font-semibold text-white"
+              >
+                Publish video
+              </Link>
+            </div>
           ) : (
             <form action="/app/settings/connections/tiktok/start" method="post">
               <Button type="submit">Connect TikTok</Button>
