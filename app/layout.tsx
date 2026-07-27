@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const fallbackOrigin =
     process.env.NEXT_PUBLIC_APP_URL ??
     process.env.RENDER_EXTERNAL_URL ??
-    "https://brandforge-q23p.onrender.com";
+    "https://brand-forge.co.uk";
   const origin = host ? `${protocol}://${host}` : fallbackOrigin;
   const previewImage = new URL("/og-autopilot.png", origin).toString();
 

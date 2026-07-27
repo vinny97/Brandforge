@@ -2,6 +2,17 @@ import "server-only";
 import type { NextRequest } from "next/server";
 import { getServerEnvironment } from "@/lib/config/env";
 
+const OFFICIAL_ORIGIN = "https://brand-forge.co.uk";
+const LEGACY_RENDER_ORIGIN = "https://brandforge-q23p.onrender.com";
+
+function normalizeProductionOrigin(value: string) {
+  const origin = new URL(value).origin;
+  return process.env.NODE_ENV === "production" &&
+    origin === LEGACY_RENDER_ORIGIN
+    ? OFFICIAL_ORIGIN
+    : origin;
+}
+
 /**
  * Returns the browser-visible origin when the app is running behind a proxy
  * such as Render. `request.nextUrl.origin` can otherwise be Render's internal
@@ -9,7 +20,7 @@ import { getServerEnvironment } from "@/lib/config/env";
  */
 export function getPublicOrigin(request: NextRequest) {
   const configuredUrl = getServerEnvironment().APP_URL;
-  if (configuredUrl) return new URL(configuredUrl).origin;
+  if (configuredUrl) return normalizeProductionOrigin(configuredUrl);
 
   const forwardedHost = request.headers
     .get("x-forwarded-host")
@@ -29,7 +40,7 @@ export function getPublicOrigin(request: NextRequest) {
   }
 
   const renderExternalUrl = process.env.RENDER_EXTERNAL_URL;
-  if (renderExternalUrl) return new URL(renderExternalUrl).origin;
+  if (renderExternalUrl) return normalizeProductionOrigin(renderExternalUrl);
 
   return request.nextUrl.origin;
 }
