@@ -43,8 +43,10 @@ export async function sendTransactionalEmail(input: TransactionalEmail) {
       html: input.html,
     }),
   });
-  if (!response.ok)
-    throw new Error(`Resend email failed (${response.status}).`);
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 800);
+    throw new Error(`Resend email failed (${response.status}): ${detail}`);
+  }
 }
 
 function simpleEmail(input: {
