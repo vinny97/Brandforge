@@ -1,27 +1,41 @@
 "use client";
 
-import { useActionState } from "react";
 import Link from "next/link";
-import { signIn, signUp, type AuthActionState } from "@/app/actions/auth";
+import { useActionState } from "react";
+import {
+  requestPasswordReset,
+  resetPassword,
+  signIn,
+  signUp,
+  type AuthActionState,
+} from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
 
 const initialState: AuthActionState = {};
+type AuthMode = "login" | "signup" | "forgot-password" | "reset-password";
 
 export function AuthForm({
   mode,
   nextPath = "",
 }: {
-  mode: "login" | "signup";
+  mode: AuthMode;
   nextPath?: string;
 }) {
-  const [state, action, pending] = useActionState(
-    mode === "login" ? signIn : signUp,
-    initialState,
-  );
+  const actionForMode =
+    mode === "login"
+      ? signIn
+      : mode === "signup"
+        ? signUp
+        : mode === "forgot-password"
+          ? requestPasswordReset
+          : resetPassword;
+  const [state, action, pending] = useActionState(actionForMode, initialState);
+  const isSignup = mode === "signup";
+  const isReset = mode === "reset-password";
 
-  if (mode === "signup" && state.confirmationEmailSent) {
+  if (isSignup && state.confirmationEmailSent) {
     return (
       <div className="grid gap-4 text-center">
         <h2 className="text-2xl font-semibold tracking-[-.04em]">
@@ -31,62 +45,81 @@ export function AuthForm({
           We&apos;ve sent you an email. Check your inbox for the confirmation
           link to finish creating your account.
         </p>
-        <p className="text-sm text-[#6c6962]">
-          Already confirmed?{" "}
-          <Link
-            className="font-semibold text-[#171716] underline underline-offset-4"
-            href="/login"
-          >
-            Sign in
-          </Link>
+        <Link
+          className="text-sm font-semibold text-[#171716] underline underline-offset-4"
+          href="/login"
+        >
+          Already confirmed? Sign in
+        </Link>
+      </div>
+    );
+  }
+  if (mode === "forgot-password" && state.passwordResetEmailSent) {
+    return (
+      <div className="grid gap-4 text-center">
+        <h2 className="text-2xl font-semibold tracking-[-.04em]">
+          Check your email
+        </h2>
+        <p className="text-[#6c6962]">
+          If there is an account for that email address, we&apos;ve sent a
+          secure link to choose a new password.
         </p>
+        <Link
+          className="text-sm font-semibold text-[#171716] underline underline-offset-4"
+          href="/login"
+        >
+          Back to sign in
+        </Link>
       </div>
     );
   }
 
   return (
-    <form
-      action={action}
-      className={`grid ${mode === "signup" ? "gap-3" : "gap-4"}`}
-    >
+    <form action={action} className={`grid ${isSignup ? "gap-3" : "gap-4"}`}>
       {nextPath && <input type="hidden" name="next" value={nextPath} />}
-      {mode === "signup" && (
+      {isSignup && (
         <FormField label="Your name" htmlFor="displayName">
           <Input
-          id="displayName"
-          name="displayName"
-          autoComplete="name"
-          className="h-10"
-          required
+            id="displayName"
+            name="displayName"
+            autoComplete="name"
+            className="h-10"
+            required
           />
         </FormField>
       )}
-      <FormField label="Email address" htmlFor="email">
-        <Input
-          id="email"
-          name="email"
-          type="email"
-          autoComplete="email"
-          className={mode === "signup" ? "h-10" : undefined}
-          required
-        />
-      </FormField>
-      <FormField
-        label="Password"
-        htmlFor="password"
-        hint={mode === "signup" ? "8+ characters" : undefined}
-      >
-        <Input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete={mode === "login" ? "current-password" : "new-password"}
-          className={mode === "signup" ? "h-10" : undefined}
-          minLength={8}
-          required
-        />
-      </FormField>
-      {mode === "signup" && (
+      {!isReset && (
+        <FormField label="Email address" htmlFor="email">
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            className={isSignup ? "h-10" : undefined}
+            required
+          />
+        </FormField>
+      )}
+      {mode !== "forgot-password" && (
+        <FormField
+          label={isReset ? "New password" : "Password"}
+          htmlFor="password"
+          hint={isSignup || isReset ? "8+ characters" : undefined}
+        >
+          <Input
+            id="password"
+            name="password"
+            type="password"
+            autoComplete={
+              mode === "login" ? "current-password" : "new-password"
+            }
+            className={isSignup || isReset ? "h-10" : undefined}
+            minLength={8}
+            required
+          />
+        </FormField>
+      )}
+      {(isSignup || isReset) && (
         <FormField label="Confirm password" htmlFor="confirmPassword">
           <Input
             id="confirmPassword"
@@ -109,22 +142,34 @@ export function AuthForm({
       )}
       <Button
         type="submit"
-        size={mode === "signup" ? "default" : "lg"}
+        size={isSignup ? "default" : "lg"}
         disabled={pending}
       >
         {pending
           ? "One moment…"
           : mode === "login"
             ? "Sign in"
-            : "Create account"}
+            : isSignup
+              ? "Create account"
+              : mode === "forgot-password"
+                ? "Send reset link"
+                : "Save new password"}
       </Button>
+      {mode === "login" && (
+        <Link
+          className="text-center text-sm font-semibold text-[#171716] underline underline-offset-4"
+          href="/forgot-password"
+        >
+          Forgot password?
+        </Link>
+      )}
       <p className="text-center text-sm text-[#6c6962]">
-        {mode === "login" ? "New to BrandForge?" : "Already have an account?"}{" "}
+        {isSignup ? "Already have an account?" : "New to BrandForge?"}{" "}
         <Link
           className="font-semibold text-[#171716] underline underline-offset-4"
-          href={mode === "login" ? "/signup" : "/login"}
+          href={isSignup ? "/login" : "/signup"}
         >
-          {mode === "login" ? "Create an account" : "Sign in"}
+          {isSignup ? "Sign in" : "Create an account"}
         </Link>
       </p>
     </form>

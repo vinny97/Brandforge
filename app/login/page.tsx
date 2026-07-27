@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Sign in" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; next?: string }>;
+  searchParams: Promise<{ error?: string; next?: string; reset?: string }>;
 }) {
   const params = await searchParams;
   return (
@@ -31,6 +31,14 @@ export default async function LoginPage({
               >
                 That confirmation link has expired. Please sign in or request a
                 new confirmation email.
+              </p>
+            )}
+            {params.reset === "success" && (
+              <p
+                role="status"
+                className="mb-5 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]"
+              >
+                Your password has been updated. You can sign in now.
               </p>
             )}
             <AuthForm mode="login" nextPath={params.next ?? ""} />
