@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type Stripe from "stripe";
 import {
   getStripeClient,
+  planAndIntervalForSubscription,
   syncCheckoutSession,
   syncStripeSubscription,
 } from "@/lib/billing/stripe";
@@ -14,6 +15,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { CREDIT_PACKS } from "@/lib/billing/credit-packs";
 import { grantPurchasedCredits, setPlanAllowance } from "@/lib/billing/credits";
 import { unixToIso } from "@/lib/billing/policies";
+import { creditsForPlan } from "@/lib/billing/plans";
 
 export const runtime = "nodejs";
 
@@ -98,9 +100,11 @@ async function resetPaidAllowance(
   subscription: Stripe.Subscription,
   invoiceId: string,
 ) {
-  const item = subscription.items.data[0];
-  const priceId = item?.price.id;
-  const plan = priceId ? planForStripePrice(priceId) : null;
+  const {
+    primaryItem: item,
+    plan,
+    billingInterval,
+  } = planAndIntervalForSubscription(subscription);
   const workspaceId = subscription.metadata.workspace_id;
   const periodStart = unixToIso(item?.current_period_start);
   const periodEnd = unixToIso(item?.current_period_end);
@@ -115,6 +119,7 @@ async function resetPaidAllowance(
     periodEnd,
     idempotencyKey: `stripe-invoice:${invoiceId}`,
     reset: true,
+    allowance: creditsForPlan(plan, billingInterval),
   });
 }
 

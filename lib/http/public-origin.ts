@@ -28,5 +28,8 @@ export function getPublicOrigin(request: NextRequest) {
     return `${protocol}://${forwardedHost}`;
   }
 
+  const renderExternalUrl = process.env.RENDER_EXTERNAL_URL;
+  if (renderExternalUrl) return new URL(renderExternalUrl).origin;
+
   return request.nextUrl.origin;
 }

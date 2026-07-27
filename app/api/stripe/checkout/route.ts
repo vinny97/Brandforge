@@ -6,6 +6,7 @@ import {
 } from "@/lib/auth/workspace-access";
 import {
   createOrGetStripeCustomer,
+  getAnnualStripePrice,
   getStripeClient,
   getWorkspaceBilling,
   syncStripeSubscription,
@@ -14,11 +15,14 @@ import { planForStripePrice, stripePriceForPlan } from "@/lib/billing/config";
 import { safeBillingReturnPath } from "@/lib/billing/policies";
 import { assertSameOrigin } from "@/lib/billing/request-security";
 import { paidPlan, PLAN_CONFIG } from "@/lib/billing/plans";
+import { isBillingInterval } from "@/lib/billing/plans";
+import { getPublicOrigin } from "@/lib/http/public-origin";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   const user = await requireUser();
+  const publicOrigin = getPublicOrigin(request);
   try {
     assertSameOrigin(request);
     const formData = await request.formData();
@@ -27,12 +31,21 @@ export async function POST(request: NextRequest) {
       String(formData.get("returnTo") ?? ""),
     );
     const requestedPlan = String(formData.get("plan") ?? "STARTER");
+    const requestedInterval = String(
+      formData.get("billingInterval") ?? "MONTHLY",
+    );
     if (!paidPlan(requestedPlan)) {
       return NextResponse.json(
         { error: "Invalid subscription plan." },
         {
           status: 400,
         },
+      );
+    }
+    if (!isBillingInterval(requestedInterval)) {
+      return NextResponse.json(
+        { error: "Invalid billing interval." },
+        { status: 400 },
       );
     }
     const membership = requestedWorkspaceId
@@ -58,9 +71,17 @@ export async function POST(request: NextRequest) {
       billing.stripe_price_id
     ) {
       const currentPlan = planForStripePrice(billing.stripe_price_id);
-      if (currentPlan === requestedPlan) {
+      const currentInterval =
+        billing.billing_interval === "ANNUAL" ? "ANNUAL" : "MONTHLY";
+      if (
+        currentPlan === requestedPlan &&
+        currentInterval === requestedInterval
+      ) {
         return NextResponse.redirect(
-          new URL("/app/settings/billing?checkout=already_active", request.url),
+          new URL(
+            "/app/settings/billing?checkout=already_active",
+            publicOrigin,
+          ),
           303,
         );
       }
@@ -70,7 +91,10 @@ export async function POST(request: NextRequest) {
           PLAN_CONFIG[currentPlan].monthlyPricePence
       ) {
         return NextResponse.redirect(
-          new URL("/app/settings/billing?checkout=downgrade_in_portal", request.url),
+          new URL(
+            "/app/settings/billing?checkout=downgrade_in_portal",
+            publicOrigin,
+          ),
           303,
         );
       }
@@ -79,25 +103,33 @@ export async function POST(request: NextRequest) {
       );
       const item = existing.items.data[0];
       if (!item) throw new Error("The current subscription has no price item.");
-      const updated = await getStripeClient().subscriptions.update(existing.id, {
-        items: [{ id: item.id, price: stripePriceForPlan(requestedPlan) }],
-        proration_behavior: "create_prorations",
-        metadata: {
-          workspace_id: membership.workspace_id,
-          owner_user_id: user.id,
-          plan: requestedPlan,
+      const priceId =
+        requestedInterval === "ANNUAL"
+          ? await getAnnualStripePrice(requestedPlan)
+          : stripePriceForPlan(requestedPlan);
+      const updated = await getStripeClient().subscriptions.update(
+        existing.id,
+        {
+          items: [{ id: item.id, price: priceId }],
+          proration_behavior: "create_prorations",
+          metadata: {
+            workspace_id: membership.workspace_id,
+            owner_user_id: user.id,
+            plan: requestedPlan,
+            billing_interval: requestedInterval,
+          },
         },
-      });
+      );
       await syncStripeSubscription(updated);
       return NextResponse.redirect(
-        new URL("/app/settings/billing?checkout=plan_updated", request.url),
+        new URL("/app/settings/billing?checkout=plan_updated", publicOrigin),
         303,
       );
     }
 
     if (billing?.status === "trialing") {
       return NextResponse.redirect(
-        new URL("/app/settings/account?billing=already_active", request.url),
+        new URL("/app/settings/account?billing=already_active", publicOrigin),
         303,
       );
     }
@@ -111,10 +143,14 @@ export async function POST(request: NextRequest) {
           ? user.user_metadata.display_name
           : null,
     });
-    const successUrl = new URL("/api/stripe/checkout/success", request.url);
+    const priceId =
+      requestedInterval === "ANNUAL"
+        ? await getAnnualStripePrice(requestedPlan)
+        : stripePriceForPlan(requestedPlan);
+    const successUrl = new URL("/api/stripe/checkout/success", publicOrigin);
     successUrl.searchParams.set("return_to", returnTo);
     const successUrlWithSession = `${successUrl.toString()}&session_id={CHECKOUT_SESSION_ID}`;
-    const cancelUrl = new URL("/app/settings/billing", request.url);
+    const cancelUrl = new URL("/app/settings/billing", publicOrigin);
     cancelUrl.searchParams.set("checkout", "cancelled");
 
     const session = await getStripeClient().checkout.sessions.create(
@@ -122,7 +158,7 @@ export async function POST(request: NextRequest) {
         mode: "subscription",
         customer: customerId,
         client_reference_id: membership.workspace_id,
-        line_items: [{ price: stripePriceForPlan(requestedPlan), quantity: 1 }],
+        line_items: [{ price: priceId, quantity: 1 }],
         success_url: successUrlWithSession,
         cancel_url: cancelUrl.toString(),
         subscription_data: {
@@ -130,18 +166,20 @@ export async function POST(request: NextRequest) {
             workspace_id: membership.workspace_id,
             owner_user_id: user.id,
             plan: requestedPlan,
+            billing_interval: requestedInterval,
           },
         },
         metadata: {
           workspace_id: membership.workspace_id,
           owner_user_id: user.id,
           plan: requestedPlan,
+          billing_interval: requestedInterval,
           purchase_type: "SUBSCRIPTION",
         },
         integration_identifier: "brandforge_checkout_kqmtzvra",
       },
       {
-        idempotencyKey: `brandforge-checkout-${membership.workspace_id}-${requestedPlan}-${Math.floor(Date.now() / 60_000)}`,
+        idempotencyKey: `brandforge-checkout-${membership.workspace_id}-${requestedPlan}-${requestedInterval}-${Math.floor(Date.now() / 60_000)}`,
       },
     );
 
@@ -154,7 +192,7 @@ export async function POST(request: NextRequest) {
       error: error instanceof Error ? error.message : String(error),
     });
     return NextResponse.redirect(
-      new URL("/app/settings/billing?checkout=unavailable", request.url),
+      new URL("/app/settings/billing?checkout=unavailable", publicOrigin),
       303,
     );
   }

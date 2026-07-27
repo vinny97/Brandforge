@@ -1,0 +1,190 @@
+"use client";
+
+import Link from "next/link";
+import { Check, Sparkles } from "lucide-react";
+import { useState } from "react";
+import {
+  annualPricePence,
+  creditsForPlan,
+  PLAN_CONFIG,
+  type BillingInterval,
+} from "@/lib/billing/plans";
+
+const planFeatures = {
+  STARTER: [
+    "1 brand workspace",
+    "100 AI credits every month",
+    "5 connected social channels",
+    "Brand Brain and content calendar",
+    "Create, edit, schedule and publish",
+    "Instagram and TikTok publishing",
+    "No BrandForge watermark",
+  ],
+  GROWTH: [
+    "3 brand workspaces and 3 teammates",
+    "300 AI credits every month",
+    "15 connected social channels",
+    "Everything in Starter",
+    "Video creation and publishing",
+    "Campaigns, Autopilot and approvals",
+    "Performance analytics and priority generation",
+  ],
+} as const;
+
+function pounds(pence: number) {
+  return new Intl.NumberFormat("en-GB", {
+    style: "currency",
+    currency: "GBP",
+  }).format(pence / 100);
+}
+
+export function PricingPlans() {
+  const [interval, setInterval] = useState<BillingInterval>("ANNUAL");
+
+  return (
+    <>
+      <div className="mx-auto mt-8 inline-flex rounded-full border border-[#e5d6f3] bg-white p-1 shadow-[0_10px_30px_rgba(67,35,91,.08)]">
+        {(["MONTHLY", "ANNUAL"] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setInterval(value)}
+            className={`rounded-full px-5 py-2.5 text-sm font-bold transition ${
+              interval === value
+                ? "bg-[#251b31] text-white shadow-sm"
+                : "text-[#756c7f] hover:text-[#251b31]"
+            }`}
+          >
+            {value === "MONTHLY" ? "Pay monthly" : "Pay annually"}
+            {value === "ANNUAL" && (
+              <span className="ml-2 rounded-full bg-[#dff8eb] px-2 py-0.5 text-[11px] text-[#16734b]">
+                Save 20%
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-10 grid gap-6 lg:grid-cols-2">
+        {(["STARTER", "GROWTH"] as const).map((plan) => {
+          const config = PLAN_CONFIG[plan];
+          const annual = annualPricePence(plan);
+          const isAnnual = interval === "ANNUAL";
+          const credits = creditsForPlan(plan, interval);
+          const bonusCredits = config.monthlyCredits;
+          const isGrowth = plan === "GROWTH";
+
+          return (
+            <article
+              key={plan}
+              className={`relative overflow-hidden rounded-[32px] border p-7 shadow-[0_22px_55px_rgba(51,29,65,.12)] sm:p-9 ${
+                isGrowth
+                  ? "border-[#4d2b6e] bg-[#251b31] text-white"
+                  : "border-[#ece4f1] bg-white text-[#251b31]"
+              }`}
+            >
+              {isGrowth && (
+                <div className="absolute right-0 top-0 rounded-bl-2xl bg-[#d9a8ff] px-4 py-2 text-xs font-extrabold tracking-wide text-[#291735]">
+                  MOST POPULAR
+                </div>
+              )}
+              <div className="flex items-center gap-2">
+                {isGrowth && <Sparkles size={18} className="text-[#e7c8ff]" />}
+                <p
+                  className={`text-xs font-extrabold tracking-[.16em] ${isGrowth ? "text-[#e7c8ff]" : "text-[#8b5aaa]"}`}
+                >
+                  {isGrowth ? "FOR GROWING TEAMS" : "FOR FOCUSED CREATORS"}
+                </p>
+              </div>
+              <h2 className="mt-4 text-3xl font-semibold tracking-tight">
+                {config.name}
+              </h2>
+              <p
+                className={`mt-2 max-w-md text-sm leading-6 ${isGrowth ? "text-white/70" : "text-[#736a7d]"}`}
+              >
+                {config.description}
+              </p>
+
+              <div className="mt-7 flex items-end gap-2">
+                <span className="text-5xl font-semibold tracking-[-.06em]">
+                  {isAnnual
+                    ? pounds(annual / 12)
+                    : pounds(config.monthlyPricePence)}
+                </span>
+                <span
+                  className={`mb-1.5 text-sm ${isGrowth ? "text-white/65" : "text-[#7a7085]"}`}
+                >
+                  / month
+                </span>
+              </div>
+              {isAnnual ? (
+                <p
+                  className={`mt-2 text-sm ${isGrowth ? "text-[#e7c8ff]" : "text-[#82539d]"}`}
+                >
+                  {pounds(annual)} billed yearly — save{" "}
+                  {pounds(config.monthlyPricePence * 12 - annual)}
+                </p>
+              ) : (
+                <p
+                  className={`mt-2 text-sm ${isGrowth ? "text-white/60" : "text-[#857b8d]"}`}
+                >
+                  Switch to annual to save 20% and receive bonus credits.
+                </p>
+              )}
+
+              <div
+                className={`mt-7 rounded-2xl border p-4 ${isGrowth ? "border-white/15 bg-white/10" : "border-[#eadff0] bg-[#fcf9ff]"}`}
+              >
+                <p
+                  className={`text-sm font-bold ${isGrowth ? "text-white" : "text-[#33223f]"}`}
+                >
+                  {credits.toLocaleString()} AI credits{" "}
+                  {isAnnual ? "per year" : "per month"}
+                </p>
+                {isAnnual && (
+                  <p
+                    className={`mt-1 text-xs ${isGrowth ? "text-white/65" : "text-[#796c83]"}`}
+                  >
+                    Includes {bonusCredits} bonus credits — the equivalent of an
+                    extra month free.
+                  </p>
+                )}
+              </div>
+
+              <ul className="mt-7 space-y-3">
+                {planFeatures[plan].map((feature) => (
+                  <li
+                    key={feature}
+                    className={`flex gap-3 text-sm ${isGrowth ? "text-white/85" : "text-[#554b5d]"}`}
+                  >
+                    <Check
+                      size={17}
+                      className={isGrowth ? "text-[#e7c8ff]" : "text-[#985ec0]"}
+                      aria-hidden="true"
+                    />
+                    {feature}
+                  </li>
+                ))}
+              </ul>
+              <Link
+                href={`/signup?plan=${plan}&billing=${interval.toLowerCase()}`}
+                className={`mt-9 flex min-h-12 items-center justify-center rounded-xl px-5 text-sm font-bold transition ${
+                  isGrowth
+                    ? "bg-white text-[#291735] hover:bg-[#f4eaff]"
+                    : "bg-[#251b31] text-white hover:bg-[#452658]"
+                }`}
+              >
+                Choose {config.name}
+              </Link>
+              <p
+                className={`mt-3 text-center text-xs ${isGrowth ? "text-white/55" : "text-[#908692]"}`}
+              >
+                Secure checkout · Change or cancel anytime
+              </p>
+            </article>
+          );
+        })}
+      </div>
+    </>
+  );
+}

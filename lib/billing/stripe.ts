@@ -5,9 +5,17 @@ import {
   getStripeEnvironment,
   planForStripePrice,
   requireStripeEnvironment,
+  stripePriceForPlan,
 } from "@/lib/billing/config";
 import { unixToIso } from "@/lib/billing/policies";
-import { PLAN_CONFIG, type PlanKey } from "@/lib/billing/plans";
+import {
+  annualPricePence,
+  creditsForPlan,
+  isPlanKey,
+  PLAN_CONFIG,
+  type BillingInterval,
+  type PlanKey,
+} from "@/lib/billing/plans";
 import {
   ensureWorkspaceBilling,
   setPlanAllowance,
@@ -21,6 +29,50 @@ export function getStripeClient() {
     stripeClient = new Stripe(environment.apiKey);
   }
   return stripeClient;
+}
+
+export async function getAnnualStripePrice(plan: Exclude<PlanKey, "FREE">) {
+  const stripe = getStripeClient();
+  const lookupKey = `brandforge_${plan.toLowerCase()}_annual`;
+  const existing = await stripe.prices.list({
+    lookup_keys: [lookupKey],
+    active: true,
+    limit: 1,
+  });
+  if (existing.data[0]) return existing.data[0].id;
+
+  const monthlyPrice = await stripe.prices.retrieve(stripePriceForPlan(plan));
+  const product =
+    typeof monthlyPrice.product === "string"
+      ? monthlyPrice.product
+      : monthlyPrice.product.id;
+  const created = await stripe.prices.create({
+    product,
+    currency: monthlyPrice.currency,
+    unit_amount: annualPricePence(plan),
+    recurring: { interval: "year" },
+    lookup_key: lookupKey,
+    nickname: `BrandForge ${PLAN_CONFIG[plan].name} annual`,
+    metadata: { plan, billing_interval: "ANNUAL" },
+  });
+  return created.id;
+}
+
+export function planAndIntervalForSubscription(
+  subscription: Stripe.Subscription,
+) {
+  const primaryItem = subscription.items.data[0];
+  const priceId = primaryItem?.price.id ?? null;
+  const metadataPlan = subscription.metadata.plan;
+  const plan =
+    (priceId ? planForStripePrice(priceId) : null) ??
+    (isPlanKey(metadataPlan) ? metadataPlan : null);
+  const billingInterval: BillingInterval =
+    subscription.metadata.billing_interval === "ANNUAL" ||
+    primaryItem?.price.recurring?.interval === "year"
+      ? "ANNUAL"
+      : "MONTHLY";
+  return { plan, billingInterval, priceId, primaryItem };
 }
 
 export async function getWorkspaceBilling(workspaceId: string) {
@@ -94,9 +146,8 @@ export async function syncStripeSubscription(
     );
   }
 
-  const primaryItem = subscription.items.data[0];
-  const priceId = primaryItem?.price.id ?? null;
-  const plan = priceId ? planForStripePrice(priceId) : null;
+  const { plan, billingInterval, priceId, primaryItem } =
+    planAndIntervalForSubscription(subscription);
   if (!plan || plan === "FREE") {
     throw new Error(
       `Stripe subscription ${subscription.id} uses an unknown price.`,
@@ -117,6 +168,11 @@ export async function syncStripeSubscription(
     p_event_created: eventCreated,
   });
   if (error) throw error;
+  const intervalUpdate = await admin
+    .from("billing_subscriptions")
+    .update({ billing_interval: billingInterval })
+    .eq("workspace_id", workspaceId);
+  if (intervalUpdate.error) throw intervalUpdate.error;
   const periodStart = unixToIso(primaryItem?.current_period_start);
   const periodEnd = unixToIso(primaryItem?.current_period_end);
   if (periodStart && periodEnd) {
@@ -129,6 +185,7 @@ export async function syncStripeSubscription(
       periodStart,
       periodEnd,
       idempotencyKey: `subscription-plan:${subscription.id}:${priceId}:${primaryItem?.current_period_start}`,
+      allowance: creditsForPlan(plan, billingInterval),
       reset:
         existingPlan === "FREE" ||
         PLAN_CONFIG[plan].monthlyCredits <

@@ -1,5 +1,8 @@
 export const PLAN_KEYS = ["FREE", "STARTER", "GROWTH"] as const;
 export type PlanKey = (typeof PLAN_KEYS)[number];
+export type BillingInterval = "MONTHLY" | "ANNUAL";
+
+export const ANNUAL_DISCOUNT_PERCENT = 20;
 
 export type PlanEntitlements = {
   monthlyCredits: number;
@@ -83,6 +86,25 @@ export function isPlanKey(value: unknown): value is PlanKey {
 
 export function paidPlan(value: unknown): value is Exclude<PlanKey, "FREE"> {
   return value === "STARTER" || value === "GROWTH";
+}
+
+export function isBillingInterval(value: unknown): value is BillingInterval {
+  return value === "MONTHLY" || value === "ANNUAL";
+}
+
+export function annualPricePence(plan: Exclude<PlanKey, "FREE">) {
+  return Math.round(
+    PLAN_CONFIG[plan].monthlyPricePence *
+      12 *
+      (1 - ANNUAL_DISCOUNT_PERCENT / 100),
+  );
+}
+
+/** Annual members receive one extra month's credits in their yearly allowance. */
+export function creditsForPlan(plan: PlanKey, interval: BillingInterval) {
+  return interval === "ANNUAL"
+    ? PLAN_CONFIG[plan].monthlyCredits * 13
+    : PLAN_CONFIG[plan].monthlyCredits;
 }
 
 export function entitlementsForPlan(plan: PlanKey) {

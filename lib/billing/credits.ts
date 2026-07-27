@@ -107,13 +107,14 @@ export async function setPlanAllowance(input: {
   periodEnd: string;
   idempotencyKey: string;
   reset: boolean;
+  allowance?: number;
 }) {
   const { error } = await createSupabaseAdminClient().rpc(
     "set_workspace_plan_allowance",
     {
       p_workspace_id: input.workspaceId,
       p_plan: input.plan,
-      p_allowance: PLAN_CONFIG[input.plan].monthlyCredits,
+      p_allowance: input.allowance ?? PLAN_CONFIG[input.plan].monthlyCredits,
       p_period_start: input.periodStart,
       p_period_end: input.periodEnd,
       p_idempotency_key: input.idempotencyKey,

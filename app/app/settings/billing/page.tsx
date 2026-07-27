@@ -3,7 +3,14 @@ import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { getWorkspaceBilling } from "@/lib/billing/stripe";
 import { getWorkspaceCreditBalance } from "@/lib/billing/credits";
-import { isPlanKey, PLAN_CONFIG, type PlanKey } from "@/lib/billing/plans";
+import {
+  annualPricePence,
+  creditsForPlan,
+  isPlanKey,
+  PLAN_CONFIG,
+  type BillingInterval,
+  type PlanKey,
+} from "@/lib/billing/plans";
 import { CREDIT_PACKS } from "@/lib/billing/credit-packs";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { Button } from "@/components/ui/button";
@@ -35,6 +42,8 @@ export default async function BillingSettingsPage({
     ? subscription.plan
     : "FREE";
   const planConfig = PLAN_CONFIG[plan];
+  const billingInterval: BillingInterval =
+    subscription?.billing_interval === "ANNUAL" ? "ANNUAL" : "MONTHLY";
   const total =
     credits.monthly_credits_remaining + credits.purchased_credits_remaining;
   const usedPercent = Math.min(
@@ -82,7 +91,9 @@ export default async function BillingSettingsPage({
               </p>
               <h2 className="mt-2 text-2xl font-semibold">{planConfig.name}</h2>
               <p className="mt-1 text-sm text-[#716d79]">
-                {planConfig.priceDisplay}
+                {billingInterval === "ANNUAL" && plan !== "FREE"
+                  ? `£${(annualPricePence(plan) / 100).toFixed(2)} per year`
+                  : planConfig.priceDisplay}
               </p>
             </div>
             <span className="rounded-full bg-[#f3e9ff] px-3 py-1 text-xs font-bold uppercase text-[#643986]">
@@ -187,8 +198,9 @@ export default async function BillingSettingsPage({
                     )}
                   </div>
                   <p className="mt-4 text-sm text-[#716d79]">
-                    {config.monthlyCredits} credits each month, up to{" "}
-                    {config.maxBrands}{" "}
+                    {config.monthlyCredits} credits each month, or{" "}
+                    {creditsForPlan(candidate, "ANNUAL")} credits annually, up
+                    to {config.maxBrands}{" "}
                     {config.maxBrands === 1 ? "brand" : "brands"}.
                   </p>
                   {plan === candidate ? (
@@ -196,24 +208,60 @@ export default async function BillingSettingsPage({
                       Current plan
                     </p>
                   ) : (
-                    <form
-                      action="/api/billing/checkout/subscription"
-                      method="post"
-                      className="mt-5"
-                    >
-                      <input
-                        type="hidden"
-                        name="workspaceId"
-                        value={context.workspaceId}
-                      />
-                      <input type="hidden" name="plan" value={candidate} />
-                      <input
-                        type="hidden"
-                        name="returnTo"
-                        value="/app/settings/billing"
-                      />
-                      <Button type="submit">Choose {config.name}</Button>
-                    </form>
+                    <div className="mt-5 grid gap-2 sm:grid-cols-2">
+                      <form
+                        action="/api/billing/checkout/subscription"
+                        method="post"
+                      >
+                        <input
+                          type="hidden"
+                          name="workspaceId"
+                          value={context.workspaceId}
+                        />
+                        <input type="hidden" name="plan" value={candidate} />
+                        <input
+                          type="hidden"
+                          name="billingInterval"
+                          value="MONTHLY"
+                        />
+                        <input
+                          type="hidden"
+                          name="returnTo"
+                          value="/app/settings/billing"
+                        />
+                        <Button type="submit" className="w-full">
+                          Pay monthly
+                        </Button>
+                      </form>
+                      <form
+                        action="/api/billing/checkout/subscription"
+                        method="post"
+                      >
+                        <input
+                          type="hidden"
+                          name="workspaceId"
+                          value={context.workspaceId}
+                        />
+                        <input type="hidden" name="plan" value={candidate} />
+                        <input
+                          type="hidden"
+                          name="billingInterval"
+                          value="ANNUAL"
+                        />
+                        <input
+                          type="hidden"
+                          name="returnTo"
+                          value="/app/settings/billing"
+                        />
+                        <Button
+                          type="submit"
+                          variant="outline"
+                          className="w-full"
+                        >
+                          Save 20% annually
+                        </Button>
+                      </form>
+                    </div>
                   )}
                 </article>
               );

@@ -8,11 +8,13 @@ import {
 } from "@/lib/billing/stripe";
 import { CREDIT_PACKS, isCreditPackKey } from "@/lib/billing/credit-packs";
 import { stripePriceForCreditPack } from "@/lib/billing/config";
+import { getPublicOrigin } from "@/lib/http/public-origin";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   const user = await requireUser();
+  const publicOrigin = getPublicOrigin(request);
   try {
     assertSameOrigin(request);
     const formData = await request.formData();
@@ -35,9 +37,9 @@ export async function POST(request: NextRequest) {
           ? user.user_metadata.display_name
           : null,
     });
-    const successUrl = new URL("/app/settings/billing", request.url);
+    const successUrl = new URL("/app/settings/billing", publicOrigin);
     successUrl.searchParams.set("checkout", "credits_success");
-    const cancelUrl = new URL("/app/settings/billing", request.url);
+    const cancelUrl = new URL("/app/settings/billing", publicOrigin);
     cancelUrl.searchParams.set("checkout", "cancelled");
     const session = await getStripeClient().checkout.sessions.create(
       {
@@ -68,7 +70,7 @@ export async function POST(request: NextRequest) {
       error: error instanceof Error ? error.message : String(error),
     });
     return NextResponse.redirect(
-      new URL("/app/settings/billing?checkout=unavailable", request.url),
+      new URL("/app/settings/billing?checkout=unavailable", publicOrigin),
       303,
     );
   }

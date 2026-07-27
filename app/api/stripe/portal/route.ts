@@ -6,11 +6,13 @@ import {
 } from "@/lib/auth/workspace-access";
 import { getStripeClient, getWorkspaceBilling } from "@/lib/billing/stripe";
 import { assertSameOrigin } from "@/lib/billing/request-security";
+import { getPublicOrigin } from "@/lib/http/public-origin";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   const user = await requireUser();
+  const publicOrigin = getPublicOrigin(request);
   try {
     assertSameOrigin(request);
     const formData = await request.formData();
@@ -32,14 +34,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.redirect(
         new URL(
           `/app/settings/billing?workspaceId=${membership.workspace_id}`,
-          request.url,
+          publicOrigin,
         ),
         303,
       );
     }
     const portal = await getStripeClient().billingPortal.sessions.create({
       customer: billing.stripe_customer_id,
-      return_url: new URL("/app/settings/billing", request.url).toString(),
+      return_url: new URL("/app/settings/billing", publicOrigin).toString(),
     });
     return NextResponse.redirect(portal.url, 303);
   } catch (error) {
@@ -47,7 +49,7 @@ export async function POST(request: NextRequest) {
       error: error instanceof Error ? error.message : String(error),
     });
     return NextResponse.redirect(
-      new URL("/app/settings/billing?checkout=portal_error", request.url),
+      new URL("/app/settings/billing?checkout=portal_error", publicOrigin),
       303,
     );
   }
