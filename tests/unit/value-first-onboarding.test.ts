@@ -67,6 +67,7 @@ describe("LinkedIn Composio connection", () => {
     );
 
     expect(env).toContain("COMPOSIO_LINKEDIN_AUTH_CONFIG_ID");
+    expect(source("../../render.yaml")).toContain("ac_iFDiVuklXXrE");
     expect(service).toContain("createLinkedInConnectionLink");
     expect(service).toContain("verifyLinkedInConnection");
     expect(migration).toContain("'LINKEDIN'");

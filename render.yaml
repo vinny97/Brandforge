@@ -40,7 +40,7 @@ services:
       - key: COMPOSIO_YOUTUBE_AUTH_CONFIG_ID
         value: ac_yAkyUjh3O7uX
       - key: COMPOSIO_LINKEDIN_AUTH_CONFIG_ID
-        sync: false
+        value: ac_iFDiVuklXXrE
       - key: SUPABASE_ASSET_BUCKET
         value: brandforge-assets
       - key: JOB_WORKER_ID
