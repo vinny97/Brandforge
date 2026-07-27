@@ -16,7 +16,13 @@ export async function POST(request: NextRequest) {
   const onboardingReturn =
     request.nextUrl.searchParams.get("returnTo") === "onboarding";
   const onboardingBrandId = request.nextUrl.searchParams.get("brandId");
-  const membership = await getCurrentWorkspace(user.id);
+  const requestedWorkspaceId = request.nextUrl.searchParams.get("workspaceId");
+  const membership = requestedWorkspaceId
+    ? await requireWorkspaceAccess(user.id, requestedWorkspaceId, [
+        "OWNER",
+        "ADMIN",
+      ])
+    : await getCurrentWorkspace(user.id);
   if (!membership)
     return NextResponse.redirect(
       new URL("/app/onboarding", getPublicOrigin(request)),

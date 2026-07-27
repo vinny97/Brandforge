@@ -545,7 +545,7 @@ export default async function OnboardingPage({
                       </span>
                     ) : (
                       <form
-                        action={`/app/settings/connections/${slug}/start?returnTo=onboarding&brandId=${encodeURIComponent(String(brand.id))}`}
+                        action={`/app/settings/connections/${slug}/start?returnTo=onboarding&brandId=${encodeURIComponent(String(brand.id))}&workspaceId=${encodeURIComponent(String(brand.workspace_id))}`}
                         method="post"
                       >
                         <button
