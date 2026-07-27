@@ -48,7 +48,7 @@ export async function signUp(
       password,
       options: {
         data: { display_name: displayName },
-        redirectTo: `${await getApplicationOrigin()}/auth/callback?next=${encodeURIComponent(nextPath)}`,
+        redirectTo: `${await getApplicationOrigin()}/auth/complete?next=${encodeURIComponent(nextPath)}`,
       },
     });
   if (error) return { error: error.message };
@@ -83,7 +83,7 @@ export async function requestPasswordReset(
       type: "recovery",
       email,
       options: {
-        redirectTo: `${await getApplicationOrigin()}/auth/callback?next=/reset-password`,
+        redirectTo: `${await getApplicationOrigin()}/auth/complete?next=/reset-password`,
       },
     });
   if (!error && data.properties.action_link) {
