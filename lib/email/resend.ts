@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { getServerEnvironment } from "@/lib/config/env";
 
 type TransactionalEmail = {
@@ -62,6 +63,14 @@ function simpleEmail(input: {
   return `<!doctype html><html><body style="margin:0;background:#f6f5f0;font-family:Arial,sans-serif;color:#171716"><main style="max-width:560px;margin:32px auto;background:#ffffff;padding:40px;border-radius:18px"><p style="font-size:22px;font-weight:700;margin:0 0 24px">BrandForge</p><h1 style="font-size:28px;margin:0 0 16px">${heading}</h1><p style="font-size:16px;line-height:1.6;margin:0 0 26px">${copy}</p><a href="${url}" style="display:inline-block;background:#171716;color:#ffffff;padding:13px 20px;border-radius:999px;text-decoration:none;font-weight:700">${cta}</a><p style="font-size:13px;line-height:1.5;color:#6c6962;margin:28px 0 0">If you didn&apos;t request this, you can safely ignore this email.</p></main></body></html>`;
 }
 
+function emailIdempotencyKey(prefix: string, email: string, actionUrl: string) {
+  const fingerprint = createHash("sha256")
+    .update(`${email}:${actionUrl}`)
+    .digest("hex")
+    .slice(0, 48);
+  return `${prefix}:${fingerprint}`;
+}
+
 export async function sendSignupConfirmationEmail(input: {
   email: string;
   confirmationUrl: string;
@@ -76,7 +85,11 @@ export async function sendSignupConfirmationEmail(input: {
       cta: "Confirm account",
       url: input.confirmationUrl,
     }),
-    idempotencyKey: `brandforge-signup:${input.email}:${input.confirmationUrl.slice(-32)}`,
+    idempotencyKey: emailIdempotencyKey(
+      "brandforge-signup",
+      input.email,
+      input.confirmationUrl,
+    ),
   });
 }
 
@@ -94,6 +107,10 @@ export async function sendPasswordResetEmail(input: {
       cta: "Reset password",
       url: input.resetUrl,
     }),
-    idempotencyKey: `brandforge-recovery:${input.email}:${input.resetUrl.slice(-32)}`,
+    idempotencyKey: emailIdempotencyKey(
+      "brandforge-recovery",
+      input.email,
+      input.resetUrl,
+    ),
   });
 }

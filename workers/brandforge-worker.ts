@@ -71,7 +71,10 @@ async function claimJob() {
     lock_minutes: environment.JOB_LOCK_MINUTES,
   });
   if (error) throw error;
-  return (data as ClaimedJob | null) ?? null;
+  const job = data as ClaimedJob | null;
+  // PostgreSQL can return a composite row with all-null fields when the
+  // function returns NULL. Treat that as no work rather than a failed job.
+  return job?.id ? job : null;
 }
 
 async function processJob(job: ClaimedJob) {
