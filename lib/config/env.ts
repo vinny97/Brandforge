@@ -5,6 +5,8 @@ const serverEnvironmentSchema = z.object({
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(20),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20),
   APP_URL: z.string().url().optional(),
+  RESEND_API_KEY: z.string().min(10).optional(),
+  RESEND_FROM_EMAIL: z.string().email().optional(),
   OPENAI_API_KEY: z.string().min(20).optional(),
   OPENAI_TEXT_MODEL: z.string().default("gpt-4.1-mini"),
   OPENAI_IMAGE_MODEL: z.string().default("gpt-image-2"),

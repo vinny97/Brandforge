@@ -2,7 +2,12 @@
 
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  sendPasswordResetEmail,
+  sendSignupConfirmationEmail,
+} from "@/lib/email/resend";
 
 export type AuthActionState = {
   error?: string;
@@ -36,18 +41,29 @@ export async function signUp(
   if (password.length < 8)
     return { error: "Use at least 8 characters for your password." };
   if (password !== confirmPassword) return { error: "Passwords do not match." };
-  const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      data: { display_name: displayName },
-      emailRedirectTo: `${await getApplicationOrigin()}/auth/callback?next=${encodeURIComponent(nextPath)}`,
-    },
-  });
+  const { data, error } =
+    await createSupabaseAdminClient().auth.admin.generateLink({
+      type: "signup",
+      email,
+      password,
+      options: {
+        data: { display_name: displayName },
+        redirectTo: `${await getApplicationOrigin()}/auth/callback?next=${encodeURIComponent(nextPath)}`,
+      },
+    });
   if (error) return { error: error.message };
-  if (!data.session) return { confirmationEmailSent: true };
-  redirect(nextPath);
+  try {
+    await sendSignupConfirmationEmail({
+      email,
+      confirmationUrl: data.properties.action_link,
+    });
+  } catch (emailError) {
+    console.error("Signup email delivery failed", { emailError });
+    return {
+      error: "We could not send the confirmation email. Please try again.",
+    };
+  }
+  return { confirmationEmailSent: true };
 }
 
 export async function signOut() {
@@ -62,15 +78,24 @@ export async function requestPasswordReset(
 ): Promise<AuthActionState> {
   const email = String(formData.get("email") ?? "").trim();
   if (!email) return { error: "Enter your email address." };
-  const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${await getApplicationOrigin()}/auth/callback?next=/reset-password`,
-  });
-  if (error) {
-    console.error("Password reset email request failed", {
-      error: error.message,
+  const { data, error } =
+    await createSupabaseAdminClient().auth.admin.generateLink({
+      type: "recovery",
+      email,
+      options: {
+        redirectTo: `${await getApplicationOrigin()}/auth/callback?next=/reset-password`,
+      },
     });
-    return { error: "We could not send that reset email. Please try again." };
+  if (!error && data.properties.action_link) {
+    try {
+      await sendPasswordResetEmail({
+        email,
+        resetUrl: data.properties.action_link,
+      });
+    } catch (emailError) {
+      console.error("Password reset email delivery failed", { emailError });
+      return { error: "We could not send that reset email. Please try again." };
+    }
   }
   return { passwordResetEmailSent: true };
 }
