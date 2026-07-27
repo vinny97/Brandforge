@@ -6,7 +6,7 @@ const serverEnvironmentSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20),
   APP_URL: z.string().url().optional(),
   RESEND_API_KEY: z.string().min(10).optional(),
-  RESEND_FROM_EMAIL: z.string().email().optional(),
+  RESEND_FROM_EMAIL: z.string().email().default("hello@info.brand-forge.co.uk"),
   OPENAI_API_KEY: z.string().min(20).optional(),
   OPENAI_TEXT_MODEL: z.string().default("gpt-4.1-mini"),
   OPENAI_IMAGE_MODEL: z.string().default("gpt-image-2"),
