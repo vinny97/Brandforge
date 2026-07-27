@@ -115,7 +115,8 @@ export default async function AppHome({
     )
     .slice(0, 7);
   const needsSetup = (brands ?? []).filter(
-    (brand) => brand.onboarding_status !== "COMPLETE",
+    (brand) =>
+      !["REVIEW_REQUIRED", "COMPLETE"].includes(brand.onboarding_status),
   );
   let brandSignals: ContextSignal[] = [];
   const opportunityEnabled = isOpportunityEngineV1Enabled();
@@ -221,7 +222,10 @@ export default async function AppHome({
               <p className="text-xs font-bold uppercase tracking-[.15em] text-white/55">
                 Your next posts
               </p>
-              <Link href="/app/calendar" className="text-xs font-semibold text-[#ffb49f] hover:text-white">
+              <Link
+                href="/app/calendar"
+                className="text-xs font-semibold text-[#ffb49f] hover:text-white"
+              >
                 Open calendar →
               </Link>
             </div>
@@ -245,7 +249,9 @@ export default async function AppHome({
                       </div>
                     )}
                     <div className="p-2.5">
-                      <p className="truncate text-xs font-semibold">{post.title}</p>
+                      <p className="truncate text-xs font-semibold">
+                        {post.title}
+                      </p>
                       <p className="mt-1 text-[10px] text-white/50">
                         {formatInTimeZone(post.scheduled_for!, timezone, {
                           weekday: "short",
@@ -257,8 +263,12 @@ export default async function AppHome({
                 ))}
               </div>
             ) : (
-              <Link href="/app/create" className="flex items-center justify-between rounded-xl border border-dashed border-white/20 bg-white/[.06] px-4 py-4 text-sm font-medium text-white/75 hover:bg-white/[.1]">
-                Your publishing line is clear. Create the first post for this week.
+              <Link
+                href="/app/create"
+                className="flex items-center justify-between rounded-xl border border-dashed border-white/20 bg-white/[.06] px-4 py-4 text-sm font-medium text-white/75 hover:bg-white/[.1]"
+              >
+                Your publishing line is clear. Create the first post for this
+                week.
                 <Plus size={17} className="text-[#ffb49f]" />
               </Link>
             )}

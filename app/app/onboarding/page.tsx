@@ -321,8 +321,8 @@ export default async function OnboardingPage({
               Does this sound like your business?
             </h1>
             <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
-              Make any quick corrections. The deeper brand details remain
-              saved in Brand settings for later.
+              Make any quick corrections. The deeper brand details remain saved
+              in Brand settings for later.
             </p>
           </div>
 
@@ -465,7 +465,7 @@ export default async function OnboardingPage({
               </div>
 
               <OnboardingSubmitButton
-                label="Approve and create my first posts"
+                label="Create my first posts"
                 pendingLabel="Saving your brand…"
               />
             </form>

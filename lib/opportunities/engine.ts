@@ -94,7 +94,7 @@ export class OpportunityEngine {
     const { data: brands, error } = await this.database
       .from("brands")
       .select("id")
-      .eq("onboarding_status", "COMPLETE");
+      .in("onboarding_status", ["REVIEW_REQUIRED", "COMPLETE"]);
     if (error) throw error;
     const results = [];
     for (const brand of brands ?? []) {

@@ -81,7 +81,8 @@ export async function runCreativeGeneration(input: {
     .eq("workspace_id", project.workspace_id)
     .single();
   if (brandError) throw brandError;
-  if (brand.onboarding_status !== "COMPLETE") throw new BrandNotReadyError();
+  if (!["REVIEW_REQUIRED", "COMPLETE"].includes(brand.onboarding_status))
+    throw new BrandNotReadyError();
   const brandKnowledge = isBrandKnowledgeV2Enabled()
     ? await new BrandService(admin).getBrandKnowledge(brand.id)
     : undefined;

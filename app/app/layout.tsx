@@ -35,7 +35,7 @@ export default async function AuthenticatedLayout({
             .from("brands")
             .select("id", { count: "exact", head: true })
             .eq("workspace_id", membership.workspace_id)
-            .eq("onboarding_status", "COMPLETE"),
+            .in("onboarding_status", ["REVIEW_REQUIRED", "COMPLETE"]),
           admin
             .from("profiles")
             .select("display_name")

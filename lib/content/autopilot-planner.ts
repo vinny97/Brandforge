@@ -243,7 +243,7 @@ async function planWorkspace(
         "id,workspace_id,name,short_description,target_audience,default_call_to_action",
       )
       .eq("workspace_id", settings.workspace_id)
-      .eq("onboarding_status", "COMPLETE")
+      .in("onboarding_status", ["REVIEW_REQUIRED", "COMPLETE"])
       .order("updated_at", { ascending: false })
       .limit(1)
       .maybeSingle(),

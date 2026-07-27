@@ -53,17 +53,17 @@ export default async function CreatePage({
     .from("brands")
     .select("*")
     .eq("workspace_id", membership.workspace_id)
-    .eq("onboarding_status", "COMPLETE")
+    .in("onboarding_status", ["REVIEW_REQUIRED", "COMPLETE"])
     .order("updated_at", { ascending: false });
   if (!brands?.length)
     return (
       <Card className="mx-auto max-w-xl p-10 text-center">
         <h1 className="text-3xl font-semibold tracking-[-.04em]">
-          Confirm your brand profile
+          Finish adding your brand
         </h1>
         <p className="mt-3 text-[#6c6962]">
-          Creative generation unlocks after a brand has been reviewed and
-          confirmed.
+          Add a business name, website and a short description so BrandForge has
+          the essentials it needs.
         </p>
         <Link
           href="/app/brands"

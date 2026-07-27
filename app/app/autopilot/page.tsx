@@ -122,8 +122,8 @@ export default async function AutopilotPage({
       listWorkspacePosts(membership.workspace_id),
     ]);
 
-  const automations = (brands ?? []).filter(
-    (brand) => brand.onboarding_status === "COMPLETE",
+  const automations = (brands ?? []).filter((brand) =>
+    ["REVIEW_REQUIRED", "COMPLETE"].includes(brand.onboarding_status),
   );
   const selectedBrand =
     automations.find((brand) => brand.id === selectedBrandParam) ??

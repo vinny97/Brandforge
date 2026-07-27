@@ -952,12 +952,11 @@ export async function createStarterPosts(brandId: string, formData?: FormData) {
       project_id: project.id,
       version_id: version.id,
       connection_id: connection?.id ?? null,
-      status:
-        brand.onboarding_status === "COMPLETE"
-          ? settings?.approval_required === false
-            ? "SCHEDULED"
-            : "NEEDS_APPROVAL"
-          : "DRAFT",
+      status: ["REVIEW_REQUIRED", "COMPLETE"].includes(brand.onboarding_status)
+        ? settings?.approval_required === false
+          ? "SCHEDULED"
+          : "NEEDS_APPROVAL"
+        : "DRAFT",
       caption: placeholderCaption,
       hashtags: [],
       scheduled_for: scheduledFor,
