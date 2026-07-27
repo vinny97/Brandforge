@@ -10,9 +10,11 @@ import type { Opportunity } from "@/lib/opportunities/types";
 export function OpportunityActions({
   opportunity,
   compact = false,
+  primaryLabel = "Create content",
 }: {
   opportunity: Opportunity;
   compact?: boolean;
+  primaryLabel?: string;
 }) {
   const supported = opportunity.recommendedFormats.some((format) =>
     ["INSTAGRAM_POST", "STORY"].includes(format),
@@ -22,7 +24,7 @@ export function OpportunityActions({
       {supported ? (
         <form action={beginOpportunityContent.bind(null, opportunity.id)}>
           <Button type="submit" size={compact ? "sm" : "default"}>
-            Create content
+            {primaryLabel}
           </Button>
         </form>
       ) : (
