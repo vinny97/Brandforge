@@ -24,15 +24,26 @@ const serverEnvironmentSchema = z.object({
     .default("google/gemini-3.1-flash-image"),
   OPENROUTER_SITE_URL: z.string().url().optional(),
   OPENROUTER_APP_NAME: z.string().min(2).max(80).default("BrandForge"),
-  COMPOSIO_PROJECT_ID: z.string().regex(/^pr_[A-Za-z0-9]+$/).optional(),
+  COMPOSIO_PROJECT_ID: z
+    .string()
+    .regex(/^pr_[A-Za-z0-9]+$/)
+    .optional(),
   COMPOSIO_API_KEY: z.string().min(20).optional(),
   COMPOSIO_INSTAGRAM_AUTH_CONFIG_ID: z
     .string()
-    .regex(/^ac_[A-Za-z0-9]+$/)
+    .regex(/^ac_[A-Za-z0-9_-]+$/)
     .optional(),
   COMPOSIO_TIKTOK_AUTH_CONFIG_ID: z
     .string()
-    .regex(/^ac_[A-Za-z0-9]+$/)
+    .regex(/^ac_[A-Za-z0-9_-]+$/)
+    .optional(),
+  COMPOSIO_TWITTER_AUTH_CONFIG_ID: z
+    .string()
+    .regex(/^ac_[A-Za-z0-9_-]+$/)
+    .optional(),
+  COMPOSIO_YOUTUBE_AUTH_CONFIG_ID: z
+    .string()
+    .regex(/^ac_[A-Za-z0-9_-]+$/)
     .optional(),
   CRON_SECRET: z.string().min(20).optional(),
   SUPABASE_ASSET_BUCKET: z.string().default("brandforge-assets"),

@@ -145,6 +145,32 @@ export interface SocialConnectionService {
     accountName?: string;
     metadata?: Record<string, unknown>;
   }>;
+  createTwitterConnectionLink(input: {
+    workspaceId: string;
+    callbackUrl: string;
+  }): Promise<{ connectedAccountId: string; redirectUrl: string }>;
+  verifyTwitterConnection(input: {
+    workspaceId: string;
+    connectedAccountId: string;
+  }): Promise<{
+    status: "ACTIVE" | "PENDING" | "FAILED" | "EXPIRED" | "DISABLED";
+    accountExternalId?: string;
+    accountName?: string;
+    metadata?: Record<string, unknown>;
+  }>;
+  createYouTubeConnectionLink(input: {
+    workspaceId: string;
+    callbackUrl: string;
+  }): Promise<{ connectedAccountId: string; redirectUrl: string }>;
+  verifyYouTubeConnection(input: {
+    workspaceId: string;
+    connectedAccountId: string;
+  }): Promise<{
+    status: "ACTIVE" | "PENDING" | "FAILED" | "EXPIRED" | "DISABLED";
+    accountExternalId?: string;
+    accountName?: string;
+    metadata?: Record<string, unknown>;
+  }>;
 }
 
 export interface MotionCreativeRenderer {

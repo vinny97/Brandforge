@@ -6,6 +6,14 @@ import type { SocialConnectionService } from "@/lib/domain/services";
 
 const INSTAGRAM_TOOL_VERSION = "20260721_00";
 export const BRANDFORGE_COMPOSIO_PROJECT_ID = "pr_GW3P1rEZe5xV";
+type ComposioSocialProvider = "instagram" | "tiktok" | "twitter" | "youtube";
+
+const providerLabels: Record<ComposioSocialProvider, string> = {
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  twitter: "X / Twitter",
+  youtube: "YouTube",
+};
 
 /**
  * A Composio entity represents one BrandForge workspace, never a person using
@@ -16,19 +24,21 @@ export function toComposioUserId(workspaceId: string) {
   return `brandforge:workspace:${workspaceId}`;
 }
 
-function createComposioClient(provider: "instagram" | "tiktok") {
+function createComposioClient(provider: ComposioSocialProvider) {
   const env = getServerEnvironment();
-  const authConfigId =
-    provider === "instagram"
-      ? env.COMPOSIO_INSTAGRAM_AUTH_CONFIG_ID
-      : env.COMPOSIO_TIKTOK_AUTH_CONFIG_ID;
+  const authConfigId = {
+    instagram: env.COMPOSIO_INSTAGRAM_AUTH_CONFIG_ID,
+    tiktok: env.COMPOSIO_TIKTOK_AUTH_CONFIG_ID,
+    twitter: env.COMPOSIO_TWITTER_AUTH_CONFIG_ID,
+    youtube: env.COMPOSIO_YOUTUBE_AUTH_CONFIG_ID,
+  }[provider];
   if (
     env.COMPOSIO_PROJECT_ID !== BRANDFORGE_COMPOSIO_PROJECT_ID ||
     !env.COMPOSIO_API_KEY ||
     !authConfigId
   ) {
     throw new ProviderConfigurationError(
-      `${provider === "instagram" ? "Instagram" : "TikTok"} must use the Brandforge Composio project and its dedicated auth configuration.`,
+      `${providerLabels[provider]} must use the Brandforge Composio project and its dedicated auth configuration.`,
     );
   }
   return {
@@ -108,6 +118,41 @@ function mapStatus(status: string) {
   return "PENDING" as const;
 }
 
+async function createBasicConnectionLink(
+  provider: Exclude<ComposioSocialProvider, "instagram">,
+  input: { workspaceId: string; callbackUrl: string },
+) {
+  const { client, authConfigId } = createComposioClient(provider);
+  const request = await client.connectedAccounts.link(
+    toComposioUserId(input.workspaceId),
+    authConfigId,
+    { callbackUrl: input.callbackUrl, allowMultiple: false },
+  );
+  if (!request.redirectUrl) {
+    throw new Error(
+      `Composio did not return a ${providerLabels[provider]} OAuth redirect URL.`,
+    );
+  }
+  return { connectedAccountId: request.id, redirectUrl: request.redirectUrl };
+}
+
+async function verifyBasicConnection(
+  provider: Exclude<ComposioSocialProvider, "instagram">,
+  connectedAccountId: string,
+) {
+  const { client } = createComposioClient(provider);
+  const account = await client.connectedAccounts.get(connectedAccountId);
+  if (account.toolkit.slug !== provider) {
+    return { status: "FAILED" as const };
+  }
+  const status = mapStatus(account.status);
+  if (status !== "ACTIVE") return { status };
+  return {
+    status,
+    metadata: { toolkit: provider, connectionId: connectedAccountId },
+  };
+}
+
 function extractInstagramIdentity(result: unknown) {
   const response = result as {
     data?: Record<string, unknown> & { data?: Record<string, unknown> };
@@ -175,34 +220,41 @@ export class ComposioSocialConnectionService implements SocialConnectionService 
     workspaceId: string;
     callbackUrl: string;
   }) {
-    const { client, authConfigId } = createComposioClient("tiktok");
-    const request = await client.connectedAccounts.link(
-      toComposioUserId(input.workspaceId),
-      authConfigId,
-      { callbackUrl: input.callbackUrl, allowMultiple: false },
-    );
-    if (!request.redirectUrl) {
-      throw new Error("Composio did not return a TikTok OAuth redirect URL.");
-    }
-    return { connectedAccountId: request.id, redirectUrl: request.redirectUrl };
+    return createBasicConnectionLink("tiktok", input);
   }
 
   async verifyTikTokConnection(input: {
     workspaceId: string;
     connectedAccountId: string;
   }) {
-    const { client } = createComposioClient("tiktok");
-    const account = await client.connectedAccounts.get(
-      input.connectedAccountId,
-    );
-    if (account.toolkit.slug !== "tiktok") {
-      return { status: "FAILED" as const };
-    }
-    const status = mapStatus(account.status);
-    if (status !== "ACTIVE") return { status };
-    return {
-      status,
-      metadata: { toolkit: "tiktok", connectionId: input.connectedAccountId },
-    };
+    return verifyBasicConnection("tiktok", input.connectedAccountId);
+  }
+
+  createTwitterConnectionLink(input: {
+    workspaceId: string;
+    callbackUrl: string;
+  }) {
+    return createBasicConnectionLink("twitter", input);
+  }
+
+  verifyTwitterConnection(input: {
+    workspaceId: string;
+    connectedAccountId: string;
+  }) {
+    return verifyBasicConnection("twitter", input.connectedAccountId);
+  }
+
+  createYouTubeConnectionLink(input: {
+    workspaceId: string;
+    callbackUrl: string;
+  }) {
+    return createBasicConnectionLink("youtube", input);
+  }
+
+  verifyYouTubeConnection(input: {
+    workspaceId: string;
+    connectedAccountId: string;
+  }) {
+    return verifyBasicConnection("youtube", input.connectedAccountId);
   }
 }

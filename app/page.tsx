@@ -9,6 +9,7 @@ import {
   Sparkles,
   WandSparkles,
 } from "lucide-react";
+import { SiInstagram, SiTiktok, SiX, SiYoutube } from "react-icons/si";
 import { ComparisonShowcase } from "@/components/marketing/comparison-showcase";
 import {
   MarketingFooter,
@@ -37,6 +38,65 @@ const testimonials = [
   },
 ] as const;
 
+const heroPlatforms = [
+  { label: "Instagram", icon: SiInstagram },
+  { label: "TikTok", icon: SiTiktok },
+  { label: "X", icon: SiX },
+  { label: "YouTube", icon: SiYoutube },
+] as const;
+
+const autopilotWeek = [
+  {
+    day: "MON",
+    image: "/comparisons/salon.webp",
+    platform: "Instagram",
+    icon: SiInstagram,
+    status: "Ready",
+  },
+  {
+    day: "TUE",
+    image: "/comparisons/cafe.webp",
+    platform: "TikTok",
+    icon: SiTiktok,
+    status: "Scheduled",
+  },
+  {
+    day: "WED",
+    image: "/comparisons/restaurant.webp",
+    platform: "X",
+    icon: SiX,
+    status: "Ready",
+  },
+  {
+    day: "THU",
+    image: "/comparisons/pub.webp",
+    platform: "YouTube",
+    icon: SiYoutube,
+    status: "Scheduled",
+  },
+  {
+    day: "FRI",
+    image: "/comparisons/local-service.webp",
+    platform: "Instagram",
+    icon: SiInstagram,
+    status: "Ready",
+  },
+  {
+    day: "SAT",
+    image: "/comparisons/saas.webp",
+    platform: "TikTok",
+    icon: SiTiktok,
+    status: "Scheduled",
+  },
+  {
+    day: "SUN",
+    image: "/comparisons/salon.webp",
+    platform: "YouTube",
+    icon: SiYoutube,
+    status: "Next up",
+  },
+] as const;
+
 const faqs = [
   {
     question: "Can I use BrandForge for free?",
@@ -56,7 +116,7 @@ const faqs = [
   {
     question: "Which platforms are supported?",
     answer:
-      "BrandForge supports Instagram and TikTok at launch. More social integrations are planned.",
+      "Connect Instagram, TikTok, X and YouTube from one workspace. Publishing capabilities vary by platform while each integration completes its production rollout.",
   },
   {
     question: "Will the posts look like my business?",
@@ -74,17 +134,24 @@ export default function Home() {
         <div className="marketing-shell bf-hero-grid">
           <div className="bf-hero-copy">
             <div className="bf-platform-pill">
-              <Camera size={15} aria-hidden="true" />
-              Instagram and TikTok content, handled
+              <span>Four channels. One content engine.</span>
+              <span
+                className="bf-platform-pill-icons"
+                aria-label="Instagram, TikTok, X and YouTube"
+              >
+                {heroPlatforms.map(({ label, icon: Icon }) => (
+                  <Icon key={label} aria-label={label} />
+                ))}
+              </span>
             </div>
             <h1>
-              Your next 7 social posts.
-              <span> Written, designed and ready.</span>
+              A full week of content.
+              <span> Already in motion.</span>
             </h1>
             <p>
-              BrandForge creates a complete content week around your real
-              business. Review every post, make changes, then schedule it when
-              you are ready.
+              BrandForge turns your business into seven branded posts, places
+              them across your calendar and keeps the next week moving
+              automatically.
             </p>
             <div className="bf-hero-actions">
               <TrialCta>Start creating free</TrialCta>
@@ -101,29 +168,54 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="bf-hero-product" aria-label="BrandForge content week">
-            <div className="bf-product-top">
+          <div
+            className="bf-hero-product"
+            aria-label="A seven-day BrandForge content calendar running on autopilot"
+          >
+            <div className="bf-autopilot-top">
               <div>
-                <span>YOUR CONTENT WEEK</span>
-                <strong>Ready for review</strong>
+                <span>AUTOPILOT</span>
+                <strong>Your week is running</strong>
               </div>
-              <span className="bf-live-chip">7 posts created</span>
+              <span className="bf-autopilot-switch">
+                <i aria-hidden="true" />
+                ON
+              </span>
             </div>
-            <div className="bf-mini-calendar">
-              {["MON", "TUE", "WED", "THU", "FRI"].map((day, index) => (
-                <div key={day} className={index === 1 ? "is-active" : ""}>
-                  <span>{day}</span>
-                  <i />
-                  <small>{index === 0 ? "Approved" : "Scheduled"}</small>
-                </div>
+            <div className="bf-autopilot-platforms">
+              {heroPlatforms.map(({ label, icon: Icon }) => (
+                <span key={label}>
+                  <Icon aria-hidden="true" />
+                  {label}
+                </span>
               ))}
             </div>
-            <div className="bf-product-bottom">
+            <div className="bf-autopilot-days">
+              {autopilotWeek.map(
+                ({ day, image, platform, icon: Icon, status }, index) => (
+                  <article key={day} className={index === 1 ? "is-next" : ""}>
+                    <span>{day}</span>
+                    <div
+                      className="bf-autopilot-image"
+                      style={{ backgroundImage: `url(${image})` }}
+                    >
+                      <i title={platform}>
+                        <Icon aria-label={platform} />
+                      </i>
+                    </div>
+                    <small>{status}</small>
+                  </article>
+                ),
+              )}
+            </div>
+            <div className="bf-autopilot-bottom">
               <span>
-                <CheckCircle2 size={15} aria-hidden="true" /> Captions included
+                <WandSparkles size={16} aria-hidden="true" />
+                Next week creates automatically on Sunday
               </span>
               <span>
-                <WandSparkles size={15} aria-hidden="true" /> Autopilot ready
+                <ShieldCheck size={16} aria-hidden="true" />
+                Approval controls on
               </span>
             </div>
           </div>
@@ -223,7 +315,7 @@ export default function Home() {
               <h3>Get a complete week</h3>
               <p>
                 Receive seven ideas, branded creatives and captions for
-                Instagram and TikTok.
+                Instagram, TikTok, X and YouTube.
               </p>
             </article>
             <article>
@@ -264,7 +356,7 @@ export default function Home() {
               <Camera aria-hidden="true" />
               <span>
                 <strong>Made for the channels you use</strong>
-                Publish to Instagram and TikTok, with more integrations coming.
+                Connect Instagram, TikTok, X and YouTube from one workspace.
               </span>
             </div>
           </div>

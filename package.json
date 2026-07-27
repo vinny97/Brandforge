@@ -41,6 +41,7 @@
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "react-hook-form": "^7.82.0",
+    "react-icons": "^5.7.0",
     "remotion": "4.0.496",
     "server-only": "^0.0.1",
     "sharp": "0.35.3",

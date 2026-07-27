@@ -1,4 +1,5 @@
-import { AtSign, Camera, CheckCircle2, LockKeyhole, Music2, Zap } from "lucide-react";
+import { Camera, CheckCircle2, LockKeyhole, Music2, Zap } from "lucide-react";
+import { SiX, SiYoutube } from "react-icons/si";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -14,34 +15,31 @@ export default async function SettingsPage({
   searchParams: Promise<{
     instagram?: string;
     tiktok?: string;
+    twitter?: string;
+    youtube?: string;
     automation?: string;
   }>;
 }) {
   const user = await requireUser();
   const membership = await getCurrentWorkspace(user.id);
   const params = await searchParams;
-  const { data: instagramConnections } = membership
+  const { data: socialConnections } = membership
     ? await createSupabaseAdminClient()
         .from("social_connections")
-        .select("id, status, account_name, last_verified_at")
+        .select("id, provider, status, account_name, last_verified_at")
         .eq("workspace_id", membership.workspace_id)
-        .eq("provider", "INSTAGRAM")
+        .in("provider", ["INSTAGRAM", "TIKTOK", "TWITTER", "YOUTUBE"])
         .order("updated_at", { ascending: false })
     : { data: [] };
-  const activeInstagram = instagramConnections?.find(
-    (connection) => connection.status === "ACTIVE",
-  );
-  const { data: tiktokConnections } = membership
-    ? await createSupabaseAdminClient()
-        .from("social_connections")
-        .select("id, status, account_name, last_verified_at")
-        .eq("workspace_id", membership.workspace_id)
-        .eq("provider", "TIKTOK")
-        .order("updated_at", { ascending: false })
-    : { data: [] };
-  const activeTikTok = tiktokConnections?.find(
-    (connection) => connection.status === "ACTIVE",
-  );
+  const activeConnection = (provider: string) =>
+    socialConnections?.find(
+      (connection) =>
+        connection.provider === provider && connection.status === "ACTIVE",
+    );
+  const activeInstagram = activeConnection("INSTAGRAM");
+  const activeTikTok = activeConnection("TIKTOK");
+  const activeTwitter = activeConnection("TWITTER");
+  const activeYouTube = activeConnection("YOUTUBE");
   const { data: settings } = membership
     ? await createSupabaseAdminClient()
         .from("workspace_settings")
@@ -205,9 +203,9 @@ export default async function SettingsPage({
           role="alert"
           className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]"
         >
-          Instagram is not configured for the Brandforge Composio project.
-          Add BrandForge&apos;s own project API key and Instagram auth config
-          before connecting an account.
+          Instagram is not configured for the Brandforge Composio project. Add
+          BrandForge&apos;s own project API key and Instagram auth config before
+          connecting an account.
         </p>
       )}
       {params.instagram === "active" && (
@@ -242,6 +240,56 @@ export default async function SettingsPage({
           className="mt-4 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]"
         >
           TikTok is connected and verified.
+        </p>
+      )}
+      {params.twitter === "failed" && (
+        <p
+          role="alert"
+          className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]"
+        >
+          X / Twitter could not be verified. Please try connecting the account
+          again.
+        </p>
+      )}
+      {params.twitter === "configuration" && (
+        <p
+          role="alert"
+          className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]"
+        >
+          X / Twitter is not configured for the BrandForge Composio project.
+        </p>
+      )}
+      {params.twitter === "active" && (
+        <p
+          role="status"
+          className="mt-4 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]"
+        >
+          X / Twitter is connected and verified.
+        </p>
+      )}
+      {params.youtube === "failed" && (
+        <p
+          role="alert"
+          className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]"
+        >
+          YouTube could not be verified. Please try connecting the channel
+          again.
+        </p>
+      )}
+      {params.youtube === "configuration" && (
+        <p
+          role="alert"
+          className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]"
+        >
+          YouTube is not configured for the BrandForge Composio project.
+        </p>
+      )}
+      {params.youtube === "active" && (
+        <p
+          role="status"
+          className="mt-4 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]"
+        >
+          YouTube is connected and verified.
         </p>
       )}
       <Card className="mt-5 p-6">
@@ -312,26 +360,83 @@ export default async function SettingsPage({
           <p>
             TikTok authorization is hosted by Composio. BrandForge stores only
             the connection identifier and status. Sandbox accounts are for
-            testing; public customer connections will use the TikTok production app.
+            testing; public customer connections will use the TikTok production
+            app.
           </p>
         </div>
       </Card>
-      <Card className="mt-5 border-dashed p-6 opacity-75">
+      <Card className="mt-5 p-6">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
-            <span className="grid size-12 place-items-center rounded-2xl bg-[#e8f3ff] text-[#1d6fa5]">
-              <AtSign />
+            <span className="grid size-12 place-items-center rounded-2xl bg-[#181816] text-white">
+              <SiX />
             </span>
             <div>
               <h3 className="font-semibold">X / Twitter</h3>
               <p className="mt-1 text-sm text-[#77736b]">
-                Coming soon — we’ll add its secure connection next.
+                {activeTwitter
+                  ? activeTwitter.account_name || "Connected X account"
+                  : "Connect your X account securely"}
               </p>
             </div>
           </div>
-          <span className="rounded-full bg-[#f1efe8] px-4 py-2 text-sm font-semibold text-[#77736b]">
-            Coming soon
-          </span>
+          {activeTwitter ? (
+            <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
+              Connected
+            </span>
+          ) : (
+            <form
+              action="/app/settings/connections/twitter/start"
+              method="post"
+            >
+              <Button type="submit">Connect X</Button>
+            </form>
+          )}
+        </div>
+        <div className="mt-5 flex items-start gap-3 border-t border-[#e5e2da] pt-5 text-xs leading-5 text-[#77736b]">
+          <LockKeyhole className="mt-0.5 shrink-0" size={15} />
+          <p>
+            X authorization is hosted by Composio. BrandForge stores only the
+            connection identifier and status; publishing controls remain
+            separate.
+          </p>
+        </div>
+      </Card>
+      <Card className="mt-5 p-6">
+        <div className="flex flex-wrap items-center justify-between gap-5">
+          <div className="flex items-center gap-4">
+            <span className="grid size-12 place-items-center rounded-2xl bg-[#ff0033] text-white">
+              <SiYoutube />
+            </span>
+            <div>
+              <h3 className="font-semibold">YouTube</h3>
+              <p className="mt-1 text-sm text-[#77736b]">
+                {activeYouTube
+                  ? activeYouTube.account_name || "Connected YouTube channel"
+                  : "Connect your YouTube channel securely"}
+              </p>
+            </div>
+          </div>
+          {activeYouTube ? (
+            <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
+              Connected
+            </span>
+          ) : (
+            <form
+              action="/app/settings/connections/youtube/start"
+              method="post"
+            >
+              <Button type="submit">Connect YouTube</Button>
+            </form>
+          )}
+        </div>
+        <div className="mt-5 flex items-start gap-3 border-t border-[#e5e2da] pt-5 text-xs leading-5 text-[#77736b]">
+          <LockKeyhole className="mt-0.5 shrink-0" size={15} />
+          <p>
+            YouTube authorization is hosted by Composio. BrandForge stores only
+            the connection identifier and status; publishing controls remain
+            separate.
+          </p>
         </div>
       </Card>
     </div>

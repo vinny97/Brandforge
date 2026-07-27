@@ -27,6 +27,18 @@ services:
         value: gpt-4.1-mini
       - key: AI_MOCK_MODE
         value: "false"
+      - key: COMPOSIO_PROJECT_ID
+        value: pr_GW3P1rEZe5xV
+      - key: COMPOSIO_API_KEY
+        sync: false
+      - key: COMPOSIO_INSTAGRAM_AUTH_CONFIG_ID
+        value: ac_oP6pR3yiPw9a
+      - key: COMPOSIO_TIKTOK_AUTH_CONFIG_ID
+        value: ac_uSUDPHWNN01p
+      - key: COMPOSIO_TWITTER_AUTH_CONFIG_ID
+        value: ac_UQG8-VznDD0B
+      - key: COMPOSIO_YOUTUBE_AUTH_CONFIG_ID
+        value: ac_yAkyUjh3O7uX
       - key: SUPABASE_ASSET_BUCKET
         value: brandforge-assets
       - key: JOB_WORKER_ID
