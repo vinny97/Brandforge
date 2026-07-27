@@ -43,7 +43,7 @@ export function PricingPlans() {
 
   return (
     <>
-      <div className="mx-auto mt-8 inline-flex rounded-full border border-[#e5d6f3] bg-white p-1 shadow-[0_10px_30px_rgba(67,35,91,.08)]">
+      <div className="mx-auto mt-8 inline-flex rounded-full border border-[#dedbd1] bg-white p-1 shadow-[0_10px_30px_rgba(24,24,22,.07)]">
         {(["MONTHLY", "ANNUAL"] as const).map((value) => (
           <button
             key={value}
@@ -51,8 +51,8 @@ export function PricingPlans() {
             onClick={() => setInterval(value)}
             className={`rounded-full px-5 py-2.5 text-sm font-bold transition ${
               interval === value
-                ? "bg-[#251b31] text-white shadow-sm"
-                : "text-[#756c7f] hover:text-[#251b31]"
+                ? "bg-[#181816] text-white shadow-sm"
+                : "text-[#716e66] hover:text-[#181816]"
             }`}
           >
             {value === "MONTHLY" ? "Pay monthly" : "Pay annually"}
@@ -77,21 +77,21 @@ export function PricingPlans() {
           return (
             <article
               key={plan}
-              className={`relative overflow-hidden rounded-[26px] border p-6 shadow-[0_16px_36px_rgba(51,29,65,.1)] sm:p-7 ${
+              className={`relative overflow-hidden rounded-[26px] border p-6 shadow-[0_16px_36px_rgba(24,24,22,.09)] sm:p-7 ${
                 isGrowth
-                  ? "border-[#4d2b6e] bg-[#251b31] text-white"
-                  : "border-[#ece4f1] bg-white text-[#251b31]"
+                  ? "border-[#181816] bg-[#181816] text-white"
+                  : "border-[#dedbd1] bg-white text-[#181816]"
               }`}
             >
               {isGrowth && (
-                <div className="absolute right-0 top-0 rounded-bl-2xl bg-[#d9a8ff] px-4 py-2 text-xs font-extrabold tracking-wide text-[#291735]">
+                <div className="absolute right-0 top-0 rounded-bl-2xl bg-[#ffb49f] px-4 py-2 text-xs font-extrabold tracking-wide text-[#7d2d1a]">
                   MOST POPULAR
                 </div>
               )}
               <div className="flex items-center gap-2">
-                {isGrowth && <Sparkles size={18} className="text-[#e7c8ff]" />}
+                {isGrowth && <Sparkles size={18} className="text-[#ffb49f]" />}
                 <p
-                  className={`text-xs font-extrabold tracking-[.16em] ${isGrowth ? "text-[#e7c8ff]" : "text-[#8b5aaa]"}`}
+                  className={`text-xs font-extrabold tracking-[.16em] ${isGrowth ? "text-[#ffb49f]" : "text-[#c24a2d]"}`}
                 >
                   {isGrowth ? "FOR GROWING TEAMS" : "FOR FOCUSED CREATORS"}
                 </p>
@@ -100,7 +100,7 @@ export function PricingPlans() {
                 {config.name}
               </h2>
               <p
-                className={`mt-2 max-w-md text-sm leading-6 ${isGrowth ? "text-white/70" : "text-[#736a7d]"}`}
+                className={`mt-2 max-w-md text-sm leading-6 ${isGrowth ? "text-white/70" : "text-[#716e66]"}`}
               >
                 {config.description}
               </p>
@@ -112,38 +112,38 @@ export function PricingPlans() {
                     : pounds(config.monthlyPricePence)}
                 </span>
                 <span
-                  className={`mb-1.5 text-sm ${isGrowth ? "text-white/65" : "text-[#7a7085]"}`}
+                  className={`mb-1.5 text-sm ${isGrowth ? "text-white/65" : "text-[#716e66]"}`}
                 >
                   / month
                 </span>
               </div>
               {isAnnual ? (
                 <p
-                  className={`mt-1.5 text-xs ${isGrowth ? "text-[#e7c8ff]" : "text-[#82539d]"}`}
+                  className={`mt-1.5 text-xs ${isGrowth ? "text-[#ffb49f]" : "text-[#c24a2d]"}`}
                 >
                   {pounds(annual)} billed yearly — save{" "}
                   {pounds(config.monthlyPricePence * 12 - annual)}
                 </p>
               ) : (
                 <p
-                  className={`mt-1.5 text-xs ${isGrowth ? "text-white/60" : "text-[#857b8d]"}`}
+                  className={`mt-1.5 text-xs ${isGrowth ? "text-white/60" : "text-[#827d74]"}`}
                 >
                   Switch to annual to save 20% and receive bonus credits.
                 </p>
               )}
 
               <div
-                className={`mt-5 rounded-xl border px-4 py-3 ${isGrowth ? "border-white/15 bg-white/10" : "border-[#eadff0] bg-[#fcf9ff]"}`}
+                className={`mt-5 rounded-xl border px-4 py-3 ${isGrowth ? "border-white/15 bg-white/10" : "border-[#e4e1d9] bg-[#faf9f5]"}`}
               >
                 <p
-                  className={`text-sm font-bold ${isGrowth ? "text-white" : "text-[#33223f]"}`}
+                  className={`text-sm font-bold ${isGrowth ? "text-white" : "text-[#181816]"}`}
                 >
                   {credits.toLocaleString()} AI credits{" "}
                   {isAnnual ? "per year" : "per month"}
                 </p>
                 {isAnnual && (
                   <p
-                    className={`mt-1 text-xs ${isGrowth ? "text-white/65" : "text-[#796c83]"}`}
+                    className={`mt-1 text-xs ${isGrowth ? "text-white/65" : "text-[#716e66]"}`}
                   >
                     Includes {bonusCredits} bonus credits — the equivalent of an
                     extra month free.
@@ -155,11 +155,11 @@ export function PricingPlans() {
                 {planFeatures[plan].map((feature) => (
                   <li
                     key={feature}
-                    className={`flex gap-2 text-xs leading-5 ${isGrowth ? "text-white/85" : "text-[#554b5d]"}`}
+                    className={`flex gap-2 text-xs leading-5 ${isGrowth ? "text-white/85" : "text-[#514f49]"}`}
                   >
                     <Check
                       size={15}
-                      className={isGrowth ? "text-[#e7c8ff]" : "text-[#985ec0]"}
+                      className={isGrowth ? "text-[#ffb49f]" : "text-[#ff5c35]"}
                       aria-hidden="true"
                     />
                     {feature}
@@ -170,14 +170,14 @@ export function PricingPlans() {
                 href={`/signup?plan=${plan}&billing=${interval.toLowerCase()}`}
                 className={`mt-6 flex min-h-11 items-center justify-center rounded-xl px-5 text-sm font-bold transition ${
                   isGrowth
-                    ? "bg-white text-[#291735] hover:bg-[#f4eaff]"
-                    : "bg-[#251b31] text-white hover:bg-[#452658]"
+                    ? "bg-white text-[#181816] hover:bg-[#fff0eb]"
+                    : "bg-[#ff5c35] text-white hover:bg-[#e7451f]"
                 }`}
               >
                 Choose {config.name}
               </Link>
               <p
-                className={`mt-2 text-center text-[11px] ${isGrowth ? "text-white/55" : "text-[#908692]"}`}
+                className={`mt-2 text-center text-[11px] ${isGrowth ? "text-white/55" : "text-[#827d74]"}`}
               >
                 Secure checkout · Change or cancel anytime
               </p>

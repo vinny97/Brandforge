@@ -31,9 +31,6 @@ export default async function AuthenticatedLayout({
       );
     }
   }
-  const workspace = membership?.workspaces as unknown as {
-    name?: string;
-  } | null;
   const admin = createSupabaseAdminClient();
   const [brandResult, profileResult, notificationsResult, creditBalance] =
     membership
@@ -65,7 +62,6 @@ export default async function AuthenticatedLayout({
       : undefined);
   return (
     <AppShell
-      workspaceName={workspace?.name}
       userEmail={user.email}
       displayName={displayName}
       hasConfirmedBrand={Boolean(brandResult.count)}

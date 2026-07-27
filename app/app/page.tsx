@@ -101,9 +101,6 @@ export default async function AppHome({
     ]);
   const timezone = settings?.timezone ?? "Europe/London";
   const approvals = posts.filter((post) => post.status === "NEEDS_APPROVAL");
-  const scheduled = posts.filter((post) => post.status === "SCHEDULED");
-  const published = posts.filter((post) => post.status === "PUBLISHED");
-  const attention = posts.filter((post) => post.status === "FAILED");
   const hasActiveGeneration = posts.some(isPostGenerating);
   const upcoming = posts
     .filter(
@@ -196,12 +193,12 @@ export default async function AppHome({
         </div>
       )}
       <section className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(320px,.8fr)]">
-        <div className="relative overflow-hidden rounded-[28px] bg-[#24232e] p-7 text-white shadow-[0_16px_36px_rgba(32,31,41,.14)] sm:p-9">
-          <div className="absolute -right-20 -top-20 size-64 rounded-full bg-[#c988ff]/30 blur-3xl" />
-          <div className="absolute -bottom-24 right-1/3 size-56 rounded-full bg-[#ff9ac2]/20 blur-3xl" />
+        <div className="relative overflow-hidden rounded-[28px] bg-[#181816] p-7 text-white shadow-[0_16px_36px_rgba(24,24,22,.16)] sm:p-9">
+          <div className="absolute -right-20 -top-20 size-64 rounded-full bg-[#ff5c35]/25 blur-3xl" />
+          <div className="absolute -bottom-24 right-1/3 size-56 rounded-full bg-[#f0c66d]/10 blur-3xl" />
           <div className="flex items-start justify-between gap-5">
             <div className="relative">
-              <p className="text-xs font-bold uppercase tracking-[.16em] text-[#ddafff]">
+              <p className="text-xs font-bold uppercase tracking-[.16em] text-[#ffb49f]">
                 BrandForge workspace
               </p>
               <h1 className="mt-3 max-w-2xl text-4xl font-semibold tracking-[-.06em] sm:text-5xl">
@@ -213,54 +210,66 @@ export default async function AppHome({
               </p>
             </div>
             <span
-              className={`relative hidden rounded-full px-3 py-1.5 text-xs font-semibold sm:inline-flex ${settings?.autopilot_enabled ? "bg-[#e6c2ff] text-[#42215d]" : "bg-white/10 text-white/70"}`}
+              className={`relative hidden rounded-full px-3 py-1.5 text-xs font-semibold sm:inline-flex ${settings?.autopilot_enabled ? "bg-[#ffe1d8] text-[#9c321b]" : "bg-white/10 text-white/70"}`}
             >
               <Zap size={13} className="mr-1.5" /> Autopilot{" "}
               {settings?.autopilot_enabled ? "on" : "off"}
             </span>
           </div>
-          <div className="relative mt-9 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              {
-                value: approvals.length,
-                label: "To approve",
-                Icon: CircleAlert,
-              },
-              {
-                value: scheduled.length,
-                label: "Scheduled",
-                Icon: CalendarDays,
-              },
-              {
-                value: published.length,
-                label: "Published",
-                Icon: CheckCircle2,
-              },
-              {
-                value: attention.length,
-                label: "Needs attention",
-                Icon: CircleAlert,
-              },
-            ].map(({ value, label, Icon }) => (
-              <div
-                key={label}
-                className="rounded-2xl border border-white/[.08] bg-white/[.09] p-4 backdrop-blur-sm"
-              >
-                <Icon size={17} className="text-[#e4b7ff]" />
-                <p className="mt-5 text-3xl font-semibold tracking-[-.05em]">
-                  {value}
-                </p>
-                <p className="mt-1 text-xs text-white/50">{label}</p>
+          <div className="relative mt-8">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <p className="text-xs font-bold uppercase tracking-[.15em] text-white/55">
+                Your next posts
+              </p>
+              <Link href="/app/calendar" className="text-xs font-semibold text-[#ffb49f] hover:text-white">
+                Open calendar →
+              </Link>
+            </div>
+            {upcoming.length ? (
+              <div className="flex gap-3 overflow-x-auto pb-1">
+                {upcoming.slice(0, 5).map((post) => (
+                  <Link
+                    key={post.id}
+                    href={`/app/projects/${post.project_id}`}
+                    className="group min-w-[118px] flex-1 overflow-hidden rounded-xl border border-white/10 bg-white/[.08] transition hover:-translate-y-0.5 hover:bg-white/[.13]"
+                  >
+                    {post.imageUrl ? (
+                      <img
+                        className="aspect-[4/3] w-full object-cover"
+                        src={post.imageUrl}
+                        alt=""
+                      />
+                    ) : (
+                      <div className="grid aspect-[4/3] place-items-center bg-white/[.06] text-[10px] font-bold uppercase tracking-[.12em] text-white/45">
+                        {isPostGenerating(post) ? "Generating" : "Draft"}
+                      </div>
+                    )}
+                    <div className="p-2.5">
+                      <p className="truncate text-xs font-semibold">{post.title}</p>
+                      <p className="mt-1 text-[10px] text-white/50">
+                        {formatInTimeZone(post.scheduled_for!, timezone, {
+                          weekday: "short",
+                          day: "numeric",
+                        })}
+                      </p>
+                    </div>
+                  </Link>
+                ))}
               </div>
-            ))}
+            ) : (
+              <Link href="/app/create" className="flex items-center justify-between rounded-xl border border-dashed border-white/20 bg-white/[.06] px-4 py-4 text-sm font-medium text-white/75 hover:bg-white/[.1]">
+                Your publishing line is clear. Create the first post for this week.
+                <Plus size={17} className="text-[#ffb49f]" />
+              </Link>
+            )}
           </div>
         </div>
-        <Card className="flex flex-col border-[#ece9f1] p-6 shadow-[0_12px_30px_rgba(34,31,48,.05)]">
-          <p className="text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
+        <Card className="flex flex-col p-6">
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-[#c24a2d]">
             Publishing readiness
           </p>
           <div className="mt-5 grid gap-3">
-            <div className="flex items-center justify-between rounded-2xl bg-[#f7f5fa] p-4">
+            <div className="flex items-center justify-between rounded-2xl bg-[#f5f3ed] p-4">
               <span className="flex items-center gap-3 text-sm font-semibold">
                 <Camera size={18} /> Instagram
               </span>
@@ -272,7 +281,7 @@ export default async function AppHome({
                   : "Not connected"}
               </span>
             </div>
-            <div className="flex items-center justify-between rounded-2xl bg-[#f7f5fa] p-4">
+            <div className="flex items-center justify-between rounded-2xl bg-[#f5f3ed] p-4">
               <span className="flex items-center gap-3 text-sm font-semibold">
                 <Zap size={18} /> Autopilot
               </span>
@@ -282,7 +291,7 @@ export default async function AppHome({
                   : "Manual"}
               </span>
             </div>
-            <div className="flex items-center justify-between rounded-2xl bg-[#f7f5fa] p-4">
+            <div className="flex items-center justify-between rounded-2xl bg-[#f5f3ed] p-4">
               <span className="flex items-center gap-3 text-sm font-semibold">
                 <CheckCircle2 size={18} /> Approval
               </span>
@@ -320,10 +329,10 @@ export default async function AppHome({
       )}
 
       {opportunityEnabled ? (
-        <section className="mt-8 rounded-[28px] border border-[#eadcf4] bg-[linear-gradient(135deg,#fff9fd,#f4ecfb)] p-6 shadow-[0_12px_30px_rgba(78,46,99,.06)] sm:p-7">
+        <section className="mt-8 rounded-[28px] border border-[#eadfd6] bg-[linear-gradient(135deg,#fffaf7,#f8f1eb)] p-6 shadow-[0_12px_30px_rgba(45,31,23,.05)] sm:p-7">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
+              <p className="text-xs font-bold uppercase tracking-[.16em] text-[#c24a2d]">
                 Today&apos;s Opportunities
               </p>
               <h2 className="mt-2 text-2xl font-semibold tracking-[-.04em]">
@@ -339,7 +348,7 @@ export default async function AppHome({
               {opportunities.map((opportunity) => (
                 <Card
                   key={opportunity.id}
-                  className="flex flex-col border-[#e8dfed] bg-white p-5"
+                  className="flex flex-col border-[#e4e1d9] bg-white p-5"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <span
@@ -348,12 +357,12 @@ export default async function AppHome({
                           ? "bg-[#ffe0d5] text-[#9b351b]"
                           : opportunity.priority === "MEDIUM"
                             ? "bg-[#fff0c7] text-[#875b00]"
-                            : "bg-[#ece8f0] text-[#665c6d]"
+                            : "bg-[#eeece6] text-[#625f58]"
                       }`}
                     >
                       {opportunity.priority} · {opportunity.score}
                     </span>
-                    <span className="text-[10px] font-bold uppercase tracking-[.12em] text-[#938b98]">
+                    <span className="text-[10px] font-bold uppercase tracking-[.12em] text-[#827d74]">
                       {opportunity.category}
                     </span>
                   </div>
@@ -363,14 +372,14 @@ export default async function AppHome({
                   >
                     {opportunity.title}
                   </Link>
-                  <p className="mt-2 line-clamp-2 text-sm leading-6 text-[#706976]">
+                  <p className="mt-2 line-clamp-2 text-sm leading-6 text-[#716e66]">
                     {opportunity.summary}
                   </p>
-                  <div className="mt-4 rounded-xl bg-[#faf7fc] p-3">
-                    <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#9161b0]">
+                  <div className="mt-4 rounded-xl bg-[#faf9f5] p-3">
+                    <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#c24a2d]">
                       Because
                     </p>
-                    <ul className="mt-2 grid gap-1 text-xs text-[#625b67]">
+                    <ul className="mt-2 grid gap-1 text-xs text-[#625f58]">
                       {opportunity.reasons.slice(0, 2).map((reason) => (
                         <li key={reason.code}>• {reason.label}</li>
                       ))}
@@ -383,7 +392,7 @@ export default async function AppHome({
               ))}
             </div>
           ) : (
-            <div className="mt-5 rounded-2xl border border-dashed border-[#cfc0d7] bg-white/60 p-6 text-sm text-[#706976]">
+            <div className="mt-5 rounded-2xl border border-dashed border-[#d6d2c8] bg-white/60 p-6 text-sm text-[#716e66]">
               No active opportunities yet. The hourly refresh will evaluate
               approved brand knowledge, website offerings, and business context.
             </div>
@@ -475,7 +484,7 @@ export default async function AppHome({
       <section className="mt-10">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
+            <p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-[#c24a2d]">
               Next in the queue
             </p>
             <h2 className="text-3xl font-semibold tracking-[-.055em]">
@@ -491,7 +500,7 @@ export default async function AppHome({
             {upcoming.map((post) => (
               <Card
                 key={post.id}
-                className="overflow-hidden border-[#ece9f1] transition hover:-translate-y-1 hover:shadow-[0_16px_30px_rgba(34,31,48,.1)]"
+                className="overflow-hidden transition hover:-translate-y-1 hover:shadow-[0_16px_30px_rgba(24,24,22,.1)]"
               >
                 <Link
                   href={`/app/projects/${post.project_id}`}
@@ -509,9 +518,9 @@ export default async function AppHome({
                         <div>
                           <LoaderCircle
                             size={20}
-                            className="mx-auto animate-spin text-[#8e55ba]"
+                            className="mx-auto animate-spin text-[#ff5c35]"
                           />
-                          <p className="mt-2 text-[10px] font-bold uppercase tracking-[.1em] text-[#6f3f91]">
+                          <p className="mt-2 text-[10px] font-bold uppercase tracking-[.1em] text-[#c24a2d]">
                             Generating
                           </p>
                         </div>
@@ -536,7 +545,7 @@ export default async function AppHome({
                   </p>
                   <div className="mt-3">
                     {isPostGenerating(post) ? (
-                      <span className="rounded-full bg-[#f1e8f8] px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[#6f3f91]">
+                      <span className="rounded-full bg-[#fff0eb] px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[#c24a2d]">
                         Generating
                       </span>
                     ) : (
@@ -576,8 +585,8 @@ export default async function AppHome({
       </section>
 
       {!opportunityEnabled && (
-        <section className="mt-10 overflow-hidden rounded-[28px] border border-[#eadcf4] bg-[linear-gradient(120deg,#fff7fc,#f4e9ff_54%,#e8d6fb)] p-7 text-center shadow-[0_14px_32px_rgba(91,54,116,.07)] sm:p-10">
-          <Sparkles className="mx-auto text-[#9c55c9]" />
+        <section className="mt-10 overflow-hidden rounded-[28px] border border-[#f0c6b8] bg-[linear-gradient(120deg,#fff9f6,#fff0eb_54%,#f8e4dc)] p-7 text-center shadow-[0_14px_32px_rgba(122,50,29,.07)] sm:p-10">
+          <Sparkles className="mx-auto text-[#ff5c35]" />
           <h2 className="mt-4 text-3xl font-semibold tracking-[-.045em] sm:text-4xl">
             What should we post next?
           </h2>
@@ -587,7 +596,7 @@ export default async function AppHome({
           </p>
           <Link
             href="/app/create"
-            className="mt-6 inline-flex h-12 items-center gap-2 rounded-full bg-[#24232e] px-6 font-semibold text-white shadow-[0_10px_22px_rgba(35,33,46,.2)]"
+            className="mt-6 inline-flex h-12 items-center gap-2 rounded-full bg-[#ff5c35] px-6 font-semibold text-white shadow-[0_10px_22px_rgba(231,69,31,.2)] transition hover:bg-[#e7451f]"
           >
             <Sparkles size={17} /> Create the next post
           </Link>

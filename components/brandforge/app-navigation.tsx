@@ -92,10 +92,10 @@ export function AppNavigation({
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${active ? "bg-[#20202a] text-white shadow-[0_8px_18px_rgba(31,29,40,.16)]" : "text-[#74707d] hover:bg-white hover:text-[#201f29]"}`}
+                    className={`relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${active ? "bg-[#181816] text-white shadow-[0_8px_18px_rgba(24,24,22,.14)]" : "text-[#716e66] hover:bg-white hover:text-[#181816]"}`}
                   >
                     {active && (
-                      <span className="absolute inset-y-2 -left-5 w-1 rounded-r-full bg-[#c487ff]" />
+                      <span className="absolute inset-y-2 -left-5 w-1 rounded-r-full bg-[#ff5c35]" />
                     )}
                     <Icon size={18} strokeWidth={active ? 2.3 : 1.8} />
                     <span>{item.label}</span>
