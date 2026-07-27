@@ -16,8 +16,16 @@
 
 .dashboard-shell {
   background:
-    radial-gradient(circle at 92% 0%, rgba(255, 92, 53, 0.09), transparent 29rem),
-    radial-gradient(circle at 0% 100%, rgba(228, 207, 159, 0.16), transparent 30rem),
+    radial-gradient(
+      circle at 92% 0%,
+      rgba(255, 92, 53, 0.09),
+      transparent 29rem
+    ),
+    radial-gradient(
+      circle at 0% 100%,
+      rgba(228, 207, 159, 0.16),
+      transparent 30rem
+    ),
     var(--cream);
 }
 
@@ -1584,8 +1592,8 @@ select {
 .bf-hero-grid {
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(0, 1.02fr) minmax(420px, 0.82fr);
-  gap: clamp(2.5rem, 5vw, 5rem);
+  grid-template-columns: minmax(0, 0.9fr) minmax(530px, 1.1fr);
+  gap: clamp(2.5rem, 4.5vw, 4.5rem);
 }
 
 .bf-platform-pill {
@@ -1874,6 +1882,277 @@ select {
   color: #ff7c5e;
 }
 
+.bf-calendar-showcase {
+  overflow: hidden;
+  border: 1px solid #292925;
+  border-radius: 28px;
+  background: #121310;
+  box-shadow:
+    0 40px 80px rgba(30, 25, 18, 0.24),
+    0 0 0 8px rgba(255, 255, 255, 0.66);
+  color: #fff;
+  transform: rotate(0.55deg);
+}
+
+.bf-calendar-showcase-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 1.15rem 1.3rem;
+}
+
+.bf-calendar-showcase-top > div {
+  display: grid;
+  gap: 0.24rem;
+}
+
+.bf-calendar-showcase-top > div > span {
+  color: #ff9a83;
+  font-size: 0.58rem;
+  font-weight: 850;
+  letter-spacing: 0.14em;
+}
+
+.bf-calendar-showcase-top strong {
+  font-size: 1.08rem;
+}
+
+.bf-calendar-ready {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border: 1px solid rgba(190, 255, 184, 0.18);
+  border-radius: 999px;
+  background: rgba(190, 255, 184, 0.12);
+  color: #c6ffc2;
+  font-size: 0.64rem;
+  font-weight: 800;
+  padding: 0.45rem 0.65rem;
+}
+
+.bf-calendar-ready i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #83d87d;
+  box-shadow: 0 0 0 4px rgba(131, 216, 125, 0.14);
+}
+
+.bf-calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(67px, 1fr));
+  gap: 1px;
+  overflow-x: auto;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.bf-calendar-days button {
+  display: grid;
+  min-width: 0;
+  gap: 0.55rem;
+  border: 0;
+  border-top: 3px solid transparent;
+  background: #181916;
+  color: #fff;
+  padding: 0.72rem 0.45rem 0.66rem;
+  text-align: left;
+  transition:
+    background 160ms ease,
+    transform 160ms ease;
+}
+
+.bf-calendar-days button:hover {
+  background: #22231f;
+}
+
+.bf-calendar-days button.is-selected {
+  border-top-color: #ff5c35;
+  background: #272821;
+}
+
+.bf-calendar-days button:focus-visible {
+  outline: 2px solid #ff8c72;
+  outline-offset: -4px;
+}
+
+.bf-calendar-date {
+  display: grid;
+  gap: 0.1rem;
+  color: #a7a79e;
+  font-size: 0.56rem;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.bf-calendar-date b {
+  color: #f5f4ef;
+  font-size: 0.82rem;
+  letter-spacing: 0;
+}
+
+.bf-calendar-thumbnail {
+  position: relative;
+  display: block;
+  aspect-ratio: 1 / 1.08;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #292a26;
+}
+
+.bf-calendar-thumbnail img,
+.bf-calendar-inspector-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bf-calendar-thumbnail i {
+  position: absolute;
+  right: 0.28rem;
+  bottom: 0.28rem;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(18, 19, 16, 0.9);
+  color: #fff;
+}
+
+.bf-calendar-thumbnail svg {
+  width: 10px;
+  height: 10px;
+}
+
+.bf-calendar-days small {
+  overflow: hidden;
+  color: #c0bfb7;
+  font-size: 0.55rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bf-calendar-days button.is-selected small {
+  color: #ffb49f;
+}
+
+.bf-calendar-inspector {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 1rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  background: #151614;
+  padding: 1rem 1.25rem;
+}
+
+.bf-calendar-inspector-image {
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.bf-calendar-inspector-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.bf-calendar-inspector-meta,
+.bf-calendar-inspector-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.85rem;
+}
+
+.bf-calendar-inspector-meta span,
+.bf-calendar-inspector-status span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: #bdbcb3;
+  font-size: 0.61rem;
+  font-weight: 750;
+}
+
+.bf-calendar-inspector-meta svg,
+.bf-calendar-inspector-status svg {
+  width: 12px;
+  height: 12px;
+  color: #ff8c72;
+}
+
+.bf-calendar-inspector-copy > p {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0.62rem 0;
+  color: #f5f4ef;
+  font-size: 0.8rem;
+  font-weight: 650;
+  line-height: 1.42;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.bf-calendar-inspector-status span:first-child {
+  color: #c6ffc2;
+}
+
+.bf-autopilot-proof {
+  border-block: 1px solid #dfdcd2;
+  background: #f0ede5;
+}
+
+.bf-autopilot-proof-inner {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(240px, 0.68fr) 1.32fr;
+  gap: 2rem;
+  padding: 1.6rem 0;
+}
+
+.bf-autopilot-proof-inner strong {
+  display: block;
+  margin-top: 0.4rem;
+  color: #292824;
+  font-size: clamp(1.05rem, 1.6vw, 1.3rem);
+  letter-spacing: -0.035em;
+}
+
+.bf-autopilot-proof ol {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  counter-reset: autopilot;
+  gap: 0.6rem;
+}
+
+.bf-autopilot-proof li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #5d5a53;
+  font-size: 0.72rem;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+.bf-autopilot-proof li::before {
+  display: grid;
+  width: 21px;
+  height: 21px;
+  flex: 0 0 21px;
+  place-items: center;
+  border-radius: 50%;
+  background: #181816;
+  color: #fff;
+  content: counter(autopilot);
+  counter-increment: autopilot;
+  font-size: 0.6rem;
+}
+
 .bf-influocial {
   border-block: 1px solid #dfdcd2;
   background: #f0ede5;
@@ -2006,6 +2285,26 @@ select {
 
 .bf-comparison-wrap {
   margin-top: clamp(3.75rem, 7vw, 6.5rem);
+}
+
+.bf-quality-intro {
+  max-width: 620px;
+  margin: clamp(5rem, 9vw, 8rem) auto 0;
+}
+
+.bf-quality-intro h3 {
+  margin-top: 0.8rem;
+  font-size: clamp(2.15rem, 4vw, 4rem);
+  font-weight: 710;
+  letter-spacing: -0.06em;
+  line-height: 1;
+}
+
+.bf-quality-intro > p:last-child {
+  margin-top: 1rem;
+  color: #9d9d93;
+  font-size: 1rem;
+  line-height: 1.7;
 }
 
 .bf-example-tabs {
@@ -2848,6 +3147,16 @@ select {
     transform: none;
   }
 
+  .bf-calendar-showcase {
+    max-width: 720px;
+    transform: none;
+  }
+
+  .bf-autopilot-proof-inner {
+    grid-template-columns: 1fr;
+    gap: 1.2rem;
+  }
+
   .bf-testimonial-grid,
   .bf-step-grid,
   .bf-blog-grid {
@@ -2929,6 +3238,24 @@ select {
   .bf-autopilot-days {
     grid-template-columns: repeat(7, minmax(92px, 1fr));
     overflow-x: auto;
+  }
+
+  .bf-calendar-days {
+    grid-template-columns: repeat(7, minmax(82px, 1fr));
+  }
+
+  .bf-calendar-inspector {
+    grid-template-columns: 94px minmax(0, 1fr);
+    padding: 0.9rem;
+  }
+
+  .bf-calendar-inspector-copy > p {
+    font-size: 0.72rem;
+  }
+
+  .bf-autopilot-proof ol {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.7rem 1rem;
   }
 
   .bf-autopilot-days article {

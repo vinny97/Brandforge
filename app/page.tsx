@@ -7,9 +7,9 @@ import {
   MessageCircle,
   ShieldCheck,
   Sparkles,
-  WandSparkles,
 } from "lucide-react";
 import { SiInstagram, SiTiktok, SiX, SiYoutube } from "react-icons/si";
+import { CalendarShowcase } from "@/components/marketing/calendar-showcase";
 import { ComparisonShowcase } from "@/components/marketing/comparison-showcase";
 import {
   MarketingFooter,
@@ -43,58 +43,6 @@ const heroPlatforms = [
   { label: "TikTok", icon: SiTiktok },
   { label: "X", icon: SiX },
   { label: "YouTube", icon: SiYoutube },
-] as const;
-
-const autopilotWeek = [
-  {
-    day: "MON",
-    image: "/comparisons/salon.webp",
-    platform: "Instagram",
-    icon: SiInstagram,
-    status: "Ready",
-  },
-  {
-    day: "TUE",
-    image: "/comparisons/cafe.webp",
-    platform: "TikTok",
-    icon: SiTiktok,
-    status: "Scheduled",
-  },
-  {
-    day: "WED",
-    image: "/comparisons/restaurant.webp",
-    platform: "X",
-    icon: SiX,
-    status: "Ready",
-  },
-  {
-    day: "THU",
-    image: "/comparisons/pub.webp",
-    platform: "YouTube",
-    icon: SiYoutube,
-    status: "Scheduled",
-  },
-  {
-    day: "FRI",
-    image: "/comparisons/local-service.webp",
-    platform: "Instagram",
-    icon: SiInstagram,
-    status: "Ready",
-  },
-  {
-    day: "SAT",
-    image: "/comparisons/saas.webp",
-    platform: "TikTok",
-    icon: SiTiktok,
-    status: "Scheduled",
-  },
-  {
-    day: "SUN",
-    image: "/comparisons/salon.webp",
-    platform: "YouTube",
-    icon: SiYoutube,
-    status: "Next up",
-  },
 ] as const;
 
 const faqs = [
@@ -145,18 +93,18 @@ export default function Home() {
               </span>
             </div>
             <h1>
-              A full week of content.
-              <span> Already in motion.</span>
+              Your full content week.
+              <span> Ready before it starts.</span>
             </h1>
             <p>
-              BrandForge turns your business into seven branded posts, places
-              them across your calendar and keeps the next week moving
-              automatically.
+              BrandForge creates, plans and keeps your calendar full with posts
+              that sound and look like your business. You choose what to edit,
+              approve or publish.
             </p>
             <div className="bf-hero-actions">
               <TrialCta>Start creating free</TrialCta>
-              <Link className="bf-secondary-cta" href="#examples">
-                See real examples
+              <Link className="bf-secondary-cta" href="#calendar">
+                Explore the calendar
               </Link>
             </div>
             <div className="bf-trial-line">
@@ -168,57 +116,24 @@ export default function Home() {
             </div>
           </div>
 
-          <div
-            className="bf-hero-product"
-            aria-label="A seven-day BrandForge content calendar running on autopilot"
-          >
-            <div className="bf-autopilot-top">
-              <div>
-                <span>AUTOPILOT</span>
-                <strong>Your week is running</strong>
-              </div>
-              <span className="bf-autopilot-switch">
-                <i aria-hidden="true" />
-                ON
-              </span>
-            </div>
-            <div className="bf-autopilot-platforms">
-              {heroPlatforms.map(({ label, icon: Icon }) => (
-                <span key={label}>
-                  <Icon aria-hidden="true" />
-                  {label}
-                </span>
-              ))}
-            </div>
-            <div className="bf-autopilot-days">
-              {autopilotWeek.map(
-                ({ day, image, platform, icon: Icon, status }, index) => (
-                  <article key={day} className={index === 1 ? "is-next" : ""}>
-                    <span>{day}</span>
-                    <div
-                      className="bf-autopilot-image"
-                      style={{ backgroundImage: `url(${image})` }}
-                    >
-                      <i title={platform}>
-                        <Icon aria-label={platform} />
-                      </i>
-                    </div>
-                    <small>{status}</small>
-                  </article>
-                ),
-              )}
-            </div>
-            <div className="bf-autopilot-bottom">
-              <span>
-                <WandSparkles size={16} aria-hidden="true" />
-                Next week creates automatically on Sunday
-              </span>
-              <span>
-                <ShieldCheck size={16} aria-hidden="true" />
-                Approval controls on
-              </span>
-            </div>
+          <div id="calendar">
+            <CalendarShowcase />
           </div>
+        </div>
+      </section>
+
+      <section className="bf-autopilot-proof">
+        <div className="marketing-shell bf-autopilot-proof-inner">
+          <div>
+            <p className="marketing-kicker">AUTOPILOT KEEPS IT MOVING</p>
+            <strong>The quiet engine behind a full calendar.</strong>
+          </div>
+          <ol>
+            <li>Brand context learned</li>
+            <li>Posts prepared</li>
+            <li>Calendar filled</li>
+            <li>Approve, pause or publish</li>
+          </ol>
         </div>
       </section>
 
@@ -240,11 +155,11 @@ export default function Home() {
       <section className="bf-examples" id="examples">
         <div className="marketing-shell">
           <div className="bf-section-heading bf-heading-centre">
-            <p className="marketing-kicker">SEE THE DIFFERENCE</p>
-            <h2>Content that looks like a brand, not a prompt.</h2>
+            <p className="marketing-kicker">A CLOSER LOOK</p>
+            <h2>See the whole workspace in motion.</h2>
             <p>
-              Choose a business, then drag the slider. The right post is the
-              cleaner, more distinctive direction BrandForge builds towards.
+              From brand context to a finished calendar, BrandForge keeps the
+              process simple enough to approve in minutes.
             </p>
           </div>
           <div className="bf-product-tour">
@@ -262,6 +177,14 @@ export default function Home() {
                 type="video/mp4"
               />
             </video>
+          </div>
+          <div className="bf-quality-intro bf-heading-centre">
+            <p className="marketing-kicker">CONTENT THAT FEELS CONSIDERED</p>
+            <h3>Looks like a brand, not a prompt.</h3>
+            <p>
+              Choose a business, then drag the slider to see the difference a
+              clearer visual direction makes.
+            </p>
           </div>
           <ComparisonShowcase />
         </div>
