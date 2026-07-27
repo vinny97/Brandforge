@@ -22,6 +22,7 @@ export type WorkspacePost = {
   updated_at: string;
   title: string;
   outputFormat: string;
+  brandId: string | null;
   brandName: string;
   headline: string;
   imageUrl: string | null;
@@ -34,7 +35,7 @@ export async function listWorkspacePosts(workspaceId: string, limit = 250) {
   const { data, error } = await createSupabaseAdminClient()
     .from("social_posts")
     .select(
-      "id,workspace_id,project_id,version_id,status,caption,hashtags,scheduled_for,published_at,approved_at,external_permalink,failure_reason,is_autopilot,created_at,updated_at,creative_projects(title,output_format,status,brands(name)),creative_versions(headline,assets!creative_versions_final_asset_id_fkey(storage_path))",
+      "id,workspace_id,project_id,version_id,status,caption,hashtags,scheduled_for,published_at,approved_at,external_permalink,failure_reason,is_autopilot,created_at,updated_at,creative_projects(title,output_format,status,brands(id,name)),creative_versions(headline,assets!creative_versions_final_asset_id_fkey(storage_path))",
     )
     .eq("workspace_id", workspaceId)
     .order("updated_at", { ascending: false })
@@ -70,6 +71,7 @@ export async function listWorkspacePosts(workspaceId: string, limit = 250) {
         status: post.status as SocialPostStatus,
         title: project?.title ?? "Untitled post",
         outputFormat: project?.output_format ?? "INSTAGRAM_SQUARE",
+        brandId: brand?.id ?? null,
         brandName: brand?.name ?? "Brand",
         headline: version?.headline ?? project?.title ?? "Post",
         projectStatus: project?.status ?? "QUEUED",

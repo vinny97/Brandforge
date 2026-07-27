@@ -53,7 +53,6 @@ export function AppShell({
           </div>
           <div className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
             <AppNavigation
-              hasConfirmedBrand={hasConfirmedBrand}
               brandKnowledgeV2={brandKnowledgeV2}
               websiteIntelligenceV1={websiteIntelligenceV1}
             />
@@ -120,7 +119,7 @@ export function AppShell({
                 className="ml-2 inline-flex items-center gap-2 rounded-full bg-[#201f29] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_8px_18px_rgba(31,29,40,.18)]"
               >
                 <Plus size={16} />{" "}
-                {hasConfirmedBrand ? "Create" : "Complete setup"}
+                {hasConfirmedBrand ? "Create post" : "Complete setup"}
               </Link>
             </div>
           </header>
@@ -130,13 +129,12 @@ export function AppShell({
               href={hasConfirmedBrand ? "/app/create" : "/app/onboarding"}
               className="rounded-full bg-[#171716] px-4 py-2 text-sm font-semibold text-white"
             >
-              {hasConfirmedBrand ? "Create" : "Setup"}
+              {hasConfirmedBrand ? "Create post" : "Setup"}
             </Link>
           </header>
           <div className="border-b border-[#dedcd5] bg-white px-3 py-2 lg:hidden">
             <AppNavigation
               mobile
-              hasConfirmedBrand={hasConfirmedBrand}
               brandKnowledgeV2={brandKnowledgeV2}
               websiteIntelligenceV1={websiteIntelligenceV1}
             />

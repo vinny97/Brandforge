@@ -12,17 +12,17 @@ import {
   Megaphone,
   Palette,
   PlugZap,
-  Sparkles,
   UsersRound,
   ScanSearch,
+  Zap,
 } from "lucide-react";
 import { appNavigation } from "@/lib/config/product";
 
 const icons = {
   home: Home,
+  autopilot: Zap,
   calendar: CalendarDays,
   posts: FolderOpen,
-  create: Sparkles,
   brand: Palette,
   settings: PlugZap,
   team: UsersRound,
@@ -45,12 +45,10 @@ function isActive(pathname: string, href: string) {
 
 export function AppNavigation({
   mobile = false,
-  hasConfirmedBrand,
   brandKnowledgeV2 = false,
   websiteIntelligenceV1 = false,
 }: {
   mobile?: boolean;
-  hasConfirmedBrand: boolean;
   brandKnowledgeV2?: boolean;
   websiteIntelligenceV1?: boolean;
 }) {
@@ -61,11 +59,7 @@ export function AppNavigation({
         {appNavigation.slice(0, 5).map((item) => (
           <Link
             key={item.href}
-            href={
-              item.href === "/app/create" && !hasConfirmedBrand
-                ? "/app/onboarding"
-                : item.href
-            }
+            href={item.href}
             className={`shrink-0 rounded-full px-3 py-2 text-xs font-semibold ${isActive(pathname, item.href) ? "bg-[#171716] text-white" : "text-[#64615a]"}`}
           >
             {item.label}
@@ -97,11 +91,7 @@ export function AppNavigation({
                 return (
                   <Link
                     key={item.href}
-                    href={
-                      item.href === "/app/create" && !hasConfirmedBrand
-                        ? "/app/onboarding"
-                        : item.href
-                    }
+                    href={item.href}
                     className={`relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${active ? "bg-[#20202a] text-white shadow-[0_8px_18px_rgba(31,29,40,.16)]" : "text-[#74707d] hover:bg-white hover:text-[#201f29]"}`}
                   >
                     {active && (

@@ -4,11 +4,17 @@ export const productConfig = {
     process.env.NEXT_PUBLIC_APP_URL ?? "https://brandforge-q23p.onrender.com",
   tagline: "Your next seven days of content, handled.",
   description:
-    "BrandForge creates a complete week of Instagram and TikTok content around your business, ready to review, schedule and publish.",
+    "BrandForge creates a complete week of content for Instagram, TikTok, X and YouTube around your business, ready to review and schedule with connected publishing where supported.",
 } as const;
 
 export const appNavigation = [
   { href: "/app", label: "Home", icon: "home", section: "main" },
+  {
+    href: "/app/autopilot",
+    label: "Autopilot",
+    icon: "autopilot",
+    section: "main",
+  },
   {
     href: "/app/calendar",
     label: "Calendar",
@@ -16,7 +22,6 @@ export const appNavigation = [
     section: "main",
   },
   { href: "/app/library", label: "Posts", icon: "posts", section: "main" },
-  { href: "/app/create", label: "Create", icon: "create", section: "main" },
   { href: "/app/ideas", label: "Ideas", icon: "ideas", section: "main" },
   {
     href: "/app/campaigns",
