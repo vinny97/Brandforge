@@ -14,6 +14,8 @@ type ComposioSocialProvider =
   | "youtube"
   | "linkedin";
 
+export type DisconnectableSocialProvider = ComposioSocialProvider;
+
 const providerLabels: Record<ComposioSocialProvider, string> = {
   instagram: "Instagram",
   tiktok: "TikTok",
@@ -53,6 +55,15 @@ function createComposioClient(provider: ComposioSocialProvider) {
     client: new Composio({ apiKey: env.COMPOSIO_API_KEY }),
     authConfigId,
   };
+}
+
+/** Removes Composio's stored OAuth connection so it cannot be used again. */
+export async function disconnectComposioSocialAccount(input: {
+  provider: DisconnectableSocialProvider;
+  connectedAccountId: string;
+}) {
+  const { client } = createComposioClient(input.provider);
+  await client.connectedAccounts.delete(input.connectedAccountId);
 }
 
 function proxyData(response: { status: number; data?: unknown }) {

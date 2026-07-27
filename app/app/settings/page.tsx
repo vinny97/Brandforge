@@ -11,6 +11,28 @@ import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/ui/form-field";
 import { saveWorkspaceAutomation } from "@/app/actions/posts";
 
+function DisconnectButton({
+  workspaceId,
+  connectionId,
+}: {
+  workspaceId: string;
+  connectionId: string;
+}) {
+  return (
+    <form action="/app/settings/connections/disconnect" method="post">
+      <input type="hidden" name="workspaceId" value={workspaceId} />
+      <input type="hidden" name="connectionId" value={connectionId} />
+      <Button
+        type="submit"
+        variant="outline"
+        className="border-[#ead6d1] text-[#a53b25] hover:bg-[#fff4f1]"
+      >
+        Disconnect
+      </Button>
+    </form>
+  );
+}
+
 export default async function SettingsPage({
   searchParams,
 }: {
@@ -21,6 +43,8 @@ export default async function SettingsPage({
     youtube?: string;
     linkedin?: string;
     automation?: string;
+    disconnected?: string;
+    disconnect?: string;
   }>;
 }) {
   const user = await requireUser();
@@ -73,6 +97,23 @@ export default async function SettingsPage({
           className="mt-5 flex items-center gap-2 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]"
         >
           <CheckCircle2 size={17} /> Autopilot preferences saved.
+        </p>
+      )}
+      {params.disconnected && (
+        <p
+          role="status"
+          className="mt-5 flex items-center gap-2 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]"
+        >
+          <CheckCircle2 size={17} /> {params.disconnected.toLowerCase()} has
+          been disconnected.
+        </p>
+      )}
+      {params.disconnect === "failed" && (
+        <p
+          role="alert"
+          className="mt-5 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]"
+        >
+          We could not disconnect that account. Please try again.
         </p>
       )}
 
@@ -344,9 +385,15 @@ export default async function SettingsPage({
             </div>
           </div>
           {activeInstagram ? (
-            <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
-              Connected
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
+                Connected
+              </span>
+              <DisconnectButton
+                workspaceId={membership!.workspace_id}
+                connectionId={activeInstagram.id}
+              />
+            </div>
           ) : (
             <form
               action="/app/settings/connections/instagram/start"
@@ -382,9 +429,15 @@ export default async function SettingsPage({
             </div>
           </div>
           {activeLinkedIn ? (
-            <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
-              Connected
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
+                Connected
+              </span>
+              <DisconnectButton
+                workspaceId={membership!.workspace_id}
+                connectionId={activeLinkedIn.id}
+              />
+            </div>
           ) : (
             <form
               action="/app/settings/connections/linkedin/start"
@@ -428,6 +481,10 @@ export default async function SettingsPage({
               >
                 Publish video
               </Link>
+              <DisconnectButton
+                workspaceId={membership!.workspace_id}
+                connectionId={activeTikTok.id}
+              />
             </div>
           ) : (
             <form action="/app/settings/connections/tiktok/start" method="post">
@@ -461,9 +518,15 @@ export default async function SettingsPage({
             </div>
           </div>
           {activeTwitter ? (
-            <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
-              Connected
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
+                Connected
+              </span>
+              <DisconnectButton
+                workspaceId={membership!.workspace_id}
+                connectionId={activeTwitter.id}
+              />
+            </div>
           ) : (
             <form
               action="/app/settings/connections/twitter/start"
@@ -498,9 +561,15 @@ export default async function SettingsPage({
             </div>
           </div>
           {activeYouTube ? (
-            <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
-              Connected
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
+                Connected
+              </span>
+              <DisconnectButton
+                workspaceId={membership!.workspace_id}
+                connectionId={activeYouTube.id}
+              />
+            </div>
           ) : (
             <form
               action="/app/settings/connections/youtube/start"
