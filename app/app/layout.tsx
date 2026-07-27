@@ -34,32 +34,49 @@ export default async function AuthenticatedLayout({
   const workspace = membership?.workspaces as unknown as {
     name?: string;
   } | null;
-  const { count: confirmedBrandCount } = membership
-    ? await createSupabaseAdminClient()
-        .from("brands")
-        .select("id", { count: "exact", head: true })
-        .eq("workspace_id", membership.workspace_id)
-        .eq("onboarding_status", "COMPLETE")
-    : { count: 0 };
-  const { count: activeInstagramCount } = membership
-    ? await createSupabaseAdminClient()
-        .from("social_connections")
-        .select("id", { count: "exact", head: true })
-        .eq("workspace_id", membership.workspace_id)
-        .eq("provider", "INSTAGRAM")
-        .eq("status", "ACTIVE")
-    : { count: 0 };
-  const hasCompletedSetup = Boolean(
-    confirmedBrandCount && activeInstagramCount,
-  );
-  const creditBalance = membership
-    ? await getWorkspaceCreditBalance(membership.workspace_id)
-    : null;
+  const admin = createSupabaseAdminClient();
+  const [brandResult, profileResult, notificationsResult, creditBalance] =
+    membership
+      ? await Promise.all([
+          admin
+            .from("brands")
+            .select("id", { count: "exact", head: true })
+            .eq("workspace_id", membership.workspace_id)
+            .eq("onboarding_status", "COMPLETE"),
+          admin
+            .from("profiles")
+            .select("display_name")
+            .eq("id", user.id)
+            .maybeSingle(),
+          admin
+            .from("notifications")
+            .select("id,title,message,action_url,read_at,created_at")
+            .eq("workspace_id", membership.workspace_id)
+            .or(`user_id.is.null,user_id.eq.${user.id}`)
+            .order("created_at", { ascending: false })
+            .limit(8),
+          getWorkspaceCreditBalance(membership.workspace_id),
+        ])
+      : [{ count: 0 }, { data: null }, { data: [] }, null];
+  const displayName =
+    profileResult.data?.display_name ||
+    (typeof user.user_metadata?.display_name === "string"
+      ? user.user_metadata.display_name
+      : undefined);
   return (
     <AppShell
       workspaceName={workspace?.name}
       userEmail={user.email}
-      hasConfirmedBrand={hasCompletedSetup}
+      displayName={displayName}
+      hasConfirmedBrand={Boolean(brandResult.count)}
+      notifications={(notificationsResult.data ?? []).map((notification) => ({
+        id: notification.id,
+        title: notification.title,
+        message: notification.message,
+        actionUrl: notification.action_url,
+        readAt: notification.read_at,
+        createdAt: notification.created_at,
+      }))}
       credits={
         creditBalance
           ? creditBalance.monthly_credits_remaining +

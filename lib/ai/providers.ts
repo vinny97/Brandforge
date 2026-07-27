@@ -209,31 +209,46 @@ export class OpenAICreativeImageProvider implements CreativeImageProvider {
   private readonly client = new OpenAI({ apiKey: this.env.OPENAI_API_KEY });
   async generateImage({
     brief,
+    format,
   }: {
     brief: GeneratedCreativeBrief;
     format: string;
     colours: string[];
   }) {
     try {
+      const portrait = format !== "INSTAGRAM_SQUARE";
       const response = await this.client.images.generate({
         model: this.env.OPENAI_IMAGE_MODEL,
         prompt: brief.imagePrompt,
-        size: "1024x1024",
-        response_format: "b64_json",
-      } as never);
+        size: portrait ? "1024x1536" : "1024x1024",
+        quality: "medium",
+        output_format: "png",
+        n: 1,
+      });
       const encoded = response.data?.[0]?.b64_json;
       if (!encoded) throw new Error("Image data was missing");
       return {
         bytes: Buffer.from(encoded, "base64"),
         mimeType: "image/png" as const,
         width: 1024,
-        height: 1024,
+        height: portrait ? 1536 : 1024,
         provider: "openai",
         model: this.env.OPENAI_IMAGE_MODEL,
         metadata: {},
       };
     } catch (error) {
-      console.error("Image generation failed", { error });
+      const providerError = error as {
+        code?: string;
+        status?: number;
+        request_id?: string;
+        message?: string;
+      };
+      console.error("Image generation failed", {
+        code: providerError.code,
+        status: providerError.status,
+        requestId: providerError.request_id,
+        message: providerError.message,
+      });
       throw new ImageGenerationError();
     }
   }
