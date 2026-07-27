@@ -101,7 +101,9 @@ export async function DashboardHero({
       href: "/app/create",
     },
     healthy: {
-      detail: `Everything is running smoothly. Your next post publishes ${formatInTimeZone(nextPost!.scheduled_for!, settings.timezone, { weekday: "long", hour: "2-digit", minute: "2-digit" })}.`,
+      detail: nextPost
+        ? `Everything is running smoothly. Your next post publishes ${formatInTimeZone(nextPost.scheduled_for!, settings.timezone, { weekday: "long", hour: "2-digit", minute: "2-digit" })}.`
+        : "Everything is running smoothly.",
       action: "Open calendar",
       href: "/app/calendar",
     },
