@@ -65,7 +65,7 @@ export function PricingPlans() {
         ))}
       </div>
 
-      <div className="mt-10 grid gap-6 lg:grid-cols-2">
+      <div className="mx-auto mt-8 grid max-w-5xl gap-5 lg:grid-cols-2">
         {(["STARTER", "GROWTH"] as const).map((plan) => {
           const config = PLAN_CONFIG[plan];
           const annual = annualPricePence(plan);
@@ -77,7 +77,7 @@ export function PricingPlans() {
           return (
             <article
               key={plan}
-              className={`relative overflow-hidden rounded-[32px] border p-7 shadow-[0_22px_55px_rgba(51,29,65,.12)] sm:p-9 ${
+              className={`relative overflow-hidden rounded-[26px] border p-6 shadow-[0_16px_36px_rgba(51,29,65,.1)] sm:p-7 ${
                 isGrowth
                   ? "border-[#4d2b6e] bg-[#251b31] text-white"
                   : "border-[#ece4f1] bg-white text-[#251b31]"
@@ -96,7 +96,7 @@ export function PricingPlans() {
                   {isGrowth ? "FOR GROWING TEAMS" : "FOR FOCUSED CREATORS"}
                 </p>
               </div>
-              <h2 className="mt-4 text-3xl font-semibold tracking-tight">
+              <h2 className="mt-3 text-2xl font-semibold tracking-tight">
                 {config.name}
               </h2>
               <p
@@ -105,8 +105,8 @@ export function PricingPlans() {
                 {config.description}
               </p>
 
-              <div className="mt-7 flex items-end gap-2">
-                <span className="text-5xl font-semibold tracking-[-.06em]">
+              <div className="mt-5 flex items-end gap-2">
+                <span className="text-4xl font-semibold tracking-[-.06em]">
                   {isAnnual
                     ? pounds(annual / 12)
                     : pounds(config.monthlyPricePence)}
@@ -119,21 +119,21 @@ export function PricingPlans() {
               </div>
               {isAnnual ? (
                 <p
-                  className={`mt-2 text-sm ${isGrowth ? "text-[#e7c8ff]" : "text-[#82539d]"}`}
+                  className={`mt-1.5 text-xs ${isGrowth ? "text-[#e7c8ff]" : "text-[#82539d]"}`}
                 >
                   {pounds(annual)} billed yearly — save{" "}
                   {pounds(config.monthlyPricePence * 12 - annual)}
                 </p>
               ) : (
                 <p
-                  className={`mt-2 text-sm ${isGrowth ? "text-white/60" : "text-[#857b8d]"}`}
+                  className={`mt-1.5 text-xs ${isGrowth ? "text-white/60" : "text-[#857b8d]"}`}
                 >
                   Switch to annual to save 20% and receive bonus credits.
                 </p>
               )}
 
               <div
-                className={`mt-7 rounded-2xl border p-4 ${isGrowth ? "border-white/15 bg-white/10" : "border-[#eadff0] bg-[#fcf9ff]"}`}
+                className={`mt-5 rounded-xl border px-4 py-3 ${isGrowth ? "border-white/15 bg-white/10" : "border-[#eadff0] bg-[#fcf9ff]"}`}
               >
                 <p
                   className={`text-sm font-bold ${isGrowth ? "text-white" : "text-[#33223f]"}`}
@@ -151,14 +151,14 @@ export function PricingPlans() {
                 )}
               </div>
 
-              <ul className="mt-7 space-y-3">
+              <ul className="mt-5 grid gap-x-4 gap-y-2 sm:grid-cols-2">
                 {planFeatures[plan].map((feature) => (
                   <li
                     key={feature}
-                    className={`flex gap-3 text-sm ${isGrowth ? "text-white/85" : "text-[#554b5d]"}`}
+                    className={`flex gap-2 text-xs leading-5 ${isGrowth ? "text-white/85" : "text-[#554b5d]"}`}
                   >
                     <Check
-                      size={17}
+                      size={15}
                       className={isGrowth ? "text-[#e7c8ff]" : "text-[#985ec0]"}
                       aria-hidden="true"
                     />
@@ -168,7 +168,7 @@ export function PricingPlans() {
               </ul>
               <Link
                 href={`/signup?plan=${plan}&billing=${interval.toLowerCase()}`}
-                className={`mt-9 flex min-h-12 items-center justify-center rounded-xl px-5 text-sm font-bold transition ${
+                className={`mt-6 flex min-h-11 items-center justify-center rounded-xl px-5 text-sm font-bold transition ${
                   isGrowth
                     ? "bg-white text-[#291735] hover:bg-[#f4eaff]"
                     : "bg-[#251b31] text-white hover:bg-[#452658]"
@@ -177,7 +177,7 @@ export function PricingPlans() {
                 Choose {config.name}
               </Link>
               <p
-                className={`mt-3 text-center text-xs ${isGrowth ? "text-white/55" : "text-[#908692]"}`}
+                className={`mt-2 text-center text-[11px] ${isGrowth ? "text-white/55" : "text-[#908692]"}`}
               >
                 Secure checkout · Change or cancel anytime
               </p>

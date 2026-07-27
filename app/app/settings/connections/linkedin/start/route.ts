@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
         .from("social_connections")
         .select("id", { count: "exact", head: true })
         .eq("workspace_id", membership.workspace_id)
-        .in("status", ["PENDING", "ACTIVE"]),
+        .eq("status", "ACTIVE"),
     ]);
   const plan = isPlanKey(subscription?.plan) ? subscription.plan : "FREE";
   if (!canConnectSocialAccount(plan, socialAccountCount ?? 0)) {

@@ -172,39 +172,73 @@ export default async function BillingSettingsPage({
 
       {canManage && (
         <section>
-          <div className="mb-4 flex items-center gap-2">
+          <div className="mb-5 flex items-center gap-2">
             <Sparkles size={18} className="text-[#7b45a0]" />
-            <h2 className="text-xl font-semibold">Choose your plan</h2>
+            <div>
+              <h2 className="text-xl font-semibold">Choose your plan</h2>
+              <p className="mt-0.5 text-sm text-[#716d79]">
+                Save 20% and get a bonus month of credits on annual billing.
+              </p>
+            </div>
           </div>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-5 md:grid-cols-2">
             {(["STARTER", "GROWTH"] as const).map((candidate) => {
               const config = PLAN_CONFIG[candidate];
+              const growth = candidate === "GROWTH";
               return (
                 <article
                   key={candidate}
-                  className={`rounded-2xl border bg-white p-5 ${candidate === "GROWTH" ? "border-[#c99ff0] ring-2 ring-[#ead9fa]" : "border-[#e9e6ef]"}`}
+                  className={`relative overflow-hidden rounded-[26px] border p-6 shadow-[0_14px_30px_rgba(51,29,65,.08)] ${growth ? "border-[#4d2b6e] bg-[#251b31] text-white" : "border-[#ece4f1] bg-white text-[#251b31]"}`}
                 >
+                  {growth && (
+                    <span className="absolute right-0 top-0 rounded-bl-2xl bg-[#d9a8ff] px-3 py-1.5 text-[10px] font-extrabold tracking-wide text-[#291735]">
+                      MOST POPULAR
+                    </span>
+                  )}
+                  <p
+                    className={`text-[10px] font-extrabold tracking-[.16em] ${growth ? "text-[#e7c8ff]" : "text-[#8b5aaa]"}`}
+                  >
+                    {growth ? "FOR GROWING TEAMS" : "FOR FOCUSED CREATORS"}
+                  </p>
                   <div className="flex items-start justify-between">
                     <div>
-                      <h3 className="text-lg font-semibold">{config.name}</h3>
-                      <p className="mt-1 text-sm text-[#716d79]">
-                        {config.priceDisplay}
+                      <h3 className="mt-2 text-2xl font-semibold">
+                        {config.name}
+                      </h3>
+                      <p
+                        className={`mt-1 text-sm ${growth ? "text-white/65" : "text-[#716d79]"}`}
+                      >
+                        {config.monthlyPricePence === 0
+                          ? ""
+                          : `£${(config.monthlyPricePence / 100).toFixed(2)} / month`}
                       </p>
                     </div>
-                    {candidate === "GROWTH" && (
-                      <span className="rounded-full bg-[#f3e9ff] px-2.5 py-1 text-[10px] font-bold uppercase text-[#643986]">
-                        Most popular
-                      </span>
-                    )}
                   </div>
-                  <p className="mt-4 text-sm text-[#716d79]">
+                  <div
+                    className={`mt-5 rounded-xl border px-4 py-3 ${growth ? "border-white/15 bg-white/10" : "border-[#eadff0] bg-[#fcf9ff]"}`}
+                  >
+                    <p className="text-sm font-bold">
+                      {creditsForPlan(candidate, "ANNUAL")} credits per year
+                    </p>
+                    <p
+                      className={`mt-1 text-xs ${growth ? "text-white/65" : "text-[#796c83]"}`}
+                    >
+                      Includes {config.monthlyCredits} bonus credits when billed
+                      annually.
+                    </p>
+                  </div>
+                  <p
+                    className={`mt-4 text-sm ${growth ? "text-white/75" : "text-[#716d79]"}`}
+                  >
                     {config.monthlyCredits} credits each month, or{" "}
                     {creditsForPlan(candidate, "ANNUAL")} credits annually, up
                     to {config.maxBrands}{" "}
                     {config.maxBrands === 1 ? "brand" : "brands"}.
                   </p>
                   {plan === candidate ? (
-                    <p className="mt-5 text-sm font-semibold text-[#643986]">
+                    <p
+                      className={`mt-5 text-sm font-semibold ${growth ? "text-[#e7c8ff]" : "text-[#643986]"}`}
+                    >
                       Current plan
                     </p>
                   ) : (
@@ -229,7 +263,10 @@ export default async function BillingSettingsPage({
                           name="returnTo"
                           value="/app/settings/billing"
                         />
-                        <Button type="submit" className="w-full">
+                        <Button
+                          type="submit"
+                          className={`w-full ${growth ? "bg-white text-[#291735] hover:bg-[#f4eaff]" : ""}`}
+                        >
                           Pay monthly
                         </Button>
                       </form>
@@ -256,7 +293,7 @@ export default async function BillingSettingsPage({
                         <Button
                           type="submit"
                           variant="outline"
-                          className="w-full"
+                          className={`w-full ${growth ? "border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white" : ""}`}
                         >
                           Save 20% annually
                         </Button>
