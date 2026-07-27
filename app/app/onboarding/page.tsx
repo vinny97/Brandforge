@@ -60,7 +60,7 @@ const styles = [
 
 const onboardingSteps = [
   "Business",
-  "Brand Brain",
+  "Brand",
   "Review",
   "First content",
   "Channels",
@@ -257,7 +257,7 @@ export default async function OnboardingPage({
             Let BrandForge learn your business.
           </h1>
           <p className="mx-auto mt-4 max-w-xl leading-7 text-[#6c6962]">
-            Enter two details. We’ll build the Brand Brain and show you the
+            Enter two details. We’ll build your brand profile and show you the
             first content before asking for anything else.
           </p>
           <Card className="mt-8 p-6 text-left sm:p-8">
@@ -288,7 +288,7 @@ export default async function OnboardingPage({
                 />
               </FormField>
               <OnboardingSubmitButton
-                label="Build my Brand Brain"
+                label="Build my brand profile"
                 pendingLabel="Starting your setup…"
               />
             </form>
@@ -315,14 +315,14 @@ export default async function OnboardingPage({
               <Check size={25} />
             </span>
             <p className="mt-5 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
-              Brand Brain built
+              Brand profile ready
             </p>
             <h1 className="mt-2 text-4xl font-semibold tracking-[-.05em]">
               Does this sound like your business?
             </h1>
             <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
               Make any quick corrections. The deeper brand details remain
-              available in Brand settings later.
+              saved in Brand settings for later.
             </p>
           </div>
 
@@ -466,7 +466,7 @@ export default async function OnboardingPage({
 
               <OnboardingSubmitButton
                 label="Approve and create my first posts"
-                pendingLabel="Saving your Brand Brain…"
+                pendingLabel="Saving your brand…"
               />
             </form>
           </Card>

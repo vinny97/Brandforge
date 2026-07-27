@@ -241,7 +241,7 @@ export class WebsiteIntelligenceService {
         notification_type: "WEBSITE_SCAN_COMPLETED",
         title: "Website analysis ready",
         message: `${website.pages.length} pages analysed for review.`,
-        action_url: "/app/brand/website-intelligence",
+        action_url: "/app/brands",
       });
       console.info("Website Intelligence extraction completed", {
         connectionId: connection.id,

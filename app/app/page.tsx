@@ -328,7 +328,7 @@ export default async function AppHome({
         </Card>
       )}
 
-      {opportunityEnabled ? (
+      {false ? (
         <section className="mt-8 rounded-[28px] border border-[#eadfd6] bg-[linear-gradient(135deg,#fffaf7,#f8f1eb)] p-6 shadow-[0_12px_30px_rgba(45,31,23,.05)] sm:p-7">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>

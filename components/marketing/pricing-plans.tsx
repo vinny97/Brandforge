@@ -15,7 +15,7 @@ const planFeatures = {
     "1 brand workspace",
     "100 AI credits every month",
     "5 connected social channels",
-    "Brand Brain and content calendar",
+    "Brand context and content calendar",
     "Create, edit, schedule and publish",
     "Instagram and TikTok publishing",
     "No BrandForge watermark",

@@ -30,26 +30,6 @@ export const appNavigation = [
   },
   { href: "/app/brands", label: "Brand", icon: "brand", section: "business" },
   {
-    href: "/app/brand/brain",
-    label: "Brand Brain",
-    icon: "brain",
-    section: "business",
-  },
-  {
-    href: "/app/brand/business-intelligence",
-    label: "Business Intelligence",
-    icon: "intelligence",
-    section: "business",
-    feature: "brandKnowledgeV2",
-  },
-  {
-    href: "/app/brand/website-intelligence",
-    label: "Website Intelligence",
-    icon: "websiteIntelligence",
-    section: "business",
-    feature: "websiteIntelligenceV1",
-  },
-  {
     href: "/app/settings",
     label: "Integrations & autopilot",
     icon: "settings",

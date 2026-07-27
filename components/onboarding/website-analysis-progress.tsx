@@ -51,7 +51,7 @@ const analysisStages = [
     icon: Palette,
   },
   {
-    label: "Building your Brand Brain",
+    label: "Learning your brand",
     detail: "Turning everything we found into a profile for you to approve.",
     icon: BrainCircuit,
   },

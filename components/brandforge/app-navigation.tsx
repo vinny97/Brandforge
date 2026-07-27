@@ -4,8 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CalendarDays,
-  BrainCircuit,
-  ChartNoAxesCombined,
   FolderOpen,
   Home,
   Lightbulb,
@@ -13,7 +11,6 @@ import {
   Palette,
   PlugZap,
   UsersRound,
-  ScanSearch,
   Zap,
 } from "lucide-react";
 import { appNavigation } from "@/lib/config/product";
@@ -28,9 +25,6 @@ const icons = {
   team: UsersRound,
   ideas: Lightbulb,
   campaigns: Megaphone,
-  brain: BrainCircuit,
-  intelligence: ChartNoAxesCombined,
-  websiteIntelligence: ScanSearch,
 };
 
 function isActive(pathname: string, href: string) {
@@ -45,12 +39,8 @@ function isActive(pathname: string, href: string) {
 
 export function AppNavigation({
   mobile = false,
-  brandKnowledgeV2 = false,
-  websiteIntelligenceV1 = false,
 }: {
   mobile?: boolean;
-  brandKnowledgeV2?: boolean;
-  websiteIntelligenceV1?: boolean;
 }) {
   const pathname = usePathname();
   if (mobile)
@@ -77,14 +67,7 @@ export function AppNavigation({
           </p>
           <div className="grid gap-1">
             {appNavigation
-              .filter(
-                (item) =>
-                  item.section === section &&
-                  (!("feature" in item) ||
-                    (item.feature === "brandKnowledgeV2" && brandKnowledgeV2) ||
-                    (item.feature === "websiteIntelligenceV1" &&
-                      websiteIntelligenceV1)),
-              )
+              .filter((item) => item.section === section)
               .map((item) => {
                 const Icon = icons[item.icon];
                 const active = isActive(pathname, item.href);
