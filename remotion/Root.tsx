@@ -8,6 +8,7 @@ import { ApplicationTour } from "./ApplicationTour";
 import { BrandForgeLaunch } from "./launch/BrandForgeLaunch";
 import { brandForgeLaunchSchema, defaultBrandForgeLaunchProps } from "./launch/schema";
 import { launchTimings } from "./launch/timings";
+import { BrandForgeAutopilotV2 } from "./launch/BrandForgeAutopilotV2";
 import {
   reelDuration,
   reelInputSchema,
@@ -116,6 +117,20 @@ export function RemotionRoot() {
         height={1920}
         schema={brandForgeLaunchSchema}
         defaultProps={defaultBrandForgeLaunchProps}
+      />
+      <Composition
+        id="BrandForgeLaunchV2"
+        component={BrandForgeAutopilotV2}
+        durationInFrames={630}
+        fps={30}
+        width={1080}
+        height={1920}
+        schema={brandForgeLaunchSchema}
+        defaultProps={{
+          ...defaultBrandForgeLaunchProps,
+          headline: "Social media that keeps up with your business.",
+          subheadline: "BrandForge learns what your business sells, notices what is happening around it, and keeps your social channels active with timely content.",
+        }}
       />
       {reelCompositions.map((composition) => (
         <Composition

@@ -2,6 +2,8 @@ export type ChannelPlan = {
   strategy: string;
   examples: string[];
   footer: string;
+  /** Local asset paths relative to public/, created before the video render. */
+  assets?: string[];
 };
 
 export type BrandForgeLaunchProps = {
