@@ -1,6 +1,6 @@
 # Unified Campaigns implementation plan
 
-**Status:** C0 complete; C1 capability registry, C2 Autopilot credit safety, C3 Campaign transitions, C4 campaign-channel foundation, C5 execution-slot foundation, and C6 legacy Autopilot linkage implemented
+**Status:** C0 complete; C1–C6 foundations and C7 Campaign strategy planning implemented
 **Scope:** architecture and delivery plan only. This document does not authorise a schema, product, or behaviour change by itself.
 
 ## 1. Validated audit findings
