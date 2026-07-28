@@ -19,6 +19,7 @@ export const templateCopySchema = z
   })
   .strict();
 export type TemplateCopy = z.infer<typeof templateCopySchema>;
+export type TemplateCopyInput = z.input<typeof templateCopySchema>;
 
 export type CopyFitIssueCode =
   | "COPY_INVALID_SCHEMA"
