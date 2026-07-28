@@ -12,6 +12,7 @@ import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import { SupabaseCreativeRepository } from "@/lib/repositories/supabase";
 import { assertWithinGenerationLimit } from "@/lib/domain/policies";
 import { ensureSocialPostForVersion } from "@/lib/content/post-service";
+import { ensureCampaignSocialPostForVersion } from "@/lib/campaigns/post-service";
 import { BrandService } from "@/lib/brand-knowledge/brand-service";
 import { isBrandKnowledgeV2Enabled } from "@/lib/config/features";
 
@@ -60,6 +61,7 @@ export async function runCreativeGeneration(input: {
   existingJobId?: string;
   editedBrief?: GeneratedCreativeBrief;
   restoreVersionId?: string;
+  campaignExecutionSlotId?: string;
 }) {
   const admin = createSupabaseAdminClient();
   const { data: project, error: projectError } = await admin
@@ -319,14 +321,25 @@ export async function runCreativeGeneration(input: {
       .single();
     if (versionError) throw versionError;
 
-    await ensureSocialPostForVersion({
-      workspaceId: project.workspace_id,
-      projectId: project.id,
-      versionId: createdVersion.id,
-      caption: brief.caption,
-      hashtags: brief.hashtags,
-      userId: input.userId,
-    });
+    if (input.campaignExecutionSlotId) {
+      await ensureCampaignSocialPostForVersion({
+        slotId: input.campaignExecutionSlotId,
+        projectId: project.id,
+        versionId: createdVersion.id,
+        caption: brief.caption,
+        hashtags: brief.hashtags,
+        userId: input.userId,
+      });
+    } else {
+      await ensureSocialPostForVersion({
+        workspaceId: project.workspace_id,
+        projectId: project.id,
+        versionId: createdVersion.id,
+        caption: brief.caption,
+        hashtags: brief.hashtags,
+        userId: input.userId,
+      });
+    }
 
     if (eventType)
       await admin.from("usage_events").insert({
@@ -388,6 +401,16 @@ export async function runCreativeGeneration(input: {
       await admin
         .from("campaign_items")
         .update({ status: "FAILED" })
+        .eq("project_id", project.id);
+    if (input.campaignExecutionSlotId)
+      await admin
+        .from("campaign_execution_slots")
+        .update({
+          status: "FAILED",
+          failure_code:
+            error instanceof Error ? error.name : "GENERATION_FAILED",
+        })
+        .eq("id", input.campaignExecutionSlotId)
         .eq("project_id", project.id);
     if (!input.existingJobId)
       await admin

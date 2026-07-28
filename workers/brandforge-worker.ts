@@ -32,6 +32,7 @@ const creativeJobSchema = z.object({
   ]),
   editedBrief: z.unknown().optional(),
   restoreVersionId: z.string().uuid().optional(),
+  campaignExecutionSlotId: z.string().uuid().optional(),
 });
 const websiteScanJobSchema = z.object({
   connectionId: z.string().uuid(),
@@ -98,6 +99,7 @@ async function processJob(job: ClaimedJob) {
         mode: input.mode,
         editedBrief: input.editedBrief as never,
         restoreVersionId: input.restoreVersionId,
+        campaignExecutionSlotId: input.campaignExecutionSlotId,
         existingJobId: job.id,
       });
     } else if (job.job_type === "WEBSITE_ANALYSIS") {
