@@ -1,0 +1,10 @@
+import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import type { BrandForgeLaunchProps } from "../types";
+import { brand } from "../brand";
+import { BrandBackground } from "../components/BrandBackground";
+import { SafeArea } from "../components/SafeArea";
+
+export function EndCardScene({ companyName, website, headline, subheadline, cta, primaryColor }: Pick<BrandForgeLaunchProps, "companyName" | "website" | "headline" | "subheadline" | "cta" | "primaryColor">) {
+  const frame = useCurrentFrame(); const { fps } = useVideoConfig(); const enter = spring({ frame, fps, config: { damping: 18, stiffness: 90 } }); const fade = interpolate(frame, [0, 14], [0, 1], { extrapolateRight: "clamp" });
+  return <><BrandBackground warm /><SafeArea style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}><div style={{ fontFamily: brand.font, fontSize: 48, letterSpacing: -3, color: brand.ink, fontWeight: 850, opacity: fade }}>{companyName}<span style={{ color: primaryColor }}>.</span></div><h2 style={{ margin: "54px 0 0", maxWidth: 850, fontFamily: brand.font, color: brand.ink, fontSize: 82, lineHeight: .92, letterSpacing: -5, fontWeight: 770, opacity: enter, transform: `translateY(${(1 - enter) * 55}px)` }}>{headline}</h2><p style={{ margin: "34px 0 0", maxWidth: 790, color: brand.muted, fontFamily: brand.font, fontSize: 32, lineHeight: 1.2, fontWeight: 550, opacity: fade }}>{subheadline}</p><div style={{ marginTop: 54, display: "inline-flex", alignSelf: "flex-start", padding: "21px 29px", borderRadius: 17, color: brand.cream, background: primaryColor, fontFamily: brand.font, fontSize: 28, fontWeight: 800, opacity: fade }}>{cta}</div><div style={{ marginTop: 28, color: brand.ink, fontFamily: brand.font, fontSize: 25, fontWeight: 800, opacity: fade }}>{website}</div><div style={{ marginTop: 18, color: brand.muted, fontFamily: brand.font, fontSize: 21, fontWeight: 650, opacity: fade }}>Follow us while we build it.</div></SafeArea></>;
+}

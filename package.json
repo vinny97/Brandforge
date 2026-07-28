@@ -20,6 +20,7 @@
     "remotion:render:founder": "remotion render remotion/index.ts FounderReality out/founder-reality.mp4",
     "remotion:render:features": "remotion render remotion/index.ts ProductFeatures out/product-features.mp4",
     "remotion:render:tour": "remotion render remotion/index.ts ApplicationTour out/brandforge-application-tour.mp4",
+    "remotion:render:launch": "remotion render remotion/index.ts BrandForgeLaunch out/brandforge-launch.mp4 --codec=h264",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern .open-next",
     "typecheck": "tsc --noEmit"
   },

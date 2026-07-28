@@ -5,6 +5,9 @@ import { BrandForgeReel } from "./BrandForgeReel";
 import { FounderReality } from "./FounderReality";
 import { ProductFeatures } from "./ProductFeatures";
 import { ApplicationTour } from "./ApplicationTour";
+import { BrandForgeLaunch } from "./launch/BrandForgeLaunch";
+import { brandForgeLaunchSchema, defaultBrandForgeLaunchProps } from "./launch/schema";
+import { launchTimings } from "./launch/timings";
 import {
   reelDuration,
   reelInputSchema,
@@ -103,6 +106,16 @@ export function RemotionRoot() {
         fps={30}
         width={1920}
         height={1080}
+      />
+      <Composition
+        id="BrandForgeLaunch"
+        component={BrandForgeLaunch}
+        durationInFrames={launchTimings.duration}
+        fps={30}
+        width={1080}
+        height={1920}
+        schema={brandForgeLaunchSchema}
+        defaultProps={defaultBrandForgeLaunchProps}
       />
       {reelCompositions.map((composition) => (
         <Composition
