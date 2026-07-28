@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+
+import { internalTemplateDefinitions } from "@/lib/templates/internal-template-definitions";
+import {
+  qualifiedDefinitions,
+  qualifyTemplateDefinitions,
+} from "@/lib/templates/qualification";
+import { selectTemplate } from "@/lib/templates/selection";
+
+const templates = qualifiedDefinitions(
+  internalTemplateDefinitions,
+  qualifyTemplateDefinitions(internalTemplateDefinitions),
+);
+
+const request = {
+  category: "PRODUCT_SHOWCASE" as const,
+  assetCount: 1,
+  tone: "EDITORIAL" as const,
+  format: "INSTAGRAM_PORTRAIT" as const,
+  platform: "INSTAGRAM" as const,
+};
+
+describe("template selection", () => {
+  it("selects a qualified exact-category template deterministically", () => {
+    const first = selectTemplate(templates, request);
+    const second = selectTemplate([...templates].reverse(), request);
+
+    expect(first.template?.id).toBe("editorial-split");
+    expect(second.template?.id).toBe(first.template?.id);
+  });
+
+  it("avoids recent templates before using a deterministic category fallback", () => {
+    const result = selectTemplate(templates, {
+      ...request,
+      recentTemplateIds: ["editorial-split"],
+    });
+
+    expect(result.template?.id).toBe("product-stage");
+    expect(result.reasonCodes).toContain("RECENT_TEMPLATE_AVOIDED");
+    expect(result.reasonCodes).toContain("CATEGORY_FALLBACK");
+  });
+
+  it("only returns typography-compatible no-image templates when no asset is available", () => {
+    const result = selectTemplate(templates, { ...request, assetCount: 0 });
+
+    expect(result.template?.id).toBe("kinetic-type");
+    expect(result.template?.requirements.supportsNoImage).toBe(true);
+  });
+
+  it("returns a stable reason when no compatible platform exists", () => {
+    const result = selectTemplate(templates, { ...request, platform: "TIKTOK" });
+
+    expect(result.template).toBeNull();
+    expect(result.reasonCodes).toEqual(["NO_TEMPLATE_FOR_PLATFORM"]);
+  });
+});
