@@ -3,7 +3,14 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { listWorkspacePosts } from "@/lib/content/post-query";
 import { formatInTimeZone, nextScheduleSlot } from "@/lib/content/scheduling";
 
-export const AUTOPILOT_PROVIDERS = ["INSTAGRAM", "TIKTOK", "LINKEDIN", "TWITTER", "YOUTUBE", "FACEBOOK"] as const;
+export const AUTOPILOT_PROVIDERS = [
+  "INSTAGRAM",
+  "TIKTOK",
+  "LINKEDIN",
+  "TWITTER",
+  "YOUTUBE",
+  "FACEBOOK",
+] as const;
 export type AutopilotProvider = (typeof AUTOPILOT_PROVIDERS)[number];
 
 export function isAutopilotSchemaUnavailable(error: unknown) {
@@ -46,7 +53,10 @@ export async function getPlanForBrand(brandId: string) {
   if (isAutopilotSchemaUnavailable(error)) return null;
   if (error) throw error;
   if (!plan) return null;
-  const [{ data: platforms, error: platformError }, { data: activity, error: activityError }] = await Promise.all([
+  const [
+    { data: platforms, error: platformError },
+    { data: activity, error: activityError },
+  ] = await Promise.all([
     admin
       .from("autopilot_plan_platforms")
       .select("provider,connection_id,social_connections(status,account_name)")
@@ -69,7 +79,9 @@ export async function getPlanForBrand(brandId: string) {
 export async function getActivePlanForWorkspace(workspaceId: string) {
   const { data, error } = await createSupabaseAdminClient()
     .from("autopilot_plans")
-    .select("id,brand_id,state,posts_per_week,approval_required,timezone,brands(id,name)")
+    .select(
+      "id,brand_id,state,posts_per_week,approval_required,timezone,brands(id,name)",
+    )
     .eq("workspace_id", workspaceId)
     .eq("state", "ACTIVE")
     .order("updated_at", { ascending: false })
@@ -80,18 +92,43 @@ export async function getActivePlanForWorkspace(workspaceId: string) {
   return data;
 }
 
-export async function getPlanHealth(plan: NonNullable<Awaited<ReturnType<typeof getPlanForBrand>>>) {
+export async function getPlanHealth(
+  plan: NonNullable<Awaited<ReturnType<typeof getPlanForBrand>>>,
+) {
   const posts = await listWorkspacePosts(plan.workspace_id);
-  const planPosts = posts.filter((post) => post.brandId === plan.brand_id && post.is_autopilot);
-  const selected = plan.platforms as Array<{ provider: AutopilotProvider; connection_id: string | null; social_connections: { status?: string } | null }>;
-  const disconnected = selected.filter((item) => item.social_connections?.status !== "ACTIVE");
-  const failed = planPosts.filter((post) => post.status === "FAILED" || post.generationStatus === "FAILED");
-  const approvals = planPosts.filter((post) => post.status === "NEEDS_APPROVAL");
-  const scheduled = planPosts.filter((post) => post.scheduled_for && ["NEEDS_APPROVAL", "SCHEDULED", "PUBLISHING"].includes(post.status));
-  const generating = planPosts.some((post) => ["QUEUED", "PROCESSING"].includes(post.generationStatus ?? ""));
-  const nextPublish = scheduled
-    .filter((post) => new Date(post.scheduled_for!).getTime() >= Date.now())
-    .sort((a, b) => new Date(a.scheduled_for!).getTime() - new Date(b.scheduled_for!).getTime())[0] ?? null;
+  const planPosts = posts.filter(
+    (post) => post.brandId === plan.brand_id && post.is_autopilot,
+  );
+  const selected = plan.platforms as Array<{
+    provider: AutopilotProvider;
+    connection_id: string | null;
+    social_connections: { status?: string } | null;
+  }>;
+  const disconnected = selected.filter(
+    (item) => item.social_connections?.status !== "ACTIVE",
+  );
+  const failed = planPosts.filter(
+    (post) => post.status === "FAILED" || post.generationStatus === "FAILED",
+  );
+  const approvals = planPosts.filter(
+    (post) => post.status === "NEEDS_APPROVAL",
+  );
+  const scheduled = planPosts.filter(
+    (post) =>
+      post.scheduled_for &&
+      ["NEEDS_APPROVAL", "SCHEDULED", "PUBLISHING"].includes(post.status),
+  );
+  const generating = planPosts.some((post) =>
+    ["QUEUED", "PROCESSING"].includes(post.generationStatus ?? ""),
+  );
+  const nextPublish =
+    scheduled
+      .filter((post) => new Date(post.scheduled_for!).getTime() >= Date.now())
+      .sort(
+        (a, b) =>
+          new Date(a.scheduled_for!).getTime() -
+          new Date(b.scheduled_for!).getTime(),
+      )[0] ?? null;
   let nextGeneration: Date | null = null;
   if (plan.state === "ACTIVE") {
     try {
@@ -105,7 +142,14 @@ export async function getPlanHealth(plan: NonNullable<Awaited<ReturnType<typeof 
       nextGeneration = null;
     }
   }
-  const status = plan.state === "PAUSED" ? "Paused" : disconnected.length || failed.length || !scheduled.length ? "Needs attention" : generating ? "Preparing" : "Healthy";
+  const status =
+    plan.state === "PAUSED"
+      ? "Paused"
+      : disconnected.length || failed.length || !scheduled.length
+        ? "Needs attention"
+        : generating
+          ? "Preparing"
+          : "Healthy";
   const detail = disconnected.length
     ? `${disconnected.map((item) => providerLabels[item.provider]).join(", ")} needs reconnecting.`
     : failed.length
@@ -113,5 +157,15 @@ export async function getPlanHealth(plan: NonNullable<Awaited<ReturnType<typeof 
       : scheduled.length
         ? `Everything scheduled until ${formatInTimeZone(scheduled[scheduled.length - 1].scheduled_for!, plan.timezone, { weekday: "long" })}.`
         : "We are preparing your first content.";
-  return { status, detail, posts: planPosts, approvals: approvals.length, scheduled: scheduled.length, nextPublish, nextGeneration, disconnected, generating };
+  return {
+    status,
+    detail,
+    posts: planPosts,
+    approvals: approvals.length,
+    scheduled: scheduled.length,
+    nextPublish,
+    nextGeneration,
+    disconnected,
+    generating,
+  };
 }

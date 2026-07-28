@@ -189,38 +189,6 @@ export default function Home() {
 
       <section className="bf-examples" id="examples">
         <div className="marketing-shell">
-          <div className="bf-section-heading bf-heading-centre">
-            <p className="marketing-kicker">A CLOSER LOOK</p>
-            <h2>See the whole workspace in motion.</h2>
-            <p>
-              From brand context to a finished calendar, BrandForge keeps the
-              process simple enough to approve in minutes.
-            </p>
-          </div>
-          <div className="bf-product-tour">
-            <video
-              aria-label="A tour of the BrandForge application and autopilot features"
-              autoPlay
-              controls
-              loop
-              muted
-              playsInline
-              preload="metadata"
-            >
-              <source
-                src="/videos/brandforge-application-tour.mp4"
-                type="video/mp4"
-              />
-            </video>
-          </div>
-          <div className="bf-quality-intro bf-heading-centre">
-            <p className="marketing-kicker">CONTENT THAT FEELS CONSIDERED</p>
-            <h3>Looks like a brand, not a prompt.</h3>
-            <p>
-              Choose a business, then drag the slider to see the difference a
-              clearer visual direction makes.
-            </p>
-          </div>
           <ComparisonShowcase />
         </div>
       </section>

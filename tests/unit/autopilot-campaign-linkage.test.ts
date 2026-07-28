@@ -13,7 +13,9 @@ describe("legacy Autopilot Campaign linkage", () => {
   it("backfills one Campaign and channel representation without removing legacy records", () => {
     expect(migration).toContain("legacy_autopilot_plan_id");
     expect(migration).toContain("add column if not exists campaign_id");
-    expect(migration).toContain("on conflict (campaign_id, provider) do nothing");
+    expect(migration).toContain(
+      "on conflict (campaign_id, provider) do nothing",
+    );
     expect(migration).toContain("where c.legacy_autopilot_plan_id = p.id");
   });
 

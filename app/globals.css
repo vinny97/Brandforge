@@ -2301,7 +2301,7 @@ select {
 .bf-examples {
   background: #11120f;
   color: #fff;
-  padding-top: clamp(4rem, 7vw, 6.5rem);
+  padding: clamp(4rem, 6vw, 5.5rem) 0;
 }
 
 .bf-examples .bf-section-heading {
@@ -2375,7 +2375,7 @@ select {
 }
 
 .bf-comparison-wrap {
-  margin-top: clamp(3.75rem, 7vw, 6.5rem);
+  margin-top: 0;
 }
 
 .bf-quality-intro {
@@ -2400,10 +2400,10 @@ select {
 
 .bf-example-tabs {
   display: flex;
-  overflow-x: auto;
-  justify-content: center;
+  flex-wrap: wrap;
+  justify-content: flex-start;
   gap: 0.45rem;
-  padding-bottom: 0.65rem;
+  margin-top: 1.1rem;
   scrollbar-width: none;
 }
 
@@ -2417,9 +2417,9 @@ select {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.04);
   color: #aaa99f;
-  font-size: 0.76rem;
+  font-size: 0.68rem;
   font-weight: 800;
-  padding: 0.72rem 1rem;
+  padding: 0.58rem 0.8rem;
 }
 
 .bf-example-tabs button[aria-selected="true"] {
@@ -2430,14 +2430,16 @@ select {
 
 .bf-proof-grid {
   display: grid;
-  max-width: 1050px;
-  align-items: center;
-  grid-template-columns: minmax(360px, 0.9fr) minmax(360px, 0.78fr);
-  gap: clamp(2rem, 6vw, 5rem);
-  margin: 2rem auto 0;
+  max-width: 980px;
+  align-items: start;
+  grid-template-columns: minmax(300px, 430px) minmax(390px, 1fr);
+  gap: clamp(2rem, 5vw, 4rem);
+  margin: 0 auto;
 }
 
 .bf-instagram-card {
+  width: min(100%, 430px);
+  justify-self: end;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 22px;
@@ -2448,10 +2450,10 @@ select {
 
 .bf-ig-header {
   display: flex;
-  min-height: 66px;
+  min-height: 54px;
   align-items: center;
   gap: 0.65rem;
-  padding: 0.75rem 1rem;
+  padding: 0.6rem 0.85rem;
 }
 
 .bf-ig-header > span:last-child {
@@ -2460,8 +2462,8 @@ select {
 
 .bf-ig-avatar {
   display: grid;
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   place-items: center;
   border: 2px solid #f16d51;
   border-radius: 50%;
@@ -2476,12 +2478,12 @@ select {
 }
 
 .bf-ig-header strong {
-  font-size: 0.76rem;
+  font-size: 0.7rem;
 }
 
 .bf-ig-header small {
   color: #77746d;
-  font-size: 0.64rem;
+  font-size: 0.58rem;
 }
 
 .bf-slider {
@@ -2541,8 +2543,8 @@ select {
   top: 50%;
   left: 50%;
   display: grid;
-  width: 46px;
-  height: 46px;
+  width: 38px;
+  height: 38px;
   place-items: center;
   border: 3px solid #fff;
   border-radius: 50%;
@@ -2557,24 +2559,24 @@ select {
 .bf-image-label {
   position: absolute;
   z-index: 3;
-  top: 0.9rem;
+  top: 0.7rem;
   border-radius: 999px;
   background: rgba(15, 16, 14, 0.76);
   backdrop-filter: blur(10px);
   color: #fff;
-  font-size: 0.63rem;
+  font-size: 0.56rem;
   font-weight: 850;
   letter-spacing: 0.08em;
-  padding: 0.45rem 0.62rem;
+  padding: 0.36rem 0.5rem;
   text-transform: uppercase;
 }
 
 .bf-label-before {
-  left: 0.9rem;
+  left: 0.7rem;
 }
 
 .bf-label-after {
-  right: 0.9rem;
+  right: 0.7rem;
   background: rgba(255, 92, 53, 0.9);
 }
 
@@ -2582,7 +2584,7 @@ select {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.85rem 1rem 0.55rem;
+  padding: 0.65rem 0.85rem 0.4rem;
 }
 
 .bf-ig-actions > div {
@@ -2591,30 +2593,24 @@ select {
 }
 
 .bf-ig-actions svg {
-  width: 20px;
-  height: 20px;
+  width: 17px;
+  height: 17px;
 }
 
 .bf-ig-caption {
-  min-height: 64px;
-  padding: 0 1rem 1rem;
-  font-size: 0.7rem;
+  min-height: 48px;
+  padding: 0 0.85rem 0.75rem;
+  font-size: 0.62rem;
   line-height: 1.45;
 }
 
 .bf-proof-panel h3 {
-  max-width: 460px;
-  margin-top: 0.7rem;
-  font-size: clamp(2.5rem, 4.4vw, 4.5rem);
+  max-width: 420px;
+  margin-top: 0.55rem;
+  font-size: clamp(2rem, 3vw, 3rem);
   font-weight: 700;
   letter-spacing: -0.06em;
   line-height: 0.98;
-}
-
-.bf-proof-panel > p:not(.bf-proof-eyebrow) {
-  margin-top: 1.2rem;
-  color: #a8a79e;
-  line-height: 1.7;
 }
 
 .bf-proof-eyebrow {
@@ -2630,11 +2626,11 @@ select {
   border: 1px solid rgba(255, 255, 255, 0.13);
   border-radius: 18px;
   grid-template-columns: 1fr 1fr;
-  margin-top: 1.8rem;
+  margin-top: 1rem;
 }
 
 .bf-metric-compare > div {
-  padding: 1rem;
+  padding: 0.85rem;
 }
 
 .bf-metric-after {
@@ -2643,7 +2639,7 @@ select {
 
 .bf-metric-compare > div > span {
   display: block;
-  margin-bottom: 0.7rem;
+  margin-bottom: 0.45rem;
   color: #8e8d84;
   font-size: 0.61rem;
   font-weight: 800;
@@ -2657,7 +2653,7 @@ select {
   grid-template-columns: 24px 1fr auto;
   gap: 0.35rem;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 0.65rem 0;
+  padding: 0.48rem 0;
 }
 
 .bf-metric span {
@@ -2686,7 +2682,7 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  margin-top: 1.3rem;
+  margin-top: 1rem;
   color: #fff;
   font-size: 0.74rem;
   font-weight: 800;

@@ -80,27 +80,6 @@ export function ComparisonShowcase() {
 
   return (
     <div className="bf-comparison-wrap">
-      <div
-        className="bf-example-tabs"
-        role="tablist"
-        aria-label="Business type"
-      >
-        {examples.map((example) => (
-          <button
-            key={example.id}
-            type="button"
-            role="tab"
-            aria-selected={active.id === example.id}
-            onClick={() => {
-              setActiveId(example.id);
-              setPosition(58);
-            }}
-          >
-            {example.label}
-          </button>
-        ))}
-      </div>
-
       <div className="bf-proof-grid">
         <div className="bf-instagram-card">
           <div className="bf-ig-header">
@@ -157,12 +136,29 @@ export function ComparisonShowcase() {
         </div>
 
         <div className="bf-proof-panel">
-          <p className="bf-proof-eyebrow">ONE POST. A CLEARER BRAND.</p>
-          <h3>Less noise. More reasons to stop.</h3>
-          <p>
-            BrandForge learns the visual signals that make your business feel
-            credible, then turns them into social posts that look considered.
-          </p>
+          <p className="bf-proof-eyebrow">PERFORMANCE ANALYTICS</p>
+          <h3>See the difference clearer content can make.</h3>
+
+          <div
+            className="bf-example-tabs"
+            role="tablist"
+            aria-label="Business type"
+          >
+            {examples.map((example) => (
+              <button
+                key={example.id}
+                type="button"
+                role="tab"
+                aria-selected={active.id === example.id}
+                onClick={() => {
+                  setActiveId(example.id);
+                  setPosition(58);
+                }}
+              >
+                {example.label}
+              </button>
+            ))}
+          </div>
 
           <div className="bf-metric-compare">
             <div>
