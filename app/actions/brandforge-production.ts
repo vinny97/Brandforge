@@ -18,6 +18,10 @@ import {
   serializeBrandKnowledgeForPrompt,
 } from "@/lib/brand-knowledge/brand-service";
 import { isBrandKnowledgeV2Enabled } from "@/lib/config/features";
+import {
+  transitionCampaign,
+  transitionCampaignItem,
+} from "@/lib/campaigns/transitions";
 
 const campaignInputSchema = z.object({
   name: z.string().min(2).max(160),
@@ -192,7 +196,7 @@ export async function createCampaign(formData: FormData) {
       start_date: parsed.startDate,
       end_date: parsed.endDate,
       platforms: parsed.platforms.map((platform) => platform.toUpperCase()),
-      status: "PLANNING",
+      status: transitionCampaign("DRAFT", "PLANNING"),
       created_by_user_id: context.user.id,
     })
     .select("id")
@@ -241,12 +245,15 @@ export async function createCampaign(formData: FormData) {
     );
     await context.database
       .from("campaigns")
-      .update({ strategy: plan.data, status: "REVIEW" })
+      .update({
+        strategy: plan.data,
+        status: transitionCampaign("PLANNING", "REVIEW"),
+      })
       .eq("id", campaign.id);
   } catch (planningError) {
     await context.database
       .from("campaigns")
-      .update({ status: "FAILED" })
+      .update({ status: transitionCampaign("PLANNING", "FAILED") })
       .eq("id", campaign.id);
     throw planningError;
   }
@@ -342,7 +349,10 @@ export async function generateCampaignItem(itemId: string) {
   }
   await context.database
     .from("campaign_items")
-    .update({ project_id: project.id, status: "GENERATING" })
+    .update({
+      project_id: project.id,
+      status: transitionCampaignItem("PLANNED", "GENERATING"),
+    })
     .eq("id", item.id);
   redirect(`/app/projects/${project.id}`);
 }
