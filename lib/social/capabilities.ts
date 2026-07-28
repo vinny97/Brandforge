@@ -50,12 +50,23 @@ const draftPlanningCapability = (format: CampaignFormat): FormatCapability => ({
   allowsAutopilot: false,
 });
 
+const lightweightMotionCapability: FormatCapability = {
+  format: "LIGHTWEIGHT_MOTION_VIDEO",
+  canPlan: true,
+  canGenerate: false,
+  canSchedule: false,
+  canPublish: false,
+  requiresUserMedia: false,
+  requiresApproval: true,
+  allowsAutopilot: false,
+};
+
 const campaignCapabilityRegistry: Readonly<
   Partial<
     Record<SocialProvider, Partial<Record<CampaignFormat, FormatCapability>>>
   >
 > = {
-  INSTAGRAM: { IMAGE: staticImageCapability },
+  INSTAGRAM: { IMAGE: staticImageCapability, LIGHTWEIGHT_MOTION_VIDEO: lightweightMotionCapability },
   FACEBOOK: { IMAGE: staticImageCapability },
   LINKEDIN: {
     TEXT: draftPlanningCapability("TEXT"),
