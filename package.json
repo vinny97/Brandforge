@@ -31,6 +31,7 @@
     "@remotion/bundler": "4.0.496",
     "@remotion/player": "4.0.496",
     "@remotion/renderer": "4.0.496",
+    "@runwayml/sdk": "^4.13.0",
     "@supabase/ssr": "^0.12.3",
     "@supabase/supabase-js": "^2.110.8",
     "cheerio": "^1.0.0",
