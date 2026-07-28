@@ -177,7 +177,9 @@ export async function publishDueSocialPosts(limit = 10) {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from("social_posts")
-    .select("id,metadata,social_connections(provider)")
+    .select(
+      "id,metadata,campaign_id,campaign_channel_id,social_connections(provider),campaigns(status),campaign_channels(status)",
+    )
     .eq("status", "SCHEDULED")
     .lte("scheduled_for", new Date().toISOString())
     .order("scheduled_for", { ascending: true })
@@ -189,6 +191,17 @@ export async function publishDueSocialPosts(limit = 10) {
     const connection = relationOne(post.social_connections) as
       | { provider?: string }
       | null;
+    const campaign = relationOne(post.campaigns) as { status?: string } | null;
+    const channel = relationOne(post.campaign_channels) as {
+      status?: string;
+    } | null;
+    if (
+      post.campaign_id &&
+      (campaign?.status !== "ACTIVE" || channel?.status !== "ACTIVE")
+    ) {
+      results.push({ id: post.id, status: "paused" });
+      continue;
+    }
     if (connection?.provider && connection.provider !== "INSTAGRAM") {
       results.push({ id: post.id, status: "awaiting_platform_publisher" });
       continue;

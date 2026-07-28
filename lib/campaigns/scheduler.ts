@@ -282,18 +282,27 @@ async function scheduleCampaign(input: {
   return { campaignId: input.campaign.id, created, skipped, blocked };
 }
 
-export async function scheduleActiveCampaigns(now = new Date()) {
+export async function scheduleActiveCampaigns(
+  now = new Date(),
+  campaignId?: string,
+) {
   const admin = createSupabaseAdminClient();
   const [
     { data: campaigns, error: campaignError },
     { data: workspaces, error: workspaceError },
   ] = await Promise.all([
-    admin
+    (campaignId
+      ? admin
+          .from("campaigns")
+          .select("id,workspace_id,brand_id,scheduling_priority")
+          .eq("status", "ACTIVE")
+          .eq("id", campaignId)
+      : admin
       .from("campaigns")
       .select("id,workspace_id,brand_id,scheduling_priority")
       .eq("status", "ACTIVE")
       .order("scheduling_priority", { ascending: false })
-      .order("updated_at", { ascending: true }),
+      .order("updated_at", { ascending: true })),
     admin.from("workspaces").select("id,default_timezone"),
   ]);
   if (campaignError) throw campaignError;
@@ -382,4 +391,10 @@ export async function scheduleActiveCampaigns(now = new Date()) {
     }
   }
   return results;
+}
+
+/** Rechecks and replenishes one active Campaign after a lifecycle change. */
+export async function scheduleCampaignById(campaignId: string, now = new Date()) {
+  const [result] = await scheduleActiveCampaigns(now, campaignId);
+  return result ?? null;
 }

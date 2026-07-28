@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { generateCampaignItem } from "@/app/actions/brandforge-production";
+import {
+  pauseCampaign,
+  pauseCampaignChannel,
+  resumeCampaign,
+  resumeCampaignChannel,
+} from "@/app/actions/campaign-lifecycle";
 import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,7 +20,7 @@ export default async function CampaignPage({
 }) {
   const context = await getBrandForgePageContext();
   const { campaignId } = await params;
-  const [{ data: campaign }, { data: items }] = await Promise.all([
+  const [{ data: campaign }, { data: items }, { data: channels }] = await Promise.all([
     context.database
       .from("campaigns")
       .select("*")
@@ -26,6 +32,11 @@ export default async function CampaignPage({
       .select("*")
       .eq("campaign_id", campaignId)
       .order("sequence_number"),
+    context.database
+      .from("campaign_channels")
+      .select("id,provider,status,effective_publishing_mode,capability_reason")
+      .eq("campaign_id", campaignId)
+      .order("provider"),
   ]);
   if (!campaign) notFound();
   const previewItems = (items ?? [])
@@ -48,10 +59,75 @@ export default async function CampaignPage({
           </h1>
           <p className="mt-3 max-w-2xl text-[#6c6962]">{campaign.objective}</p>
         </div>
-        <span className="rounded-full bg-[#f1efe9] px-4 py-2 text-xs font-bold">
-          {items?.length ?? 0} pieces
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full bg-[#f1efe9] px-4 py-2 text-xs font-bold">
+            {items?.length ?? 0} pieces
+          </span>
+          {campaign.status === "ACTIVE" && (
+            <form action={pauseCampaign.bind(null, campaign.id)}>
+              <Button type="submit" size="sm" variant="outline">
+                Pause campaign
+              </Button>
+            </form>
+          )}
+          {campaign.status === "PAUSED" && (
+            <form action={resumeCampaign.bind(null, campaign.id)}>
+              <Button type="submit" size="sm">
+                Resume campaign
+              </Button>
+            </form>
+          )}
+        </div>
       </div>
+      {(channels ?? []).length > 0 && (
+        <Card className="mt-7 p-5">
+          <h2 className="text-lg font-semibold">Channels</h2>
+          <p className="mt-1 text-sm text-[#6c6962]">
+            Pausing a channel retains its scheduled posts but stops new planning and automatic publishing for that platform.
+          </p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {channels?.map((channel) => (
+              <div
+                key={channel.id}
+                className="flex items-center justify-between gap-3 rounded-xl border border-[#e5e2da] p-4"
+              >
+                <div>
+                  <p className="font-semibold">
+                    {channel.provider === "TWITTER" ? "X" : channel.provider}
+                  </p>
+                  <p className="mt-1 text-xs text-[#77736b]">
+                    {channel.status.toLowerCase()} · {channel.effective_publishing_mode.toLowerCase()}
+                  </p>
+                </div>
+                {campaign.status === "ACTIVE" && channel.status === "ACTIVE" && (
+                  <form
+                    action={pauseCampaignChannel.bind(null, {
+                      campaignId: campaign.id,
+                      campaignChannelId: channel.id,
+                    })}
+                  >
+                    <Button type="submit" size="sm" variant="outline">
+                      Pause
+                    </Button>
+                  </form>
+                )}
+                {campaign.status === "ACTIVE" && channel.status === "PAUSED" && (
+                  <form
+                    action={resumeCampaignChannel.bind(null, {
+                      campaignId: campaign.id,
+                      campaignChannelId: channel.id,
+                    })}
+                  >
+                    <Button type="submit" size="sm">
+                      Resume
+                    </Button>
+                  </form>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
       {previewItems.length ? (
         <div className="mt-8">
           <CampaignPreview
