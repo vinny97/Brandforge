@@ -242,11 +242,11 @@ export class OpenAICreativeImageProvider implements CreativeImageProvider {
     colours: string[];
   }) {
     try {
-      const portrait = format !== "INSTAGRAM_SQUARE";
+      const portrait = format !== "INSTAGRAM_SQUARE" && format !== "FACEBOOK_LANDSCAPE";
       const response = await this.client.images.generate({
         model: this.env.OPENAI_IMAGE_MODEL,
         prompt: brief.imagePrompt,
-        size: portrait ? "1024x1536" : "1024x1024",
+        size: format === "FACEBOOK_LANDSCAPE" ? "1536x1024" : portrait ? "1024x1536" : "1024x1024",
         quality: "medium",
         output_format: "png",
         n: 1,

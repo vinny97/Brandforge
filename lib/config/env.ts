@@ -51,6 +51,10 @@ const serverEnvironmentSchema = z.object({
     .string()
     .regex(/^ac_[A-Za-z0-9_-]+$/)
     .optional(),
+  COMPOSIO_FACEBOOK_AUTH_CONFIG_ID: z
+    .string()
+    .regex(/^ac_[A-Za-z0-9_-]+$/)
+    .optional(),
   CRON_SECRET: z.string().min(20).optional(),
   SUPABASE_ASSET_BUCKET: z.string().default("brandforge-assets"),
   AI_MOCK_MODE: z.enum(["true", "false"]).default("false"),

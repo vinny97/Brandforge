@@ -41,6 +41,8 @@ services:
         value: ac_yAkyUjh3O7uX
       - key: COMPOSIO_LINKEDIN_AUTH_CONFIG_ID
         value: ac_iFDiVuklXXrE
+      - key: COMPOSIO_FACEBOOK_AUTH_CONFIG_ID
+        value: ac_A0MUo9ql8CaH
       - key: SUPABASE_ASSET_BUCKET
         value: brandforge-assets
       - key: JOB_WORKER_ID

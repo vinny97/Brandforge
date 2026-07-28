@@ -3,7 +3,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { nextScheduleSlot } from "@/lib/content/scheduling";
 import { scheduleDaysForFrequency } from "@/lib/content/post-service";
 
-const providers = ["INSTAGRAM", "TIKTOK", "LINKEDIN", "TWITTER", "YOUTUBE"] as const;
+const providers = ["INSTAGRAM", "TIKTOK", "LINKEDIN", "TWITTER", "YOUTUBE", "FACEBOOK"] as const;
 type Provider = (typeof providers)[number];
 
 type AutopilotPlan = {
@@ -47,11 +47,13 @@ async function recordActivity(
 }
 
 function formatFor(provider: Provider) {
+  if (provider === "FACEBOOK") return "FACEBOOK_LANDSCAPE";
   if (provider === "TIKTOK" || provider === "YOUTUBE") return "INSTAGRAM_STORY";
   return "INSTAGRAM_PORTRAIT";
 }
 
 function providerLabel(provider: Provider) {
+  if (provider === "FACEBOOK") return "Facebook";
   return provider === "TWITTER" ? "X" : provider[0] + provider.slice(1).toLowerCase();
 }
 

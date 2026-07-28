@@ -3,7 +3,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { listWorkspacePosts } from "@/lib/content/post-query";
 import { formatInTimeZone, nextScheduleSlot } from "@/lib/content/scheduling";
 
-export const AUTOPILOT_PROVIDERS = ["INSTAGRAM", "TIKTOK", "LINKEDIN", "TWITTER", "YOUTUBE"] as const;
+export const AUTOPILOT_PROVIDERS = ["INSTAGRAM", "TIKTOK", "LINKEDIN", "TWITTER", "YOUTUBE", "FACEBOOK"] as const;
 export type AutopilotProvider = (typeof AUTOPILOT_PROVIDERS)[number];
 
 export function isAutopilotSchemaUnavailable(error: unknown) {
@@ -21,6 +21,7 @@ export const providerLabels: Record<AutopilotProvider, string> = {
   LINKEDIN: "LinkedIn",
   TWITTER: "X",
   YOUTUBE: "YouTube",
+  FACEBOOK: "Facebook",
 };
 
 export async function getPlanForBrand(brandId: string) {

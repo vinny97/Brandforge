@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, ChevronLeft, Zap } from "lucide-react";
 import { FaLinkedinIn } from "react-icons/fa6";
-import { SiInstagram, SiTiktok, SiX, SiYoutube } from "react-icons/si";
+import { SiFacebook, SiInstagram, SiTiktok, SiX, SiYoutube } from "react-icons/si";
 import { requireUser } from "@/lib/auth/require-user";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -18,6 +18,7 @@ const channels: Array<{ provider: AutopilotProvider; slug: string; Icon: typeof 
   { provider: "LINKEDIN", slug: "linkedin", Icon: FaLinkedinIn },
   { provider: "TWITTER", slug: "twitter", Icon: SiX },
   { provider: "YOUTUBE", slug: "youtube", Icon: SiYoutube },
+  { provider: "FACEBOOK", slug: "facebook", Icon: SiFacebook },
 ];
 
 function stepNumber(value: string | undefined) {

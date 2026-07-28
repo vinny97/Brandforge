@@ -10,7 +10,7 @@ import {
   Zap,
 } from "lucide-react";
 import { FaLinkedinIn } from "react-icons/fa6";
-import { SiInstagram, SiTiktok, SiX, SiYoutube } from "react-icons/si";
+import { SiFacebook, SiInstagram, SiTiktok, SiX, SiYoutube } from "react-icons/si";
 import { requireUser } from "@/lib/auth/require-user";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -108,6 +108,14 @@ const channelOptions = [
     detail: "Professional posts and company content",
     Icon: FaLinkedinIn,
   },
+  {
+    provider: "FACEBOOK",
+    slug: "facebook",
+    query: "facebook",
+    label: "Facebook",
+    detail: "Page posts and account connection",
+    Icon: SiFacebook,
+  },
 ] as const;
 
 function stepIndex(step: string) {
@@ -148,6 +156,7 @@ export default async function OnboardingPage({
     twitter?: string;
     youtube?: string;
     linkedin?: string;
+    facebook?: string;
   }>;
 }) {
   const user = await requireUser();
@@ -187,6 +196,7 @@ export default async function OnboardingPage({
           "TWITTER",
           "YOUTUBE",
           "LINKEDIN",
+          "FACEBOOK",
         ])
         .order("updated_at", { ascending: false });
       if (connectionResult.error) throw connectionResult.error;

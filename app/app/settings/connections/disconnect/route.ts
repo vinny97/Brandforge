@@ -16,6 +16,7 @@ const providerMap: Record<string, DisconnectableSocialProvider> = {
   TWITTER: "twitter",
   YOUTUBE: "youtube",
   LINKEDIN: "linkedin",
+  FACEBOOK: "facebook",
 };
 
 export async function POST(request: NextRequest) {

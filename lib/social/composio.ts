@@ -12,7 +12,8 @@ type ComposioSocialProvider =
   | "tiktok"
   | "twitter"
   | "youtube"
-  | "linkedin";
+  | "linkedin"
+  | "facebook";
 
 export type DisconnectableSocialProvider = ComposioSocialProvider;
 
@@ -22,6 +23,7 @@ const providerLabels: Record<ComposioSocialProvider, string> = {
   twitter: "X / Twitter",
   youtube: "YouTube",
   linkedin: "LinkedIn",
+  facebook: "Facebook",
 };
 
 /**
@@ -41,6 +43,7 @@ function createComposioClient(provider: ComposioSocialProvider) {
     twitter: env.COMPOSIO_TWITTER_AUTH_CONFIG_ID,
     youtube: env.COMPOSIO_YOUTUBE_AUTH_CONFIG_ID,
     linkedin: env.COMPOSIO_LINKEDIN_AUTH_CONFIG_ID,
+    facebook: env.COMPOSIO_FACEBOOK_AUTH_CONFIG_ID,
   }[provider];
   if (
     env.COMPOSIO_PROJECT_ID !== BRANDFORGE_COMPOSIO_PROJECT_ID ||
@@ -364,5 +367,19 @@ export class ComposioSocialConnectionService implements SocialConnectionService 
     connectedAccountId: string;
   }) {
     return verifyBasicConnection("linkedin", input.connectedAccountId);
+  }
+
+  createFacebookConnectionLink(input: {
+    workspaceId: string;
+    callbackUrl: string;
+  }) {
+    return createBasicConnectionLink("facebook", input);
+  }
+
+  verifyFacebookConnection(input: {
+    workspaceId: string;
+    connectedAccountId: string;
+  }) {
+    return verifyBasicConnection("facebook", input.connectedAccountId);
   }
 }

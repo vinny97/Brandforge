@@ -18,6 +18,7 @@ export const outputFormats = [
   "INSTAGRAM_SQUARE",
   "INSTAGRAM_PORTRAIT",
   "INSTAGRAM_STORY",
+  "FACEBOOK_LANDSCAPE",
 ] as const;
 export type OutputFormat = (typeof outputFormats)[number];
 
@@ -28,6 +29,7 @@ export const outputDimensions: Record<
   INSTAGRAM_SQUARE: { width: 1080, height: 1080 },
   INSTAGRAM_PORTRAIT: { width: 1080, height: 1350 },
   INSTAGRAM_STORY: { width: 1080, height: 1920 },
+  FACEBOOK_LANDSCAPE: { width: 1200, height: 630 },
 };
 
 export const templateKeys = [

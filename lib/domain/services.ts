@@ -107,7 +107,7 @@ export interface StaticCreativeRenderer {
     brand: Brand;
     brief: GeneratedCreativeBrief;
     sourceImage: Buffer;
-    outputFormat: "INSTAGRAM_SQUARE" | "INSTAGRAM_PORTRAIT" | "INSTAGRAM_STORY";
+    outputFormat: "INSTAGRAM_SQUARE" | "INSTAGRAM_PORTRAIT" | "INSTAGRAM_STORY" | "FACEBOOK_LANDSCAPE";
     logo?: Buffer;
     options?: {
       templateKey?: string;
@@ -176,6 +176,19 @@ export interface SocialConnectionService {
     callbackUrl: string;
   }): Promise<{ connectedAccountId: string; redirectUrl: string }>;
   verifyLinkedInConnection(input: {
+    workspaceId: string;
+    connectedAccountId: string;
+  }): Promise<{
+    status: "ACTIVE" | "PENDING" | "FAILED" | "EXPIRED" | "DISABLED";
+    accountExternalId?: string;
+    accountName?: string;
+    metadata?: Record<string, unknown>;
+  }>;
+  createFacebookConnectionLink(input: {
+    workspaceId: string;
+    callbackUrl: string;
+  }): Promise<{ connectedAccountId: string; redirectUrl: string }>;
+  verifyFacebookConnection(input: {
     workspaceId: string;
     connectedAccountId: string;
   }): Promise<{

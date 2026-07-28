@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Camera, CheckCircle2, LockKeyhole, Music2 } from "lucide-react";
 import { FaLinkedinIn } from "react-icons/fa6";
-import { SiX, SiYoutube } from "react-icons/si";
+import { SiFacebook, SiX, SiYoutube } from "react-icons/si";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -39,6 +39,7 @@ export default async function SettingsPage({
     twitter?: string;
     youtube?: string;
     linkedin?: string;
+    facebook?: string;
     disconnected?: string;
     disconnect?: string;
   }>;
@@ -57,6 +58,7 @@ export default async function SettingsPage({
           "TWITTER",
           "YOUTUBE",
           "LINKEDIN",
+          "FACEBOOK",
         ])
         .order("updated_at", { ascending: false })
     : { data: [] };
@@ -70,6 +72,7 @@ export default async function SettingsPage({
   const activeTwitter = activeConnection("TWITTER");
   const activeYouTube = activeConnection("YOUTUBE");
   const activeLinkedIn = activeConnection("LINKEDIN");
+  const activeFacebook = activeConnection("FACEBOOK");
 
   return (
     <div className="max-w-4xl">
@@ -236,6 +239,21 @@ export default async function SettingsPage({
           LinkedIn is connected and verified.
         </p>
       )}
+      {params.facebook === "failed" && (
+        <p role="alert" className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]">
+          Facebook could not be verified. Please try connecting the Page again.
+        </p>
+      )}
+      {params.facebook === "configuration" && (
+        <p role="alert" className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]">
+          Facebook needs its Composio auth configuration before accounts can be connected.
+        </p>
+      )}
+      {params.facebook === "active" && (
+        <p role="status" className="mt-4 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]">
+          Facebook is connected and verified.
+        </p>
+      )}
       <Card className="mt-5 p-6">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
@@ -278,6 +296,37 @@ export default async function SettingsPage({
             tokens. The MVP publishes content only; it does not read or manage
             Instagram comments or direct messages.
           </p>
+        </div>
+      </Card>
+      <Card className="mt-5 p-6">
+        <div className="flex flex-wrap items-center justify-between gap-5">
+          <div className="flex items-center gap-4">
+            <span className="grid size-12 place-items-center rounded-2xl bg-[#1877f2] text-white">
+              <SiFacebook />
+            </span>
+            <div>
+              <h3 className="font-semibold">Facebook</h3>
+              <p className="mt-1 text-sm text-[#77736b]">
+                {activeFacebook
+                  ? activeFacebook.account_name || "Connected Facebook account"
+                  : "Connect a Facebook Page securely"}
+              </p>
+            </div>
+          </div>
+          {activeFacebook ? (
+            <div className="flex items-center gap-3">
+              <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">Connected</span>
+              <DisconnectButton workspaceId={membership!.workspace_id} connectionId={activeFacebook.id} />
+            </div>
+          ) : (
+            <form action="/app/settings/connections/facebook/start" method="post">
+              <Button type="submit">Connect Facebook</Button>
+            </form>
+          )}
+        </div>
+        <div className="mt-5 flex items-start gap-3 border-t border-[#e5e2da] pt-5 text-xs leading-5 text-[#77736b]">
+          <LockKeyhole className="mt-0.5 shrink-0" size={15} />
+          <p>Facebook authorization is hosted by Composio. BrandForge stores the connection identifier and status only; automatic publishing remains unavailable until its publish integration is enabled.</p>
         </div>
       </Card>
       <Card className="mt-5 p-6">
