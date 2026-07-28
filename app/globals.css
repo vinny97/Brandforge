@@ -2153,6 +2153,97 @@ select {
   font-size: 0.6rem;
 }
 
+.bf-autopilot-reel {
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 82% 16%, rgba(255, 92, 53, 0.16), transparent 24rem),
+    #171816;
+  color: #f7f5ef;
+  padding: clamp(5rem, 9vw, 8rem) 0;
+}
+
+.bf-autopilot-reel-grid {
+  display: grid;
+  max-width: 1040px;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 390px);
+  gap: clamp(2.5rem, 8vw, 7rem);
+}
+
+.bf-autopilot-reel-copy {
+  max-width: 560px;
+}
+
+.bf-autopilot-reel-copy h2 {
+  margin-top: 0.8rem;
+  font-size: clamp(2.75rem, 4.6vw, 4.7rem);
+  font-weight: 710;
+  letter-spacing: -0.065em;
+  line-height: 0.97;
+}
+
+.bf-autopilot-reel-copy > p:not(.marketing-kicker) {
+  max-width: 510px;
+  margin-top: 1.25rem;
+  color: #b6b6ad;
+  font-size: 1.04rem;
+  line-height: 1.65;
+}
+
+.bf-autopilot-reel-copy ul {
+  display: grid;
+  gap: 0.7rem;
+  margin-top: 1.6rem;
+}
+
+.bf-autopilot-reel-copy li {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: #f7f5ef;
+  font-size: 0.9rem;
+  font-weight: 720;
+}
+
+.bf-autopilot-reel-copy li::before {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #ff5c35;
+  content: "";
+}
+
+.bf-autopilot-reel-copy .bf-primary-cta {
+  margin-top: 2rem;
+}
+
+.bf-autopilot-reel-frame {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.17);
+  border-radius: 31px;
+  background: #0d0e0c;
+  box-shadow: 0 36px 72px rgba(0, 0, 0, 0.44);
+}
+
+.bf-autopilot-reel-frame::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
+}
+
+.bf-autopilot-reel-frame video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  background: #0d0e0c;
+  object-fit: cover;
+}
+
 .bf-influocial {
   border-block: 1px solid #dfdcd2;
   background: #f0ede5;
@@ -3136,6 +3227,7 @@ select {
   }
 
   .bf-hero-grid,
+  .bf-autopilot-reel-grid,
   .bf-proof-grid,
   .bf-value-grid,
   .bf-faq-grid {
@@ -3256,6 +3348,15 @@ select {
   .bf-autopilot-proof ol {
     grid-template-columns: 1fr 1fr;
     gap: 0.7rem 1rem;
+  }
+
+  .bf-autopilot-reel-grid {
+    max-width: 500px;
+    margin-inline: auto;
+  }
+
+  .bf-autopilot-reel-copy .bf-primary-cta {
+    width: 100%;
   }
 
   .bf-autopilot-days article {

@@ -137,6 +137,41 @@ export default function Home() {
         </div>
       </section>
 
+      <section className="bf-autopilot-reel" id="autopilot">
+        <div className="marketing-shell bf-autopilot-reel-grid">
+          <div className="bf-autopilot-reel-copy">
+            <p className="marketing-kicker">AUTOPILOT IN ACTION</p>
+            <h2>Give BrandForge the goal. It keeps every channel moving.</h2>
+            <p>
+              BrandForge learns what your business sells, creates timely
+              channel-ready content, and publishes it when you are ready.
+            </p>
+            <ul>
+              <li>Launch posts written for X</li>
+              <li>Instagram content created and scheduled</li>
+              <li>TikTok carousels ready to publish</li>
+            </ul>
+            <TrialCta>Put content on autopilot</TrialCta>
+          </div>
+          <div className="bf-autopilot-reel-frame">
+            <video
+              aria-label="BrandForge Autopilot creating and publishing content across social channels"
+              autoPlay
+              controls
+              loop
+              muted
+              playsInline
+              preload="metadata"
+            >
+              <source
+                src="/videos/brandforge-autopilot-reel.mp4"
+                type="video/mp4"
+              />
+            </video>
+          </div>
+        </div>
+      </section>
+
       <section className="bf-influocial">
         <div className="marketing-shell bf-influocial-inner">
           <div className="bf-influocial-mark">I</div>
