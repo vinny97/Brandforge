@@ -109,6 +109,7 @@ const serverEnvironmentSchema = z.object({
   FEATURE_WEBSITE_INTELLIGENCE_V1: z.enum(["true", "false"]).default("false"),
   FEATURE_CONTEXT_HUB: z.enum(["true", "false"]).default("false"),
   FEATURE_OPPORTUNITY_ENGINE_V1: z.enum(["true", "false"]).default("false"),
+  FEATURE_UNIFIED_CAMPAIGNS_DOMAIN: z.enum(["true", "false"]).default("false"),
   INTERNAL_ADMIN_EMAILS: z.string().default(""),
   ENCRYPTION_KEY: z.string().min(32).optional(),
 });

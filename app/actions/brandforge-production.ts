@@ -61,7 +61,7 @@ async function withGenerationCredits<T>(input: {
   }
 }
 
-async function brandContext(
+export async function brandContext(
   database: Awaited<ReturnType<typeof getBrandForgePageContext>>["database"],
   brandId: string,
 ) {

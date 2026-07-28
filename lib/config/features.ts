@@ -13,3 +13,11 @@ export function isContextHubEnabled() {
 export function isOpportunityEngineV1Enabled() {
   return process.env.FEATURE_OPPORTUNITY_ENGINE_V1 === "true";
 }
+
+/**
+ * Keeps the new Campaign domain isolated while the legacy campaign flow
+ * remains the default experience.
+ */
+export function isUnifiedCampaignsDomainEnabled() {
+  return process.env.FEATURE_UNIFIED_CAMPAIGNS_DOMAIN === "true";
+}

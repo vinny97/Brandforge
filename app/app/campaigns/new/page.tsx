@@ -4,8 +4,50 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
+import { CampaignCreationForm } from "@/components/campaigns/campaign-creation-form";
+import { isUnifiedCampaignsDomainEnabled } from "@/lib/config/features";
+import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
 
-export default function NewCampaignPage() {
+const unifiedProviders = [
+  "INSTAGRAM",
+  "FACEBOOK",
+  "LINKEDIN",
+  "TWITTER",
+  "TIKTOK",
+  "YOUTUBE",
+] as const;
+
+export default async function NewCampaignPage() {
+  if (isUnifiedCampaignsDomainEnabled()) {
+    const context = await getBrandForgePageContext();
+    const { data: connections, error } = await context.database
+      .from("social_connections")
+      .select("provider,status")
+      .eq("workspace_id", context.workspaceId)
+      .eq("status", "ACTIVE")
+      .in("provider", unifiedProviders);
+    if (error) throw error;
+    const activeProviders = Array.from(
+      new Set((connections ?? []).map((connection) => connection.provider)),
+    ).filter((provider): provider is (typeof unifiedProviders)[number] =>
+      unifiedProviders.includes(provider as (typeof unifiedProviders)[number]),
+    );
+    return (
+      <div className="mx-auto max-w-5xl">
+        <p className="eyebrow mb-3">New campaign</p>
+        <h1 className="text-4xl font-semibold tracking-[-.05em]">
+          Turn a clear goal into a channel-ready strategy.
+        </h1>
+        <p className="mt-3 max-w-2xl text-[#6c6962]">
+          We&apos;ll tailor the plan to each selected channel and show the
+          publishing limits before anything is created.
+        </p>
+        <div className="mt-8">
+          <CampaignCreationForm activeProviders={activeProviders} />
+        </div>
+      </div>
+    );
+  }
   const today = new Date().toISOString().slice(0, 10);
   return (
     <div className="mx-auto max-w-4xl">
