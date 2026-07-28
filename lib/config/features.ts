@@ -21,3 +21,8 @@ export function isOpportunityEngineV1Enabled() {
 export function isUnifiedCampaignsDomainEnabled() {
   return process.env.FEATURE_UNIFIED_CAMPAIGNS_DOMAIN === "true";
 }
+
+/** Enables the asset-first manual Image flow without changing legacy creation by default. */
+export function isTemplateImagePipelineV1Enabled() {
+  return process.env.FEATURE_TEMPLATE_IMAGE_PIPELINE_V1 === "true";
+}

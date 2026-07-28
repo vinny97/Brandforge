@@ -1,0 +1,100 @@
+import type { OutputFormat } from "@/lib/domain/types";
+import type { SocialProvider } from "@/lib/social/capability-types";
+import type { AssetPolicyRecord, AssetSelectionReasonCode } from "@/lib/assets/asset-policy";
+
+import type { TemplateCopyInput } from "./copy-contract";
+import type { CreativeTemplateDefinition, TemplateCategory, TemplateTone } from "./contract";
+import { SharpSvgTemplateRendererV2, type TemplateBrandTokens, type TemplateRenderV2Result } from "./sharp-svg-renderer-v2";
+import { selectTemplate, type TemplateSelectionReasonCode } from "./selection";
+import { planTypographyFallback, type TypographyFallbackPlan } from "./typography-fallback";
+
+export type ManualImageDraft = {
+  topic: string;
+  copy: TemplateCopyInput;
+  template: CreativeTemplateDefinition | null;
+  assetProposal: AssetPolicyRecord[];
+  fallback: "NONE" | "TYPOGRAPHY";
+  reasonCodes: Array<AssetSelectionReasonCode | TemplateSelectionReasonCode>;
+};
+
+export function createManualImageDraft(input: {
+  topic: string;
+  copy: TemplateCopyInput;
+  templates: readonly CreativeTemplateDefinition[];
+  selectedAssets: AssetPolicyRecord[];
+  assetReasonCodes?: AssetSelectionReasonCode[];
+  category: TemplateCategory;
+  tone: TemplateTone;
+  format: OutputFormat;
+  platform: SocialProvider;
+  recentTemplateIds?: string[];
+}): ManualImageDraft {
+  if (!input.topic.trim()) throw new Error("Choose a topic before preparing an image.");
+  if (!input.selectedAssets.length) {
+    const fallback = planTypographyFallback({
+      templates: input.templates,
+      category: input.category,
+      tone: input.tone,
+      format: input.format,
+      platform: input.platform,
+      assetReasonCodes: input.assetReasonCodes,
+      recentTemplateIds: input.recentTemplateIds,
+    });
+    return {
+      topic: input.topic.trim(),
+      copy: input.copy,
+      template: fallback.template,
+      assetProposal: [],
+      fallback: "TYPOGRAPHY",
+      reasonCodes: [...fallback.assetReasonCodes, ...fallback.selectionReasonCodes],
+    };
+  }
+  const selection = selectTemplate(input.templates, {
+    category: input.category,
+    tone: input.tone,
+    format: input.format,
+    platform: input.platform,
+    assetCount: input.selectedAssets.length,
+    recentTemplateIds: input.recentTemplateIds,
+  });
+  return {
+    topic: input.topic.trim(),
+    copy: input.copy,
+    template: selection.template,
+    assetProposal: input.selectedAssets,
+    fallback: "NONE",
+    reasonCodes: selection.reasonCodes,
+  };
+}
+
+/** Finalisation receives byte buffers from a server-side storage read, never a client URL. */
+export async function finaliseManualImageDraft(input: {
+  draft: ManualImageDraft;
+  format: OutputFormat;
+  platform: SocialProvider;
+  brand: TemplateBrandTokens;
+  approvedImageBytes?: Uint8Array[];
+  logo?: Uint8Array;
+}): Promise<TemplateRenderV2Result> {
+  if (!input.draft.template) throw new Error("No qualified template is available for this draft.");
+  if ((input.approvedImageBytes?.length ?? 0) !== input.draft.assetProposal.length)
+    throw new Error("Final rendering must use exactly the approved assets in the proposal.");
+  return new SharpSvgTemplateRendererV2().render({
+    template: input.draft.template,
+    copy: input.draft.copy,
+    format: input.format,
+    platform: input.platform,
+    brand: input.brand,
+    ...(input.approvedImageBytes?.length ? { approvedImages: input.approvedImageBytes } : {}),
+    ...(input.logo ? { logo: input.logo } : {}),
+  });
+}
+
+export function reviseManualImageCopy(
+  draft: ManualImageDraft,
+  copy: TemplateCopyInput,
+): ManualImageDraft {
+  return { ...draft, copy };
+}
+
+export type { TypographyFallbackPlan };
