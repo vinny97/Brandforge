@@ -1,6 +1,6 @@
 # Unified Campaigns implementation plan
 
-**Status:** C0 complete; C1 capability registry, C2 Autopilot credit safety, and C3 Campaign transitions implemented
+**Status:** C0 complete; C1 capability registry, C2 Autopilot credit safety, C3 Campaign transitions, and C4 campaign-channel foundation implemented
 **Scope:** architecture and delivery plan only. This document does not authorise a schema, product, or behaviour change by itself.
 
 ## 1. Validated audit findings
