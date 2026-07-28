@@ -325,7 +325,8 @@ export async function createSevenDayCampaignPreview(
             campaign_id: campaign.id,
             provider: channel.provider,
             connection_id: prepared.connectionFor(channel.provider).id,
-            status: "DRAFT",
+            status:
+              channel.capability.state === "BLOCKED" ? "BLOCKED" : "DRAFT",
             requested_publishing_mode: channel.requestedMode,
             effective_publishing_mode: channel.effectiveMode,
             capability_reason:

@@ -4,6 +4,8 @@ import { generateCampaignItem } from "@/app/actions/brandforge-production";
 import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { CampaignPreview } from "@/components/campaigns/campaign-creation-form";
+import type { CampaignPreviewItem } from "@/lib/campaigns/seven-day-preview";
 
 export default async function CampaignPage({
   params,
@@ -26,6 +28,13 @@ export default async function CampaignPage({
       .order("sequence_number"),
   ]);
   if (!campaign) notFound();
+  const previewItems = (items ?? [])
+    .filter((item) => item.preview_metadata && item.status !== "REJECTED")
+    .map((item) => ({
+      ...(item.preview_metadata as Record<string, unknown>),
+      id: item.id,
+    })) as CampaignPreviewItem[];
+  const campaignStrategy = campaign.strategy as { timezone?: string } | null;
   return (
     <div>
       <Link href="/app/campaigns" className="text-sm font-semibold">
@@ -43,48 +52,60 @@ export default async function CampaignPage({
           {items?.length ?? 0} pieces
         </span>
       </div>
-      <div className="mt-8 grid gap-4">
-        {items?.map((item) => (
-          <Card
-            key={item.id}
-            className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center"
-          >
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#171716] text-sm font-bold text-white">
-              {item.sequence_number}
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="font-semibold">{item.objective}</p>
-                <span className="rounded-full bg-[#f1efe9] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider">
-                  {item.status}
-                </span>
+      {previewItems.length ? (
+        <div className="mt-8">
+          <CampaignPreview
+            preview={{
+              campaignId: campaign.id,
+              timezone: campaignStrategy?.timezone ?? "Europe/London",
+              items: previewItems,
+            }}
+          />
+        </div>
+      ) : (
+        <div className="mt-8 grid gap-4">
+          {items?.map((item) => (
+            <Card
+              key={item.id}
+              className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center"
+            >
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#171716] text-sm font-bold text-white">
+                {item.sequence_number}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-semibold">{item.objective}</p>
+                  <span className="rounded-full bg-[#f1efe9] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider">
+                    {item.status}
+                  </span>
+                </div>
+                <p className="mt-2 text-sm leading-6 text-[#6c6962]">
+                  {item.brief}
+                </p>
+                <p className="mt-2 text-xs uppercase tracking-wider text-[#8a867e]">
+                  {item.platform} ·{" "}
+                  {String(item.creative_type).replaceAll("_", " ")} ·{" "}
+                  {item.planned_date}
+                </p>
               </div>
-              <p className="mt-2 text-sm leading-6 text-[#6c6962]">
-                {item.brief}
-              </p>
-              <p className="mt-2 text-xs uppercase tracking-wider text-[#8a867e]">
-                {item.platform} ·{" "}
-                {String(item.creative_type).replaceAll("_", " ")} ·{" "}
-                {item.planned_date}
-              </p>
-            </div>
-            {item.project_id ? (
-              <Link
-                href={`/app/projects/${item.project_id}`}
-                className="text-sm font-semibold"
-              >
-                Open creative →
-              </Link>
-            ) : (
-              <form action={generateCampaignItem.bind(null, item.id)}>
-                <Button type="submit" size="sm">
-                  Generate
-                </Button>
-              </form>
-            )}
-          </Card>
-        ))}
-      </div>
+              {item.project_id ? (
+                <Link
+                  href={`/app/projects/${item.project_id}`}
+                  className="text-sm font-semibold"
+                >
+                  Open creative →
+                </Link>
+              ) : (
+                <form action={generateCampaignItem.bind(null, item.id)}>
+                  <Button type="submit" size="sm">
+                    Generate
+                  </Button>
+                </form>
+              )}
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

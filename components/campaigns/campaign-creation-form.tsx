@@ -16,6 +16,7 @@ import {
   type CampaignPreviewState,
   type CampaignRecommendationState,
 } from "@/app/actions/campaign-creation";
+import { activateCampaignPreview } from "@/app/actions/campaign-activation";
 import type { CampaignPreviewItem } from "@/lib/campaigns/seven-day-preview";
 import { formatInTimeZone } from "@/lib/content/scheduling";
 import { Button } from "@/components/ui/button";
@@ -368,7 +369,7 @@ function CampaignRecommendation({
   );
 }
 
-function CampaignPreview({
+export function CampaignPreview({
   preview,
 }: {
   preview: Exclude<
@@ -378,6 +379,8 @@ function CampaignPreview({
 }) {
   const [items, setItems] = useState(preview.items);
   const [message, setMessage] = useState<string | null>(null);
+  const [activationPending, setActivationPending] = useState(false);
+  const [activated, setActivated] = useState(false);
 
   const replace = (next: CampaignPreviewItem) => {
     setItems((current) =>
@@ -453,6 +456,41 @@ function CampaignPreview({
         Activation is the next step. It will validate this plan before creating
         any execution slots.
       </p>
+      <div className="flex flex-wrap items-center gap-4">
+        <Button
+          type="button"
+          size="lg"
+          disabled={activationPending || activated || items.length === 0}
+          onClick={() => {
+            setActivationPending(true);
+            startTransition(async () => {
+              const result = await activateCampaignPreview({
+                campaignId: preview.campaignId,
+              });
+              if (result.error) setMessage(result.error);
+              else if (result.result) {
+                setActivated(true);
+                setMessage(
+                  result.result.alreadyActive
+                    ? `Campaign is already active with ${result.result.slotCount} slots.`
+                    : `Campaign activated with ${result.result.slotCount} execution slots.`,
+                );
+              }
+              setActivationPending(false);
+            });
+          }}
+        >
+          {activationPending
+            ? "Activating campaign…"
+            : activated
+              ? "Campaign active"
+              : "Activate campaign"}
+        </Button>
+        <span className="text-xs text-[#6c6962]">
+          Activation creates planning slots only. Posts and media are still not
+          created at this stage.
+        </span>
+      </div>
     </section>
   );
 }
