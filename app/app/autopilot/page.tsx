@@ -6,6 +6,9 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getPlanForBrand, getPlanHealth, isAutopilotSchemaUnavailable, providerLabels, type AutopilotProvider } from "@/lib/autopilot/plans";
 import { createAutopilotDraft, generateAutopilotContentNow, setAutopilotPlanState } from "@/app/actions/autopilot";
 import { Card } from "@/components/ui/card";
+import { isUnifiedCampaignsDomainEnabled } from "@/lib/config/features";
+import { getCampaignAutopilotForBrand } from "@/lib/autopilot/campaign-adapter";
+import { CampaignControlCenter } from "@/components/autopilot/campaign-control-center";
 
 export default async function AutopilotPage({ searchParams }: { searchParams: Promise<{ brand?: string; plan?: string; activated?: string }> }) {
   const user = await requireUser();
@@ -24,6 +27,10 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
   const selectedBrand = (brands ?? []).find((brand) => brand.id === brandId) ?? brands?.[0] ?? null;
   if (!selectedBrand) return <div className="mx-auto max-w-2xl py-12 text-center"><h1 className="text-4xl font-semibold">Set up your brand first.</h1><p className="mt-3 text-[#6c6962]">BrandForge needs a completed brand profile before it can run Autopilot.</p><Link href="/app/onboarding" className="mt-6 inline-flex font-semibold text-[#75479a]">Complete brand setup</Link></div>;
   await requireWorkspaceAccess(user.id, membership.workspace_id, ["OWNER", "ADMIN", "EDITOR", "VIEWER"]);
+  if (isUnifiedCampaignsDomainEnabled()) {
+    const campaignModel = await getCampaignAutopilotForBrand(selectedBrand.id);
+    if (campaignModel) return <CampaignControlCenter brandName={selectedBrand.name} model={campaignModel} />;
+  }
   const plan = await getPlanForBrand(selectedBrand.id);
   if (!plan || plan.state === "DRAFT") return <div className="mx-auto max-w-3xl py-8 text-center"><span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#fff0eb] text-[#ff5c35]"><Zap /></span><h1 className="mt-5 text-4xl font-semibold tracking-[-.055em]">Turn on Autopilot</h1><p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">BrandForge will find opportunities, create branded content, adapt it for your platforms and keep your plan moving.</p><Card className="mt-8 p-7 text-left"><ul className="grid gap-3 text-sm text-[#4d4952]"><li>✓ Find content opportunities</li><li>✓ Create branded content</li><li>✓ Adapt it for every platform</li><li>✓ Schedule your posts</li></ul><form action={createAutopilotDraft.bind(null, selectedBrand.id)}><button className="mt-7 inline-flex h-12 items-center gap-2 rounded-full bg-[#201f29] px-6 font-semibold text-white">Set up Autopilot <ArrowRight size={17} /></button></form></Card></div>;
   const health = await getPlanHealth(plan);

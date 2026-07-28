@@ -9,6 +9,8 @@ import {
   resumeCampaign as resumeCampaignService,
   setCampaignChannelPaused,
 } from "@/lib/campaigns/lifecycle";
+import { scheduleCampaignById } from "@/lib/campaigns/scheduler";
+import { materializeCampaignGenerationSlot } from "@/lib/campaigns/generation";
 
 const campaignIdSchema = z.string().uuid();
 const channelInputSchema = z.object({
@@ -93,4 +95,23 @@ export async function resumeCampaignChannel(input: {
     paused: false,
   });
   refresh(parsed.campaignId);
+}
+
+/** Claims the earliest open Campaign slot; concurrent calls share the same claim. */
+export async function generateCampaignNow(campaignId: string) {
+  const id = campaignIdSchema.parse(campaignId);
+  const context = await campaignContext(id);
+  await scheduleCampaignById(id);
+  const { data: slot, error } = await context.database
+    .from("campaign_execution_slots")
+    .select("id")
+    .eq("campaign_id", id)
+    .eq("status", "PROPOSED")
+    .order("scheduled_for")
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  if (!slot) throw new Error("There is no open Campaign slot to generate.");
+  await materializeCampaignGenerationSlot(slot.id);
+  refresh(id);
 }

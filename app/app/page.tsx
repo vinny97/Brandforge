@@ -4,6 +4,8 @@ import { ArrowRight } from "lucide-react";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { getActivePlanForWorkspace } from "@/lib/autopilot/plans";
+import { getActiveCampaignAutopilotForWorkspace } from "@/lib/autopilot/campaign-adapter";
+import { isUnifiedCampaignsDomainEnabled } from "@/lib/config/features";
 import {
   AutopilotSummary,
   ContentOpportunities,
@@ -50,7 +52,9 @@ export default async function AppHome({
       ? user.user_metadata.display_name
       : user.email?.split("@")[0];
   const workspaceId = membership.workspace_id;
-  const activePlan = await getActivePlanForWorkspace(workspaceId);
+  const activePlan = isUnifiedCampaignsDomainEnabled()
+    ? await getActiveCampaignAutopilotForWorkspace(workspaceId)
+    : await getActivePlanForWorkspace(workspaceId);
 
   return (
     <div className="mx-auto max-w-[1440px] pb-16 lg:pb-0">
