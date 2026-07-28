@@ -24,6 +24,18 @@ export const providerLabels: Record<AutopilotProvider, string> = {
   FACEBOOK: "Facebook",
 };
 
+/** Compatibility read for the Campaign represented by a legacy Weekly Plan. */
+export async function getCampaignForAutopilotPlan(planId: string) {
+  const { data, error } = await createSupabaseAdminClient()
+    .from("autopilot_plans")
+    .select("campaign_id,campaigns(id,status,name)")
+    .eq("id", planId)
+    .maybeSingle();
+  if (isAutopilotSchemaUnavailable(error)) return null;
+  if (error) throw error;
+  return data?.campaigns ?? null;
+}
+
 export async function getPlanForBrand(brandId: string) {
   const admin = createSupabaseAdminClient();
   const { data: plan, error } = await admin
