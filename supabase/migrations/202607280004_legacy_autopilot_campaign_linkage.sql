@@ -110,11 +110,15 @@ where p.id = s.plan_id
   and s.campaign_id is null;
 
 update public.autopilot_content_variants v
-set campaign_channel_id = c.id
-from public.autopilot_content_sets s
-join public.campaign_channels c
-  on c.campaign_id = s.campaign_id and c.provider = v.provider
-where s.id = v.content_set_id
+set campaign_channel_id = linked.campaign_channel_id
+from (
+  select v2.id, c.id as campaign_channel_id
+  from public.autopilot_content_variants v2
+  join public.autopilot_content_sets s on s.id = v2.content_set_id
+  join public.campaign_channels c
+    on c.campaign_id = s.campaign_id and c.provider = v2.provider
+) linked
+where v.id = linked.id
   and v.campaign_channel_id is null;
 
 update public.social_posts sp
