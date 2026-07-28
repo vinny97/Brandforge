@@ -29,6 +29,7 @@ import { templateRegistry } from "@/lib/rendering/renderer";
 import {
   approvePost,
   publishPostNow,
+  rejectPost,
   savePostCopy,
   scheduleProjectPost,
 } from "@/app/actions/posts";
@@ -270,11 +271,20 @@ export default async function ProjectPage({
               )}
             <div className="mt-4 flex flex-wrap gap-2">
               {post?.status === "NEEDS_APPROVAL" && (
-                <form action={approvePost.bind(null, post.id)}>
-                  <Button type="submit" size="sm">
-                    <Check size={15} /> Approve
-                  </Button>
-                </form>
+                <>
+                  <form action={approvePost.bind(null, post.id)}>
+                    <Button type="submit" size="sm">
+                      <Check size={15} /> Approve
+                    </Button>
+                  </form>
+                  {post.campaign_id && (
+                    <form action={rejectPost.bind(null, post.id)}>
+                      <Button type="submit" size="sm" variant="outline">
+                        Reject
+                      </Button>
+                    </form>
+                  )}
+                </>
               )}
               {post &&
                 ["APPROVED", "SCHEDULED", "FAILED"].includes(post.status) && (

@@ -12,12 +12,17 @@ import {
 } from "@/lib/content/post-service";
 import { publishSocialPost } from "@/lib/social/instagram-publisher";
 import { zonedDateTimeToUtc } from "@/lib/content/scheduling";
+import {
+  approveCampaignPost,
+  cancelCampaignPost,
+} from "@/lib/campaigns/approval-service";
 
-function refreshPostViews(projectId?: string) {
+function refreshPostViews(projectId?: string, campaignId?: string | null) {
   revalidatePath("/app");
   revalidatePath("/app/calendar");
   revalidatePath("/app/library");
   if (projectId) revalidatePath(`/app/projects/${projectId}`);
+  if (campaignId) revalidatePath(`/app/campaigns/${campaignId}`);
 }
 
 async function accessiblePost(postId: string) {
@@ -119,6 +124,19 @@ export async function scheduleProjectPost(
 
 export async function approvePost(postId: string) {
   const { user, admin, post } = await accessiblePost(postId);
+  if (post.status !== "NEEDS_APPROVAL")
+    throw new Error("This post is not waiting for approval.");
+  if (post.campaign_id) {
+    const approved = await approveCampaignPost({
+      postId: post.id,
+      workspaceId: post.workspace_id,
+      userId: user.id,
+    });
+    if (approved) {
+      refreshPostViews(post.project_id, post.campaign_id);
+      return;
+    }
+  }
   const { error } = await admin
     .from("social_posts")
     .update({
@@ -129,19 +147,48 @@ export async function approvePost(postId: string) {
     })
     .eq("id", post.id);
   if (error) throw error;
-  refreshPostViews(post.project_id);
+  refreshPostViews(post.project_id, post.campaign_id);
 }
 
 export async function cancelPost(postId: string) {
-  const { admin, post } = await accessiblePost(postId);
+  const { user, admin, post } = await accessiblePost(postId);
   if (["PUBLISHING", "PUBLISHED"].includes(post.status))
     throw new Error("A publishing or published post cannot be cancelled.");
+  if (post.campaign_id) {
+    const cancelled = await cancelCampaignPost({
+      postId: post.id,
+      workspaceId: post.workspace_id,
+      userId: user.id,
+      rejected: false,
+    });
+    if (cancelled) {
+      refreshPostViews(post.project_id, post.campaign_id);
+      return;
+    }
+  }
   const { error } = await admin
     .from("social_posts")
     .update({ status: "CANCELLED", scheduled_for: null, failure_reason: null })
     .eq("id", post.id);
   if (error) throw error;
-  refreshPostViews(post.project_id);
+  refreshPostViews(post.project_id, post.campaign_id);
+}
+
+export async function rejectPost(postId: string) {
+  const { user, post } = await accessiblePost(postId);
+  if (post.status !== "NEEDS_APPROVAL")
+    throw new Error("Only posts waiting for approval can be rejected.");
+  if (!post.campaign_id)
+    throw new Error("Only Campaign posts can be rejected from this queue.");
+  const rejected = await cancelCampaignPost({
+    postId: post.id,
+    workspaceId: post.workspace_id,
+    userId: user.id,
+    rejected: true,
+  });
+  if (!rejected)
+    throw new Error("This Campaign post no longer has an execution slot.");
+  refreshPostViews(post.project_id, post.campaign_id);
 }
 
 export async function savePostCopy(postId: string, formData: FormData) {

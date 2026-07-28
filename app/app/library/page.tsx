@@ -20,7 +20,12 @@ import {
   type SocialPostStatus,
 } from "@/lib/content/scheduling";
 import { PostStatus } from "@/components/brandforge/post-status";
-import { approvePost, cancelPost, publishPostNow } from "@/app/actions/posts";
+import {
+  approvePost,
+  cancelPost,
+  publishPostNow,
+  rejectPost,
+} from "@/app/actions/posts";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { GenerationRefresh } from "@/components/brandforge/generation-refresh";
@@ -209,11 +214,20 @@ export default async function LibraryPage({
               )}
               <div className="mt-5 flex flex-wrap gap-2 border-t border-[#e5e2da] pt-4">
                 {post.imageUrl && post.status === "NEEDS_APPROVAL" && (
-                  <form action={approvePost.bind(null, post.id)}>
-                    <Button type="submit" size="sm">
-                      Approve
-                    </Button>
-                  </form>
+                  <>
+                    <form action={approvePost.bind(null, post.id)}>
+                      <Button type="submit" size="sm">
+                        Approve
+                      </Button>
+                    </form>
+                    {post.campaign_id && (
+                      <form action={rejectPost.bind(null, post.id)}>
+                        <Button type="submit" size="sm" variant="outline">
+                          Reject
+                        </Button>
+                      </form>
+                    )}
+                  </>
                 )}
                 {post.imageUrl &&
                   !["PUBLISHING", "PUBLISHED", "CANCELLED"].includes(
