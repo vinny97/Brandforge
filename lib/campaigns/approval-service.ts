@@ -1,12 +1,15 @@
 import "server-only";
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { reviewMemoryProjection } from "@/lib/campaigns/memory-contract";
+import { upsertCampaignMemory } from "@/lib/campaigns/memory";
 
 type CampaignPostSlot = {
   id: string;
   workspace_id: string;
   brand_id: string;
   campaign_id: string;
+  campaign_channel_id: string;
   campaign_item_id: string | null;
   scheduled_for: string;
 };
@@ -16,7 +19,7 @@ async function getSlotForPost(postId: string) {
   const { data, error } = await admin
     .from("campaign_execution_slots")
     .select(
-      "id,workspace_id,brand_id,campaign_id,campaign_item_id,scheduled_for",
+      "id,workspace_id,brand_id,campaign_id,campaign_channel_id,campaign_item_id,scheduled_for",
     )
     .eq("social_post_id", postId)
     .maybeSingle();
@@ -33,7 +36,7 @@ async function recordCampaignReviewEvent(input: {
   message: string;
   metadata: Record<string, string | null>;
 }) {
-  const { error } = await createSupabaseAdminClient()
+  const { data, error } = await createSupabaseAdminClient()
     .from("campaign_activity_events")
     .insert({
       workspace_id: input.workspaceId,
@@ -43,8 +46,11 @@ async function recordCampaignReviewEvent(input: {
       message: input.message,
       metadata: input.metadata,
       created_by_user_id: input.actorId,
-    });
+    })
+    .select("id")
+    .single();
   if (error) throw error;
+  return data;
 }
 
 /**
@@ -89,7 +95,7 @@ export async function approveCampaignPost(input: {
     .eq("id", slot.id)
     .eq("social_post_id", input.postId);
   if (slotError) throw slotError;
-  await recordCampaignReviewEvent({
+  const event = await recordCampaignReviewEvent({
     workspaceId: slot.workspace_id,
     brandId: slot.brand_id,
     campaignId: slot.campaign_id,
@@ -101,6 +107,23 @@ export async function approveCampaignPost(input: {
       executionSlotId: slot.id,
       scheduledFor: slot.scheduled_for,
     },
+  });
+  const memory = reviewMemoryProjection({
+    outcome: "APPROVED",
+    campaignChannelId: slot.campaign_channel_id,
+    socialPostId: input.postId,
+    executionSlotId: slot.id,
+    scheduledFor: slot.scheduled_for,
+  });
+  await upsertCampaignMemory({
+    workspaceId: slot.workspace_id,
+    brandId: slot.brand_id,
+    campaignId: slot.campaign_id,
+    campaignChannelId: slot.campaign_channel_id,
+    ...memory,
+    sourceActivityEventId: event.id,
+    sourceSocialPostId: input.postId,
+    sourceExecutionSlotId: slot.id,
   });
   return true;
 }
@@ -155,7 +178,7 @@ export async function cancelCampaignPost(input: {
       .eq("id", slot.campaign_item_id);
     if (itemError) throw itemError;
   }
-  await recordCampaignReviewEvent({
+  const event = await recordCampaignReviewEvent({
     workspaceId: slot.workspace_id,
     brandId: slot.brand_id,
     campaignId: slot.campaign_id,
@@ -169,6 +192,23 @@ export async function cancelCampaignPost(input: {
       executionSlotId: slot.id,
       scheduledFor: slot.scheduled_for,
     },
+  });
+  const memory = reviewMemoryProjection({
+    outcome: input.rejected ? "REJECTED" : "CANCELLED",
+    campaignChannelId: slot.campaign_channel_id,
+    socialPostId: input.postId,
+    executionSlotId: slot.id,
+    scheduledFor: slot.scheduled_for,
+  });
+  await upsertCampaignMemory({
+    workspaceId: slot.workspace_id,
+    brandId: slot.brand_id,
+    campaignId: slot.campaign_id,
+    campaignChannelId: slot.campaign_channel_id,
+    ...memory,
+    sourceActivityEventId: event.id,
+    sourceSocialPostId: input.postId,
+    sourceExecutionSlotId: slot.id,
   });
   return true;
 }
