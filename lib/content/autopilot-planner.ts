@@ -1,9 +1,17 @@
 import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { reserveAndQueueAutopilotGeneration } from "@/lib/content/autopilot-generation-job";
 import { nextScheduleSlot } from "@/lib/content/scheduling";
 import { scheduleDaysForFrequency } from "@/lib/content/post-service";
 
-const providers = ["INSTAGRAM", "TIKTOK", "LINKEDIN", "TWITTER", "YOUTUBE", "FACEBOOK"] as const;
+const providers = [
+  "INSTAGRAM",
+  "TIKTOK",
+  "LINKEDIN",
+  "TWITTER",
+  "YOUTUBE",
+  "FACEBOOK",
+] as const;
 type Provider = (typeof providers)[number];
 
 type AutopilotPlan = {
@@ -54,7 +62,9 @@ function formatFor(provider: Provider) {
 
 function providerLabel(provider: Provider) {
   if (provider === "FACEBOOK") return "Facebook";
-  return provider === "TWITTER" ? "X" : provider[0] + provider.slice(1).toLowerCase();
+  return provider === "TWITTER"
+    ? "X"
+    : provider[0] + provider.slice(1).toLowerCase();
 }
 
 async function createContentSet(input: {
@@ -83,7 +93,8 @@ async function createContentSet(input: {
     voice: input.plan.brand_voice_override,
     objective,
     audience,
-    masterContent: "One original content opportunity adapted for every selected channel.",
+    masterContent:
+      "One original content opportunity adapted for every selected channel.",
   };
   const { data: masterProject, error: masterError } = await admin
     .from("creative_projects")
@@ -92,7 +103,9 @@ async function createContentSet(input: {
       brand_id: input.brand.id,
       title,
       objective,
-      offer: input.brand.short_description ?? `An on-brand idea for ${input.brand.name}.`,
+      offer:
+        input.brand.short_description ??
+        `An on-brand idea for ${input.brand.name}.`,
       audience_override: audience,
       additional_instructions: `Master Autopilot strategy. Business type: ${input.plan.business_type ?? "business"}. Goals: ${input.plan.goals.join(", ") || "build trust"}.`,
       output_format: "INSTAGRAM_PORTRAIT",
@@ -126,7 +139,11 @@ async function createContentSet(input: {
     const provider = connection.provider;
     const label = providerLabel(provider);
     const headline = `${objective} for ${label}`.slice(0, 90);
-    const caption = `${input.brand.name} is preparing a ${label}-ready post focused on ${objective.toLowerCase()}.`.slice(0, 2200);
+    const caption =
+      `${input.brand.name} is preparing a ${label}-ready post focused on ${objective.toLowerCase()}.`.slice(
+        0,
+        2200,
+      );
     const { data: project, error: projectError } = await admin
       .from("creative_projects")
       .insert({
@@ -152,13 +169,22 @@ async function createContentSet(input: {
         change_type: "AUTOPILOT_VARIANT",
         headline,
         supporting_copy: null,
-        call_to_action: (input.brand.default_call_to_action ?? "Learn more").slice(0, 40),
+        call_to_action: (
+          input.brand.default_call_to_action ?? "Learn more"
+        ).slice(0, 40),
         caption,
         hashtags: [],
         creative_brief: { ...strategy, provider, headline, caption },
         template_key: "educational-tip",
-        render_options: { platform: provider, masterProjectId: masterProject.id },
-        generation_metadata: { autopilotPlanId: input.plan.id, contentSetId: contentSet.id, provider },
+        render_options: {
+          platform: provider,
+          masterProjectId: masterProject.id,
+        },
+        generation_metadata: {
+          autopilotPlanId: input.plan.id,
+          contentSetId: contentSet.id,
+          provider,
+        },
         created_by_user_id: input.userId,
       })
       .select("id")
@@ -178,7 +204,12 @@ async function createContentSet(input: {
         scheduled_for: input.slot.toISOString(),
         is_autopilot: true,
         idempotency_key: postKey,
-        metadata: { autopilotPlanId: input.plan.id, contentSetId: contentSet.id, provider, publisherReady: provider === "INSTAGRAM" },
+        metadata: {
+          autopilotPlanId: input.plan.id,
+          contentSetId: contentSet.id,
+          provider,
+          publisherReady: provider === "INSTAGRAM",
+        },
         created_by_user_id: input.userId,
       })
       .select("id")
@@ -194,19 +225,42 @@ async function createContentSet(input: {
         social_post_id: post.id,
       });
     if (variantError) throw variantError;
-    const { error: jobError } = await admin.from("generation_jobs").insert({
-      workspace_id: input.plan.workspace_id,
-      brand_id: input.plan.brand_id,
-      project_id: project.id,
-      job_type: "CREATIVE_PLANNING",
-      status: "QUEUED",
-      idempotency_key: `autopilot-variant:${postKey}`,
-      input_payload: { userId: input.userId, mode: "INITIAL", autopilotPlanId: input.plan.id, provider },
-      next_attempt_at: new Date().toISOString(),
+    const queued = await reserveAndQueueAutopilotGeneration({
+      workspaceId: input.plan.workspace_id,
+      brandId: input.plan.brand_id,
+      projectId: project.id,
+      userId: input.userId,
+      planId: input.plan.id,
+      provider,
+      postIdempotencyKey: postKey,
     });
-    if (jobError && jobError.code !== "23505") throw jobError;
+    if (queued.status === "CREDIT_BLOCKED") {
+      const failureReason =
+        "Autopilot needs more credits before it can generate this content.";
+      await Promise.all([
+        admin
+          .from("social_posts")
+          .update({ status: "FAILED", failure_reason: failureReason })
+          .eq("id", post.id),
+        admin
+          .from("autopilot_content_variants")
+          .update({ status: "FAILED" })
+          .eq("content_set_id", contentSet.id)
+          .eq("provider", provider),
+      ]);
+      await recordActivity(input.plan, "CREDIT_BLOCKED", failureReason, {
+        contentSetId: contentSet.id,
+        provider,
+        idempotencyKey: queued.idempotencyKey,
+      });
+    }
   }
-  await recordActivity(input.plan, "CONTENT_PLANNED", `Created one content opportunity for ${input.connections.map((item) => providerLabel(item.provider)).join(", ")}.`, { contentSetId: contentSet.id, scheduledFor: input.slot.toISOString() });
+  await recordActivity(
+    input.plan,
+    "CONTENT_PLANNED",
+    `Created one content opportunity for ${input.connections.map((item) => providerLabel(item.provider)).join(", ")}.`,
+    { contentSetId: contentSet.id, scheduledFor: input.slot.toISOString() },
+  );
   return true;
 }
 
@@ -223,41 +277,97 @@ export async function planAutopilotPlan(
     .maybeSingle();
   if (planError) throw planError;
   const plan = planData as AutopilotPlan | null;
-  if (!plan) return { planId, created: 0, skipped: 0, reason: "Plan not found" };
-  if (plan.state !== "ACTIVE") return { planId, created: 0, skipped: 0, reason: "Plan is paused" };
+  if (!plan)
+    return { planId, created: 0, skipped: 0, reason: "Plan not found" };
+  if (plan.state !== "ACTIVE")
+    return { planId, created: 0, skipped: 0, reason: "Plan is paused" };
 
-  const [{ data: brand, error: brandError }, { data: selected, error: selectedError }, { data: existing, error: existingError }, { data: workspace, error: workspaceError }] = await Promise.all([
-    admin.from("brands").select("id,workspace_id,name,short_description,target_audience,default_call_to_action").eq("id", plan.brand_id).single(),
-    admin.from("autopilot_plan_platforms").select("provider,connection_id,social_connections(id,status)").eq("plan_id", plan.id),
-    admin.from("autopilot_content_sets").select("scheduled_for").eq("plan_id", plan.id).gte("scheduled_for", now.toISOString()),
-    admin.from("workspaces").select("created_by_user_id").eq("id", plan.workspace_id).single(),
+  const [
+    { data: brand, error: brandError },
+    { data: selected, error: selectedError },
+    { data: existing, error: existingError },
+    { data: workspace, error: workspaceError },
+  ] = await Promise.all([
+    admin
+      .from("brands")
+      .select(
+        "id,workspace_id,name,short_description,target_audience,default_call_to_action",
+      )
+      .eq("id", plan.brand_id)
+      .single(),
+    admin
+      .from("autopilot_plan_platforms")
+      .select("provider,connection_id,social_connections(id,status)")
+      .eq("plan_id", plan.id),
+    admin
+      .from("autopilot_content_sets")
+      .select("scheduled_for")
+      .eq("plan_id", plan.id)
+      .gte("scheduled_for", now.toISOString()),
+    admin
+      .from("workspaces")
+      .select("created_by_user_id")
+      .eq("id", plan.workspace_id)
+      .single(),
   ]);
   if (brandError) throw brandError;
   if (selectedError) throw selectedError;
   if (existingError) throw existingError;
   if (workspaceError) throw workspaceError;
   const connections = (selected ?? [])
-    .filter((item) => item.connection_id && item.social_connections && (item.social_connections as { status?: string }).status === "ACTIVE")
+    .filter(
+      (item) =>
+        item.connection_id &&
+        item.social_connections &&
+        (item.social_connections as { status?: string }).status === "ACTIVE",
+    )
     .filter((item) => providers.includes(item.provider as Provider))
-    .map((item) => ({ provider: item.provider as Provider, id: item.connection_id! }));
+    .map((item) => ({
+      provider: item.provider as Provider,
+      id: item.connection_id!,
+    }));
   if (!connections.length) {
-    await recordActivity(plan, "CONNECTION_REQUIRED", "Autopilot needs an active selected social account before it can plan content.");
-    return { planId, created: 0, skipped: plan.posts_per_week, reason: "No active selected platforms" };
+    await recordActivity(
+      plan,
+      "CONNECTION_REQUIRED",
+      "Autopilot needs an active selected social account before it can plan content.",
+    );
+    return {
+      planId,
+      created: 0,
+      skipped: plan.posts_per_week,
+      reason: "No active selected platforms",
+    };
   }
-  const desired = options.forceOne ? 1 : Math.max(1, Math.min(7, plan.posts_per_week));
-  const missing = options.forceOne ? 1 : Math.max(0, desired - (existing ?? []).length);
+  const desired = options.forceOne
+    ? 1
+    : Math.max(1, Math.min(7, plan.posts_per_week));
+  const missing = options.forceOne
+    ? 1
+    : Math.max(0, desired - (existing ?? []).length);
   const occupied = (existing ?? []).map((item) => item.scheduled_for);
   let created = 0;
   for (let index = 0; index < missing; index += 1) {
     const slot = nextScheduleSlot({
-      scheduleDays: plan.schedule_days?.length ? plan.schedule_days : scheduleDaysForFrequency(plan.posts_per_week),
+      scheduleDays: plan.schedule_days?.length
+        ? plan.schedule_days
+        : scheduleDaysForFrequency(plan.posts_per_week),
       defaultPostTime: String(plan.default_post_time).slice(0, 5),
       timeZone: plan.timezone,
       occupied,
       after: now,
     });
     occupied.push(slot.toISOString());
-    if (await createContentSet({ plan, brand: brand!, userId: workspace!.created_by_user_id, slot, connections })) created += 1;
+    if (
+      await createContentSet({
+        plan,
+        brand: brand!,
+        userId: workspace!.created_by_user_id,
+        slot,
+        connections,
+      })
+    )
+      created += 1;
   }
   return { planId, created, skipped: missing - created };
 }
@@ -274,7 +384,12 @@ export async function planAutopilotContent(now = new Date()) {
       results.push(await planAutopilotPlan(plan.id, now));
     } catch (error) {
       console.error("Autopilot planning failed", { planId: plan.id, error });
-      results.push({ planId: plan.id, created: 0, skipped: 0, reason: "Planning failed" });
+      results.push({
+        planId: plan.id,
+        created: 0,
+        skipped: 0,
+        reason: "Planning failed",
+      });
     }
   }
   return results;
