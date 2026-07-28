@@ -14,7 +14,17 @@ import { assertWithinGenerationLimit } from "@/lib/domain/policies";
 import { ensureSocialPostForVersion } from "@/lib/content/post-service";
 import { ensureCampaignSocialPostForVersion } from "@/lib/campaigns/post-service";
 import { BrandService } from "@/lib/brand-knowledge/brand-service";
-import { isBrandKnowledgeV2Enabled } from "@/lib/config/features";
+import {
+  isBrandKnowledgeV2Enabled,
+  isTemplateImagePipelineV1Enabled,
+} from "@/lib/config/features";
+import { selectAssetsForRequest, type AssetPolicyRecord } from "@/lib/assets/asset-policy";
+import { internalTemplateDefinitions } from "@/lib/templates/internal-template-definitions";
+import { qualifiedDefinitions, qualifyTemplateDefinitions } from "@/lib/templates/qualification";
+import { selectTemplate } from "@/lib/templates/selection";
+import { fitCopyToTemplate } from "@/lib/templates/copy-contract";
+import { SharpSvgTemplateRendererV2 } from "@/lib/templates/sharp-svg-renderer-v2";
+import { persistTemplateRenderQaResult, runTemplateRenderQa } from "@/lib/templates/render-qa";
 
 type GenerateMode =
   | "INITIAL"
@@ -51,6 +61,20 @@ async function fetchAsset(path: string) {
     .download(path);
   if (error) throw error;
   return Buffer.from(await data.arrayBuffer());
+}
+
+function templateCategoryForObjective(objective: string) {
+  const value = objective.toLowerCase();
+  if (/(offer|sale|discount|book)/.test(value)) return "OFFER" as const;
+  if (/(educate|learn|tip)/.test(value)) return "EDUCATIONAL_TIP" as const;
+  if (/(announce|launch)/.test(value)) return "ANNOUNCEMENT" as const;
+  return "PRODUCT_SHOWCASE" as const;
+}
+
+function boundedCopy(value: string, maximum: number) {
+  if (value.length <= maximum) return value;
+  const boundary = value.lastIndexOf(" ", maximum - 1);
+  return `${value.slice(0, boundary > 0 ? boundary : maximum - 1).trimEnd()}…`;
 }
 
 export async function runCreativeGeneration(input: {
@@ -176,9 +200,127 @@ export async function runCreativeGeneration(input: {
         additionalInstructions: project.additional_instructions ?? undefined,
       });
 
-    let sourceAssetId: string;
-    let sourceImage: Buffer;
-    if (
+    let sourceAssetId: string | null;
+    let sourceImage!: Buffer;
+    let rendered!: {
+      bytes: Uint8Array;
+      mimeType: "image/png" | "image/jpeg";
+      width: number;
+      height: number;
+    };
+    let templateRenderMetadata: Record<string, unknown> | undefined;
+    let templateQa:
+      | Awaited<ReturnType<typeof runTemplateRenderQa>>
+      | undefined;
+    const templatePipelineEnabled = isTemplateImagePipelineV1Enabled();
+    if (templatePipelineEnabled) {
+      const { data: assetData, error: assetsError } = await admin
+        .from("assets")
+        .select("id,workspace_id,brand_id,source,type,mime_type,width,height,approval_status,eligibility_status,is_preferred,do_not_use,subject_tags,source_fingerprint,created_at,storage_path")
+        .eq("workspace_id", project.workspace_id)
+        .eq("brand_id", brand.id);
+      if (assetsError) throw assetsError;
+      const assetResult = selectAssetsForRequest(
+        (assetData ?? []) as AssetPolicyRecord[],
+        {
+          minimumWidth: 600,
+          minimumHeight: 600,
+          preferredAspectRatios: ["1:1", "4:5", "9:16"],
+          allowedSourceTypes: ["CUSTOMER_UPLOAD", "WEBSITE", "BRAND_LIBRARY", "PRODUCT", "SCREENSHOT"],
+          requiredImageCount: 1,
+        },
+      );
+      const selectedAssets = assetResult.assets;
+      sourceAssetId = selectedAssets[0]?.id ?? null;
+      const templates = qualifiedDefinitions(
+        internalTemplateDefinitions,
+        qualifyTemplateDefinitions(internalTemplateDefinitions),
+      );
+      const selectedTemplate = selectTemplate(templates, {
+        category: templateCategoryForObjective(project.objective),
+        assetCount: selectedAssets.length,
+        tone: "EDITORIAL",
+        format: project.output_format,
+        platform: "INSTAGRAM",
+      }).template;
+      if (!selectedTemplate)
+        throw new Error("No qualified template supports this approved asset and output format.");
+      const fittedCopy = await fitCopyToTemplate({
+        template: selectedTemplate,
+        copy: {
+          headline: brief.headline,
+          supportingText: brief.supportingCopy ?? undefined,
+          cta: brief.callToAction,
+        },
+        rewrite: async (request) => ({
+          headline: boundedCopy(brief.headline, request.constraints.headline.maxCharacters),
+          supportingText: brief.supportingCopy
+            ? boundedCopy(brief.supportingCopy, request.constraints.supportingText.maxCharacters)
+            : undefined,
+          cta: boundedCopy(brief.callToAction, request.constraints.cta.maxCharacters),
+          factReferences: [],
+        }),
+      });
+      if (!fittedCopy.success)
+        throw new Error("The generated copy could not be fitted to the selected template.");
+      let logo: Buffer | undefined;
+      if (brand.logo_asset_id) {
+        const { data: logoAsset } = await admin
+          .from("assets")
+          .select("storage_path")
+          .eq("id", brand.logo_asset_id)
+          .eq("workspace_id", project.workspace_id)
+          .maybeSingle();
+        if (logoAsset?.storage_path) logo = await fetchAsset(logoAsset.storage_path);
+      }
+      const selectedAssetRecord = (assetData ?? []).find(
+        (asset) => asset.id === sourceAssetId,
+      );
+      if (sourceAssetId && !selectedAssetRecord?.storage_path)
+        throw new Error("The selected approved asset is unavailable in private storage.");
+      const imageBytes = selectedAssetRecord?.storage_path
+        ? [await fetchAsset(selectedAssetRecord.storage_path)]
+        : undefined;
+      await admin
+        .from("creative_projects")
+        .update({ status: "RENDERING" })
+        .eq("id", project.id);
+      const v2 = await new SharpSvgTemplateRendererV2().render({
+        template: selectedTemplate,
+        copy: fittedCopy.copy,
+        format: project.output_format,
+        platform: "INSTAGRAM",
+        brand: {
+          name: brand.name,
+          primaryColour: brand.primary_colour,
+          accentColour: brand.accent_colour,
+          backgroundColour: brand.dark_background_colour,
+          foregroundColour: brand.light_background_colour,
+        },
+        ...(imageBytes ? { approvedImages: imageBytes } : {}),
+        ...(logo ? { logo } : {}),
+      });
+      templateQa = await runTemplateRenderQa({
+        rendered: v2,
+        template: selectedTemplate,
+        brand: {
+          name: brand.name,
+          primaryColour: brand.primary_colour,
+          accentColour: brand.accent_colour,
+          backgroundColour: brand.dark_background_colour,
+          foregroundColour: brand.light_background_colour,
+        },
+        workspaceId: project.workspace_id,
+        brandId: brand.id,
+        sourceAssets: selectedAssets,
+      });
+      if (!templateQa.passed)
+        throw new Error("The template render did not pass BrandForge quality checks.");
+      rendered = v2;
+      templateRenderMetadata = v2.metadata;
+      imageProvider = "asset-first-template-pipeline";
+      imageModel = "sharp-svg-v2";
+    } else if (
       (input.mode === "EDIT" ||
         input.mode === "REGENERATE_COPY" ||
         input.mode === "RESTORE") &&
@@ -233,34 +375,35 @@ export async function runCreativeGeneration(input: {
       sourceImage = generated.bytes;
     }
 
-    await admin
-      .from("creative_projects")
-      .update({ status: "RENDERING" })
-      .eq("id", project.id);
-    let logo: Buffer | undefined;
-    if (brand.logo_asset_id) {
-      const { data: logoAsset } = await admin
-        .from("assets")
-        .select("storage_path")
-        .eq("id", brand.logo_asset_id)
-        .eq("workspace_id", project.workspace_id)
-        .maybeSingle();
-      if (logoAsset?.storage_path)
-        logo = await fetchAsset(logoAsset.storage_path);
+    if (!templatePipelineEnabled) {
+      await admin
+        .from("creative_projects")
+        .update({ status: "RENDERING" })
+        .eq("id", project.id);
+      let logo: Buffer | undefined;
+      if (brand.logo_asset_id) {
+        const { data: logoAsset } = await admin
+          .from("assets")
+          .select("storage_path")
+          .eq("id", brand.logo_asset_id)
+          .eq("workspace_id", project.workspace_id)
+          .maybeSingle();
+        if (logoAsset?.storage_path) logo = await fetchAsset(logoAsset.storage_path);
+      }
+      rendered = await new TemplateStaticCreativeRenderer().render({
+        brand,
+        brief,
+        sourceImage,
+        logo,
+        outputFormat: project.output_format,
+        options: {
+          templateKey: brief.templateFamily,
+          logoVisible: true,
+          textAlignment: "left",
+          focalPosition: "center",
+        },
+      });
     }
-    const rendered = await new TemplateStaticCreativeRenderer().render({
-      brand,
-      brief,
-      sourceImage,
-      logo,
-      outputFormat: project.output_format,
-      options: {
-        templateKey: brief.templateFamily,
-        logoVisible: true,
-        textAlignment: "left",
-        focalPosition: "center",
-      },
-    });
     const finalAssetId = randomUUID();
     const storage = new SupabaseAssetStorage();
     const finalStored = await storage.upload({
@@ -268,7 +411,7 @@ export async function runCreativeGeneration(input: {
       projectId: project.id,
       assetId: finalAssetId,
       kind: "final",
-      bytes: rendered.bytes,
+      bytes: Buffer.from(rendered.bytes),
       mimeType: rendered.mimeType,
       fileName: ".png",
     });
@@ -284,7 +427,10 @@ export async function runCreativeGeneration(input: {
       width: rendered.width,
       height: rendered.height,
       file_size_bytes: rendered.bytes.byteLength,
-      metadata: { templateKey: brief.templateFamily },
+      metadata: {
+        templateKey: brief.templateFamily,
+        ...(templateRenderMetadata ? { templateRender: templateRenderMetadata } : {}),
+      },
     });
     if (assetError) throw assetError;
 
@@ -314,12 +460,22 @@ export async function runCreativeGeneration(input: {
         text_model: getServerEnvironment().OPENAI_TEXT_MODEL,
         image_model: imageModel,
         image_prompt: brief.imagePrompt,
-        generation_metadata: { idempotencyKey: effectiveIdempotencyKey },
+        generation_metadata: {
+          idempotencyKey: effectiveIdempotencyKey,
+          ...(templateRenderMetadata ? { templateRender: templateRenderMetadata } : {}),
+        },
         created_by_user_id: input.userId,
       })
       .select("id")
       .single();
     if (versionError) throw versionError;
+    if (templateQa)
+      await persistTemplateRenderQaResult({
+        workspaceId: project.workspace_id,
+        brandId: brand.id,
+        creativeVersionId: createdVersion.id,
+        result: templateQa,
+      });
 
     if (input.campaignExecutionSlotId) {
       await ensureCampaignSocialPostForVersion({
