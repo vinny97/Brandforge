@@ -4,6 +4,7 @@ import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import {
   createInstagramMediaContainer,
   getInstagramMediaPermalink,
+  publishFacebookPhoto,
   publishInstagramMediaContainer,
 } from "@/lib/social/composio";
 import { relationOne } from "@/lib/supabase/relations";
@@ -46,7 +47,7 @@ export async function publishSocialPost(postId: string) {
     throw new Error("Approve this post before publishing it.");
 
   let connection = relationOne(post.social_connections);
-  if (connection && connection.provider !== "INSTAGRAM")
+  if (connection && !["INSTAGRAM", "FACEBOOK"].includes(connection.provider))
     throw new Error("Automatic publishing is not available for this platform yet.");
   if (!connection) {
     const { data } = await admin
@@ -66,12 +67,26 @@ export async function publishSocialPost(postId: string) {
     !connection.account_external_id ||
     !connection.composio_connected_account_id
   )
-    throw new Error("Connect and verify Instagram before publishing.");
+    throw new Error("Connect and verify the selected social account before publishing.");
 
   const version = relationOne(post.creative_versions);
   const asset = relationOne(version?.assets);
   if (!asset?.storage_path)
     throw new Error("This post has no publishable image.");
+
+  if (connection.provider === "FACEBOOK") {
+    await admin.from("social_posts").update({ status: "PUBLISHING", scheduled_for: post.scheduled_for ?? new Date().toISOString(), connection_id: connection.id, publish_attempts: post.publish_attempts + 1, failure_reason: null }).eq("id", post.id);
+    try {
+      const imageUrl = await new SupabaseAssetStorage().createSignedUrl({ path: asset.storage_path, expiresIn: 60 * 60 });
+      const published = await publishFacebookPhoto({ connectedAccountId: connection.composio_connected_account_id, pageId: connection.account_external_id, imageUrl, caption: [post.caption, ...(post.hashtags ?? [])].filter(Boolean).join("\n\n") });
+      const { data, error: updateError } = await admin.from("social_posts").update({ status: "PUBLISHED", published_at: new Date().toISOString(), external_post_id: published.id, external_permalink: published.permalink ?? null, failure_reason: null }).eq("id", post.id).select("*").single();
+      if (updateError) throw updateError;
+      return data;
+    } catch (publishError) {
+      await admin.from("social_posts").update({ status: "FAILED", failure_reason: messageFromError(publishError) }).eq("id", post.id);
+      throw publishError;
+    }
+  }
 
   const currentMetadata = (post.metadata ?? {}) as Record<string, unknown>;
   let containerId =
@@ -202,7 +217,7 @@ export async function publishDueSocialPosts(limit = 10) {
       results.push({ id: post.id, status: "paused" });
       continue;
     }
-    if (connection?.provider && connection.provider !== "INSTAGRAM") {
+    if (connection?.provider && !["INSTAGRAM", "FACEBOOK"].includes(connection.provider)) {
       results.push({ id: post.id, status: "awaiting_platform_publisher" });
       continue;
     }

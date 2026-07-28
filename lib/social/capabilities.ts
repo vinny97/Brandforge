@@ -56,7 +56,7 @@ const campaignCapabilityRegistry: Readonly<
   >
 > = {
   INSTAGRAM: { IMAGE: staticImageCapability },
-  FACEBOOK: { IMAGE: draftStaticImageCapability },
+  FACEBOOK: { IMAGE: staticImageCapability },
   LINKEDIN: {
     TEXT: draftPlanningCapability("TEXT"),
     IMAGE: draftPlanningCapability("IMAGE"),

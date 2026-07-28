@@ -159,7 +159,7 @@ async function scheduleCampaign(input: {
         id: channel.connection_id ?? undefined,
         status,
         publisherAvailable:
-          channel.provider === "INSTAGRAM" && status === "ACTIVE",
+          ["INSTAGRAM", "FACEBOOK"].includes(channel.provider) && status === "ACTIVE",
       },
     });
     if (capability.state === "BLOCKED") {

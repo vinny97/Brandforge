@@ -132,6 +132,20 @@ export async function getInstagramMediaPermalink(input: {
   return typeof data.permalink === "string" ? data.permalink : undefined;
 }
 
+/** Publishes one image post to the connected Facebook Page through Composio. */
+export async function publishFacebookPhoto(input: { connectedAccountId: string; pageId: string; imageUrl: string; caption: string }) {
+  const { client } = createComposioClient("facebook");
+  const response = await client.tools.proxyExecute({
+    connectedAccountId: input.connectedAccountId,
+    endpoint: `https://graph.facebook.com/v21.0/${encodeURIComponent(input.pageId)}/photos`,
+    method: "POST",
+    body: { url: input.imageUrl, caption: input.caption },
+  });
+  const data = proxyData(response);
+  if (typeof data.id !== "string") throw new Error("Facebook did not return a published post identifier.");
+  return { id: data.id, permalink: typeof data.permalink_url === "string" ? data.permalink_url : undefined };
+}
+
 function nestedRecord(value: unknown): Record<string, unknown> {
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
