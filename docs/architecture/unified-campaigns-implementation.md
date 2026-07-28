@@ -1,6 +1,6 @@
 # Unified Campaigns implementation plan
 
-**Status:** C0 complete; C1–C6 foundations and C7 Campaign strategy planning implemented
+**Status:** C0 complete; C1–C6 foundations, C7 Campaign strategy planning, and C8 credit estimation implemented
 **Scope:** architecture and delivery plan only. This document does not authorise a schema, product, or behaviour change by itself.
 
 ## 1. Validated audit findings
