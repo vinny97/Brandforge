@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getActivePlanForWorkspace } from "@/lib/autopilot/plans";
 import {
   AutopilotSummary,
   ContentOpportunities,
@@ -45,13 +45,7 @@ export default async function AppHome() {
       ? user.user_metadata.display_name
       : user.email?.split("@")[0];
   const workspaceId = membership.workspace_id;
-  const { data: activePlan } = await createSupabaseAdminClient()
-    .from("autopilot_plans")
-    .select("id,brand_id")
-    .eq("workspace_id", workspaceId)
-    .eq("state", "ACTIVE")
-    .limit(1)
-    .maybeSingle();
+  const activePlan = await getActivePlanForWorkspace(workspaceId);
 
   return (
     <div className="mx-auto max-w-[1440px] pb-16 lg:pb-0">

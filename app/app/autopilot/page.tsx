@@ -3,7 +3,7 @@ import { ArrowRight, CheckCircle2, Clock3, Pause, Play, Settings2, Sparkles, Zap
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace, requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { getPlanForBrand, getPlanHealth, providerLabels, type AutopilotProvider } from "@/lib/autopilot/plans";
+import { getPlanForBrand, getPlanHealth, isAutopilotSchemaUnavailable, providerLabels, type AutopilotProvider } from "@/lib/autopilot/plans";
 import { createAutopilotDraft, generateAutopilotContentNow, setAutopilotPlanState } from "@/app/actions/autopilot";
 import { Card } from "@/components/ui/card";
 
@@ -15,7 +15,8 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
   const admin = createSupabaseAdminClient();
   let brandId = params.brand;
   if (!brandId && params.plan) {
-    const { data: selectedPlan } = await admin.from("autopilot_plans").select("brand_id,workspace_id").eq("id", params.plan).maybeSingle();
+    const { data: selectedPlan, error: selectedPlanError } = await admin.from("autopilot_plans").select("brand_id,workspace_id").eq("id", params.plan).maybeSingle();
+    if (selectedPlanError && !isAutopilotSchemaUnavailable(selectedPlanError)) throw selectedPlanError;
     if (selectedPlan && selectedPlan.workspace_id === membership.workspace_id) brandId = selectedPlan.brand_id;
   }
   const { data: brands, error: brandError } = await admin.from("brands").select("id,name,onboarding_status").eq("workspace_id", membership.workspace_id).in("onboarding_status", ["REVIEW_REQUIRED", "COMPLETE"]).order("updated_at", { ascending: false });

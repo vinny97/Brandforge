@@ -6,6 +6,15 @@ import { formatInTimeZone, nextScheduleSlot } from "@/lib/content/scheduling";
 export const AUTOPILOT_PROVIDERS = ["INSTAGRAM", "TIKTOK", "LINKEDIN", "TWITTER", "YOUTUBE"] as const;
 export type AutopilotProvider = (typeof AUTOPILOT_PROVIDERS)[number];
 
+export function isAutopilotSchemaUnavailable(error: unknown) {
+  return (
+    error !== null &&
+    typeof error === "object" &&
+    "code" in error &&
+    (error as { code?: string }).code === "PGRST205"
+  );
+}
+
 export const providerLabels: Record<AutopilotProvider, string> = {
   INSTAGRAM: "Instagram",
   TIKTOK: "TikTok",
@@ -21,6 +30,7 @@ export async function getPlanForBrand(brandId: string) {
     .select("*")
     .eq("brand_id", brandId)
     .maybeSingle();
+  if (isAutopilotSchemaUnavailable(error)) return null;
   if (error) throw error;
   if (!plan) return null;
   const [{ data: platforms, error: platformError }, { data: activity, error: activityError }] = await Promise.all([
@@ -36,6 +46,8 @@ export async function getPlanForBrand(brandId: string) {
       .order("created_at", { ascending: false })
       .limit(20),
   ]);
+  if (isAutopilotSchemaUnavailable(platformError))
+    return { ...plan, platforms: [], activity: [] };
   if (platformError) throw platformError;
   if (activityError) throw activityError;
   return { ...plan, platforms: platforms ?? [], activity: activity ?? [] };
@@ -50,6 +62,7 @@ export async function getActivePlanForWorkspace(workspaceId: string) {
     .order("updated_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (isAutopilotSchemaUnavailable(error)) return null;
   if (error) throw error;
   return data;
 }
