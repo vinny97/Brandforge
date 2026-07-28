@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import {
+  classifyWebsiteImage,
+  rankEligibleAssets,
+  selectAssetsForRequest,
+  tenantReasonForAsset,
+  type AssetPolicyRecord,
+} from "@/lib/assets/asset-policy";
+
+const input = {
+  minimumWidth: 600,
+  minimumHeight: 600,
+  preferredAspectRatios: ["1:1"],
+  allowedSourceTypes: ["CUSTOMER_UPLOAD", "WEBSITE", "BRAND_LIBRARY"] as Array<
+    "CUSTOMER_UPLOAD" | "WEBSITE" | "BRAND_LIBRARY"
+  >,
+};
+
+function asset(overrides: Partial<AssetPolicyRecord>): AssetPolicyRecord {
+  return {
+    id: "asset-a",
+    workspace_id: "workspace-a",
+    brand_id: "brand-a",
+    source: "UPLOAD",
+    type: "PRODUCT_IMAGE",
+    mime_type: "image/jpeg",
+    width: 1080,
+    height: 1080,
+    approval_status: "APPROVED",
+    eligibility_status: "READY_TO_USE",
+    is_preferred: false,
+    do_not_use: false,
+    ...overrides,
+  };
+}
+
+describe("asset selection policy", () => {
+  it("prioritises preferred uploads, then uploads, then preferred website assets", () => {
+    const result = rankEligibleAssets(
+      [
+        asset({ id: "website", source: "WEBSITE_IMPORT", is_preferred: true }),
+        asset({ id: "upload" }),
+        asset({ id: "preferred-upload", is_preferred: true }),
+      ],
+      input,
+    );
+    expect(result.eligible.map((item) => item.id)).toEqual([
+      "preferred-upload",
+      "upload",
+      "website",
+    ]);
+  });
+
+  it("hard-excludes do-not-use, pending, rejected, unsuitable and undersized assets", () => {
+    const result = rankEligibleAssets(
+      [
+        asset({ id: "do-not-use", is_preferred: true, do_not_use: true }),
+        asset({ id: "pending", approval_status: "PENDING" }),
+        asset({ id: "rejected", approval_status: "REJECTED" }),
+        asset({ id: "unsuitable", eligibility_status: "UNSUITABLE" }),
+        asset({ id: "small", width: 300, height: 300 }),
+      ],
+      input,
+    );
+    expect(result.eligible).toEqual([]);
+    expect(result.excluded.map((item) => item.reasonCode)).toEqual([
+      "ASSET_DO_NOT_USE",
+      "ASSET_PENDING_APPROVAL",
+      "NO_APPROVED_ASSETS",
+      "ASSET_UNSUITABLE",
+      "ASSET_TOO_SMALL",
+    ]);
+  });
+
+  it("keeps the first candidate for a duplicate source fingerprint", () => {
+    const result = rankEligibleAssets(
+      [asset({ id: "first", source_fingerprint: "same" }), asset({ id: "second", source_fingerprint: "same" })],
+      input,
+    );
+    expect(result.eligible.map((item) => item.id)).toEqual(["first"]);
+    expect(result.excluded).toContainEqual({ assetId: "second", reasonCode: "ASSET_DUPLICATE" });
+  });
+
+  it("classifies website media from reliable technical signals", () => {
+    expect(classifyWebsiteImage({ mimeType: "image/jpeg", width: 1200, height: 1200, assetUrl: "https://example.com/product.jpg", duplicate: false })).toBe("READY_TO_USE");
+    expect(classifyWebsiteImage({ mimeType: "image/jpeg", width: 480, height: 480, assetUrl: "https://example.com/product.jpg", duplicate: false })).toBe("NEEDS_REVIEW");
+    expect(classifyWebsiteImage({ mimeType: "image/png", width: 24, height: 24, assetUrl: "https://example.com/favicon.png", duplicate: false })).toBe("UNSUITABLE");
+    expect(classifyWebsiteImage({ mimeType: "image/jpeg", width: 1200, height: 1200, assetUrl: "https://example.com/product.jpg", duplicate: true })).toBe("UNSUITABLE");
+  });
+
+  it("reports cross-tenant assets without selecting them", () => {
+    expect(tenantReasonForAsset(asset({ workspace_id: "workspace-b" }), "workspace-a", "brand-a")).toBe("ASSET_CROSS_TENANT");
+    expect(tenantReasonForAsset(asset({ brand_id: "brand-b" }), "workspace-a", "brand-a")).toBe("ASSET_CROSS_TENANT");
+  });
+
+  it("falls back to typography when no asset qualifies or enough images are unavailable", () => {
+    expect(selectAssetsForRequest([], { ...input, requiredImageCount: 1 })).toMatchObject({
+      fallback: "TYPOGRAPHY",
+      reasonCodes: ["NO_APPROVED_ASSETS"],
+    });
+    expect(selectAssetsForRequest([asset({ id: "one" })], { ...input, requiredImageCount: 2 })).toMatchObject({
+      fallback: "TYPOGRAPHY",
+    });
+  });
+});

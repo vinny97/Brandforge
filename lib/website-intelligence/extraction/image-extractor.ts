@@ -5,6 +5,7 @@ import sharp from "sharp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertSafeWebsiteUrl } from "@/lib/websites/safe-analyzer";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
+import { classifyWebsiteImage } from "@/lib/assets/asset-policy";
 import type { CrawledWebsite } from "../types";
 
 export type DiscoveredImage = {
@@ -70,8 +71,23 @@ export class ImageExtractionService {
     brandId: string;
     image: DiscoveredImage;
   }) {
+    const { data: existing, error: existingError } = await input.database
+      .from("assets")
+      .select("id")
+      .eq("brand_id", input.brandId)
+      .eq("source_fingerprint", input.image.assetUrlHash)
+      .maybeSingle();
+    if (existingError) throw existingError;
+    if (existing) return existing.id;
     const downloaded = await fetchSafeImage(input.image.assetUrl);
     const metadata = await sharp(downloaded.bytes).metadata();
+    const eligibilityStatus = classifyWebsiteImage({
+      mimeType: downloaded.mimeType,
+      width: metadata.width,
+      height: metadata.height,
+      assetUrl: input.image.assetUrl,
+      duplicate: false,
+    });
     const assetId = randomUUID();
     const type =
       input.image.assetType === "LOGO"
@@ -101,9 +117,13 @@ export class ImageExtractionService {
       width: metadata.width ?? null,
       height: metadata.height ?? null,
       file_size_bytes: downloaded.bytes.byteLength,
+      approval_status: "APPROVED",
+      eligibility_status: eligibilityStatus,
+      source_fingerprint: input.image.assetUrlHash,
       metadata: {
         source_url: input.image.sourceUrl,
         original_url: input.image.assetUrl,
+        source_type: "WEBSITE",
       },
     });
     if (error) throw error;
