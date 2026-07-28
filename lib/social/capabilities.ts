@@ -66,7 +66,10 @@ const campaignCapabilityRegistry: Readonly<
     Record<SocialProvider, Partial<Record<CampaignFormat, FormatCapability>>>
   >
 > = {
-  INSTAGRAM: { IMAGE: staticImageCapability, LIGHTWEIGHT_MOTION_VIDEO: lightweightMotionCapability },
+  INSTAGRAM: {
+    IMAGE: staticImageCapability,
+    LIGHTWEIGHT_MOTION_VIDEO: lightweightMotionCapability,
+  },
   FACEBOOK: { IMAGE: staticImageCapability },
   LINKEDIN: {
     TEXT: draftPlanningCapability("TEXT"),

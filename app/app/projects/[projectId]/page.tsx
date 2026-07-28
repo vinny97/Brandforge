@@ -20,6 +20,7 @@ import {
   restoreCreative,
   saveCreativeEdit,
 } from "@/app/actions/creatives";
+import { requestAiVideo } from "@/app/actions/ai-video";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -41,13 +42,14 @@ import {
   type SocialPostStatus,
 } from "@/lib/content/scheduling";
 import { GenerationRefresh } from "@/components/brandforge/generation-refresh";
+import { relationOne } from "@/lib/supabase/relations";
 
 export default async function ProjectPage({
   params,
   searchParams,
 }: {
   params: Promise<{ projectId: string }>;
-  searchParams: Promise<{ post?: string }>;
+  searchParams: Promise<{ post?: string; video?: string }>;
 }) {
   const user = await requireUser();
   const { projectId } = await params;
@@ -74,7 +76,7 @@ export default async function ProjectPage({
     })),
   );
   const current = signedVersions[0];
-  const [{ data: post }, { data: settings }, { data: generationJob }] =
+  const [{ data: post }, { data: settings }, { data: generationJob }, { data: aiVideoJobs }] =
     await Promise.all([
       admin
         .from("social_posts")
@@ -96,9 +98,23 @@ export default async function ProjectPage({
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle(),
+      admin
+        .from("ai_video_jobs")
+        .select("id,status,quality_tier,product_type,safe_failure_code,created_at,assets!ai_video_jobs_output_asset_id_fkey(storage_path)")
+        .eq("project_id", project.id)
+        .order("created_at", { ascending: false })
+        .limit(3),
     ]);
   const timezone = settings?.timezone ?? "Europe/London";
   const pageState = await searchParams;
+  const signedAiVideos = await Promise.all(
+    (aiVideoJobs ?? []).map(async (job) => ({
+      ...job,
+      videoUrl: relationOne(job.assets)?.storage_path
+        ? await storage.createSignedUrl({ path: relationOne(job.assets)!.storage_path })
+        : null,
+    })),
+  );
   if (!current?.imageUrl) {
     const isGenerating =
       ["QUEUED", "PROCESSING"].includes(generationJob?.status ?? "") ||
@@ -480,6 +496,72 @@ export default async function ProjectPage({
               }}
             />
           </div>
+        </Card>
+      </section>
+      <section className="mt-10">
+        <Card className="p-6 lg:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-5">
+            <div>
+              <div className="mb-4 inline-flex size-11 items-center justify-center rounded-2xl bg-[#171716] text-white">
+                <Clapperboard size={20} />
+              </div>
+              <p className="eyebrow mb-3">AI video</p>
+              <h2 className="text-2xl font-semibold tracking-[-.04em]">
+                Turn this creative into a video
+              </h2>
+              <p className="mt-3 max-w-2xl text-sm leading-6 text-[#6c6962]">
+                AI video is prepared from this approved image, then assembled with your brand and call to action. Every video stays in review before it can be used or published.
+              </p>
+            </div>
+            <span className="rounded-full bg-[#fff1ed] px-3 py-2 text-xs font-semibold text-[#96351f]">
+              Approval required
+            </span>
+          </div>
+          {pageState.video === "queued" && (
+            <p role="status" className="mt-5 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]">
+              Your AI video is being prepared. We’ll keep it in review when it is ready.
+            </p>
+          )}
+          <div className="mt-6 grid gap-3 md:grid-cols-2">
+            <form action={requestAiVideo.bind(null, project.id, "STANDARD", "CLIP")}>
+              <Button type="submit" variant="outline" className="h-auto w-full justify-between px-4 py-4 text-left">
+                <span><span className="block">Standard AI video</span><span className="mt-1 block text-xs font-normal text-[#77736b]">One vertical clip</span></span>
+                <span>10 credits</span>
+              </Button>
+            </form>
+            <form action={requestAiVideo.bind(null, project.id, "STANDARD", "REEL")}>
+              <Button type="submit" variant="outline" className="h-auto w-full justify-between px-4 py-4 text-left">
+                <span><span className="block">Standard AI Reel</span><span className="mt-1 block text-xs font-normal text-[#77736b]">Branded clip, captions and CTA</span></span>
+                <span>20 credits</span>
+              </Button>
+            </form>
+            <form action={requestAiVideo.bind(null, project.id, "BETTER", "CLIP")}>
+              <Button type="submit" variant="outline" className="h-auto w-full justify-between px-4 py-4 text-left">
+                <span><span className="block">Better quality</span><span className="mt-1 block text-xs font-normal text-[#77736b]">One vertical clip</span></span>
+                <span>20 credits</span>
+              </Button>
+            </form>
+            <form action={requestAiVideo.bind(null, project.id, "BETTER", "REEL")}>
+              <Button type="submit" variant="outline" className="h-auto w-full justify-between px-4 py-4 text-left">
+                <span><span className="block">Better quality Reel</span><span className="mt-1 block text-xs font-normal text-[#77736b]">Branded clip, captions and CTA</span></span>
+                <span>35 credits</span>
+              </Button>
+            </form>
+          </div>
+          {signedAiVideos.length > 0 && (
+            <div className="mt-7 grid gap-4 md:grid-cols-3">
+              {signedAiVideos.map((video) => (
+                <div key={video.id} className="rounded-2xl border border-[#e5e2da] p-4">
+                  <p className="text-sm font-semibold">
+                    {video.quality_tier === "BETTER" ? "Better quality" : "Standard AI video"} · {video.product_type === "REEL" ? "Reel" : "Clip"}
+                  </p>
+                  <p className="mt-1 text-xs text-[#77736b]">{video.status.replaceAll("_", " ")}</p>
+                  {video.videoUrl ? <video className="mt-3 aspect-[9/16] w-full rounded-xl bg-[#171716] object-cover" controls src={video.videoUrl} /> : null}
+                  {video.safe_failure_code ? <p className="mt-3 text-xs leading-5 text-[#96351f]">This video could not be completed. Your credits were returned.</p> : null}
+                </div>
+              ))}
+            </div>
+          )}
         </Card>
       </section>
       <section className="mt-10">

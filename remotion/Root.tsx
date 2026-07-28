@@ -9,6 +9,12 @@ import { BrandForgeLaunch } from "./launch/BrandForgeLaunch";
 import { brandForgeLaunchSchema, defaultBrandForgeLaunchProps } from "./launch/schema";
 import { launchTimings } from "./launch/timings";
 import { BrandForgeAutopilotV2 } from "./launch/BrandForgeAutopilotV2";
+import { AiVideoReel } from "./AiVideoReel";
+import {
+  aiVideoReelDuration,
+  aiVideoReelInputSchema,
+  type AiVideoReelInput,
+} from "../lib/brandforge/video/ai-video-reel";
 import {
   reelDuration,
   reelInputSchema,
@@ -72,8 +78,32 @@ const reelCompositions: ReelInput["composition"][] = [
 ];
 
 export function RemotionRoot() {
+  const aiVideoReelDefaults: AiVideoReelInput = {
+    clipUrl: "https://example.com/clip.mp4",
+    durationSeconds: 5,
+    fps: 30,
+    brandName: "BrandForge",
+    headline: "Make your next move.",
+    callToAction: "Learn more",
+    primaryColour: "#151716",
+    accentColour: "#FF6B3D",
+  };
   return (
     <>
+      <Composition
+        id="Ai-Video-Reel"
+        component={AiVideoReel}
+        width={720}
+        height={1280}
+        fps={30}
+        durationInFrames={aiVideoReelDuration(aiVideoReelDefaults)}
+        schema={aiVideoReelInputSchema}
+        defaultProps={aiVideoReelDefaults}
+        calculateMetadata={({ props }) => ({
+          fps: props.fps,
+          durationInFrames: aiVideoReelDuration(props),
+        })}
+      />
       <Composition
         id="BrandForgeInstagramStory"
         component={BrandMotionComposition}

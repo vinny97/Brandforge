@@ -11,6 +11,10 @@ export const CREDIT_COSTS = {
   CONTENT_PLAN: 5,
   SHORT_VIDEO: 10,
   VIDEO_VARIATION: 5,
+  AI_VIDEO_STANDARD_CLIP: 10,
+  AI_VIDEO_STANDARD_REEL: 20,
+  AI_VIDEO_BETTER_CLIP: 20,
+  AI_VIDEO_BETTER_REEL: 35,
 } as const;
 
 export type CreditAction = keyof typeof CREDIT_COSTS;

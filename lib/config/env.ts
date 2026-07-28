@@ -11,6 +11,14 @@ const serverEnvironmentSchema = z.object({
   OPENAI_TEXT_MODEL: z.string().default("gpt-4.1-mini"),
   OPENAI_IMAGE_MODEL: z.string().default("gpt-image-2"),
   OPENAI_QA_MODEL: z.string().default("gpt-4.1-mini"),
+  RUNWAY_API: z.string().min(20).optional(),
+  RUNWAYML_API_SECRET: z.string().min(20).optional(),
+  RUNWAY_VIDEO_MODEL: z.literal("gen4_turbo").default("gen4_turbo"),
+  RUNWAY_PREMIUM_VIDEO_MODEL: z.literal("gen4.5").default("gen4.5"),
+  RUNWAY_VIDEO_DURATION_SECONDS: z.coerce.number().int().min(2).max(10).default(5),
+  RUNWAY_VIDEO_RATIO: z.literal("720:1280").default("720:1280"),
+  RUNWAY_MAX_CLIPS_PER_REEL: z.coerce.number().int().min(1).max(2).default(2),
+  RUNWAY_JOB_CONCURRENCY: z.coerce.number().int().min(1).max(2).default(1),
   OPENAI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
   OPENAI_REQUEST_TIMEOUT_MS: z.coerce
     .number()
