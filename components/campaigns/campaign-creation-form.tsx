@@ -1,10 +1,23 @@
 "use client";
 
-import { useActionState, useState } from "react";
 import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  createSevenDayCampaignPreview,
+  regenerateCampaignPreviewItem,
   recommendCampaignStrategy,
+  removeCampaignPreviewItem,
+  updateCampaignPreviewItem,
+  type CampaignPreviewState,
   type CampaignRecommendationState,
 } from "@/app/actions/campaign-creation";
+import type { CampaignPreviewItem } from "@/lib/campaigns/seven-day-preview";
+import { formatInTimeZone } from "@/lib/content/scheduling";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FormField } from "@/components/ui/form-field";
@@ -70,6 +83,9 @@ export function CampaignCreationForm({
   const [selected, setSelected] = useState<Provider[]>(
     activeProviders.length ? activeProviders : ["INSTAGRAM"],
   );
+  const formRef = useRef<HTMLFormElement>(null);
+  const [previewState, setPreviewState] = useState<CampaignPreviewState>({});
+  const [previewPending, setPreviewPending] = useState(false);
 
   const toggle = (provider: Provider) => {
     setSelected((current) =>
@@ -81,8 +97,19 @@ export function CampaignCreationForm({
     );
   };
 
+  const buildPreview = () => {
+    if (!formRef.current?.reportValidity()) return;
+    setPreviewPending(true);
+    startTransition(async () => {
+      setPreviewState(
+        await createSevenDayCampaignPreview(new FormData(formRef.current!)),
+      );
+      setPreviewPending(false);
+    });
+  };
+
   return (
-    <form action={action} className="grid gap-6">
+    <form ref={formRef} action={action} className="grid gap-6">
       <Card className="p-5 sm:p-8">
         <div className="grid gap-6">
           <div>
@@ -230,6 +257,25 @@ export function CampaignCreationForm({
       </Button>
 
       {state.result && <CampaignRecommendation result={state.result} />}
+      {state.result && !previewState.preview && (
+        <Button
+          type="button"
+          size="lg"
+          className="w-fit"
+          disabled={previewPending}
+          onClick={buildPreview}
+        >
+          {previewPending ? "Building preview…" : "Build seven-day preview"}
+        </Button>
+      )}
+      {previewState.error && (
+        <p className="rounded-xl bg-[#fff0eb] px-4 py-3 text-sm font-medium text-[#a33b22]">
+          {previewState.error}
+        </p>
+      )}
+      {previewState.preview && (
+        <CampaignPreview preview={previewState.preview} />
+      )}
     </form>
   );
 }
@@ -319,5 +365,221 @@ function CampaignRecommendation({
         started.
       </p>
     </section>
+  );
+}
+
+function CampaignPreview({
+  preview,
+}: {
+  preview: Exclude<
+    CampaignPreviewState,
+    { error?: string; preview?: never }
+  >["preview"];
+}) {
+  const [items, setItems] = useState(preview.items);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const replace = (next: CampaignPreviewItem) => {
+    setItems((current) =>
+      current.map((item) => (item.id === next.id ? next : item)),
+    );
+  };
+
+  return (
+    <section className="grid gap-5" aria-live="polite">
+      <Card className="p-5 sm:p-8">
+        <p className="eyebrow mb-2">Seven-day preview</p>
+        <h2 className="text-2xl font-semibold tracking-[-.04em]">
+          Review the plan before activation.
+        </h2>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-[#6c6962]">
+          Each item is planning metadata only. Editing, removing, or refreshing
+          an item never generates final media or schedules a post.
+        </p>
+      </Card>
+      {message && (
+        <p className="rounded-xl bg-[#fff6dd] px-4 py-3 text-sm font-medium text-[#735812]">
+          {message}
+        </p>
+      )}
+      <div className="grid gap-4">
+        {items.map((item) => (
+          <PreviewItem
+            key={item.id ?? item.sequenceNumber}
+            item={item}
+            timezone={preview.timezone}
+            campaignId={preview.campaignId}
+            onSave={async (draft) => {
+              const result = await updateCampaignPreviewItem({
+                campaignId: preview.campaignId,
+                itemId: draft.id!,
+                topic: draft.topic,
+                hook: draft.hook,
+                copy: draft.copy,
+                reason: draft.reason,
+              });
+              if (result.error) return setMessage(result.error);
+              if (!result.item)
+                return setMessage("We could not save that preview item.");
+              replace(result.item);
+              setMessage("Preview item saved.");
+            }}
+            onRegenerate={async () => {
+              const result = await regenerateCampaignPreviewItem({
+                campaignId: preview.campaignId,
+                itemId: item.id!,
+              });
+              if (result.error) return setMessage(result.error);
+              if (!result.item)
+                return setMessage("We could not refresh that preview item.");
+              replace(result.item);
+              setMessage("Preview copy refreshed without generating media.");
+            }}
+            onRemove={async () => {
+              const result = await removeCampaignPreviewItem({
+                campaignId: preview.campaignId,
+                itemId: item.id!,
+              });
+              if (result.error) return setMessage(result.error);
+              setItems((current) =>
+                current.filter((candidate) => candidate.id !== result.itemId),
+              );
+              setMessage("Preview item removed.");
+            }}
+          />
+        ))}
+      </div>
+      <p className="text-sm text-[#6c6962]">
+        Activation is the next step. It will validate this plan before creating
+        any execution slots.
+      </p>
+    </section>
+  );
+}
+
+function PreviewItem({
+  item,
+  timezone,
+  campaignId: _campaignId,
+  onSave,
+  onRegenerate,
+  onRemove,
+}: {
+  item: CampaignPreviewItem;
+  timezone: string;
+  campaignId: string;
+  onSave: (item: CampaignPreviewItem) => Promise<void>;
+  onRegenerate: () => Promise<void>;
+  onRemove: () => Promise<void>;
+}) {
+  const [draft, setDraft] = useState(item);
+  const [pending, setPending] = useState(false);
+  const label = item.provider === "TWITTER" ? "X" : item.provider;
+
+  useEffect(() => setDraft(item), [item]);
+
+  const act = (operation: () => Promise<void>) => {
+    setPending(true);
+    startTransition(async () => {
+      await operation();
+      setPending(false);
+    });
+  };
+
+  return (
+    <Card className="p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.12em] text-[#8a867e]">
+            Day {item.sequenceNumber} ·{" "}
+            {formatInTimeZone(item.scheduledFor, timezone, {
+              weekday: "long",
+              day: "numeric",
+              month: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </p>
+          <h3 className="mt-2 font-semibold">
+            {label} · {item.format.replaceAll("_", " ")}
+          </h3>
+        </div>
+        <span className="rounded-full bg-[#f1efe9] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide">
+          {item.approvalState.replaceAll("_", " ")} · {item.estimatedCredits}{" "}
+          credits
+        </span>
+      </div>
+      <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <FormField label="Topic" htmlFor={`topic-${item.id}`}>
+          <Input
+            id={`topic-${item.id}`}
+            value={draft.topic}
+            onChange={(event) =>
+              setDraft({ ...draft, topic: event.target.value })
+            }
+          />
+        </FormField>
+        <FormField label="Hook" htmlFor={`hook-${item.id}`}>
+          <Input
+            id={`hook-${item.id}`}
+            value={draft.hook}
+            onChange={(event) =>
+              setDraft({ ...draft, hook: event.target.value })
+            }
+          />
+        </FormField>
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <FormField label="Short copy preview" htmlFor={`copy-${item.id}`}>
+          <Textarea
+            id={`copy-${item.id}`}
+            value={draft.copy}
+            onChange={(event) =>
+              setDraft({ ...draft, copy: event.target.value })
+            }
+            className="min-h-28 text-sm"
+          />
+        </FormField>
+        <FormField label="Why this belongs here" htmlFor={`reason-${item.id}`}>
+          <Textarea
+            id={`reason-${item.id}`}
+            value={draft.reason}
+            onChange={(event) =>
+              setDraft({ ...draft, reason: event.target.value })
+            }
+            className="min-h-28 text-sm"
+          />
+        </FormField>
+      </div>
+      <p className="mt-4 text-xs font-semibold text-[#6c6962]">
+        Requested: {item.requestedMode} · Effective: {item.effectiveMode}
+      </p>
+      <div className="mt-5 flex flex-wrap gap-3">
+        <Button
+          type="button"
+          size="sm"
+          disabled={pending}
+          onClick={() => act(() => onSave(draft))}
+        >
+          Save changes
+        </Button>
+        <button
+          type="button"
+          className="text-sm font-semibold text-[#574c67]"
+          disabled={pending}
+          onClick={() => act(onRegenerate)}
+        >
+          Refresh copy
+        </button>
+        <button
+          type="button"
+          className="text-sm font-semibold text-[#a33b22]"
+          disabled={pending}
+          onClick={() => act(onRemove)}
+        >
+          Remove
+        </button>
+      </div>
+    </Card>
   );
 }

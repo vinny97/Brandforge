@@ -32,11 +32,14 @@ describe("unified Campaign creation", () => {
   });
 
   it("uses the policy planner and estimator without creating media or slots", () => {
-    expect(action).toContain("planCampaignStrategy");
-    expect(action).toContain("estimateCampaignCredits");
-    expect(action).toContain("never creates a campaign, slot");
-    expect(action).not.toContain('.from("campaigns").insert');
-    expect(action).not.toContain('.from("campaign_execution_slots").insert');
-    expect(action).not.toContain("generateCreativeBrief");
+    const c9Action = action.slice(
+      0,
+      action.indexOf("export type CampaignPreviewState"),
+    );
+    expect(c9Action).toContain("planCampaignStrategy");
+    expect(c9Action).toContain("estimateCampaignCredits");
+    expect(c9Action).not.toContain('.from("campaigns").insert');
+    expect(c9Action).not.toContain('.from("campaign_execution_slots").insert');
+    expect(c9Action).not.toContain("generateCreativeBrief");
   });
 });
