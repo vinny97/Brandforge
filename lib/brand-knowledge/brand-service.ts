@@ -35,6 +35,7 @@ export class BrandService {
       offeringsResult,
       locationResult,
       sportsInterestsResult,
+      updatesResult,
     ] = await Promise.all([
       this.database.from("brands").select("*").eq("id", brandId).single(),
       this.database
@@ -77,6 +78,14 @@ export class BrandService {
         .select("*")
         .eq("brand_id", brandId)
         .order("priority", { ascending: false }),
+      this.database
+        .from("brand_facts")
+        .select("value_text,value_json,updated_at")
+        .eq("brand_id", brandId)
+        .eq("fact_type", "BUSINESS_UPDATE")
+        .eq("approval_status", "CONFIRMED")
+        .order("updated_at", { ascending: false })
+        .limit(12),
     ]);
     if (brandResult.error) throw brandResult.error;
     for (const result of [
@@ -88,6 +97,7 @@ export class BrandService {
       offeringsResult,
       locationResult,
       sportsInterestsResult,
+      updatesResult,
     ]) {
       if (result.error) throw result.error;
     }
@@ -180,8 +190,17 @@ export class BrandService {
             closesAt: row.closes_at?.slice(0, 5) ?? null,
             closed: row.closed,
             servicePeriods: row.service_periods ?? [],
-          }) as OperatingHoursEntry,
+        }) as OperatingHoursEntry,
       ),
+      currentUpdates: asRows(updatesResult.data).flatMap((update) => {
+        if (!update.value_text) return [];
+        const value = (update.value_json ?? {}) as Record<string, unknown>;
+        return [{
+          text: update.value_text,
+          urgency: value.urgency === "TIME_SENSITIVE" ? "TIME_SENSITIVE" : "NORMAL",
+          effectiveDate: typeof value.effectiveDate === "string" ? value.effectiveDate : null,
+        }];
+      }),
       assets: {
         logoAssetId: brand.logo_asset_id,
         primaryColour: brand.primary_colour,
@@ -359,6 +378,7 @@ export function serializeBrandKnowledgeForPrompt(knowledge: BrandKnowledge) {
       (product) => product.active,
     ),
     operatingHours: knowledge.operatingHours,
+    currentUpdates: knowledge.currentUpdates ?? [],
     assets: knowledge.assets,
     products: knowledge.products,
     services: knowledge.services,

@@ -15,8 +15,13 @@ import {
   StickyGenerateAction,
   UpcomingPosts,
 } from "@/components/mission-control/mission-control";
+import { BusinessUpdateForm } from "@/components/mission-control/business-update-form";
 
-export default async function AppHome() {
+export default async function AppHome({
+  searchParams,
+}: {
+  searchParams: Promise<{ businessUpdate?: string }>;
+}) {
   const user = await requireUser();
   const membership = await getCurrentWorkspace(user.id);
   if (!membership) {
@@ -105,6 +110,9 @@ export default async function AppHome() {
           >
             <AutopilotSummary workspaceId={workspaceId} />
           </Suspense>
+          <BusinessUpdateForm
+            saved={(await searchParams).businessUpdate === "saved"}
+          />
           <QuickActions />
         </aside>
       </div>

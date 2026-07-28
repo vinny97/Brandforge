@@ -94,6 +94,11 @@ export interface BrandKnowledge {
   sportsInterests: SportsInterest[];
   seasonalProducts: SeasonalProduct[];
   operatingHours: OperatingHoursEntry[];
+  currentUpdates?: Array<{
+    text: string;
+    urgency: "NORMAL" | "TIME_SENSITIVE";
+    effectiveDate: string | null;
+  }>;
   assets: {
     logoAssetId: string | null;
     primaryColour: string;
