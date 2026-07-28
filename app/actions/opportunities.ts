@@ -64,6 +64,13 @@ export async function beginOpportunityContent(id: string) {
   redirect(`/app/create?opportunityId=${id}`);
 }
 
+/** Opens the Campaign planner with an Opportunity's evidence as a suggestion. */
+export async function beginOpportunityCampaign(id: string) {
+  const context = await ownedOpportunity(id);
+  await logAction(context, "OPPORTUNITY_CAMPAIGN_SUGGESTION_ACCEPTED");
+  redirect(`/app/campaigns/new?opportunityId=${encodeURIComponent(id)}`);
+}
+
 export async function dismissOpportunity(id: string, mode: "ONCE" | "FOREVER") {
   const context = await ownedOpportunity(id);
   if (!["NEW", "VIEWED"].includes(context.opportunity.status)) return;

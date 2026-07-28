@@ -17,9 +17,14 @@ const unifiedProviders = [
   "YOUTUBE",
 ] as const;
 
-export default async function NewCampaignPage() {
+export default async function NewCampaignPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ opportunityId?: string }>;
+}) {
   if (isUnifiedCampaignsDomainEnabled()) {
     const context = await getBrandForgePageContext();
+    const opportunityId = (await searchParams).opportunityId;
     const { data: connections, error } = await context.database
       .from("social_connections")
       .select("provider,status")
@@ -32,6 +37,27 @@ export default async function NewCampaignPage() {
     ).filter((provider): provider is (typeof unifiedProviders)[number] =>
       unifiedProviders.includes(provider as (typeof unifiedProviders)[number]),
     );
+    const { data: opportunity } = opportunityId && context.brand
+      ? await context.database
+          .from("opportunities")
+          .select("title,summary,metadata")
+          .eq("id", opportunityId)
+          .eq("brand_id", context.brand.id)
+          .maybeSingle()
+      : { data: null };
+    const metadata = (opportunity?.metadata ?? {}) as {
+      audience?: string | null;
+      recommendedFormats?: string[];
+    };
+    const channelForFormat: Record<string, (typeof unifiedProviders)[number]> = {
+      INSTAGRAM_POST: "INSTAGRAM", STORY: "INSTAGRAM", FACEBOOK: "FACEBOOK",
+      LINKEDIN: "LINKEDIN", X: "TWITTER", REEL: "TIKTOK",
+    };
+    const suggestedChannels = Array.from(new Set(
+      (metadata.recommendedFormats ?? [])
+        .map((format) => channelForFormat[format])
+        .filter((provider): provider is (typeof unifiedProviders)[number] => Boolean(provider)),
+    ));
     return (
       <div className="mx-auto max-w-5xl">
         <p className="eyebrow mb-3">New campaign</p>
@@ -43,7 +69,15 @@ export default async function NewCampaignPage() {
           publishing limits before anything is created.
         </p>
         <div className="mt-8">
-          <CampaignCreationForm activeProviders={activeProviders} />
+          <CampaignCreationForm
+            activeProviders={activeProviders}
+            initialBrief={opportunity ? {
+              goal: opportunity.title,
+              offer: opportunity.summary,
+              audience: metadata.audience ?? undefined,
+              channels: suggestedChannels,
+            } : undefined}
+          />
         </div>
       </div>
     );

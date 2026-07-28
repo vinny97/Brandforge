@@ -74,15 +74,26 @@ const initialState: CampaignRecommendationState = {};
 
 export function CampaignCreationForm({
   activeProviders,
+  initialBrief,
 }: {
   activeProviders: Provider[];
+  initialBrief?: {
+    goal?: string;
+    offer?: string;
+    audience?: string;
+    channels?: Provider[];
+  };
 }) {
   const [state, action, pending] = useActionState(
     recommendCampaignStrategy,
     initialState,
   );
   const [selected, setSelected] = useState<Provider[]>(
-    activeProviders.length ? activeProviders : ["INSTAGRAM"],
+    initialBrief?.channels?.length
+      ? initialBrief.channels
+      : activeProviders.length
+        ? activeProviders
+        : ["INSTAGRAM"],
   );
   const formRef = useRef<HTMLFormElement>(null);
   const [previewState, setPreviewState] = useState<CampaignPreviewState>({});
@@ -125,6 +136,7 @@ export function CampaignCreationForm({
               name="goal"
               required
               placeholder="Generate qualified trials for our new service"
+              defaultValue={initialBrief?.goal}
               className="min-h-28"
             />
           </FormField>
@@ -134,6 +146,7 @@ export function CampaignCreationForm({
                 id="offer"
                 name="offer"
                 placeholder="A product, service, offer or event"
+                defaultValue={initialBrief?.offer}
               />
             </FormField>
             <FormField label="Who is it for?" htmlFor="audience">
@@ -141,6 +154,7 @@ export function CampaignCreationForm({
                 id="audience"
                 name="audience"
                 placeholder="Newly independent founders in London"
+                defaultValue={initialBrief?.audience}
               />
             </FormField>
           </div>
