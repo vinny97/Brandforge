@@ -6,39 +6,35 @@ function source(path: string) {
 }
 
 describe("value-first onboarding", () => {
-  it("uses the six-step Brand Brain to automation journey", () => {
-    const page = source("../../app/app/onboarding/page.tsx");
+  it("hands verified brand profiles to the five-step Autopilot plan", () => {
+    const onboarding = source("../../app/app/onboarding/page.tsx");
+    const setup = source("../../app/app/autopilot/setup/page.tsx");
+    const action = source("../../app/actions/onboarding.ts");
 
-    for (const step of [
-      "Business",
-      "Brand Brain",
-      "Review",
-      "First content",
-      "Channels",
-      "Automation",
-    ]) {
-      expect(page).toContain(`"${step}"`);
-    }
-    expect(page).toContain("Build my Brand Brain");
-    expect(page).toContain("Approve and create my first posts");
-    expect(page).toContain("Review first");
-    expect(page).toContain("Autopilot");
+    expect(onboarding).toContain("Brand profile ready");
+    expect(action).toContain("/app/autopilot?brand=");
+    expect(setup).toContain("Step {step} of 5");
+    expect(setup).toContain("Review your Weekly Plan");
+    expect(setup).toContain("Start Autopilot");
   });
 
-  it("generates starter previews before the connection choice", () => {
-    const action = source("../../app/actions/onboarding.ts");
-    const progress = source(
-      "../../components/onboarding/starter-content-progress.tsx",
+  it("persists a draft and returns OAuth users to platform selection", () => {
+    const action = source("../../app/actions/autopilot.ts");
+    const start = source(
+      "../../app/app/settings/connections/instagram/start/route.ts",
+    );
+    const callback = source(
+      "../../app/app/settings/connections/instagram/callback/route.ts",
     );
 
-    expect(action).toContain('step=generate');
-    expect(action).toContain("connection?.id ?? null");
-    expect(progress).toContain("of 3 previews ready");
-    expect(progress).toContain("Connect my channels");
+    expect(action).toContain("createAutopilotDraft");
+    expect(action).toContain("autopilot_plan_platforms");
+    expect(start).toContain('returnTo") === "autopilot"');
+    expect(callback).toContain("/app/autopilot/setup?plan=");
   });
 
   it("offers Instagram, TikTok, X, YouTube and LinkedIn", () => {
-    const page = source("../../app/app/onboarding/page.tsx");
+    const page = source("../../app/app/autopilot/setup/page.tsx");
 
     for (const provider of [
       "INSTAGRAM",

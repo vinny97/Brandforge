@@ -14,12 +14,29 @@ function messageFromError(error: unknown) {
     : "Instagram publishing failed.";
 }
 
+async function recordAutopilotPostActivity(
+  workspaceId: string,
+  metadata: Record<string, unknown>,
+  eventType: string,
+  message: string,
+) {
+  const planId = metadata.autopilotPlanId;
+  if (typeof planId !== "string") return;
+  await createSupabaseAdminClient().from("autopilot_activity_events").insert({
+    plan_id: planId,
+    workspace_id: workspaceId,
+    event_type: eventType,
+    message,
+    metadata,
+  });
+}
+
 export async function publishSocialPost(postId: string) {
   const admin = createSupabaseAdminClient();
   const { data: post, error } = await admin
     .from("social_posts")
     .select(
-      "*, social_connections(id,status,account_external_id,composio_connected_account_id), creative_versions(id,final_asset_id,assets!creative_versions_final_asset_id_fkey(storage_path))",
+      "*, social_connections(id,provider,status,account_external_id,composio_connected_account_id), creative_versions(id,final_asset_id,assets!creative_versions_final_asset_id_fkey(storage_path))",
     )
     .eq("id", postId)
     .single();
@@ -29,6 +46,8 @@ export async function publishSocialPost(postId: string) {
     throw new Error("Approve this post before publishing it.");
 
   let connection = relationOne(post.social_connections);
+  if (connection && connection.provider !== "INSTAGRAM")
+    throw new Error("Automatic publishing is not available for this platform yet.");
   if (!connection) {
     const { data } = await admin
       .from("social_connections")
@@ -125,6 +144,12 @@ export async function publishSocialPost(postId: string) {
       .select("*")
       .single();
     if (updateError) throw updateError;
+    await recordAutopilotPostActivity(
+      post.workspace_id,
+      currentMetadata,
+      "PUBLISHED",
+      "Published an Instagram post.",
+    );
     return published;
   } catch (publishError) {
     await admin
@@ -138,6 +163,12 @@ export async function publishSocialPost(postId: string) {
         },
       })
       .eq("id", post.id);
+    await recordAutopilotPostActivity(
+      post.workspace_id,
+      currentMetadata,
+      "PUBLISH_FAILED",
+      "An Instagram post needs attention before it can publish.",
+    );
     throw publishError;
   }
 }
@@ -146,7 +177,7 @@ export async function publishDueSocialPosts(limit = 10) {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from("social_posts")
-    .select("id")
+    .select("id,metadata,social_connections(provider)")
     .eq("status", "SCHEDULED")
     .lte("scheduled_for", new Date().toISOString())
     .order("scheduled_for", { ascending: true })
@@ -154,6 +185,25 @@ export async function publishDueSocialPosts(limit = 10) {
   if (error) throw error;
   const results = [];
   for (const post of data ?? []) {
+    const metadata = (post.metadata ?? {}) as Record<string, unknown>;
+    const connection = relationOne(post.social_connections) as
+      | { provider?: string }
+      | null;
+    if (connection?.provider && connection.provider !== "INSTAGRAM") {
+      results.push({ id: post.id, status: "awaiting_platform_publisher" });
+      continue;
+    }
+    if (typeof metadata.autopilotPlanId === "string") {
+      const { data: plan } = await admin
+        .from("autopilot_plans")
+        .select("state")
+        .eq("id", metadata.autopilotPlanId)
+        .maybeSingle();
+      if (plan?.state !== "ACTIVE") {
+        results.push({ id: post.id, status: "paused" });
+        continue;
+      }
+    }
     try {
       await publishSocialPost(post.id);
       results.push({ id: post.id, status: "published" });

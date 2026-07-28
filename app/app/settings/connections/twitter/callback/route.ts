@@ -11,8 +11,12 @@ export async function GET(request: NextRequest) {
   const onboardingReturn =
     request.nextUrl.searchParams.get("returnTo") === "onboarding";
   const onboardingBrandId = request.nextUrl.searchParams.get("brandId");
+  const autopilotReturn = request.nextUrl.searchParams.get("returnTo") === "autopilot";
+  const autopilotPlanId = request.nextUrl.searchParams.get("planId");
   const resultPath = (status: string) =>
-    onboardingReturn && onboardingBrandId
+    autopilotReturn && autopilotPlanId
+      ? `/app/autopilot/setup?plan=${encodeURIComponent(autopilotPlanId)}&step=3&twitter=${encodeURIComponent(status)}`
+      : onboardingReturn && onboardingBrandId
       ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=channels&twitter=${encodeURIComponent(status)}`
       : `/app/settings?twitter=${encodeURIComponent(status)}`;
   const state = request.nextUrl.searchParams.get("state");

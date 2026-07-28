@@ -16,6 +16,8 @@ export async function POST(request: NextRequest) {
   const onboardingReturn =
     request.nextUrl.searchParams.get("returnTo") === "onboarding";
   const onboardingBrandId = request.nextUrl.searchParams.get("brandId");
+  const autopilotReturn = request.nextUrl.searchParams.get("returnTo") === "autopilot";
+  const autopilotPlanId = request.nextUrl.searchParams.get("planId");
   const requestedWorkspaceId = request.nextUrl.searchParams.get("workspaceId");
   const membership = requestedWorkspaceId
     ? await requireWorkspaceAccess(user.id, requestedWorkspaceId, [
@@ -83,6 +85,10 @@ export async function POST(request: NextRequest) {
       callbackUrl.searchParams.set("returnTo", "onboarding");
       callbackUrl.searchParams.set("brandId", onboardingBrandId);
     }
+    if (autopilotReturn && autopilotPlanId) {
+      callbackUrl.searchParams.set("returnTo", "autopilot");
+      callbackUrl.searchParams.set("planId", autopilotPlanId);
+    }
     const result =
       await new ComposioSocialConnectionService().createLinkedInConnectionLink({
         workspaceId: membership.workspace_id,
@@ -107,7 +113,9 @@ export async function POST(request: NextRequest) {
         ? "configuration"
         : "failed";
     const path =
-      onboardingReturn && onboardingBrandId
+      autopilotReturn && autopilotPlanId
+        ? `/app/autopilot/setup?plan=${encodeURIComponent(autopilotPlanId)}&step=3&linkedin=${status}`
+        : onboardingReturn && onboardingBrandId
         ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=channels&linkedin=${status}`
         : `/app/settings?linkedin=${status}`;
     return NextResponse.redirect(new URL(path, getPublicOrigin(request)), 303);

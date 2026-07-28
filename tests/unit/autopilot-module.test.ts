@@ -18,23 +18,30 @@ describe("Autopilot workspace module", () => {
     expect(product).not.toContain('label: "Create"');
   });
 
-  it("keeps manual creation available from Create post actions", () => {
+  it("keeps manual creation available and routes Autopilot to its control center", () => {
     const shell = source("../../components/brandforge/app-shell.tsx");
     const autopilot = source("../../app/app/autopilot/page.tsx");
 
     expect(shell).toContain('"/app/create"');
     expect(shell).toContain("Create post");
-    expect(autopilot).toContain('href="/app/create"');
+    expect(autopilot).toContain("Turn on Autopilot");
+    expect(autopilot).toContain("Edit Weekly Plan");
   });
 
-  it("shows automation cards, posts, workflow metrics and four channels", () => {
+  it("uses persisted brand plans, activity and platform variants", () => {
     const autopilot = source("../../app/app/autopilot/page.tsx");
+    const planner = source("../../lib/content/autopilot-planner.ts");
+    const setup = source("../../app/app/autopilot/setup/page.tsx");
+    const migration = source(
+      "../../supabase/migrations/202607270003_autopilot_plans.sql",
+    );
 
-    expect(autopilot).toContain("Automation overview");
-    expect(autopilot).toContain("Created posts");
-    expect(autopilot).toContain("Engagement analytics");
-    for (const icon of ["SiInstagram", "SiTiktok", "SiX", "SiYoutube"]) {
-      expect(autopilot).toContain(icon);
-    }
+    expect(setup).toContain("Step {step} of 5");
+    expect(setup).toContain("Review your Weekly Plan");
+    expect(autopilot).toContain("Activity");
+    expect(planner).toContain("createContentSet");
+    expect(planner).toContain("AUTOPILOT_VARIANT");
+    expect(migration).toContain("autopilot_plans");
+    expect(migration).toContain("autopilot_content_variants");
   });
 });

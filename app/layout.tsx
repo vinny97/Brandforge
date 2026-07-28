@@ -18,12 +18,12 @@ export async function generateMetadata(): Promise<Metadata> {
     process.env.RENDER_EXTERNAL_URL ??
     "https://brand-forge.co.uk";
   const origin = host ? `${protocol}://${host}` : fallbackOrigin;
-  const previewImage = new URL("/og-autopilot.png", origin).toString();
+  const previewImage = new URL("/og-autopilot-v2.png", origin).toString();
 
   return {
     metadataBase: new URL(origin),
     title: {
-      default: "BrandForge · A full week of content, already in motion",
+      default: "BrandForge · Autopilot handles your marketing momentum",
       template: `%s · ${productConfig.name}`,
     },
     description: productConfig.description,
@@ -41,7 +41,7 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       type: "website",
       siteName: productConfig.name,
-      title: "A full week of content, already in motion",
+      title: "Autopilot handles your marketing momentum",
       description: productConfig.description,
       url: origin,
       images: [
@@ -49,13 +49,13 @@ export async function generateMetadata(): Promise<Metadata> {
           url: previewImage,
           width: 1200,
           height: 630,
-          alt: "BrandForge autopilot running a seven-day social content week",
+          alt: "BrandForge Autopilot turning a weekly plan into connected social content",
         },
       ],
     },
     twitter: {
       card: "summary_large_image",
-      title: "A full week of content, already in motion",
+      title: "Autopilot handles your marketing momentum",
       description: productConfig.description,
       images: [previewImage],
     },

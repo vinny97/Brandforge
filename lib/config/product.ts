@@ -31,7 +31,7 @@ export const appNavigation = [
   { href: "/app/brands", label: "Brand", icon: "brand", section: "business" },
   {
     href: "/app/settings",
-    label: "Integrations & autopilot",
+    label: "Integrations",
     icon: "settings",
     section: "business",
   },

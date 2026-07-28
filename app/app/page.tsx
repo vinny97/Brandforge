@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   AutopilotSummary,
   ContentOpportunities,
@@ -44,12 +45,40 @@ export default async function AppHome() {
       ? user.user_metadata.display_name
       : user.email?.split("@")[0];
   const workspaceId = membership.workspace_id;
+  const { data: activePlan } = await createSupabaseAdminClient()
+    .from("autopilot_plans")
+    .select("id,brand_id")
+    .eq("workspace_id", workspaceId)
+    .eq("state", "ACTIVE")
+    .limit(1)
+    .maybeSingle();
 
   return (
     <div className="mx-auto max-w-[1440px] pb-16 lg:pb-0">
       <Suspense fallback={<DashboardSectionSkeleton className="min-h-64" />}>
         <DashboardHero workspaceId={workspaceId} name={displayName} />
       </Suspense>
+
+      {!activePlan && (
+        <section className="mt-6 rounded-[28px] border border-[#e5d9ee] bg-gradient-to-br from-[#fff8f5] to-[#f5edfb] p-7 sm:p-9">
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
+            Your marketing, handled
+          </p>
+          <h2 className="mt-3 text-3xl font-semibold tracking-[-.05em]">
+            🚀 Turn on Autopilot
+          </h2>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-[#625d68]">
+            BrandForge finds content opportunities, creates branded content,
+            adapts it for your platforms and keeps your publishing plan moving.
+          </p>
+          <Link
+            href="/app/autopilot"
+            className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-[#201f29] px-5 text-sm font-semibold text-white"
+          >
+            Set up Autopilot <ArrowRight size={16} />
+          </Link>
+        </section>
+      )}
 
       <Suspense
         fallback={<DashboardSectionSkeleton className="mt-6 min-h-48" />}

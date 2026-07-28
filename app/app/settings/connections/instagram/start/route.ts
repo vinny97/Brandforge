@@ -16,6 +16,8 @@ export async function POST(request: NextRequest) {
   const onboardingReturn =
     request.nextUrl.searchParams.get("returnTo") === "onboarding";
   const onboardingBrandId = request.nextUrl.searchParams.get("brandId");
+  const autopilotReturn = request.nextUrl.searchParams.get("returnTo") === "autopilot";
+  const autopilotPlanId = request.nextUrl.searchParams.get("planId");
   const requestedWorkspaceId = request.nextUrl.searchParams.get("workspaceId");
   const membership = requestedWorkspaceId
     ? await requireWorkspaceAccess(user.id, requestedWorkspaceId, [
@@ -90,6 +92,10 @@ export async function POST(request: NextRequest) {
         callbackUrl.searchParams.set("brandId", onboardingBrand.id);
       }
     }
+    if (autopilotReturn && autopilotPlanId) {
+      callbackUrl.searchParams.set("returnTo", "autopilot");
+      callbackUrl.searchParams.set("planId", autopilotPlanId);
+    }
     const result =
       await new ComposioSocialConnectionService().createInstagramConnectionLink(
         {
@@ -116,7 +122,9 @@ export async function POST(request: NextRequest) {
         ? "configuration"
         : "failed";
     const failedPath =
-      onboardingReturn && onboardingBrandId
+      autopilotReturn && autopilotPlanId
+        ? `/app/autopilot/setup?plan=${encodeURIComponent(autopilotPlanId)}&step=3&instagram=${result}`
+        : onboardingReturn && onboardingBrandId
         ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=channels&instagram=${result}`
         : `/app/settings?instagram=${result}`;
     return NextResponse.redirect(

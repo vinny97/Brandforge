@@ -32,6 +32,11 @@ import {
   type TimelineStatus,
 } from "@/lib/dashboard/mission-control";
 import { formatInTimeZone } from "@/lib/content/scheduling";
+import {
+  getActivePlanForWorkspace,
+  getPlanForBrand,
+  getPlanHealth,
+} from "@/lib/autopilot/plans";
 
 const plannedStatuses = ["NEEDS_APPROVAL", "SCHEDULED", "PUBLISHING"];
 
@@ -541,6 +546,40 @@ export async function AutopilotSummary({
 }: {
   workspaceId: string;
 }) {
+  const activePlan = await getActivePlanForWorkspace(workspaceId);
+  if (!activePlan) {
+    return (
+      <Card className="p-5" aria-labelledby="autopilot-heading">
+        <div className="flex items-center gap-2">
+          <Zap size={18} className="text-[#a34a32]" />
+          <h2 id="autopilot-heading" className="text-lg font-semibold tracking-[-.03em]">
+            Autopilot
+          </h2>
+        </div>
+        <p className="mt-3 text-sm leading-6 text-[#716e66]">
+          Turn on Autopilot to give this brand a Weekly Plan.
+        </p>
+        <Link href="/app/autopilot" className="mt-4 inline-flex text-sm font-semibold text-[#4e4b45]">
+          Set up Autopilot <ArrowRight className="ml-1" size={15} />
+        </Link>
+      </Card>
+    );
+  }
+  const plan = await getPlanForBrand(activePlan.brand_id);
+  if (plan) {
+    const health = await getPlanHealth(plan);
+    return (
+      <Card className="p-5" aria-labelledby="autopilot-heading">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2"><Zap size={18} className="text-[#a34a32]" /><h2 id="autopilot-heading" className="text-lg font-semibold tracking-[-.03em]">Autopilot</h2></div>
+          <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${health.status === "Healthy" ? "text-[#2e7b49]" : "text-[#8a6417]"}`}><span className={`size-2 rounded-full ${health.status === "Healthy" ? "bg-[#41a660]" : "bg-[#d69816]"}`} />{health.status}</span>
+        </div>
+        <p className="mt-4 text-sm font-semibold">{health.detail}</p>
+        <p className="mt-1 text-xs text-[#716e66]">{health.approvals} post{health.approvals === 1 ? "" : "s"} waiting approval · {plan.posts_per_week} posts/week</p>
+        <Link href={`/app/autopilot?plan=${plan.id}`} className="mt-5 inline-flex text-sm font-semibold text-[#4e4b45] hover:text-[#181816]">Open Autopilot <ArrowRight className="ml-1" size={15} /></Link>
+      </Card>
+    );
+  }
   const [settings, posts] = await Promise.all([
     getMissionSettings(workspaceId),
     getMissionPosts(workspaceId),

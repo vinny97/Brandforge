@@ -581,7 +581,7 @@ export async function saveBrandProfile(formData: FormData) {
     redirect(
       `/app/onboarding?brandId=${parsed.data.brandId}&step=review&profile=invalid&reason=${encodeURIComponent("We could not save the brand profile. Please try again.")}`,
     );
-  redirect(`/app/onboarding?brandId=${parsed.data.brandId}&step=generate`);
+  redirect(`/app/autopilot?brand=${encodeURIComponent(parsed.data.brandId)}`);
 }
 
 export async function uploadBrandLogo(formData: FormData) {

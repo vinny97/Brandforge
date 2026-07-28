@@ -6,15 +6,12 @@ function source(path: string) {
 }
 
 describe("autopilot marketing hero", () => {
-  it("shows a seven-day week using the comparison creatives", () => {
+  it("presents Autopilot as the marketing engine", () => {
     const page = source("../../app/page.tsx");
 
-    expect(page).toContain("A full week of content.");
-    expect(page).toContain("Already in motion.");
-    expect(page.match(/day: "/g)).toHaveLength(7);
-    expect(page).toContain("/comparisons/salon.webp");
-    expect(page).toContain("/comparisons/cafe.webp");
-    expect(page).toContain("Next week creates automatically on Sunday");
+    expect(page).toContain("Your full content week.");
+    expect(page).toContain("AUTOPILOT KEEPS IT MOVING");
+    expect(page).toContain("Four channels. One content engine.");
   });
 
   it("shows all four connected social destinations", () => {
