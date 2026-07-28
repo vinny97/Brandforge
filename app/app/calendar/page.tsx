@@ -6,6 +6,7 @@ import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { listWorkspacePosts } from "@/lib/content/post-query";
 import { formatDateKey, monthGrid } from "@/lib/content/scheduling";
+import { CampaignContext } from "@/components/campaigns/campaign-context";
 
 const calendarStatus = {
   DRAFT: "bg-[#9b968e]",
@@ -136,7 +137,7 @@ export default async function CalendarPage({
                     <Link
                       key={post.id}
                       href={`/app/projects/${post.project_id}`}
-                      aria-label={`${post.status.replaceAll("_", " ")}: ${post.title}`}
+                      aria-label={`${post.status.replaceAll("_", " ")}: ${post.title}${post.campaignName ? ` from campaign ${post.campaignName}` : ""}`}
                       className="group flex min-w-0 items-center gap-1.5 overflow-hidden rounded-lg border border-[#e2ded6] bg-[#f7f6f2] p-1 hover:border-[#c9c4ba]"
                     >
                       <span
@@ -152,6 +153,14 @@ export default async function CalendarPage({
                       <span className="block min-w-0 truncate text-[10px] font-semibold sm:text-xs">
                         {post.title}
                       </span>
+                      {post.campaignName && (
+                        <CampaignContext
+                          campaignId={post.campaign_id}
+                          campaignName={post.campaignName}
+                          linked={false}
+                          className="max-w-20 shrink-0 px-1.5 py-0.5 text-[9px]"
+                        />
+                      )}
                     </Link>
                   ))}
                   {dayPosts.length > 3 && (

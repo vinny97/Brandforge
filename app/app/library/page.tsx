@@ -24,6 +24,7 @@ import { approvePost, cancelPost, publishPostNow } from "@/app/actions/posts";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { GenerationRefresh } from "@/components/brandforge/generation-refresh";
+import { CampaignContext } from "@/components/campaigns/campaign-context";
 
 const filters: Array<{
   label: string;
@@ -40,6 +41,15 @@ const filters: Array<{
   },
   { label: "Published", value: "published", statuses: ["PUBLISHED"] },
 ];
+
+const providerLabels: Record<string, string> = {
+  INSTAGRAM: "Instagram",
+  FACEBOOK: "Facebook",
+  LINKEDIN: "LinkedIn",
+  TWITTER: "X",
+  TIKTOK: "TikTok",
+  YOUTUBE: "YouTube",
+};
 
 function isPostGenerating(post: WorkspacePost) {
   return (
@@ -160,8 +170,16 @@ export default async function LibraryPage({
                 ) : (
                   <PostStatus status={post.status} />
                 )}
-                <span className="text-xs text-[#77736b]">Instagram</span>
+                <span className="text-xs text-[#77736b]">
+                  {providerLabels[post.provider] ?? post.provider}
+                </span>
               </div>
+              <CampaignContext
+                campaignId={post.campaign_id}
+                campaignName={post.campaignName}
+                campaignStatus={post.campaignStatus}
+                className="mt-3"
+              />
               <Link
                 href={`/app/projects/${post.project_id}`}
                 className="mt-4 block"
