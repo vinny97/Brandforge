@@ -68,6 +68,7 @@ export const creativeTemplateDefinitionSchema = z
       width: z.number().int().positive(),
       height: z.number().int().positive(),
       renderer: z.literal("SHARP_SVG"),
+      rendererKey: z.string().regex(/^[a-z0-9_]+$/),
       definitionPath: z.string().regex(/^lib\/templates\/[a-z0-9_./-]+\.ts$/),
     }),
     tags: z.array(z.string().min(1).max(48)).max(16),

@@ -15,6 +15,7 @@
     "dev:worker": "node --conditions=react-server --import tsx workers/brandforge-worker.ts",
     "test": "vitest run",
     "test:watch": "vitest",
+    "templates:qualify": "tsx scripts/qualify-internal-templates.ts",
     "remotion:studio": "remotion studio remotion/index.ts",
     "remotion:render": "remotion render remotion/index.ts BrandForgeInstagramStory",
     "remotion:render:founder": "remotion render remotion/index.ts FounderReality out/founder-reality.mp4",

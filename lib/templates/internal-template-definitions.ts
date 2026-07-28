@@ -43,6 +43,7 @@ function definition(input: FamilyInput): CreativeTemplateDefinition {
       width: 1080,
       height: 1350,
       renderer: "SHARP_SVG",
+      rendererKey: input.id.replaceAll("-", "_"),
       definitionPath: "lib/templates/internal-template-definitions.ts",
     },
     tags: [input.id, input.category.toLowerCase()],

@@ -1,0 +1,197 @@
+import { createHash } from "node:crypto";
+
+import {
+  SharpStaticCreativeRenderer,
+  templateFamilies,
+  type TemplateFamily,
+} from "@/lib/brandforge/static-renderer";
+
+import {
+  type CreativeTemplateDefinition,
+  type TemplateValidationIssue,
+  validateTemplateDefinition,
+} from "./contract";
+import { InternalTemplateRegistry } from "./registry";
+
+const INTERNAL_DEFINITION_PATH = "lib/templates/internal-template-definitions.ts";
+
+export type TemplateQualificationCode =
+  | TemplateValidationIssue["code"]
+  | "UNTRUSTED_DEFINITION_PATH"
+  | "UNKNOWN_RENDERER_TEMPLATE"
+  | "DISABLED_TEMPLATE"
+  | "DUPLICATE_TEMPLATE"
+  | "RENDER_FAILED"
+  | "RENDER_OVERFLOW"
+  | "SERVER_FONT_FALLBACK";
+
+export type TemplateQualificationIssue = {
+  code: TemplateQualificationCode;
+  severity: "error" | "warning";
+  message: string;
+};
+
+export type TemplateQualificationResult = {
+  templateId: string;
+  version: number;
+  fingerprint: string;
+  status: "QUALIFIED" | "DISABLED";
+  rendererKey?: TemplateFamily;
+  issues: TemplateQualificationIssue[];
+};
+
+export type TemplateQualificationReport = {
+  generatedAt: string;
+  results: TemplateQualificationResult[];
+  qualifiedTemplateIds: string[];
+  disabledTemplateIds: string[];
+};
+
+function structuralFingerprint(definition: CreativeTemplateDefinition) {
+  const { id: _id, name: _name, version: _version, status: _status, tags: _tags, ...structure } = definition;
+  return createHash("sha256").update(JSON.stringify(structure)).digest("hex");
+}
+
+function validationIssues(
+  issues: TemplateValidationIssue[],
+): TemplateQualificationIssue[] {
+  return issues.map((issue) => ({ ...issue, severity: "error" as const }));
+}
+
+export function qualifyTemplateDefinition(
+  raw: unknown,
+): TemplateQualificationResult {
+  const validation = validateTemplateDefinition(raw);
+  if (!validation.success) {
+    const maybeDefinition = raw as Partial<CreativeTemplateDefinition>;
+    return {
+      templateId: maybeDefinition.id ?? "unknown",
+      version: maybeDefinition.version ?? 0,
+      fingerprint: "invalid",
+      status: "DISABLED",
+      issues: validationIssues(validation.issues),
+    };
+  }
+
+  const definition = validation.definition;
+  const issues: TemplateQualificationIssue[] = [];
+  const rendererKey = templateFamilies.includes(definition.layout.rendererKey as TemplateFamily)
+    ? (definition.layout.rendererKey as TemplateFamily)
+    : undefined;
+  if (definition.status === "DISABLED") {
+    issues.push({
+      code: "DISABLED_TEMPLATE",
+      severity: "error",
+      message: "A disabled template cannot be qualified.",
+    });
+  }
+  if (definition.layout.definitionPath !== INTERNAL_DEFINITION_PATH) {
+    issues.push({
+      code: "UNTRUSTED_DEFINITION_PATH",
+      severity: "error",
+      message: "Only the reviewed internal template definition file may be qualified in this release.",
+    });
+  }
+  if (!rendererKey) {
+    issues.push({
+      code: "UNKNOWN_RENDERER_TEMPLATE",
+      severity: "error",
+      message: "No trusted Sharp/SVG renderer implementation is registered for this template.",
+    });
+  }
+  issues.push({
+    code: "SERVER_FONT_FALLBACK",
+    severity: "warning",
+    message: "Preview uses the current server font fallback; production font provisioning still needs deployment verification.",
+  });
+
+  return {
+    templateId: definition.id,
+    version: definition.version,
+    fingerprint: structuralFingerprint(definition),
+    status: issues.some((issue) => issue.severity === "error") ? "DISABLED" : "QUALIFIED",
+    ...(rendererKey ? { rendererKey } : {}),
+    issues,
+  };
+}
+
+export function qualifyTemplateDefinitions(
+  definitions: readonly unknown[],
+  generatedAt = new Date().toISOString(),
+): TemplateQualificationReport {
+  const results = definitions.map(qualifyTemplateDefinition);
+  const fingerprintGroups = new Map<string, TemplateQualificationResult[]>();
+  for (const result of results) {
+    if (result.status !== "QUALIFIED") continue;
+    const group = fingerprintGroups.get(result.fingerprint) ?? [];
+    group.push(result);
+    fingerprintGroups.set(result.fingerprint, group);
+  }
+  for (const group of fingerprintGroups.values()) {
+    if (group.length < 2) continue;
+    for (const duplicate of [...group].sort((a, b) => a.templateId.localeCompare(b.templateId)).slice(1)) {
+      duplicate.status = "DISABLED";
+      duplicate.issues.push({
+        code: "DUPLICATE_TEMPLATE",
+        severity: "error",
+        message: "This template has the same qualified structure as another template and is withheld from the registry.",
+      });
+    }
+  }
+  return {
+    generatedAt,
+    results,
+    qualifiedTemplateIds: results.filter((result) => result.status === "QUALIFIED").map((result) => result.templateId),
+    disabledTemplateIds: results.filter((result) => result.status === "DISABLED").map((result) => result.templateId),
+  };
+}
+
+export function qualifiedDefinitions(
+  definitions: readonly CreativeTemplateDefinition[],
+  report: TemplateQualificationReport,
+) {
+  const qualified = new Set(report.qualifiedTemplateIds);
+  return definitions
+    .filter((definition) => qualified.has(definition.id))
+    .map((definition) => ({ ...definition, status: "QUALIFIED" as const }));
+}
+
+/**
+ * The only registry constructor that promotes a draft definition to available.
+ * Callers must retain the report alongside the registry for operational audit.
+ */
+export function createQualifiedTemplateRegistry(
+  definitions: readonly CreativeTemplateDefinition[],
+  report: TemplateQualificationReport,
+) {
+  return new InternalTemplateRegistry(qualifiedDefinitions(definitions, report));
+}
+
+export async function renderQualificationPreview(
+  definition: CreativeTemplateDefinition,
+): Promise<Uint8Array> {
+  const result = qualifyTemplateDefinition(definition);
+  if (result.status !== "QUALIFIED" || !result.rendererKey)
+    throw new Error(`Template ${definition.id} is not eligible for preview rendering.`);
+
+  const renderer = new SharpStaticCreativeRenderer();
+  const rendered = await renderer.render({
+    format: "instagram_portrait",
+    template: result.rendererKey,
+    colourMode: "dark",
+    headline: "A clear message, designed to be read",
+    body: "Internal qualification preview for BrandForge templates.",
+    callToAction: "Learn more",
+    brand: {
+      name: "BrandForge",
+      primaryColour: "#1A1731",
+      accentColour: "#B9FF66",
+      backgroundColour: "#1A1731",
+      foregroundColour: "#FFFFFF",
+    },
+    output: "png",
+  });
+  if (rendered.textMetrics.overflow)
+    throw new Error(`Template ${definition.id} overflowed its qualification preview.`);
+  return rendered.bytes;
+}
