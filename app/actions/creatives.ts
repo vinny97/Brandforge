@@ -11,75 +11,16 @@ import {
   generatedCreativeBriefSchema,
 } from "@/lib/domain/schemas";
 import {
-  finalizeCredits,
-  reserveCredits,
-  reverseCredits,
-} from "@/lib/billing/credits";
-import { creditCost, creativeModeCreditAction } from "@/lib/billing/credit-costs";
+  creditCost,
+  creativeModeCreditAction,
+} from "@/lib/billing/credit-costs";
 import { isOpportunityEngineV1Enabled } from "@/lib/config/features";
 import { outputDimensions, type OutputFormat } from "@/lib/domain/types";
 import { getCreativeImageProvider } from "@/lib/brandforge/provider-registry";
 import { generateAiSupportingVisual } from "@/lib/assets/ai-supporting-visual-service";
 import { requireInternalTestWorkspaceAccess } from "@/lib/internal-testing/access";
 import type { AiSupportingVisualRequest } from "@/lib/assets/ai-supporting-visual-policy";
-
-type QueuedGenerationInput = {
-  mode:
-    | "INITIAL"
-    | "EDIT"
-    | "REGENERATE_COPY"
-    | "REGENERATE_VISUAL"
-    | "REGENERATE_ALL"
-    | "RESTORE";
-  editedBrief?: unknown;
-  editIntent?: "COPY" | "DESIGN" | "COLOURS";
-  requestedTemplateId?: string;
-  requestedSourceAssetId?: string;
-  restoreVersionId?: string;
-};
-
-async function enqueueCreativeGeneration(input: {
-  projectId: string;
-  workspaceId: string;
-  userId: string;
-  idempotencyKey: string;
-  payload: QueuedGenerationInput;
-}) {
-  const admin = createSupabaseAdminClient();
-  const action = creativeModeCreditAction(input.payload.mode);
-  if (action)
-    await reserveCredits({
-      workspaceId: input.workspaceId,
-      userId: input.userId,
-      action,
-      idempotencyKey: input.idempotencyKey,
-      contentItemId: input.projectId,
-      metadata: { mode: input.payload.mode },
-    });
-  const { error } = await admin.from("generation_jobs").insert({
-    workspace_id: input.workspaceId,
-    project_id: input.projectId,
-    job_type: "CREATIVE_PLANNING",
-    status: "QUEUED",
-    idempotency_key: input.idempotencyKey,
-    input_payload: {
-      ...input.payload,
-      userId: input.userId,
-    },
-    next_attempt_at: new Date().toISOString(),
-  });
-  if (error) {
-    if (action)
-      await reverseCredits(input.idempotencyKey, "Generation was not queued.");
-    throw error;
-  }
-  if (!action) await finalizeCredits(input.idempotencyKey);
-  await admin
-    .from("creative_projects")
-    .update({ status: "QUEUED" })
-    .eq("id", input.projectId)
-    .eq("workspace_id", input.workspaceId);
-}
+import { enqueueCreativeGeneration } from "@/lib/creatives/generation-queue";
 
 async function projectForGeneration(projectId: string, userId: string) {
   const { data, error } = await createSupabaseAdminClient()
@@ -108,7 +49,9 @@ export async function createCreative(formData: FormData) {
   });
   if (!parsed.success) throw new Error("Please complete the creative brief.");
   const admin = createSupabaseAdminClient();
-  const internalTestSessionId = String(formData.get("internalTestSessionId") ?? "").trim();
+  const internalTestSessionId = String(
+    formData.get("internalTestSessionId") ?? "",
+  ).trim();
   const opportunityId = isOpportunityEngineV1Enabled()
     ? String(formData.get("opportunityId") || "")
     : "";
@@ -134,7 +77,8 @@ export async function createCreative(formData: FormData) {
       testWorkspace.data.workspace_id !== brand.workspace_id ||
       testWorkspace.data.brand_id !== brand.id ||
       testWorkspace.data.status !== "ACTIVE"
-    ) throw new Error("INTERNAL_TEST_RECORD_NOT_FOUND");
+    )
+      throw new Error("INTERNAL_TEST_RECORD_NOT_FOUND");
     await requireInternalTestWorkspaceAccess(
       user.id,
       testWorkspace.data.internal_test_workspace_id,
@@ -201,12 +145,16 @@ export async function createCreative(formData: FormData) {
       .limit(1)
       .maybeSingle();
     const initialAction = creativeModeCreditAction("INITIAL");
-    const { error: attemptError } = await admin.from("internal_test_attempts").insert({
-      internal_test_session_id: internalTestSessionId,
-      attempt_number: (latestAttempt?.attempt_number ?? 0) + 1,
-      project_id: project.id,
-      simulated_credit_estimate: initialAction ? creditCost(initialAction) : 0,
-    });
+    const { error: attemptError } = await admin
+      .from("internal_test_attempts")
+      .insert({
+        internal_test_session_id: internalTestSessionId,
+        attempt_number: (latestAttempt?.attempt_number ?? 0) + 1,
+        project_id: project.id,
+        simulated_credit_estimate: initialAction
+          ? creditCost(initialAction)
+          : 0,
+      });
     if (attemptError) throw attemptError;
   }
   try {

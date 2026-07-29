@@ -83,3 +83,11 @@ export function isQuickCreateProposalEnabled() {
     process.env.FEATURE_QUICK_CREATE_PROPOSAL === "true"
   );
 }
+
+/** Enables confirmed generation, progress polling and in-modal results. */
+export function isQuickCreateResultsEnabled() {
+  return (
+    isQuickCreateProposalEnabled() &&
+    process.env.FEATURE_QUICK_CREATE_RESULTS === "true"
+  );
+}

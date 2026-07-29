@@ -3,6 +3,7 @@ import type {
   QuickCreateLaunchContext,
   QuickCreateMediaAsset,
   QuickCreateProposal,
+  QuickCreateResult,
   QuickCreateSession,
 } from "./quick-create-types";
 
@@ -29,6 +30,21 @@ export type QuickCreateAction =
   | { type: "PLAN_SUCCEEDED"; proposal: QuickCreateProposal }
   | { type: "PLAN_FAILED"; message: string }
   | { type: "BACK_TO_DESCRIBE" }
+  | { type: "GENERATION_REQUESTED" }
+  | {
+      type: "GENERATION_CONFIRMED";
+      projectId: string;
+      generationJobId: string;
+    }
+  | { type: "GENERATION_STAGE"; stage: string }
+  | { type: "GENERATION_READY"; result: QuickCreateResult }
+  | { type: "GENERATION_FAILED"; message: string }
+  | {
+      type: "SCHEDULE_SUCCEEDED";
+      scheduledFor: string;
+      postStatus: string;
+    }
+  | { type: "RESULT_ACTION_FAILED"; message: string }
   | { type: "REQUEST_CLOSE" }
   | { type: "CANCEL_CLOSE" }
   | { type: "DISCARD" };
@@ -199,6 +215,74 @@ export function quickCreateReducer(
           errorMessage: undefined,
           errorReturnState: undefined,
         },
+      };
+    case "GENERATION_REQUESTED":
+      return {
+        ...machine,
+        session: {
+          ...session,
+          state: "GENERATING",
+          generationStage: "Confirming your plan",
+          errorMessage: undefined,
+          resultActionError: undefined,
+        },
+      };
+    case "GENERATION_CONFIRMED":
+      return {
+        ...machine,
+        session: {
+          ...session,
+          state: "GENERATING",
+          projectId: action.projectId,
+          generationJobId: action.generationJobId,
+          generationStage: "Preparing your creative",
+        },
+      };
+    case "GENERATION_STAGE":
+      return {
+        ...machine,
+        session: { ...session, generationStage: action.stage },
+      };
+    case "GENERATION_READY":
+      return {
+        ...machine,
+        session: {
+          ...session,
+          state: "RESULT_READY",
+          result: action.result,
+          generationStage: undefined,
+          resultActionError: undefined,
+        },
+      };
+    case "GENERATION_FAILED":
+      return {
+        ...machine,
+        session: {
+          ...session,
+          state: "ERROR",
+          errorMessage: action.message,
+          errorReturnState: session.projectId ? "RESULT_READY" : "PLAN_READY",
+          generationStage: undefined,
+        },
+      };
+    case "SCHEDULE_SUCCEEDED":
+      if (!session.result) return machine;
+      return {
+        ...machine,
+        session: {
+          ...session,
+          result: {
+            ...session.result,
+            scheduledFor: action.scheduledFor,
+            postStatus: action.postStatus,
+          },
+          resultActionError: undefined,
+        },
+      };
+    case "RESULT_ACTION_FAILED":
+      return {
+        ...machine,
+        session: { ...session, resultActionError: action.message },
       };
     case "REQUEST_CLOSE":
       if (!session.dirty) return initialQuickCreateMachine;

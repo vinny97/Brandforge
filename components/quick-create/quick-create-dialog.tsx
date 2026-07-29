@@ -4,8 +4,10 @@ import Image from "next/image";
 import {
   AlertTriangle,
   ArrowLeft,
+  CalendarClock,
   CheckCircle2,
   Coins,
+  ExternalLink,
   Images,
   LayoutGrid,
   LoaderCircle,
@@ -16,7 +18,13 @@ import {
   WandSparkles,
   X,
 } from "lucide-react";
-import { type Dispatch, type KeyboardEvent, useEffect, useRef } from "react";
+import {
+  type Dispatch,
+  type KeyboardEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
@@ -79,6 +87,11 @@ export function QuickCreateDialog({
   onAssetUploaded,
   proposalEnabled,
   onRequestPlan,
+  resultsEnabled,
+  onConfirmGeneration,
+  onContinueInBackground,
+  onSaveDraft,
+  onSchedule,
 }: {
   session: QuickCreateSession;
   dispatch: Dispatch<QuickCreateAction>;
@@ -89,10 +102,21 @@ export function QuickCreateDialog({
   onAssetUploaded: (asset: QuickCreateMediaAsset) => void;
   proposalEnabled: boolean;
   onRequestPlan: () => void;
+  resultsEnabled: boolean;
+  onConfirmGeneration: () => void;
+  onContinueInBackground: () => void;
+  onSaveDraft: () => void;
+  onSchedule: (scheduledFor: string) => void;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const cancelCloseRef = useRef<HTMLButtonElement>(null);
+  const [scheduleAt, setScheduleAt] = useState(() => {
+    if (!session.suggestedDate) return "";
+    const date = new Date(session.suggestedDate);
+    const offset = date.getTimezoneOffset() * 60_000;
+    return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+  });
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -257,6 +281,79 @@ export function QuickCreateDialog({
               </div>
             </div>
           </div>
+        ) : session.state === "GENERATING" ? (
+          <div className="flex min-h-[520px] flex-col">
+            <header className="flex items-start justify-between px-6 pt-6 sm:px-9 sm:pt-8">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#8b5a9f]">
+                  Creating your post
+                </p>
+                <h1
+                  id="quick-create-title"
+                  className="mt-2 text-3xl font-semibold tracking-[-.05em]"
+                >
+                  {session.generationStage ?? "Preparing your creative"}
+                </h1>
+                <p
+                  id="quick-create-description"
+                  className="mt-2 text-sm text-[#756d75]"
+                >
+                  Your approved plan is moving through BrandForge&apos;s normal
+                  production and quality checks.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onRequestClose}
+                className="grid size-10 place-items-center rounded-full bg-[#eee9e3]"
+                aria-label="Close Quick Create"
+              >
+                <X size={18} />
+              </button>
+            </header>
+            <div
+              className="flex flex-1 items-center justify-center px-6 py-12"
+              role="status"
+              aria-live="polite"
+            >
+              <div className="w-full max-w-lg text-center">
+                <div className="relative mx-auto grid size-24 place-items-center">
+                  <span className="absolute inset-0 rounded-[32px] bg-[#eadcf0] motion-safe:animate-pulse" />
+                  <span className="relative grid size-16 place-items-center rounded-[22px] bg-[#75479a] text-white">
+                    <WandSparkles size={27} />
+                  </span>
+                </div>
+                <div className="mx-auto mt-9 grid max-w-sm grid-cols-4 gap-2">
+                  {["Final copy", "Media", "Design", "Quality"].map(
+                    (stage, index) => (
+                      <div key={stage}>
+                        <div
+                          className={`h-1.5 rounded-full ${
+                            index === 0 ? "bg-[#75479a]" : "bg-[#dfd8de]"
+                          }`}
+                        />
+                        <p className="mt-2 text-[10px] font-semibold text-[#7c747c]">
+                          {stage}
+                        </p>
+                      </div>
+                    ),
+                  )}
+                </div>
+                <p className="mt-8 text-xs leading-5 text-[#817981]">
+                  You can keep this open or continue working while generation
+                  finishes.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-4"
+                  onClick={onContinueInBackground}
+                >
+                  Continue in background
+                </Button>
+              </div>
+            </div>
+          </div>
         ) : session.state === "PLAN_READY" && session.proposal ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <header className="flex shrink-0 items-start justify-between gap-4 px-5 pb-4 pt-6 sm:px-8">
@@ -416,8 +513,141 @@ export function QuickCreateDialog({
               >
                 <ArrowLeft size={16} /> Change direction
               </button>
-              <Button type="button" size="lg" disabled>
+              <Button
+                type="button"
+                size="lg"
+                disabled={
+                  !resultsEnabled || session.proposal.warnings.length > 0
+                }
+                onClick={onConfirmGeneration}
+              >
                 <Sparkles size={17} /> Create my post
+              </Button>
+            </footer>
+          </div>
+        ) : session.state === "RESULT_READY" && session.result ? (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <header className="flex shrink-0 items-start justify-between gap-4 px-5 pb-4 pt-6 sm:px-8">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#4f835e]">
+                  Ready to review
+                </p>
+                <h1
+                  id="quick-create-title"
+                  className="mt-2 text-3xl font-semibold tracking-[-.05em]"
+                >
+                  Your post is ready
+                </h1>
+                <p
+                  id="quick-create-description"
+                  className="mt-1 text-sm text-[#756d75]"
+                >
+                  Review the creative and choose what happens next.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onRequestClose}
+                className="grid size-10 shrink-0 place-items-center rounded-full bg-[#eee9e3]"
+                aria-label="Close Quick Create"
+              >
+                <X size={18} />
+              </button>
+            </header>
+            <div className="grid min-h-0 flex-1 overflow-y-auto px-5 pb-6 sm:px-8 lg:grid-cols-[minmax(320px,.9fr)_minmax(0,1fr)] lg:gap-8">
+              <div className="mx-auto w-full max-w-[420px]">
+                <div className="overflow-hidden rounded-[24px] bg-[#e8e2e6] p-3 shadow-[0_18px_45px_rgba(38,28,40,.13)]">
+                  <div className="relative aspect-[4/5] overflow-hidden rounded-[18px]">
+                    <Image
+                      src={session.result.imageUrl}
+                      alt={`${session.result.headline} creative`}
+                      fill
+                      unoptimized
+                      priority
+                      sizes="420px"
+                      className="object-cover"
+                    />
+                  </div>
+                </div>
+                <p className="mt-3 text-center text-xs text-[#777078]">
+                  Version {session.result.versionNumber} · Instagram portrait
+                </p>
+              </div>
+              <div className="mt-6 lg:mt-0">
+                <div className="rounded-[24px] bg-white p-5 sm:p-6">
+                  <h2 className="text-xl font-semibold tracking-[-.03em]">
+                    {session.result.headline}
+                  </h2>
+                  <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-[#5f585f]">
+                    {session.result.caption}
+                  </p>
+                  {session.result.hashtags.length > 0 && (
+                    <p className="mt-3 text-sm leading-6 text-[#75479a]">
+                      {session.result.hashtags.join(" ")}
+                    </p>
+                  )}
+                  <div className="mt-5 flex flex-wrap gap-2 border-t border-[#eee8ea] pt-5">
+                    <a
+                      href={`/app/projects/${session.result.projectId}`}
+                      className="inline-flex h-10 items-center gap-2 rounded-full border border-[#d9d2d8] px-4 text-sm font-semibold"
+                    >
+                      Edit design <ExternalLink size={14} />
+                    </a>
+                    <a
+                      href={`/app/projects/${session.result.projectId}/download`}
+                      className="inline-flex h-10 items-center rounded-full border border-[#d9d2d8] px-4 text-sm font-semibold"
+                    >
+                      Download
+                    </a>
+                  </div>
+                </div>
+                <div className="mt-4 rounded-[24px] bg-white p-5">
+                  <label
+                    htmlFor="quick-create-schedule"
+                    className="text-sm font-semibold"
+                  >
+                    Schedule this post
+                  </label>
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                    <input
+                      id="quick-create-schedule"
+                      type="datetime-local"
+                      value={scheduleAt}
+                      onChange={(event) => setScheduleAt(event.target.value)}
+                      className="h-11 min-w-0 flex-1 rounded-xl border border-[#d9d2d8] bg-white px-3 text-sm"
+                    />
+                    <Button
+                      type="button"
+                      disabled={!scheduleAt}
+                      onClick={() => onSchedule(scheduleAt)}
+                    >
+                      <CalendarClock size={15} /> Schedule
+                    </Button>
+                  </div>
+                  {session.result.scheduledFor && (
+                    <p className="mt-3 flex items-center gap-2 text-xs font-semibold text-[#3f7650]">
+                      <CheckCircle2 size={14} />
+                      Scheduled for{" "}
+                      {new Date(session.result.scheduledFor).toLocaleString()}
+                    </p>
+                  )}
+                  {session.resultActionError && (
+                    <p className="mt-3 rounded-xl bg-[#fff0eb] p-3 text-xs text-[#963b25]">
+                      {session.resultActionError}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+            <footer className="shrink-0 border-t border-[#e6dfda] bg-[#fbf8f4]/95 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:flex sm:items-center sm:justify-between sm:px-8 sm:py-4">
+              <a
+                href={`/app/projects/${session.result.projectId}`}
+                className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-[#645d65] sm:mb-0"
+              >
+                Open full post <ExternalLink size={14} />
+              </a>
+              <Button type="button" size="lg" onClick={onSaveDraft}>
+                Use this post · Save draft
               </Button>
             </footer>
           </div>
@@ -430,7 +660,8 @@ export function QuickCreateDialog({
               id="quick-create-title"
               className="mt-5 text-2xl font-semibold tracking-[-.04em]"
             >
-              BrandForge couldn&apos;t plan this post
+              BrandForge couldn&apos;t {session.projectId ? "finish" : "plan"}{" "}
+              this post
             </h1>
             <p
               id="quick-create-description"

@@ -85,6 +85,21 @@ export type QuickCreateProposal = {
   warnings: string[];
 };
 
+export type QuickCreateResult = {
+  projectId: string;
+  creativeVersionId: string;
+  versionNumber: number;
+  imageUrl: string;
+  headline: string;
+  supportingCopy: string | null;
+  callToAction: string;
+  caption: string;
+  hashtags: string[];
+  postId?: string;
+  postStatus?: string;
+  scheduledFor?: string | null;
+};
+
 export type QuickCreateSession = {
   id: string;
   workspaceId: string;
@@ -106,6 +121,11 @@ export type QuickCreateSession = {
   mediaError?: string;
   mediaTrayOpen: boolean;
   proposal?: QuickCreateProposal;
+  projectId?: string;
+  generationJobId?: string;
+  generationStage?: string;
+  result?: QuickCreateResult;
+  resultActionError?: string;
   errorMessage?: string;
   errorReturnState?: QuickCreateState;
   dirty: boolean;

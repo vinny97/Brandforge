@@ -183,4 +183,85 @@ describe("Quick Create state machine", () => {
       prompt: launchContext.initialPrompt,
     });
   });
+
+  it("moves from confirmed generation to a ready result without losing context", () => {
+    let machine = quickCreateReducer(initialQuickCreateMachine, {
+      type: "OPEN",
+      context: launchContext,
+      sessionId: "session-eight",
+    });
+    machine = quickCreateReducer(machine, { type: "GENERATION_REQUESTED" });
+    machine = quickCreateReducer(machine, {
+      type: "GENERATION_CONFIRMED",
+      projectId: "project-one",
+      generationJobId: "job-one",
+    });
+    machine = quickCreateReducer(machine, {
+      type: "GENERATION_STAGE",
+      stage: "Building your design",
+    });
+    expect(machine.session).toMatchObject({
+      state: "GENERATING",
+      projectId: "project-one",
+      generationJobId: "job-one",
+      generationStage: "Building your design",
+      suggestedDate: launchContext.suggestedDate,
+    });
+
+    machine = quickCreateReducer(machine, {
+      type: "GENERATION_READY",
+      result: {
+        projectId: "project-one",
+        creativeVersionId: "version-one",
+        versionNumber: 1,
+        imageUrl: "https://example.com/creative",
+        headline: "Summer starts here",
+        supportingCopy: null,
+        callToAction: "Book now",
+        caption: "Our summer menu is ready.",
+        hashtags: ["#SummerMenu"],
+        postId: "post-one",
+        postStatus: "DRAFT",
+      },
+    });
+    expect(machine.session).toMatchObject({
+      state: "RESULT_READY",
+      result: {
+        projectId: "project-one",
+        postStatus: "DRAFT",
+      },
+    });
+  });
+
+  it("updates the result in place after scheduling", () => {
+    let machine = quickCreateReducer(initialQuickCreateMachine, {
+      type: "OPEN",
+      context: launchContext,
+      sessionId: "session-nine",
+    });
+    machine = quickCreateReducer(machine, {
+      type: "GENERATION_READY",
+      result: {
+        projectId: "project-two",
+        creativeVersionId: "version-two",
+        versionNumber: 1,
+        imageUrl: "https://example.com/creative",
+        headline: "A new post",
+        supportingCopy: null,
+        callToAction: "Learn more",
+        caption: "Caption",
+        hashtags: [],
+        postStatus: "DRAFT",
+      },
+    });
+    machine = quickCreateReducer(machine, {
+      type: "SCHEDULE_SUCCEEDED",
+      scheduledFor: "2026-08-12T09:00:00.000Z",
+      postStatus: "NEEDS_APPROVAL",
+    });
+    expect(machine.session?.result).toMatchObject({
+      scheduledFor: "2026-08-12T09:00:00.000Z",
+      postStatus: "NEEDS_APPROVAL",
+    });
+  });
 });

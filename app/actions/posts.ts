@@ -5,13 +5,9 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/require-user";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import {
-  ensureSocialPostForVersion,
-  getOrCreateWorkspaceSettings,
-  scheduleDaysForFrequency,
-} from "@/lib/content/post-service";
+import { scheduleDaysForFrequency } from "@/lib/content/post-service";
 import { publishSocialPost } from "@/lib/social/instagram-publisher";
-import { zonedDateTimeToUtc } from "@/lib/content/scheduling";
+import { scheduleProjectPostForUser } from "@/lib/content/manual-post-service";
 import {
   approveCampaignPost,
   cancelCampaignPost,
@@ -42,82 +38,16 @@ async function accessiblePost(postId: string) {
   return { user, admin, post };
 }
 
-async function postForProject(projectId: string) {
-  const user = await requireUser();
-  const admin = createSupabaseAdminClient();
-  const { data: project, error } = await admin
-    .from("creative_projects")
-    .select("id,workspace_id,opportunity_id")
-    .eq("id", projectId)
-    .single();
-  if (error) throw error;
-  await requireWorkspaceAccess(user.id, project.workspace_id, [
-    "OWNER",
-    "ADMIN",
-    "EDITOR",
-  ]);
-  const { data: version, error: versionError } = await admin
-    .from("creative_versions")
-    .select("id,caption,hashtags")
-    .eq("project_id", projectId)
-    .order("version_number", { ascending: false })
-    .limit(1)
-    .single();
-  if (versionError) throw versionError;
-  const post = await ensureSocialPostForVersion({
-    workspaceId: project.workspace_id,
-    projectId,
-    versionId: version.id,
-    caption: version.caption,
-    hashtags: version.hashtags,
-    userId: user.id,
-  });
-  return { user, admin, post, opportunityId: project.opportunity_id };
-}
-
 export async function scheduleProjectPost(
   projectId: string,
   formData: FormData,
 ) {
-  const { user, admin, post, opportunityId } = await postForProject(projectId);
-  const settings = await getOrCreateWorkspaceSettings(post.workspace_id);
-  const scheduledFor = zonedDateTimeToUtc(
-    String(formData.get("scheduledFor") ?? ""),
-    settings.timezone,
-  );
-  if (scheduledFor.getTime() < Date.now() + 5 * 60 * 1000)
-    throw new Error("Choose a publishing time at least five minutes from now.");
-  const needsApproval = settings.approval_required && !post.approved_at;
-  const { error } = await admin
-    .from("social_posts")
-    .update({
-      scheduled_for: scheduledFor.toISOString(),
-      status: needsApproval ? "NEEDS_APPROVAL" : "SCHEDULED",
-      is_autopilot: false,
-      failure_reason: null,
-    })
-    .eq("id", post.id);
-  if (error) throw error;
-  if (opportunityId) {
-    const { error: opportunityError } = await admin
-      .from("opportunities")
-      .update({ status: "SCHEDULED" })
-      .eq("id", opportunityId)
-      .eq("status", "GENERATED");
-    if (opportunityError) throw opportunityError;
-    const { error: eventError } = await admin.from("usage_events").insert({
-      workspace_id: post.workspace_id,
-      user_id: user.id,
-      event_type: "OPPORTUNITY_SCHEDULED",
-      quantity: 1,
-      metadata: {
-        opportunity_id: opportunityId,
-        project_id: projectId,
-        scheduled_for: scheduledFor.toISOString(),
-      },
-    });
-    if (eventError) throw eventError;
-  }
+  const user = await requireUser();
+  await scheduleProjectPostForUser({
+    userId: user.id,
+    projectId,
+    scheduledFor: String(formData.get("scheduledFor") ?? ""),
+  });
   refreshPostViews(projectId);
   redirect(`/app/projects/${projectId}?post=scheduled`);
 }

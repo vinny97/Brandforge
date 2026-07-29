@@ -22,6 +22,7 @@ import {
   isQuickCreateInlineMediaEnabled,
   isQuickCreateModalEnabled,
   isQuickCreateProposalEnabled,
+  isQuickCreateResultsEnabled,
 } from "@/lib/config/features";
 
 export default async function AuthenticatedLayout({
@@ -139,6 +140,7 @@ export default async function AuthenticatedLayout({
       quickCreateEnabled={isQuickCreateModalEnabled()}
       quickCreateInlineMediaEnabled={isQuickCreateInlineMediaEnabled()}
       quickCreateProposalEnabled={isQuickCreateProposalEnabled()}
+      quickCreateResultsEnabled={isQuickCreateResultsEnabled()}
     >
       {children}
     </AppShell>

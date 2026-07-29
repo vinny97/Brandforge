@@ -1,0 +1,66 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const quickGeneration = readFileSync(
+  "lib/quick-create/generation-service.ts",
+  "utf8",
+);
+const queue = readFileSync("lib/creatives/generation-queue.ts", "utf8");
+const worker = readFileSync("workers/brandforge-worker.ts", "utf8");
+const generation = readFileSync("lib/creatives/generation-service.ts", "utf8");
+const quickActions = readFileSync("app/actions/quick-create.ts", "utf8");
+const postActions = readFileSync("app/actions/posts.ts", "utf8");
+const scheduling = readFileSync("lib/content/manual-post-service.ts", "utf8");
+const dialog = readFileSync(
+  "components/quick-create/quick-create-dialog.tsx",
+  "utf8",
+);
+
+describe("Quick Create Q4 generation and results", () => {
+  it("reserves credits only when a confirmed proposal enters the real queue", () => {
+    expect(quickGeneration).toContain("enqueueCreativeGeneration");
+    expect(quickGeneration).toContain('mode: "INITIAL"');
+    expect(quickGeneration).toContain("editedBrief: brief");
+    expect(quickGeneration).toContain("requestedTemplateId");
+    expect(quickGeneration).toContain("requestedSourceAssetId");
+    expect(queue).toContain("reserveCredits");
+    expect(queue).toContain("creativeModeCreditAction");
+    expect(queue).toContain("reverseCredits");
+  });
+
+  it("propagates approved plan inputs through the worker", () => {
+    expect(worker).toContain("editIntent: input.editIntent");
+    expect(worker).toContain("requestedTemplateId: input.requestedTemplateId");
+    expect(worker).toContain(
+      "requestedSourceAssetId: input.requestedSourceAssetId",
+    );
+    expect(generation).toContain(
+      '(input.mode === "EDIT" || input.mode === "INITIAL")',
+    );
+  });
+
+  it("polls workspace-owned jobs and returns signed customer-safe results", () => {
+    expect(quickGeneration).toContain("getQuickCreateGenerationStatus");
+    expect(quickGeneration).toContain("requireWorkspaceAccess");
+    expect(quickGeneration).toContain("createSignedUrl");
+    expect(quickGeneration).toContain('status: "READY"');
+    expect(quickGeneration).not.toContain("generation_provider");
+    expect(quickGeneration).not.toContain("image_model");
+  });
+
+  it("reuses one scheduling service for project pages and Quick Create", () => {
+    expect(postActions).toContain("scheduleProjectPostForUser");
+    expect(quickActions).toContain("scheduleProjectPostForUser");
+    expect(scheduling).toContain("ensureSocialPostForVersion");
+    expect(scheduling).toContain("zonedDateTimeToUtc");
+    expect(scheduling).toContain("approval_required");
+  });
+
+  it("keeps generation and result actions in the same dialog", () => {
+    expect(dialog).toContain("Continue in background");
+    expect(dialog).toContain("Your post is ready");
+    expect(dialog).toContain("Use this post · Save draft");
+    expect(dialog).toContain("Schedule this post");
+    expect(dialog).toContain("Edit design");
+  });
+});

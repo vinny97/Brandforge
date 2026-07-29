@@ -143,6 +143,7 @@ export async function runCreativeGeneration(input: {
   existingJobId?: string;
   editedBrief?: GeneratedCreativeBrief;
   editIntent?: "COPY" | "DESIGN" | "COLOURS";
+  editInstructions?: string;
   requestedTemplateId?: string;
   requestedSourceAssetId?: string;
   restoreVersionId?: string;
@@ -232,7 +233,10 @@ export async function runCreativeGeneration(input: {
       .eq("id", project.id);
 
     let brief: GeneratedCreativeBrief;
-    if (input.mode === "EDIT" && input.editedBrief)
+    if (
+      (input.mode === "EDIT" || input.mode === "INITIAL") &&
+      input.editedBrief
+    )
       brief = generatedCreativeBriefSchema.parse(input.editedBrief);
     else if (input.mode === "RESTORE" && input.restoreVersionId) {
       const { data: restored, error } = await admin
@@ -250,6 +254,7 @@ export async function runCreativeGeneration(input: {
         brand,
         brandKnowledge,
         previous: generatedCreativeBriefSchema.parse(previous.creative_brief),
+        instructions: input.editInstructions,
       });
     else
       brief = await providers.intelligence.generateCreativeBrief({
@@ -401,9 +406,10 @@ export async function runCreativeGeneration(input: {
       const previousTemplateId = templateIdFromRecipe(
         previous?.generation_metadata,
       );
-      const requestedTemplateId =
-        input.mode === "EDIT" && input.editIntent === "DESIGN"
-          ? input.requestedTemplateId
+      const requestedTemplateId = input.requestedTemplateId
+        ? input.requestedTemplateId
+        : input.mode === "EDIT" && input.editIntent === "DESIGN"
+          ? null
           : preserveExistingVisual
             ? previousTemplateId
             : null;

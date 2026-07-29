@@ -5,14 +5,19 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useReducer,
   useRef,
 } from "react";
 
 import {
+  confirmQuickCreateGeneration,
   loadQuickCreateMedia,
   planQuickCreate,
+  pollQuickCreateGeneration,
+  saveQuickCreateDraft,
+  scheduleQuickCreateResult,
 } from "@/app/actions/quick-create";
 import { QuickCreateDialog } from "./quick-create-dialog";
 import {
@@ -35,12 +40,14 @@ export function QuickCreateProvider({
   enabled,
   inlineMediaEnabled,
   proposalEnabled,
+  resultsEnabled,
   workspaceId,
   children,
 }: {
   enabled: boolean;
   inlineMediaEnabled: boolean;
   proposalEnabled: boolean;
+  resultsEnabled: boolean;
   workspaceId?: string;
   children: ReactNode;
 }) {
@@ -49,6 +56,7 @@ export function QuickCreateProvider({
     initialQuickCreateMachine,
   );
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  const pollingFailuresRef = useRef(0);
 
   const loadMedia = useCallback(
     async (context: {
@@ -162,6 +170,136 @@ export function QuickCreateProvider({
     }
   }, [machine.session, proposalEnabled]);
 
+  const confirmGeneration = useCallback(async () => {
+    const proposalId = machine.session?.proposal?.id;
+    if (!proposalId || !resultsEnabled) return;
+    dispatch({ type: "GENERATION_REQUESTED" });
+    try {
+      const confirmed = await confirmQuickCreateGeneration(proposalId);
+      pollingFailuresRef.current = 0;
+      dispatch({
+        type: "GENERATION_CONFIRMED",
+        projectId: confirmed.projectId,
+        generationJobId: confirmed.generationJobId,
+      });
+    } catch (error) {
+      dispatch({
+        type: "GENERATION_FAILED",
+        message:
+          error instanceof Error
+            ? error.message
+            : "BrandForge could not start this creative.",
+      });
+    }
+  }, [machine.session?.proposal?.id, resultsEnabled]);
+
+  useEffect(() => {
+    const session = machine.session;
+    if (
+      session?.state !== "GENERATING" ||
+      !session.proposal?.id ||
+      !session.projectId ||
+      !session.generationJobId
+    )
+      return;
+    let stopped = false;
+    let running = false;
+    const poll = async () => {
+      if (running || stopped) return;
+      running = true;
+      try {
+        const status = await pollQuickCreateGeneration({
+          proposalId: session.proposal!.id,
+          projectId: session.projectId!,
+          generationJobId: session.generationJobId!,
+        });
+        if (stopped) return;
+        pollingFailuresRef.current = 0;
+        if (status.status === "READY")
+          dispatch({ type: "GENERATION_READY", result: status.result });
+        else if (status.status === "FAILED")
+          dispatch({
+            type: "GENERATION_FAILED",
+            message: status.message,
+          });
+        else dispatch({ type: "GENERATION_STAGE", stage: status.stage });
+      } catch (error) {
+        pollingFailuresRef.current += 1;
+        if (!stopped && pollingFailuresRef.current >= 3)
+          dispatch({
+            type: "GENERATION_FAILED",
+            message:
+              error instanceof Error
+                ? error.message
+                : "BrandForge lost contact with this generation. It may still be running in the background.",
+          });
+      } finally {
+        running = false;
+      }
+    };
+    void poll();
+    const interval = window.setInterval(() => void poll(), 2_500);
+    return () => {
+      stopped = true;
+      window.clearInterval(interval);
+    };
+  }, [
+    machine.session?.generationJobId,
+    machine.session?.projectId,
+    machine.session?.proposal?.id,
+    machine.session?.state,
+  ]);
+
+  const continueInBackground = useCallback(() => {
+    dispatch({ type: "DISCARD" });
+    restoreFocus();
+  }, [restoreFocus]);
+
+  const saveDraft = useCallback(async () => {
+    const projectId = machine.session?.result?.projectId;
+    if (!projectId) return;
+    try {
+      await saveQuickCreateDraft(projectId);
+      dispatch({ type: "DISCARD" });
+      restoreFocus();
+    } catch (error) {
+      dispatch({
+        type: "RESULT_ACTION_FAILED",
+        message:
+          error instanceof Error
+            ? error.message
+            : "BrandForge could not save this draft.",
+      });
+    }
+  }, [machine.session?.result?.projectId, restoreFocus]);
+
+  const scheduleResult = useCallback(
+    async (scheduledFor: string) => {
+      const projectId = machine.session?.result?.projectId;
+      if (!projectId) return;
+      try {
+        const scheduled = await scheduleQuickCreateResult({
+          projectId,
+          scheduledFor,
+        });
+        dispatch({
+          type: "SCHEDULE_SUCCEEDED",
+          scheduledFor: scheduled.scheduledFor,
+          postStatus: scheduled.status,
+        });
+      } catch (error) {
+        dispatch({
+          type: "RESULT_ACTION_FAILED",
+          message:
+            error instanceof Error
+              ? error.message
+              : "BrandForge could not schedule this post.",
+        });
+      }
+    },
+    [machine.session?.result?.projectId],
+  );
+
   const controller = useMemo(
     () => ({ enabled: enabled && Boolean(workspaceId), openQuickCreate }),
     [enabled, openQuickCreate, workspaceId],
@@ -181,6 +319,11 @@ export function QuickCreateProvider({
           onAssetUploaded={assetUploaded}
           proposalEnabled={proposalEnabled}
           onRequestPlan={requestPlan}
+          resultsEnabled={resultsEnabled}
+          onConfirmGeneration={confirmGeneration}
+          onContinueInBackground={continueInBackground}
+          onSaveDraft={saveDraft}
+          onSchedule={scheduleResult}
         />
       )}
     </QuickCreateContext.Provider>
