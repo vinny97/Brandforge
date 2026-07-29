@@ -24,6 +24,7 @@ import {
   type CreativeEditorHistory,
 } from "@/lib/creative-editor/history";
 import {
+  applyCreativeEditBatch,
   applyCreativeEditOperation,
   CreativeEditError,
   type CreativeEditContext,
@@ -44,6 +45,7 @@ import {
   type CreativeCanvasHandle,
   type DirectCanvasTransform,
 } from "./creative-canvas";
+import { EditorChatPanel, type EditorChatResponse } from "./editor-chat-panel";
 import { EditorSidebar } from "./editor-sidebar";
 import { EditorToolbar } from "./editor-toolbar";
 import { EditorVersionHistory } from "./editor-version-history";
@@ -130,6 +132,7 @@ export function CreativeEditorShell({
   );
   const [versionHistory, setVersionHistory] = useState(payload.versionHistory);
   const [busyVersionId, setBusyVersionId] = useState<string | null>(null);
+  const [chatBusy, setChatBusy] = useState(false);
   const [savedVersion, setSavedVersion] = useState<{
     id: string;
     versionNumber: number;
@@ -1027,7 +1030,82 @@ export function CreativeEditorShell({
     }
   }
 
-  const sidebar = (
+  async function applyChatInstruction(
+    instruction: string,
+    conversation: Array<{ role: "USER" | "ASSISTANT"; content: string }>,
+    confirmed: boolean,
+  ): Promise<EditorChatResponse> {
+    if (
+      !payload.aiChatEnabled ||
+      pendingBatchesRef.current.length ||
+      saveInFlightRef.current
+    )
+      throw new Error("Wait for the current changes to finish saving.");
+    setChatBusy(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/creative-editor/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: payload.project.id,
+          documentId: documentRef.current.id,
+          expectedRevision: revisionRef.current,
+          instruction,
+          selectedLayerId,
+          conversation,
+          confirmed,
+        }),
+      });
+      const result = (await response.json()) as {
+        plan?: {
+          intent: string;
+          operations: CreativeEditOperation[];
+          requiresConfirmation: boolean;
+          estimatedCredits: number;
+          clarificationQuestion?: string;
+          responseMessage: string;
+          warnings: string[];
+        };
+        contexts?: CreativeEditContext[];
+        localAction?: "UNDO" | "REDO";
+        message?: string;
+      };
+      if (!response.ok || !result.plan)
+        throw new Error(
+          result.message ?? "BrandForge could not safely apply that change.",
+        );
+      if (result.localAction === "UNDO") undo();
+      if (result.localAction === "REDO") redo();
+      if (result.plan.operations.length) {
+        const before = documentRef.current;
+        const next = applyCreativeEditBatch({
+          document: before,
+          operations: result.plan.operations,
+          contexts: result.contexts,
+        });
+        const batch = createCreativeEditBatch({
+          id: operationId(),
+          summary: `BrandForge: ${result.plan.responseMessage}`,
+          operations: result.plan.operations,
+          before,
+          after: next,
+          createdAt: new Date().toISOString(),
+          idFactory: operationId,
+        });
+        commitBatch(next, batch);
+      }
+      return {
+        plan: result.plan,
+        applied:
+          result.plan.operations.length > 0 || Boolean(result.localAction),
+      };
+    } finally {
+      setChatBusy(false);
+    }
+  }
+
+  const editorInfoPanel = (
     <div className="space-y-4">
       <EditorSidebar
         key={`${selectedLayer?.id ?? "none"}:${selectedLayer?.type === "TEXT" ? selectedLayer.text.value : ""}`}
@@ -1060,6 +1138,31 @@ export function CreativeEditorShell({
           onRestore={(versionId) => void restoreVersion(versionId)}
         />
       ) : null}
+    </div>
+  );
+  const chatPanel = (
+    <EditorChatPanel
+      enabled={
+        payload.aiChatEnabled &&
+        saveState === "SAVED" &&
+        pendingBatches.length === 0
+      }
+      statusText={
+        !payload.aiChatEnabled
+          ? "AI editing is off"
+          : saveState !== "SAVED" || pendingBatches.length
+            ? "Waiting for the draft to save"
+            : "Describe a precise design change"
+      }
+      busy={chatBusy}
+      onInstruction={applyChatInstruction}
+      onUndo={undo}
+    />
+  );
+  const sidebar = (
+    <div className="space-y-4">
+      {editorInfoPanel}
+      {chatPanel}
     </div>
   );
 
@@ -1245,8 +1348,10 @@ export function CreativeEditorShell({
               selectedLayerId={selectedLayerId}
               onSelect={selectLayer}
             />
+          ) : mobileTab === "ASK" ? (
+            chatPanel
           ) : (
-            sidebar
+            editorInfoPanel
           )}
         </section>
       ) : null}

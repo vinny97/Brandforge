@@ -115,7 +115,7 @@ describe("E2 read-only editor components", () => {
     );
   });
 
-  it("shows textual selected-layer details and a disabled chat placeholder", () => {
+  it("shows textual selected-layer details in read-only mode", () => {
     const source = sourceLayers;
     const headline = source.find((layer) => layer.semanticRole === "HEADLINE")!;
     render(
@@ -144,9 +144,6 @@ describe("E2 read-only editor components", () => {
     );
     expect(screen.getByRole("heading", { name: "Headline" })).toBeVisible();
     expect(screen.getByText("Simple structure")).toBeVisible();
-    expect(
-      screen.getByRole("textbox", { name: "Ask BrandForge" }),
-    ).toBeDisabled();
   });
 
   it("exposes zoom, fit and back controls while save and compare stay disabled", () => {

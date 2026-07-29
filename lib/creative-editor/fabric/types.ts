@@ -155,6 +155,7 @@ export type ReadonlyCreativeEditorPayload = {
   autosave: boolean;
   saveEnabled: boolean;
   versionHistoryEnabled: boolean;
+  aiChatEnabled: boolean;
   project: {
     id: string;
     title: string;

@@ -3,6 +3,7 @@ import "server-only";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import {
   isCreativeEditorAutosaveEnabled,
+  isCreativeEditorAiChatEnabled,
   isCreativeEditorDirectManipulationEnabled,
   isCreativeEditorSaveEnabled,
   isCreativeEditorVersionHistoryEnabled,
@@ -158,6 +159,7 @@ export async function loadCreativeEditor(input: {
   const autosave = directManipulation && isCreativeEditorAutosaveEnabled();
   const saveEnabled = autosave && isCreativeEditorSaveEnabled();
   const versionHistoryEnabled = isCreativeEditorVersionHistoryEnabled();
+  const aiChatEnabled = directManipulation && isCreativeEditorAiChatEnabled();
   const document = autosave
     ? await loadOrCreateWorkingDocument({
         savedDocument,
@@ -381,6 +383,7 @@ export async function loadCreativeEditor(input: {
       autosave,
       saveEnabled,
       versionHistoryEnabled,
+      aiChatEnabled,
       project: {
         id: project.id,
         title: project.title,

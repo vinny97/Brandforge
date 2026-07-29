@@ -6,7 +6,6 @@ import {
   AlignCenterVertical,
   ArrowDown,
   ArrowUp,
-  Bot,
   Eye,
   EyeOff,
   Lock,
@@ -553,28 +552,6 @@ export function EditorSidebar({
           </div>
         </section>
       ) : null}
-      <section
-        aria-labelledby="ask-brandforge-heading"
-        className="rounded-2xl border border-[#e7e4dd] p-4"
-      >
-        <div className="flex items-center gap-2">
-          <span className="grid size-8 place-items-center rounded-full bg-[#fff0eb] text-[#d84827]">
-            <Bot size={17} aria-hidden="true" />
-          </span>
-          <div>
-            <h2 id="ask-brandforge-heading" className="text-sm font-semibold">
-              Ask BrandForge
-            </h2>
-            <p className="text-xs text-[#8a867d]">Coming in a later phase</p>
-          </div>
-        </div>
-        <textarea
-          disabled
-          aria-label="Ask BrandForge"
-          placeholder="Describe what you want to change…"
-          className="mt-4 min-h-24 w-full resize-none rounded-xl border border-[#e4e1d9] bg-[#f5f3ee] p-3 text-sm placeholder:text-[#9b978f]"
-        />
-      </section>
     </div>
   );
 }
