@@ -5,12 +5,16 @@ import { ArrowRight, Sparkles, WandSparkles } from "lucide-react";
 
 import type { DashboardBrandIdea } from "@/lib/dashboard/brand-idea-templates";
 import { Button } from "@/components/ui/button";
+import { useQuickCreate } from "@/components/quick-create/quick-create-provider";
 
 export function DashboardPromptComposer({
   ideas,
+  workspaceId,
 }: {
   ideas: DashboardBrandIdea[];
+  workspaceId: string;
 }) {
+  const quickCreate = useQuickCreate();
   const [prompt, setPrompt] = useState("");
   const [ideaIndex, setIdeaIndex] = useState(0);
   const [visible, setVisible] = useState(true);
@@ -54,6 +58,15 @@ export function DashboardPromptComposer({
       <form
         action="/app/create"
         method="get"
+        onSubmit={(event) => {
+          if (!quickCreate.enabled) return;
+          event.preventDefault();
+          quickCreate.openQuickCreate({
+            workspaceId,
+            source: "HOME",
+            initialPrompt: prompt,
+          });
+        }}
         className="overflow-hidden rounded-3xl border border-[#ddd7e0] bg-white shadow-[0_14px_45px_rgba(43,29,54,.07)]"
       >
         <textarea

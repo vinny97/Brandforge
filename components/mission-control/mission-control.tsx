@@ -33,6 +33,7 @@ import {
 } from "@/lib/dashboard/mission-control";
 import { getDashboardBrandIdeas } from "@/lib/dashboard/brand-ideas";
 import { DashboardPromptComposer } from "@/components/mission-control/dashboard-prompt-composer";
+import { QuickCreateTrigger } from "@/components/quick-create/quick-create-trigger";
 import { formatInTimeZone } from "@/lib/content/scheduling";
 import {
   getActivePlanForWorkspace,
@@ -260,7 +261,7 @@ export async function DashboardCreatePrompt({
   workspaceId: string;
 }) {
   const ideas = await getDashboardBrandIdeas(workspaceId);
-  return <DashboardPromptComposer ideas={ideas} />;
+  return <DashboardPromptComposer ideas={ideas} workspaceId={workspaceId} />;
 }
 
 export async function BrandIdeas({ workspaceId }: { workspaceId: string }) {
@@ -311,8 +312,14 @@ export async function BrandIdeas({ workspaceId }: { workspaceId: string }) {
             <p className="mt-3 text-xs leading-5 text-[#817c73]">
               Why it fits: {idea.reason}
             </p>
-            <Link
-              href={
+            <QuickCreateTrigger
+              context={{
+                workspaceId,
+                source: "HOME",
+                initialPrompt: idea.prompt,
+                ideaId: idea.id.startsWith("brand-idea-") ? undefined : idea.id,
+              }}
+              fallbackHref={
                 idea.id.startsWith("brand-idea-")
                   ? `/app/create?prompt=${encodeURIComponent(idea.prompt)}`
                   : `/app/create?ideaId=${idea.id}`
@@ -320,7 +327,7 @@ export async function BrandIdeas({ workspaceId }: { workspaceId: string }) {
               className="mt-5 inline-flex w-fit items-center gap-1.5 rounded-full bg-[#181816] px-4 py-2 text-sm font-semibold text-white"
             >
               Use this idea <ArrowRight size={14} />
-            </Link>
+            </QuickCreateTrigger>
           </Card>
         ))}
       </div>

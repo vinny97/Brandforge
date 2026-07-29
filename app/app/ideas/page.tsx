@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { Lightbulb, RefreshCw } from "lucide-react";
 import { generateContentIdeas } from "@/app/actions/brandforge-production";
 import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { QuickCreateTrigger } from "@/components/quick-create/quick-create-trigger";
 
 export default async function IdeasPage() {
   const context = await getBrandForgePageContext();
@@ -47,12 +47,22 @@ export default async function IdeasPage() {
               <p className="mt-4 text-xs leading-5 text-[#8a867e]">
                 Why now: {idea.source_reason}
               </p>
-              <Link
-                href={`/app/create?ideaId=${idea.id}`}
+              <QuickCreateTrigger
+                context={{
+                  workspaceId: context.workspaceId,
+                  source: "IDEAS",
+                  ideaId: idea.id,
+                  initialPrompt:
+                    `${idea.title}\n${idea.hook || idea.description || ""}`.slice(
+                      0,
+                      500,
+                    ),
+                }}
+                fallbackHref={`/app/create?ideaId=${idea.id}`}
                 className="mt-6 inline-flex w-fit rounded-full bg-[#171716] px-4 py-2 text-sm font-semibold text-white"
               >
                 Use this idea
-              </Link>
+              </QuickCreateTrigger>
             </Card>
           ))}
         </div>

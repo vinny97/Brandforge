@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { generateCampaignItem } from "@/app/actions/brandforge-production";
 import {
   pauseCampaign,
   pauseCampaignChannel,
@@ -12,6 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CampaignPreview } from "@/components/campaigns/campaign-creation-form";
 import type { CampaignPreviewItem } from "@/lib/campaigns/seven-day-preview";
+import { QuickCreateTrigger } from "@/components/quick-create/quick-create-trigger";
 
 export default async function CampaignPage({
   params,
@@ -20,24 +20,27 @@ export default async function CampaignPage({
 }) {
   const context = await getBrandForgePageContext();
   const { campaignId } = await params;
-  const [{ data: campaign }, { data: items }, { data: channels }] = await Promise.all([
-    context.database
-      .from("campaigns")
-      .select("*")
-      .eq("id", campaignId)
-      .eq("workspace_id", context.workspaceId)
-      .maybeSingle(),
-    context.database
-      .from("campaign_items")
-      .select("*")
-      .eq("campaign_id", campaignId)
-      .order("sequence_number"),
-    context.database
-      .from("campaign_channels")
-      .select("id,provider,status,effective_publishing_mode,capability_reason")
-      .eq("campaign_id", campaignId)
-      .order("provider"),
-  ]);
+  const [{ data: campaign }, { data: items }, { data: channels }] =
+    await Promise.all([
+      context.database
+        .from("campaigns")
+        .select("*")
+        .eq("id", campaignId)
+        .eq("workspace_id", context.workspaceId)
+        .maybeSingle(),
+      context.database
+        .from("campaign_items")
+        .select("*")
+        .eq("campaign_id", campaignId)
+        .order("sequence_number"),
+      context.database
+        .from("campaign_channels")
+        .select(
+          "id,provider,status,effective_publishing_mode,capability_reason",
+        )
+        .eq("campaign_id", campaignId)
+        .order("provider"),
+    ]);
   if (!campaign) notFound();
   const previewItems = (items ?? [])
     .filter((item) => item.preview_metadata && item.status !== "REJECTED")
@@ -60,6 +63,18 @@ export default async function CampaignPage({
           <p className="mt-3 max-w-2xl text-[#6c6962]">{campaign.objective}</p>
         </div>
         <div className="flex items-center gap-2">
+          <QuickCreateTrigger
+            context={{
+              workspaceId: context.workspaceId,
+              source: "CAMPAIGN",
+              campaignId: campaign.id,
+              initialPrompt: campaign.objective,
+            }}
+            fallbackHref={`/app/create?prompt=${encodeURIComponent(campaign.objective)}`}
+            className="inline-flex h-9 items-center rounded-full bg-[#171716] px-4 text-sm font-semibold text-white"
+          >
+            Create campaign post
+          </QuickCreateTrigger>
           <span className="rounded-full bg-[#f1efe9] px-4 py-2 text-xs font-bold">
             {items?.length ?? 0} pieces
           </span>
@@ -83,7 +98,8 @@ export default async function CampaignPage({
         <Card className="mt-7 p-5">
           <h2 className="text-lg font-semibold">Channels</h2>
           <p className="mt-1 text-sm text-[#6c6962]">
-            Pausing a channel retains its scheduled posts but stops new planning and automatic publishing for that platform.
+            Pausing a channel retains its scheduled posts but stops new planning
+            and automatic publishing for that platform.
           </p>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             {channels?.map((channel) => (
@@ -96,33 +112,36 @@ export default async function CampaignPage({
                     {channel.provider === "TWITTER" ? "X" : channel.provider}
                   </p>
                   <p className="mt-1 text-xs text-[#77736b]">
-                    {channel.status.toLowerCase()} · {channel.effective_publishing_mode.toLowerCase()}
+                    {channel.status.toLowerCase()} ·{" "}
+                    {channel.effective_publishing_mode.toLowerCase()}
                   </p>
                 </div>
-                {campaign.status === "ACTIVE" && channel.status === "ACTIVE" && (
-                  <form
-                    action={pauseCampaignChannel.bind(null, {
-                      campaignId: campaign.id,
-                      campaignChannelId: channel.id,
-                    })}
-                  >
-                    <Button type="submit" size="sm" variant="outline">
-                      Pause
-                    </Button>
-                  </form>
-                )}
-                {campaign.status === "ACTIVE" && channel.status === "PAUSED" && (
-                  <form
-                    action={resumeCampaignChannel.bind(null, {
-                      campaignId: campaign.id,
-                      campaignChannelId: channel.id,
-                    })}
-                  >
-                    <Button type="submit" size="sm">
-                      Resume
-                    </Button>
-                  </form>
-                )}
+                {campaign.status === "ACTIVE" &&
+                  channel.status === "ACTIVE" && (
+                    <form
+                      action={pauseCampaignChannel.bind(null, {
+                        campaignId: campaign.id,
+                        campaignChannelId: channel.id,
+                      })}
+                    >
+                      <Button type="submit" size="sm" variant="outline">
+                        Pause
+                      </Button>
+                    </form>
+                  )}
+                {campaign.status === "ACTIVE" &&
+                  channel.status === "PAUSED" && (
+                    <form
+                      action={resumeCampaignChannel.bind(null, {
+                        campaignId: campaign.id,
+                        campaignChannelId: channel.id,
+                      })}
+                    >
+                      <Button type="submit" size="sm">
+                        Resume
+                      </Button>
+                    </form>
+                  )}
               </div>
             ))}
           </div>
@@ -172,11 +191,26 @@ export default async function CampaignPage({
                   Open creative →
                 </Link>
               ) : (
-                <form action={generateCampaignItem.bind(null, item.id)}>
-                  <Button type="submit" size="sm">
-                    Generate
-                  </Button>
-                </form>
+                <QuickCreateTrigger
+                  context={{
+                    workspaceId: context.workspaceId,
+                    source: "CAMPAIGN",
+                    campaignId: campaign.id,
+                    campaignItemId: item.id,
+                    platform: item.platform,
+                    suggestedDate: new Date(
+                      `${item.planned_date}T09:00:00.000Z`,
+                    ).toISOString(),
+                    initialPrompt: `${item.objective}\n${item.brief}`.slice(
+                      0,
+                      500,
+                    ),
+                  }}
+                  fallbackHref={`/app/create?prompt=${encodeURIComponent(`${item.objective}\n${item.brief}`)}`}
+                  className="inline-flex h-9 items-center rounded-full bg-[#171716] px-4 text-sm font-semibold text-white"
+                >
+                  Generate
+                </QuickCreateTrigger>
               )}
             </Card>
           ))}

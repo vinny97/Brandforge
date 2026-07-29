@@ -30,6 +30,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { GenerationRefresh } from "@/components/brandforge/generation-refresh";
 import { CampaignContext } from "@/components/campaigns/campaign-context";
+import { QuickCreateTrigger } from "@/components/quick-create/quick-create-trigger";
 
 const filters: Array<{
   label: string;
@@ -114,12 +115,18 @@ export default async function LibraryPage({
             );
           })}
         </div>
-        <Link
-          href="/app/create"
-          className="inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
-        >
-          <Plus size={17} /> Create post
-        </Link>
+        {membership && (
+          <QuickCreateTrigger
+            context={{
+              workspaceId: membership.workspace_id,
+              source: "POSTS",
+            }}
+            fallbackHref="/app/create"
+            className="inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
+          >
+            <Plus size={17} /> Create post
+          </QuickCreateTrigger>
+        )}
       </div>
       <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {posts.map((post) => (

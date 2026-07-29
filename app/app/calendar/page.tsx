@@ -7,6 +7,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { listWorkspacePosts } from "@/lib/content/post-query";
 import { formatDateKey, monthGrid } from "@/lib/content/scheduling";
 import { CampaignContext } from "@/components/campaigns/campaign-context";
+import { QuickCreateTrigger } from "@/components/quick-create/quick-create-trigger";
 
 const calendarStatus = {
   DRAFT: "bg-[#9b968e]",
@@ -99,12 +100,19 @@ export default async function CalendarPage({
             >
               Today
             </Link>
-            <Link
-              href="/app/create"
-              className="inline-flex h-10 items-center gap-2 rounded-full bg-[#171716] px-4 text-sm font-semibold text-white"
-            >
-              <Plus size={16} /> Create post
-            </Link>
+            {membership && (
+              <QuickCreateTrigger
+                context={{
+                  workspaceId: membership.workspace_id,
+                  source: "CALENDAR",
+                  suggestedDate: new Date().toISOString(),
+                }}
+                fallbackHref="/app/create"
+                className="inline-flex h-10 items-center gap-2 rounded-full bg-[#171716] px-4 text-sm font-semibold text-white"
+              >
+                <Plus size={16} /> Create post
+              </QuickCreateTrigger>
+            )}
           </div>
         </div>
         <div className="grid min-w-[760px] grid-cols-7 border-b border-[#e4e1da] bg-[#faf9f6]">

@@ -26,6 +26,7 @@ import {
   StickyGenerateAction,
   UpcomingPosts,
 } from "@/components/mission-control/mission-control";
+import { QuickCreateTrigger } from "@/components/quick-create/quick-create-trigger";
 import { BusinessUpdateForm } from "@/components/mission-control/business-update-form";
 import { Card } from "@/components/ui/card";
 
@@ -97,7 +98,12 @@ export default async function AppHome({
           <div className="mt-5 flex flex-wrap gap-3 text-sm font-semibold">
             <Link href="/app/settings">Connect social accounts</Link>
             <Link href="/app/brand/assets">Review assets</Link>
-            <Link href="/app/create">Create your first post</Link>
+            <QuickCreateTrigger
+              context={{ workspaceId, source: "HOME" }}
+              fallbackHref="/app/create"
+            >
+              Create your first post
+            </QuickCreateTrigger>
           </div>
         </Card>
       )}
@@ -166,9 +172,7 @@ export default async function AppHome({
           >
             <AutopilotSummary workspaceId={workspaceId} />
           </Suspense>
-          <BusinessUpdateForm
-          saved={query.businessUpdate === "saved"}
-          />
+          <BusinessUpdateForm saved={query.businessUpdate === "saved"} />
           <QuickActions />
         </aside>
       </div>

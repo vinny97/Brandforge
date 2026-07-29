@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { useQuickCreate } from "./quick-create-provider";
@@ -11,13 +12,22 @@ export function QuickCreateTrigger({
   children,
   className,
   ariaLabel,
+  fallbackHref = "/app/create",
 }: {
   context: QuickCreateLaunchContext;
   children?: ReactNode;
   className?: string;
   ariaLabel?: string;
+  fallbackHref?: string;
 }) {
   const quickCreate = useQuickCreate();
+  if (!quickCreate.enabled)
+    return (
+      <Link href={fallbackHref} className={className} aria-label={ariaLabel}>
+        {!children && <Plus size={16} />}
+        {children ?? "Create post"}
+      </Link>
+    );
   return (
     <button
       type="button"
