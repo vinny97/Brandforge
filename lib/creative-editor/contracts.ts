@@ -278,6 +278,7 @@ export const editableCreativeDocumentSchema = z
     policy: visualPolicySchema,
     sourceAssetIds: z.array(assetId).max(20),
     createdBy: z.string().uuid(),
+    updatedBy: z.string().uuid().optional(),
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime(),
   })

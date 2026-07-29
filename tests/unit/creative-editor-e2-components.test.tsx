@@ -136,7 +136,8 @@ describe("E2 read-only editor components", () => {
         onVisibility={vi.fn()}
         onLock={vi.fn()}
         onOrder={vi.fn()}
-        onReset={vi.fn()}
+        onResetLayer={vi.fn()}
+        onResetDesign={vi.fn()}
         onAssetUploaded={vi.fn()}
       />,
     );
@@ -235,7 +236,8 @@ describe("E3 direct editor controls", () => {
         onVisibility={vi.fn()}
         onLock={onLock}
         onOrder={vi.fn()}
-        onReset={vi.fn()}
+        onResetLayer={vi.fn()}
+        onResetDesign={vi.fn()}
         onAssetUploaded={vi.fn()}
       />,
     );
@@ -291,5 +293,36 @@ describe("E3 direct editor controls", () => {
       screen.getByRole("button", { name: "Use Website packshot" }),
     );
     expect(onSelect).toHaveBeenCalledWith(assets[1]);
+  });
+});
+
+describe("E4 editor reliability controls", () => {
+  it("shows autosave state and exposes bounded undo and redo controls", () => {
+    const onUndo = vi.fn();
+    const onRedo = vi.fn();
+    render(
+      <EditorToolbar
+        projectId={IDS.project}
+        title="Recoverable draft"
+        versionNumber={3}
+        zoom={1}
+        directManipulation
+        dirty
+        autosave
+        saveState="OFFLINE"
+        canUndo
+        canRedo={false}
+        onUndo={onUndo}
+        onRedo={onRedo}
+        onZoomOut={vi.fn()}
+        onZoomIn={vi.fn()}
+        onFit={vi.fn()}
+        onReset={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Offline changes/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(onUndo).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Redo" })).toBeDisabled();
   });
 });

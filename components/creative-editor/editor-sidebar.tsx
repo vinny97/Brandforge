@@ -73,7 +73,8 @@ export function EditorSidebar({
   onVisibility,
   onLock,
   onOrder,
-  onReset,
+  onResetLayer,
+  onResetDesign,
   onAssetUploaded,
 }: {
   document: EditableCreativeDocumentV1;
@@ -96,7 +97,8 @@ export function EditorSidebar({
   onVisibility: (visible: boolean) => void;
   onLock: (locked: boolean) => void;
   onOrder: (direction: "UP" | "DOWN") => void;
-  onReset: () => void;
+  onResetLayer: (source: "GENERATED_DOCUMENT" | "SAVED_VERSION") => void;
+  onResetDesign: (source: "GENERATED_DOCUMENT" | "SAVED_VERSION") => void;
   onAssetUploaded: (asset: EditorAssetOption) => void;
 }) {
   const [textDraft, setTextDraft] = useState(
@@ -465,9 +467,17 @@ export function EditorSidebar({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    onClick={onReset}
+                    onClick={() => onResetLayer("GENERATED_DOCUMENT")}
                   >
-                    <RotateCcw size={15} /> Reset layer
+                    <RotateCcw size={15} /> Reset layer to generated
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => onResetLayer("SAVED_VERSION")}
+                  >
+                    <RotateCcw size={15} /> Reset layer to saved
                   </Button>
                 </div>
               </div>
@@ -512,6 +522,37 @@ export function EditorSidebar({
           </div>
         )}
       </section>
+      {directManipulation ? (
+        <section
+          aria-labelledby="design-reset-heading"
+          className="rounded-2xl border border-[#e7e4dd] p-4"
+        >
+          <h2 id="design-reset-heading" className="text-sm font-semibold">
+            Reset design
+          </h2>
+          <p className="mt-1 text-xs leading-5 text-[#8a867d]">
+            Restore every layer from an explicit source. This can be undone.
+          </p>
+          <div className="mt-3 grid gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => onResetDesign("GENERATED_DOCUMENT")}
+            >
+              Reset to generated design
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => onResetDesign("SAVED_VERSION")}
+            >
+              Reset to saved version
+            </Button>
+          </div>
+        </section>
+      ) : null}
       <section
         aria-labelledby="ask-brandforge-heading"
         className="rounded-2xl border border-[#e7e4dd] p-4"

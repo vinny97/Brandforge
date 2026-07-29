@@ -7,6 +7,8 @@ import {
   Maximize2,
   Minus,
   Plus,
+  Redo2,
+  Undo2,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -22,6 +24,12 @@ export function EditorToolbar({
   onReset,
   directManipulation,
   dirty,
+  autosave,
+  saveState,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
 }: {
   projectId: string;
   title: string;
@@ -33,7 +41,35 @@ export function EditorToolbar({
   onReset: () => void;
   directManipulation: boolean;
   dirty: boolean;
+  autosave?: boolean;
+  saveState?:
+    | "SAVED"
+    | "DIRTY"
+    | "SAVING"
+    | "OFFLINE"
+    | "FAILED"
+    | "CONFLICT";
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
 }) {
+  const statusText =
+    saveState === "SAVING"
+      ? "Saving…"
+      : saveState === "OFFLINE"
+        ? "Offline changes"
+        : saveState === "FAILED"
+          ? "Save failed"
+          : saveState === "CONFLICT"
+            ? "Conflict detected"
+            : saveState === "DIRTY"
+              ? "Unsaved changes"
+              : autosave
+                ? "Saved"
+                : directManipulation
+                  ? "Changes stay in this session"
+                  : "Structured preview";
   return (
     <header className="flex min-h-16 items-center gap-3 border-b border-[#dedbd3] bg-white px-3 sm:px-4">
       <Link
@@ -57,12 +93,35 @@ export function EditorToolbar({
           </span>
         </div>
         <p className="text-[11px] text-[#817e76]">
-          Version {versionNumber} ·{" "}
-          {directManipulation
-            ? "Changes stay in this session"
-            : "Structured preview"}
+          Version {versionNumber} · {statusText}
         </p>
       </div>
+      {autosave ? (
+        <div className="flex items-center gap-1" aria-label="Edit history">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="size-9 p-0"
+            disabled={!canUndo}
+            onClick={onUndo}
+            aria-label="Undo"
+          >
+            <Undo2 size={16} />
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="size-9 p-0"
+            disabled={!canRedo}
+            onClick={onRedo}
+            aria-label="Redo"
+          >
+            <Redo2 size={16} />
+          </Button>
+        </div>
+      ) : null}
       <div
         className="hidden items-center rounded-full border border-[#dedbd3] bg-[#faf9f6] p-1 sm:flex"
         aria-label="Canvas zoom controls"

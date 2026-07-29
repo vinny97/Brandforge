@@ -13,6 +13,13 @@ const persistence = readFileSync(
   path.resolve(process.cwd(), "lib/creative-editor/persistence.ts"),
   "utf8",
 );
+const autosaveMigration = readFileSync(
+  path.resolve(
+    process.cwd(),
+    "supabase/migrations/202607290014_creative_editor_autosave.sql",
+  ),
+  "utf8",
+);
 
 describe("E1 editable document persistence boundary", () => {
   it("stores one canonical working draft and immutable saved documents", () => {
@@ -44,7 +51,12 @@ describe("E1 editable document persistence boundary", () => {
   });
 
   it("uses compare-and-swap revision checks for autosave conflicts", () => {
-    expect(persistence).toContain('.eq("revision", input.expectedRevision)');
+    expect(persistence).toContain(
+      '"autosave_editable_creative_document"',
+    );
+    expect(autosaveMigration).toContain(
+      "and revision = p_expected_revision",
+    );
     expect(persistence).toContain("EDITABLE_DOCUMENT_CONFLICT");
   });
 

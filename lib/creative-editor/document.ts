@@ -16,6 +16,7 @@ export function layoutToEditableDocument(input: {
   generatedDocumentId?: string;
   parentDocumentId?: string;
   createdBy: string;
+  updatedBy?: string;
   createdAt: string;
   updatedAt?: string;
   status?: "WORKING" | "SAVED" | "SUPERSEDED";
@@ -46,6 +47,7 @@ export function layoutToEditableDocument(input: {
     policy: layout.policy,
     sourceAssetIds: layout.sourceAssetIds,
     createdBy: input.createdBy,
+    updatedBy: input.updatedBy ?? input.createdBy,
     createdAt: input.createdAt,
     updatedAt: input.updatedAt ?? input.createdAt,
   } satisfies EditableCreativeDocumentV1);

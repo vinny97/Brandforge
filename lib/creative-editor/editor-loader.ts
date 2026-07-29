@@ -1,7 +1,10 @@
 import "server-only";
 
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
-import { isCreativeEditorDirectManipulationEnabled } from "@/lib/config/features";
+import {
+  isCreativeEditorAutosaveEnabled,
+  isCreativeEditorDirectManipulationEnabled,
+} from "@/lib/config/features";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 
@@ -13,6 +16,10 @@ import {
 } from "./eligibility";
 import type { ReadonlyCreativeEditorPayload } from "./fabric/types";
 import { isCreativeEditorRouteAvailable } from "./feature-access";
+import {
+  loadCreativeEditHistory,
+  loadOrCreateWorkingDocument,
+} from "./persistence";
 import {
   validateEditableCreativeDocument,
   validateEditableDocumentAssets,
@@ -114,9 +121,9 @@ export async function loadCreativeEditor(input: {
       fallbackPath,
     };
 
-  let document: EditableCreativeDocumentV1;
+  let savedDocument: EditableCreativeDocumentV1;
   try {
-    document = validateEditableCreativeDocument(documentRow.document_json);
+    savedDocument = validateEditableCreativeDocument(documentRow.document_json);
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     const reasonCode = message.includes("renderer")
@@ -133,11 +140,11 @@ export async function loadCreativeEditor(input: {
     };
   }
   if (
-    document.id !== documentRow.id ||
-    document.workspaceId !== project.workspace_id ||
-    document.brandId !== project.brand_id ||
-    document.projectId !== project.id ||
-    document.savedCreativeVersionId !== version.id
+    savedDocument.id !== documentRow.id ||
+    savedDocument.workspaceId !== project.workspace_id ||
+    savedDocument.brandId !== project.brand_id ||
+    savedDocument.projectId !== project.id ||
+    savedDocument.savedCreativeVersionId !== version.id
   )
     return {
       available: false,
@@ -146,6 +153,30 @@ export async function loadCreativeEditor(input: {
     };
 
   const directManipulation = isCreativeEditorDirectManipulationEnabled();
+  const autosave = directManipulation && isCreativeEditorAutosaveEnabled();
+  const document = autosave
+    ? await loadOrCreateWorkingDocument({
+        savedDocument,
+        actorId: input.userId,
+      })
+    : savedDocument;
+  let generatedDocument = savedDocument;
+  if (savedDocument.generatedDocumentId !== savedDocument.id) {
+    const { data: generatedRow, error: generatedError } = await database
+      .from("editable_creative_documents")
+      .select("document_json")
+      .eq("id", savedDocument.generatedDocumentId)
+      .eq("project_id", project.id)
+      .eq("workspace_id", project.workspace_id)
+      .eq("brand_id", project.brand_id)
+      .eq("status", "SAVED")
+      .maybeSingle();
+    if (generatedError) throw generatedError;
+    if (generatedRow?.document_json)
+      generatedDocument = validateEditableCreativeDocument(
+        generatedRow.document_json,
+      );
+  }
   const [sourceAssetResult, selectableAssetResult] = await Promise.all([
     document.sourceAssetIds.length
       ? database
@@ -236,11 +267,15 @@ export async function loadCreativeEditor(input: {
       },
     ]),
   );
+  const operationHistory = autosave
+    ? await loadCreativeEditHistory(document.id)
+    : [];
   return {
     available: true,
     eligibility: { ...eligibility, eligible: true },
     payload: {
       workspaceId: project.workspace_id,
+      autosave,
       project: {
         id: project.id,
         title: project.title,
@@ -248,6 +283,11 @@ export async function loadCreativeEditor(input: {
         versionNumber: version.version_number,
       },
       document,
+      resetDocuments: {
+        generated: generatedDocument,
+        saved: savedDocument,
+      },
+      operationHistory,
       assetPreviews: Object.fromEntries(previews),
       assetOptions: directManipulation
         ? safeAssets.map((asset) => ({

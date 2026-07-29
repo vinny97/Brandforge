@@ -2,6 +2,7 @@ import type {
   EditableCreativeDocumentV1,
   EditableCreativeLayerV1,
 } from "../contracts";
+import type { CreativeEditBatch } from "../history";
 
 export type FabricLayerMetadata = {
   documentLayerId: string;
@@ -151,6 +152,7 @@ export type FabricAdapterResult = {
 
 export type ReadonlyCreativeEditorPayload = {
   workspaceId: string;
+  autosave: boolean;
   project: {
     id: string;
     title: string;
@@ -158,6 +160,11 @@ export type ReadonlyCreativeEditorPayload = {
     versionNumber: number;
   };
   document: EditableCreativeDocumentV1;
+  resetDocuments: {
+    generated: EditableCreativeDocumentV1;
+    saved: EditableCreativeDocumentV1;
+  };
+  operationHistory: CreativeEditBatch[];
   assetPreviews: Record<string, FabricAssetPreview>;
   assetOptions: EditorAssetOption[];
 };

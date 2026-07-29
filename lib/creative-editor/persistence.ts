@@ -1,5 +1,7 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
+
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 import {
@@ -7,6 +9,10 @@ import {
   visualContentChecksum,
 } from "./checksum";
 import type { EditableCreativeDocumentV1 } from "./contracts";
+import {
+  creativeEditBatchSchema,
+  type CreativeEditBatch,
+} from "./history";
 import {
   validateEditableCreativeDocument,
   validateEditableDocumentAssets,
@@ -135,33 +141,148 @@ export async function persistGeneratedCreativeVersionWithDocument(input: {
 export async function autosaveWorkingDocument(input: {
   document: EditableCreativeDocumentV1;
   expectedRevision: number;
+  batches: CreativeEditBatch[];
+  actorId: string;
 }) {
   const document = validateEditableCreativeDocument(input.document);
   if (document.status !== "WORKING")
     throw new Error("Only a working document can be autosaved.");
+  if (document.revision !== input.expectedRevision)
+    throw new Error("Autosave revision does not match the working document.");
+  const batches = input.batches.map((batch) =>
+    creativeEditBatchSchema.parse(batch),
+  );
+  if (!batches.length || batches.length > 25)
+    throw new Error("Autosave requires between one and 25 operation batches.");
   const nextRevision = input.expectedRevision + 1;
-  const nextDocument = {
+  const nextDocument = validateEditableCreativeDocument({
     ...document,
     revision: nextRevision,
+    updatedBy: input.actorId,
     updatedAt: new Date().toISOString(),
+  });
+  const { data, error } = await createSupabaseAdminClient().rpc(
+    "autosave_editable_creative_document",
+    {
+      p_document_id: document.id,
+      p_expected_revision: input.expectedRevision,
+      p_document: nextDocument,
+      p_batches: batches,
+      p_actor_id: input.actorId,
+      p_document_checksum: documentIdentityChecksum(nextDocument),
+      p_visual_checksum: visualContentChecksum(nextDocument),
+    },
+  );
+  if (error) {
+    if (error.message?.includes("EDITABLE_DOCUMENT_CONFLICT"))
+      throw new Error(
+        "EDITABLE_DOCUMENT_CONFLICT: reload latest without discarding local operations.",
+      );
+    throw error;
+  }
+  const saved = Array.isArray(data) ? data[0] : data;
+  if (!saved) throw new Error("Autosave returned no document.");
+  return {
+    document: validateEditableCreativeDocument(saved.document_json),
+    revision: Number(saved.revision),
+    duplicate: Boolean(saved.duplicate),
   };
+}
+
+async function selectWorkingDocument(projectId: string) {
   const { data, error } = await createSupabaseAdminClient()
     .from("editable_creative_documents")
-    .update({
-      revision: nextRevision,
-      document_json: nextDocument,
-      document_checksum: documentIdentityChecksum(nextDocument),
-      visual_checksum: visualContentChecksum(nextDocument),
-    })
-    .eq("id", document.id)
+    .select("document_json")
+    .eq("project_id", projectId)
     .eq("status", "WORKING")
-    .eq("revision", input.expectedRevision)
-    .select("revision")
     .maybeSingle();
   if (error) throw error;
-  if (!data)
-    throw new Error(
-      "EDITABLE_DOCUMENT_CONFLICT: reload or save as another version.",
-    );
-  return { document: nextDocument, revision: data.revision as number };
+  return data?.document_json
+    ? validateEditableCreativeDocument(data.document_json)
+    : null;
+}
+
+export async function loadOrCreateWorkingDocument(input: {
+  savedDocument: EditableCreativeDocumentV1;
+  actorId: string;
+}) {
+  const saved = validateEditableCreativeDocument(input.savedDocument);
+  const existing = await selectWorkingDocument(saved.projectId);
+  if (existing) return existing;
+  if (saved.status !== "SAVED")
+    throw new Error("A working draft must originate from a saved document.");
+  const now = new Date().toISOString();
+  const working = validateEditableCreativeDocument({
+    ...saved,
+    id: randomUUID(),
+    revision: 0,
+    status: "WORKING",
+    savedCreativeVersionId: undefined,
+    generatedDocumentId: saved.generatedDocumentId,
+    parentDocumentId: saved.id,
+    createdBy: input.actorId,
+    updatedBy: input.actorId,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const { error } = await createSupabaseAdminClient()
+    .from("editable_creative_documents")
+    .insert({
+      id: working.id,
+      workspace_id: working.workspaceId,
+      brand_id: working.brandId,
+      project_id: working.projectId,
+      base_creative_version_id: working.baseCreativeVersionId,
+      saved_creative_version_id: null,
+      generated_document_id: working.generatedDocumentId,
+      parent_document_id: working.parentDocumentId,
+      status: "WORKING",
+      schema_version: working.schemaVersion,
+      template_id: working.template.id,
+      template_version: working.template.version,
+      renderer_version: working.rendererVersion,
+      width: working.format.width,
+      height: working.format.height,
+      revision: working.revision,
+      document_json: working,
+      document_checksum: documentIdentityChecksum(working),
+      visual_checksum: visualContentChecksum(working),
+      created_by: input.actorId,
+      updated_by: input.actorId,
+      created_at: now,
+      updated_at: now,
+    });
+  if (!error) return working;
+  if (error.code === "23505") {
+    const raced = await selectWorkingDocument(saved.projectId);
+    if (raced) return raced;
+  }
+  throw error;
+}
+
+export async function loadCreativeEditHistory(documentId: string) {
+  const { data, error } = await createSupabaseAdminClient()
+    .from("creative_edit_operation_batches")
+    .select(
+      "id,source,related_batch_id,summary,operations,inverse_operations,resulting_revision,created_at",
+    )
+    .eq("document_id", documentId)
+    .order("resulting_revision", { ascending: true })
+    .order("created_at", { ascending: true })
+    .limit(100);
+  if (error) throw error;
+  return (data ?? []).map((batch) =>
+    creativeEditBatchSchema.parse({
+      id: batch.id,
+      source: batch.source,
+      ...(batch.related_batch_id
+        ? { relatedBatchId: batch.related_batch_id }
+        : {}),
+      summary: batch.summary,
+      operations: batch.operations,
+      inverseOperations: batch.inverse_operations,
+      resultingRevision: Number(batch.resulting_revision),
+      createdAt: batch.created_at,
+    }),
+  );
 }

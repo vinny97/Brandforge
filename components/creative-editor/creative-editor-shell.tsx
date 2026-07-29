@@ -1,14 +1,28 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 
-import type { EditableCreativeLayerV1 } from "@/lib/creative-editor/contracts";
+import {
+  editableCreativeDocumentSchema,
+  type EditableCreativeDocumentV1,
+  type EditableCreativeLayerV1,
+} from "@/lib/creative-editor/contracts";
 import type { CreativeEditorEligibility } from "@/lib/creative-editor/eligibility";
 import type {
   EditorAssetOption,
   ReadonlyCreativeEditorPayload,
 } from "@/lib/creative-editor/fabric/types";
+import {
+  applyHistoryOperations,
+  createCreativeEditBatch,
+  nextRedoBatch,
+  nextUndoBatch,
+  rebuildCreativeEditorHistory,
+  recordCreativeEditBatch,
+  type CreativeEditBatch,
+  type CreativeEditorHistory,
+} from "@/lib/creative-editor/history";
 import {
   applyCreativeEditOperation,
   CreativeEditError,
@@ -16,6 +30,13 @@ import {
   type CreativeEditOperation,
   type TextFitResult,
 } from "@/lib/creative-editor/operations";
+import {
+  creativeEditorRecoveryKey,
+  parseCreativeEditorRecovery,
+  scheduleCreativeEditorAutosave,
+  serializeCreativeEditorRecovery,
+  type CreativeEditorRecovery,
+} from "@/lib/creative-editor/recovery";
 
 import {
   CreativeCanvas,
@@ -31,6 +52,35 @@ function operationId() {
   return crypto.randomUUID();
 }
 
+type EditorSaveState =
+  | "SAVED"
+  | "DIRTY"
+  | "SAVING"
+  | "OFFLINE"
+  | "FAILED"
+  | "CONFLICT";
+
+function operationSummary(operation: CreativeEditOperation) {
+  const names: Record<CreativeEditOperation["type"], string> = {
+    MOVE_LAYER: "Move layer",
+    RESIZE_LAYER: "Resize layer",
+    ROTATE_LAYER: "Rotate layer",
+    UPDATE_TEXT: "Edit text",
+    CHANGE_FONT: "Change font",
+    CHANGE_COLOUR: "Change colour",
+    REPLACE_IMAGE: "Replace image",
+    SET_CROP: "Adjust crop",
+    CHANGE_Z_INDEX: "Reorder layer",
+    SHOW_LAYER: "Show layer",
+    HIDE_LAYER: "Hide layer",
+    LOCK_LAYER: "Lock layer",
+    UNLOCK_LAYER: "Unlock layer",
+    RESET_LAYER: "Reset layer",
+    RESTORE_LAYER: "Restore layer",
+  };
+  return names[operation.type];
+}
+
 export function CreativeEditorShell({
   payload,
   eligibility,
@@ -40,6 +90,9 @@ export function CreativeEditorShell({
 }) {
   const canvasRef = useRef<CreativeCanvasHandle>(null);
   const documentRef = useRef(payload.document);
+  const revisionRef = useRef(payload.document.revision);
+  const pendingBatchesRef = useRef<CreativeEditBatch[]>([]);
+  const saveInFlightRef = useRef(false);
   const [workingDocument, setWorkingDocument] = useState(payload.document);
   const [assetPreviews, setAssetPreviews] = useState(payload.assetPreviews);
   const [assetOptions, setAssetOptions] = useState(payload.assetOptions);
@@ -49,6 +102,12 @@ export function CreativeEditorShell({
   const [mobileTab, setMobileTab] = useState<MobileEditorTab | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [saveState, setSaveState] = useState<EditorSaveState>("SAVED");
+  const [pendingBatches, setPendingBatches] = useState<CreativeEditBatch[]>([]);
+  const [history, setHistory] = useState<CreativeEditorHistory>(() =>
+    rebuildCreativeEditorHistory(payload.operationHistory),
+  );
+  const [recovery, setRecovery] = useState<CreativeEditorRecovery | null>(null);
   const directManipulation =
     eligibility.capabilities.moveLayers ||
     eligibility.capabilities.editText ||
@@ -73,18 +132,66 @@ export function CreativeEditorShell({
     setEditingLayerId(layerId);
   }, []);
 
+  const replacePendingBatches = useCallback(
+    (next: CreativeEditBatch[] | ((current: CreativeEditBatch[]) => CreativeEditBatch[])) => {
+      setPendingBatches((current) => {
+        const resolved =
+          typeof next === "function" ? next(current) : next;
+        pendingBatchesRef.current = resolved;
+        return resolved;
+      });
+    },
+    [],
+  );
+
+  const commitBatch = useCallback(
+    (
+      nextDocument: EditableCreativeDocumentV1,
+      batch: CreativeEditBatch,
+      nextHistory?: CreativeEditorHistory,
+    ) => {
+      documentRef.current = nextDocument;
+      setWorkingDocument(nextDocument);
+      setDirty(true);
+      setError(null);
+      if (nextHistory) setHistory(nextHistory);
+      else setHistory((current) => recordCreativeEditBatch(current, batch));
+      if (payload.autosave) {
+        replacePendingBatches((current) => [...current, batch]);
+        setSaveState(
+          typeof navigator !== "undefined" && !navigator.onLine
+            ? "OFFLINE"
+            : "DIRTY",
+        );
+      }
+    },
+    [payload.autosave, replacePendingBatches],
+  );
+
   const applyOperation = useCallback(
-    (operation: CreativeEditOperation, context: CreativeEditContext = {}) => {
+    (
+      operation: CreativeEditOperation,
+      context: CreativeEditContext = {},
+      batchSource: "DIRECT" | "RESET_LAYER" = "DIRECT",
+    ) => {
       try {
+        const before = documentRef.current;
         const next = applyCreativeEditOperation(
-          documentRef.current,
+          before,
           operation,
           context,
         );
-        documentRef.current = next;
-        setWorkingDocument(next);
-        setDirty(true);
-        setError(null);
+        const batch = createCreativeEditBatch({
+          id: operationId(),
+          source: batchSource,
+          summary: operationSummary(operation),
+          operations: [operation],
+          before,
+          after: next,
+          createdAt: new Date().toISOString(),
+          idFactory: operationId,
+        });
+        commitBatch(next, batch);
         return true;
       } catch (operationError) {
         setError(
@@ -95,7 +202,7 @@ export function CreativeEditorShell({
         return false;
       }
     },
-    [],
+    [commitBatch],
   );
 
   const directTransform = useCallback(
@@ -411,20 +518,88 @@ export function CreativeEditorShell({
     });
   }
 
-  function resetLayer() {
+  function resetLayer(source: "GENERATED_DOCUMENT" | "SAVED_VERSION") {
     const layer = activeLayer();
     if (!layer) return;
+    const resetDocument =
+      source === "GENERATED_DOCUMENT"
+        ? payload.resetDocuments.generated
+        : payload.resetDocuments.saved;
     applyOperation(
       {
         type: "RESET_LAYER",
         layerId: layer.id,
         previousValue: layer,
-        requestedValue: "GENERATED_DOCUMENT",
+        requestedValue: source,
         source: "DIRECT_CONTROL",
         clientOperationId: operationId(),
       },
-      { resetDocument: payload.document },
+      { resetDocument },
+      "RESET_LAYER",
     );
+  }
+
+  function resetDesign(source: "GENERATED_DOCUMENT" | "SAVED_VERSION") {
+    if (
+      dirty &&
+      !window.confirm(
+        `Reset the entire design to the ${
+          source === "GENERATED_DOCUMENT" ? "generated design" : "saved version"
+        }? You can undo this change.`,
+      )
+    )
+      return;
+    const resetDocument =
+      source === "GENERATED_DOCUMENT"
+        ? payload.resetDocuments.generated
+        : payload.resetDocuments.saved;
+    const before = documentRef.current;
+    const operations: CreativeEditOperation[] = before.layers.flatMap(
+      (layer) => {
+        const original = resetDocument.layers.find(
+          (candidate) => candidate.id === layer.id,
+        );
+        return original && JSON.stringify(original) !== JSON.stringify(layer)
+          ? [
+              {
+                type: "RESET_LAYER" as const,
+                layerId: layer.id,
+                previousValue: layer,
+                requestedValue: source,
+                source: "DIRECT_CONTROL" as const,
+                clientOperationId: operationId(),
+              },
+            ]
+          : [];
+      },
+    );
+    if (!operations.length) {
+      setError("The design already matches that source.");
+      return;
+    }
+    try {
+      const next = operations.reduce(
+        (document, operation) =>
+          applyCreativeEditOperation(document, operation, { resetDocument }),
+        before,
+      );
+      const batch = createCreativeEditBatch({
+        id: operationId(),
+        source: "RESET_DOCUMENT",
+        summary:
+          source === "GENERATED_DOCUMENT"
+            ? "Reset design to generated"
+            : "Reset design to saved version",
+        operations,
+        before,
+        after: next,
+        createdAt: new Date().toISOString(),
+        idFactory: operationId,
+      });
+      commitBatch(next, batch);
+    } catch {
+      setError("The design could not be reset.");
+    }
   }
 
   function addUploadedAsset(asset: EditorAssetOption) {
@@ -440,6 +615,238 @@ export function CreativeEditorShell({
         height: asset.height,
       },
     }));
+  }
+
+  function undo() {
+    const result = nextUndoBatch(history, {
+      id: operationId(),
+      createdAt: new Date().toISOString(),
+    });
+    if (!result) return;
+    try {
+      const next = applyHistoryOperations(
+        documentRef.current,
+        result.batch.operations,
+      );
+      commitBatch(next, result.batch, result.history);
+    } catch {
+      setError(
+        "This change can no longer be undone safely. Reload the latest draft.",
+      );
+    }
+  }
+
+  function redo() {
+    const result = nextRedoBatch(history, {
+      id: operationId(),
+      createdAt: new Date().toISOString(),
+    });
+    if (!result) return;
+    try {
+      const next = applyHistoryOperations(
+        documentRef.current,
+        result.batch.operations,
+      );
+      commitBatch(next, result.batch, result.history);
+    } catch {
+      setError(
+        "This change can no longer be redone safely. Reload the latest draft.",
+      );
+    }
+  }
+
+  const savePendingChanges = useCallback(async () => {
+    if (
+      !payload.autosave ||
+      saveInFlightRef.current ||
+      !pendingBatchesRef.current.length
+    )
+      return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setSaveState("OFFLINE");
+      return;
+    }
+    const batches = pendingBatchesRef.current.slice(0, 25);
+    const batchIds = new Set(batches.map((batch) => batch.id));
+    const document = documentRef.current;
+    const expectedRevision = revisionRef.current;
+    saveInFlightRef.current = true;
+    setSaveState("SAVING");
+    try {
+      const response = await fetch("/api/creative-editor/autosave", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: payload.project.id,
+          documentId: document.id,
+          expectedRevision,
+          document,
+          batches,
+        }),
+      });
+      const result = (await response.json()) as {
+        document?: EditableCreativeDocumentV1;
+        revision?: number;
+        error?: string;
+        message?: string;
+      };
+      if (response.status === 409) {
+        setSaveState("CONFLICT");
+        setError(
+          result.message ??
+            "Conflict detected. Reload the latest draft before saving.",
+        );
+        return;
+      }
+      if (!response.ok || !result.document || result.revision === undefined)
+        throw new Error(result.message ?? "Save failed.");
+      const savedDocument = editableCreativeDocumentSchema.parse(
+        result.document,
+      );
+      revisionRef.current = result.revision;
+      const rebased = editableCreativeDocumentSchema.parse({
+        ...documentRef.current,
+        revision: result.revision,
+        updatedBy: savedDocument.updatedBy,
+        updatedAt: savedDocument.updatedAt,
+      });
+      documentRef.current = rebased;
+      setWorkingDocument(rebased);
+      replacePendingBatches((current) => {
+        const remaining = current.filter((batch) => !batchIds.has(batch.id));
+        setDirty(remaining.length > 0);
+        setSaveState(remaining.length ? "DIRTY" : "SAVED");
+        if (!remaining.length)
+          localStorage.removeItem(creativeEditorRecoveryKey(document.id));
+        return remaining;
+      });
+      setError(null);
+    } catch (saveError) {
+      const offline =
+        typeof navigator !== "undefined" && !navigator.onLine;
+      setSaveState(offline ? "OFFLINE" : "FAILED");
+      setError(
+        offline
+          ? "You are offline. Changes will save when the connection returns."
+          : saveError instanceof Error
+            ? saveError.message
+            : "Save failed. Your changes are still available locally.",
+      );
+    } finally {
+      saveInFlightRef.current = false;
+    }
+  }, [
+    payload.autosave,
+    payload.project.id,
+    replacePendingBatches,
+  ]);
+
+  useEffect(() => {
+    if (
+      !payload.autosave ||
+      !pendingBatches.length ||
+      saveState === "SAVING" ||
+      saveState === "CONFLICT" ||
+      saveState === "OFFLINE"
+    )
+      return;
+    return scheduleCreativeEditorAutosave(() => {
+      void savePendingChanges();
+    });
+  }, [
+    payload.autosave,
+    pendingBatches,
+    savePendingChanges,
+    saveState,
+    workingDocument,
+  ]);
+
+  useEffect(() => {
+    if (!payload.autosave) return;
+    const key = creativeEditorRecoveryKey(payload.document.id);
+    if (!pendingBatches.length) return;
+    localStorage.setItem(
+      key,
+      serializeCreativeEditorRecovery({
+        document: workingDocument,
+        expectedRevision: revisionRef.current,
+        batches: pendingBatches,
+        savedAt: new Date().toISOString(),
+      }),
+    );
+  }, [
+    payload.autosave,
+    payload.document.id,
+    pendingBatches,
+    workingDocument,
+  ]);
+
+  useEffect(() => {
+    if (!payload.autosave) return;
+    const found = parseCreativeEditorRecovery(
+      localStorage.getItem(creativeEditorRecoveryKey(payload.document.id)),
+    );
+    if (
+      found &&
+      found.document.id === payload.document.id &&
+      found.expectedRevision === payload.document.revision
+    ) {
+      const timer = window.setTimeout(() => setRecovery(found), 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [payload.autosave, payload.document.id, payload.document.revision]);
+
+  useEffect(() => {
+    if (!payload.autosave) return;
+    const onOnline = () => {
+      if (pendingBatchesRef.current.length) {
+        setSaveState("DIRTY");
+        void savePendingChanges();
+      }
+    };
+    const onOffline = () => {
+      if (pendingBatchesRef.current.length) setSaveState("OFFLINE");
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, [payload.autosave, savePendingChanges]);
+
+  useEffect(() => {
+    if (!payload.autosave) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!pendingBatchesRef.current.length && !saveInFlightRef.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [payload.autosave]);
+
+  function recoverLocalChanges() {
+    if (!recovery) return;
+    const restored = editableCreativeDocumentSchema.parse(recovery.document);
+    documentRef.current = restored;
+    revisionRef.current = recovery.expectedRevision;
+    setWorkingDocument(restored);
+    replacePendingBatches(recovery.batches);
+    setHistory(
+      rebuildCreativeEditorHistory([
+        ...payload.operationHistory,
+        ...recovery.batches,
+      ]),
+    );
+    setDirty(true);
+    setSaveState(navigator.onLine ? "DIRTY" : "OFFLINE");
+    setRecovery(null);
+  }
+
+  function discardLocalRecovery() {
+    localStorage.removeItem(creativeEditorRecoveryKey(payload.document.id));
+    setRecovery(null);
   }
 
   const sidebar = (
@@ -462,7 +869,8 @@ export function CreativeEditorShell({
       onVisibility={updateVisibility}
       onLock={updateLock}
       onOrder={updateOrder}
-      onReset={resetLayer}
+      onResetLayer={resetLayer}
+      onResetDesign={resetDesign}
       onAssetUploaded={addUploadedAsset}
     />
   );
@@ -476,6 +884,12 @@ export function CreativeEditorShell({
         zoom={zoom}
         directManipulation={directManipulation}
         dirty={dirty}
+        autosave={payload.autosave}
+        saveState={saveState}
+        canUndo={history.cursor > 0}
+        canRedo={history.cursor < history.entries.length}
+        onUndo={undo}
+        onRedo={redo}
         onZoomOut={() => canvasRef.current?.zoomOut()}
         onZoomIn={() => canvasRef.current?.zoomIn()}
         onFit={() => canvasRef.current?.fit()}
@@ -507,12 +921,62 @@ export function CreativeEditorShell({
           <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/70 bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-[#65625b] shadow-sm">
             {directManipulation ? "Direct editing" : "Structured preview"}
           </div>
+          {recovery ? (
+            <div
+              role="alert"
+              className="absolute left-1/2 top-4 z-30 w-[min(92%,520px)] -translate-x-1/2 rounded-xl border border-[#e2b974] bg-[#fff8e7] p-4 text-sm text-[#654817] shadow-xl"
+            >
+              <p className="font-semibold">Unsaved local changes were found.</p>
+              <p className="mt-1 text-xs">
+                Recover them only if this is the device where you last edited.
+              </p>
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  className="rounded-lg bg-[#654817] px-3 py-2 text-xs font-semibold text-white"
+                  onClick={recoverLocalChanges}
+                >
+                  Recover changes
+                </button>
+                <button
+                  type="button"
+                  className="rounded-lg px-3 py-2 text-xs font-semibold"
+                  onClick={discardLocalRecovery}
+                >
+                  Discard recovery
+                </button>
+              </div>
+            </div>
+          ) : null}
           {error ? (
             <div
               role="alert"
               className="absolute bottom-4 left-1/2 z-30 max-w-[min(90%,480px)] -translate-x-1/2 rounded-xl bg-[#8d321f] px-4 py-3 text-sm font-medium text-white shadow-xl"
             >
-              {error}
+              <p>{error}</p>
+              {saveState === "CONFLICT" ? (
+                <div className="mt-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-[#8d321f]"
+                    onClick={() => window.location.reload()}
+                  >
+                    Reload latest
+                  </button>
+                  <span className="text-xs font-normal">
+                    Your local operations remain on this device. Saving as a
+                    separate version arrives in E5.
+                  </span>
+                </div>
+              ) : saveState === "FAILED" ? (
+                <button
+                  type="button"
+                  className="mt-3 rounded-lg bg-white px-3 py-2 text-xs font-bold text-[#8d321f]"
+                  onClick={() => void savePendingChanges()}
+                >
+                  Try saving again
+                </button>
+              ) : null}
             </div>
           ) : null}
         </main>

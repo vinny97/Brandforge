@@ -181,6 +181,15 @@ export const creativeEditOperationSchema = z.discriminatedUnion("type", [
       requestedValue: z.enum(["GENERATED_DOCUMENT", "SAVED_VERSION"]),
     })
     .strict(),
+  z
+    .object({
+      ...operationBase,
+      source: z.literal("SYSTEM"),
+      type: z.literal("RESTORE_LAYER"),
+      previousValue: editableCreativeLayerSchema,
+      requestedValue: editableCreativeLayerSchema,
+    })
+    .strict(),
 ]);
 
 export type CreativeEditOperation = z.infer<typeof creativeEditOperationSchema>;
@@ -656,6 +665,31 @@ export function applyCreativeEditOperation(
         (candidate) => candidate.id === layer.id,
       );
       document.layers[index] = structuredClone(resetLayer);
+      document.sourceAssetIds = [
+        ...new Set(
+          document.layers.flatMap((candidate) =>
+            candidate.type === "IMAGE" ? [candidate.image.assetId] : [],
+          ),
+        ),
+      ];
+      break;
+    }
+    case "RESTORE_LAYER": {
+      if (
+        !same(operation.previousValue, layer) ||
+        operation.requestedValue.id !== layer.id ||
+        operation.requestedValue.type !== layer.type ||
+        operation.requestedValue.semanticRole !== layer.semanticRole ||
+        !same(operation.requestedValue.binding, layer.binding)
+      )
+        throw new CreativeEditError(
+          "EDIT_PRECONDITION_FAILED",
+          "The layer changed before history could be restored.",
+        );
+      const index = document.layers.findIndex(
+        (candidate) => candidate.id === layer.id,
+      );
+      document.layers[index] = structuredClone(operation.requestedValue);
       document.sourceAssetIds = [
         ...new Set(
           document.layers.flatMap((candidate) =>
