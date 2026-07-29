@@ -206,7 +206,7 @@ export async function updateInternalAttemptReview(
   const database = createSupabaseAdminClient();
   const { data: attempt, error } = await database
     .from("internal_test_attempts")
-    .select("id,internal_test_sessions(internal_test_workspace_id)")
+    .select("id,internal_test_sessions(id,internal_test_workspace_id)")
     .eq("id", attemptId)
     .single();
   if (error) throw error;
@@ -238,4 +238,10 @@ export async function updateInternalAttemptReview(
     .eq("id", attemptId);
   if (updateError) throw updateError;
   revalidatePath("/app/testing");
+  revalidatePath(
+    `/app/testing/${session.internal_test_workspace_id}/sessions/${session.id}`,
+  );
+  revalidatePath(
+    `/app/testing/${session.internal_test_workspace_id}/riverflow`,
+  );
 }

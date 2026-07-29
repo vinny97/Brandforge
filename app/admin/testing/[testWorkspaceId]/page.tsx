@@ -3,6 +3,7 @@ import {
   Archive,
   ArrowRight,
   CircleDollarSign,
+  Gauge,
   FlaskConical,
   ImageIcon,
   ScanSearch,
@@ -47,7 +48,7 @@ export default async function TestWorkspacePage({
       .eq("workspace_id", testWorkspace.workspace_id),
     database
       .from("internal_test_sessions")
-      .select("id,title,status,created_at")
+      .select("id,title,status,session_type,created_at")
       .eq("internal_test_workspace_id", testWorkspaceId)
       .order("created_at", { ascending: false })
       .limit(6),
@@ -227,6 +228,27 @@ export default async function TestWorkspacePage({
           )}
         </Card>
       </div>
+      <Card className="mt-4 overflow-hidden border-[#d9c9e5] bg-[#fbf8fd] p-6">
+        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="max-w-2xl">
+            <span className="inline-flex size-10 items-center justify-center rounded-xl bg-[#eee4f5] text-[#75479a]">
+              <Gauge size={20} />
+            </span>
+            <h2 className="mt-4 text-xl font-semibold">Riverflow benchmark</h2>
+            <p className="mt-2 text-sm leading-6 text-[#67625a]">
+              Compare the four allowlisted Riverflow models using approved
+              assets, isolated generation jobs, private previews and actual
+              provider costs.
+            </p>
+          </div>
+          <Link
+            href={`/app/testing/${testWorkspaceId}/riverflow`}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#75479a] px-5 py-3 text-sm font-semibold text-white"
+          >
+            Open benchmark <ArrowRight size={16} />
+          </Link>
+        </div>
+      </Card>
       <Card className="mt-4 p-6">
         <div className="flex items-center justify-between">
           <div>
@@ -242,7 +264,11 @@ export default async function TestWorkspacePage({
             {sessions.data.map((session) => (
               <Link
                 key={session.id}
-                href={`/app/testing/${testWorkspaceId}/sessions/${session.id}`}
+                href={
+                  session.session_type === "RIVERFLOW_BENCHMARK"
+                    ? `/app/testing/${testWorkspaceId}/riverflow?sessionId=${session.id}`
+                    : `/app/testing/${testWorkspaceId}/sessions/${session.id}`
+                }
                 className="flex items-center justify-between py-4 text-sm hover:text-[#9a503b]"
               >
                 <span>
