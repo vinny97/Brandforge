@@ -690,6 +690,21 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     core_completed_at: new Date().toISOString(),
   }).eq("workspace_id", brand.workspace_id);
   if (onboardingError) throw onboardingError;
+  if (isFastDeepBusinessScanEnabled() && websiteUrl) {
+    try {
+      await new BusinessResearchService(admin).startDeepScan({
+        workspaceId: brand.workspace_id,
+        brandId,
+        userId: user.id,
+        requestedUrl: websiteUrl,
+      });
+    } catch (error) {
+      console.warn("Deep business scan could not be queued", {
+        brandId,
+        code: error instanceof Error ? error.name : "BUSINESS_DEEP_SCAN_QUEUE_FAILED",
+      });
+    }
+  }
   revalidatePath("/app");
   redirect("/app?welcome=ready");
 }

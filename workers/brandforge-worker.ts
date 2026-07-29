@@ -131,10 +131,19 @@ async function processJob(job: ClaimedJob) {
       );
     } else if (job.job_type === "BUSINESS_FAST_SCAN") {
       const input = businessResearchJobSchema.parse(job.input_payload);
-      result = await new BusinessResearchService(database).processFastScan(input.runId);
+      result = await new BusinessResearchService(database).processFastScan(
+        input.runId,
+      );
     } else if (job.job_type === "BUSINESS_PROFILE_SYNTHESIS") {
       const input = businessResearchJobSchema.parse(job.input_payload);
-      result = await new BusinessProfileSynthesisService(database).process(input.runId);
+      result = await new BusinessProfileSynthesisService(database).process(
+        input.runId,
+      );
+    } else if (job.job_type === "BUSINESS_DEEP_SCAN") {
+      const input = businessResearchJobSchema.parse(job.input_payload);
+      result = await new BusinessResearchService(database).processDeepScan(
+        input.runId,
+      );
     } else if (job.job_type === "RIVERFLOW_IMAGE_GENERATION") {
       riverflowInput = riverflowJobSchema.parse(job.input_payload);
       riverflowDependencies = createSupabaseRiverflowJobProcessorDependencies({

@@ -130,6 +130,83 @@ export class BusinessResearchService {
     }
   }
 
+  async startDeepScan(input: {
+    workspaceId: string;
+    brandId: string;
+    userId: string;
+    requestedUrl: string;
+  }) {
+    const canonicalUrl = normaliseWebsiteUrl(input.requestedUrl);
+    const key = idempotencyKey({ ...input, canonicalUrl, scanType: "DEEP_SCAN" });
+    const existing = await this.database.from("business_research_runs").select("id,status").eq("idempotency_key", key).maybeSingle();
+    if (existing.error) throw existing.error;
+    if (existing.data) return { runId: existing.data.id, reused: true };
+    const provider = getBusinessResearchProvider();
+    const { data: run, error } = await this.database.from("business_research_runs").insert({
+      workspace_id: input.workspaceId,
+      brand_id: input.brandId,
+      provider: provider.getCapabilities().screenshots ? "FIRECRAWL" : "EXISTING_CRAWLER",
+      scan_type: "DEEP_SCAN",
+      idempotency_key: key,
+      requested_url: canonicalUrl,
+      pages_requested: 25,
+      created_by_user_id: input.userId,
+    }).select("id").single();
+    if (error) throw error;
+    const { error: jobError } = await this.database.from("generation_jobs").insert({
+      workspace_id: input.workspaceId,
+      brand_id: input.brandId,
+      job_type: "BUSINESS_DEEP_SCAN",
+      status: "QUEUED",
+      idempotency_key: `business-deep-scan:${key}`,
+      input_payload: { runId: run.id },
+      priority: 90,
+    });
+    if (jobError) throw jobError;
+    await this.database.from("workspace_onboarding").update({ status: "DEEP_SCAN_RUNNING", deep_scan_started_at: new Date().toISOString() }).eq("workspace_id", input.workspaceId);
+    return { runId: run.id, reused: false };
+  }
+
+  async processDeepScan(runId: string) {
+    const { data: run, error } = await this.database.from("business_research_runs").select("*").eq("id", runId).single();
+    if (error) throw error;
+    await this.database.from("business_research_runs").update({ status: "RUNNING", started_at: new Date().toISOString() }).eq("id", runId);
+    try {
+      const result = await getBusinessResearchProvider().runDeepScan({
+        workspaceId: run.workspace_id,
+        brandId: run.brand_id,
+        requestedUrl: run.requested_url,
+        scanType: "DEEP_SCAN",
+        maxPages: run.pages_requested,
+      });
+      await this.persist(run, result);
+      await this.database.from("business_research_runs").update({
+        status: "COMPLETED",
+        canonical_url: result.canonicalUrl,
+        pages_processed: result.pages.length,
+        warning_codes: result.warnings.slice(0, 20),
+        completed_at: new Date().toISOString(),
+      }).eq("id", runId);
+      await this.database.from("workspace_onboarding").update({ status: "COMPLETE", deep_scan_completed_at: new Date().toISOString() }).eq("workspace_id", run.workspace_id);
+      if (result.imageCandidates.length || result.products.length || result.services.length)
+        await this.database.from("notifications").insert({
+          workspace_id: run.workspace_id,
+          user_id: run.created_by_user_id,
+          notification_type: "BUSINESS_DEEP_SCAN_COMPLETED",
+          title: "More business details are ready",
+          message: "BrandForge found additional sources and visual candidates for you to review.",
+          action_url: "/app/brand/assets",
+        });
+      return { runId, pages: result.pages.length };
+    } catch (cause) {
+      const code = cause && typeof cause === "object" && "code" in cause ? String(cause.code) : "FIRECRAWL_UNAVAILABLE";
+      await this.database.from("business_research_runs").update({ status: "FAILED", failure_code: code, completed_at: new Date().toISOString() }).eq("id", runId);
+      // Core onboarding remains complete and dashboard access is never revoked.
+      await this.database.from("workspace_onboarding").update({ status: "CORE_COMPLETE" }).eq("workspace_id", run.workspace_id);
+      throw cause;
+    }
+  }
+
   private async persist(run: Record<string, unknown>, result: BusinessResearchResult) {
     const now = new Date().toISOString();
     const sourceRows = result.pages.map((page) => ({
