@@ -21,6 +21,7 @@ import { requireUser } from "@/lib/auth/require-user";
 import { requireInternalTestWorkspaceAccess } from "@/lib/internal-testing/access";
 import { getSimulatedCreditBalance } from "@/lib/internal-testing/billing";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getQuickCreateRolloutMetrics } from "@/lib/quick-create/rollout-metrics";
 
 export default async function TestWorkspacePage({
   params,
@@ -34,26 +35,28 @@ export default async function TestWorkspacePage({
     testWorkspaceId,
   );
   const database = createSupabaseAdminClient();
-  const [brandResult, assets, sessions, credits] = await Promise.all([
-    database
-      .from("brands")
-      .select(
-        "id,name,website_url,industry,onboarding_status,analysis_status,short_description,target_audience,brand_voice",
-      )
-      .eq("id", testWorkspace.brand_id)
-      .single(),
-    database
-      .from("assets")
-      .select("id", { count: "exact", head: true })
-      .eq("workspace_id", testWorkspace.workspace_id),
-    database
-      .from("internal_test_sessions")
-      .select("id,title,status,session_type,created_at")
-      .eq("internal_test_workspace_id", testWorkspaceId)
-      .order("created_at", { ascending: false })
-      .limit(6),
-    getSimulatedCreditBalance(testWorkspaceId),
-  ]);
+  const [brandResult, assets, sessions, credits, quickCreateMetrics] =
+    await Promise.all([
+      database
+        .from("brands")
+        .select(
+          "id,name,website_url,industry,onboarding_status,analysis_status,short_description,target_audience,brand_voice",
+        )
+        .eq("id", testWorkspace.brand_id)
+        .single(),
+      database
+        .from("assets")
+        .select("id", { count: "exact", head: true })
+        .eq("workspace_id", testWorkspace.workspace_id),
+      database
+        .from("internal_test_sessions")
+        .select("id,title,status,session_type,created_at")
+        .eq("internal_test_workspace_id", testWorkspaceId)
+        .order("created_at", { ascending: false })
+        .limit(6),
+      getSimulatedCreditBalance(testWorkspaceId),
+      getQuickCreateRolloutMetrics(testWorkspace.workspace_id),
+    ]);
   if (brandResult.error) throw brandResult.error;
   const brand = brandResult.data;
   const isArchived = testWorkspace.status === "ARCHIVED";
@@ -228,6 +231,47 @@ export default async function TestWorkspacePage({
           )}
         </Card>
       </div>
+      <Card className="mt-4 p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[.14em] text-[#75479a]">
+              Last 30 days
+            </p>
+            <h2 className="mt-2 text-xl font-semibold">Quick Create rollout</h2>
+            <p className="mt-1 text-sm text-[#67625a]">
+              Customer-safe journey signals from this isolated workspace.
+            </p>
+          </div>
+          <span className="rounded-full bg-[#eee4f5] px-4 py-2 text-sm font-bold text-[#75479a]">
+            {quickCreateMetrics.completionRate}% completion
+          </span>
+        </div>
+        <dl className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ["Modal opens", quickCreateMetrics.opens],
+            ["Results ready", quickCreateMetrics.results],
+            ["Abandonments", quickCreateMetrics.abandonments],
+            ["Generation failures", quickCreateMetrics.generationFailures],
+            ["Upload failures", quickCreateMetrics.uploadFailures],
+            [
+              "Recommendation overrides",
+              quickCreateMetrics.recommendationOverrides,
+            ],
+            ["Close and reopen", quickCreateMetrics.reopens],
+            [
+              "Average first result",
+              quickCreateMetrics.averageTimeToResultSeconds === null
+                ? "—"
+                : `${quickCreateMetrics.averageTimeToResultSeconds}s`,
+            ],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-2xl bg-[#f7f4f8] p-4">
+              <dt className="text-xs text-[#777078]">{label}</dt>
+              <dd className="mt-2 text-2xl font-semibold">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
       <Card className="mt-4 overflow-hidden border-[#d9c9e5] bg-[#fbf8fd] p-6">
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
           <div className="max-w-2xl">

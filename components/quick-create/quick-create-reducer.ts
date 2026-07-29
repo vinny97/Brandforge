@@ -65,6 +65,7 @@ export function quickCreateReducer(
       closeReturnState: null,
       session: {
         id: action.sessionId,
+        openedAt: new Date().toISOString(),
         workspaceId: action.context.workspaceId,
         source: action.context.source,
         state: "DESCRIBE",

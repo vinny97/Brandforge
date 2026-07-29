@@ -103,6 +103,7 @@ export type QuickCreateResult = {
 
 export type QuickCreateSession = {
   id: string;
+  openedAt: string;
   workspaceId: string;
   source: QuickCreateSource;
   state: QuickCreateState;

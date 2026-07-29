@@ -16,6 +16,7 @@ import {
   loadQuickCreateMedia,
   planQuickCreate,
   pollQuickCreateGeneration,
+  recordQuickCreateEvent,
   reviseQuickCreateResult,
   saveQuickCreateDraft,
   scheduleQuickCreateResult,
@@ -34,6 +35,18 @@ import type { QuickCreateStructuredRevision } from "@/lib/quick-create/revision-
 type QuickCreateRevision =
   | QuickCreateStructuredRevision
   | { kind: "FOLLOW_UP"; command: string };
+
+type QuickCreateTelemetryEvent =
+  | "QUICK_CREATE_OPENED"
+  | "QUICK_CREATE_REOPENED"
+  | "QUICK_CREATE_CLOSED"
+  | "QUICK_CREATE_ABANDONED"
+  | "QUICK_CREATE_CONTINUED_IN_BACKGROUND"
+  | "QUICK_CREATE_UPLOAD_FAILED"
+  | "QUICK_CREATE_PLAN_FAILED"
+  | "QUICK_CREATE_GENERATION_FAILED"
+  | "QUICK_CREATE_RESULT_READY"
+  | "QUICK_CREATE_RECOMMENDATION_OVERRIDDEN";
 
 type QuickCreateController = {
   enabled: boolean;
@@ -65,6 +78,26 @@ export function QuickCreateProvider({
   );
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const pollingFailuresRef = useRef(0);
+  const lastClosedAtRef = useRef<number | null>(null);
+  const trackedResultsRef = useRef(new Set<string>());
+
+  const track = useCallback(
+    (
+      eventType: QuickCreateTelemetryEvent,
+      metadata: Record<string, string | number | boolean | null> = {},
+      eventWorkspaceId = workspaceId,
+    ) => {
+      if (!eventWorkspaceId) return;
+      void recordQuickCreateEvent({
+        workspaceId: eventWorkspaceId,
+        eventType,
+        metadata,
+      }).catch(() => {
+        // Product analytics must never interrupt the customer journey.
+      });
+    },
+    [workspaceId],
+  );
 
   const loadMedia = useCallback(
     async (context: {
@@ -107,13 +140,23 @@ export function QuickCreateProvider({
         context: safeContext,
         sessionId: crypto.randomUUID(),
       });
+      track("QUICK_CREATE_OPENED", { source: safeContext.source }, workspaceId);
+      if (
+        lastClosedAtRef.current &&
+        Date.now() - lastClosedAtRef.current < 30 * 60 * 1000
+      )
+        track(
+          "QUICK_CREATE_REOPENED",
+          { source: safeContext.source },
+          workspaceId,
+        );
       void loadMedia({
         workspaceId,
         prompt: safeContext.initialPrompt ?? "",
         format: "AUTO",
       });
     },
-    [enabled, loadMedia, workspaceId],
+    [enabled, loadMedia, track, workspaceId],
   );
 
   const restoreFocus = useCallback(() => {
@@ -122,14 +165,33 @@ export function QuickCreateProvider({
 
   const requestClose = useCallback(() => {
     const dirty = machine.session?.dirty;
+    if (!dirty && machine.session) {
+      track("QUICK_CREATE_CLOSED", {
+        state: machine.session.state,
+        outcome: "EMPTY",
+      });
+      lastClosedAtRef.current = Date.now();
+    }
     dispatch({ type: "REQUEST_CLOSE" });
     if (!dirty) restoreFocus();
-  }, [machine.session?.dirty, restoreFocus]);
+  }, [machine.session, restoreFocus, track]);
 
   const discard = useCallback(() => {
+    if (machine.session)
+      track(
+        machine.session.state === "RESULT_READY"
+          ? "QUICK_CREATE_CLOSED"
+          : "QUICK_CREATE_ABANDONED",
+        {
+          state: machine.session.state,
+          had_plan: Boolean(machine.session.proposal),
+          had_result: Boolean(machine.session.result),
+        },
+      );
+    lastClosedAtRef.current = Date.now();
     dispatch({ type: "DISCARD" });
     restoreFocus();
-  }, [restoreFocus]);
+  }, [machine.session, restoreFocus, track]);
 
   const retryMedia = useCallback(() => {
     if (!machine.session) return;
@@ -144,11 +206,30 @@ export function QuickCreateProvider({
     dispatch({ type: "ASSET_UPLOADED", asset });
   }, []);
 
+  const uploadFailed = useCallback(
+    (message: string) => {
+      track("QUICK_CREATE_UPLOAD_FAILED", {
+        reason: message.slice(0, 120),
+      });
+    },
+    [track],
+  );
+
   const requestPlan = useCallback(async () => {
     const session = machine.session;
     if (!session || !proposalEnabled || session.prompt.trim().length < 3)
       return;
     dispatch({ type: "PLAN_REQUESTED" });
+    const selectedRecommendation =
+      session.selectedAssetIds.length === 0 ||
+      session.selectedAssetIds.every((id) =>
+        session.recommendedAssetIds.includes(id),
+      );
+    if (session.format !== "AUTO" || !selectedRecommendation)
+      track("QUICK_CREATE_RECOMMENDATION_OVERRIDDEN", {
+        format_overridden: session.format !== "AUTO",
+        media_overridden: !selectedRecommendation,
+      });
     try {
       const proposal = await planQuickCreate({
         workspaceId: session.workspaceId,
@@ -168,6 +249,9 @@ export function QuickCreateProvider({
       });
       dispatch({ type: "PLAN_SUCCEEDED", proposal });
     } catch (error) {
+      track("QUICK_CREATE_PLAN_FAILED", {
+        source: session.source,
+      });
       dispatch({
         type: "PLAN_FAILED",
         message:
@@ -176,7 +260,7 @@ export function QuickCreateProvider({
             : "BrandForge could not plan this post. Try again.",
       });
     }
-  }, [machine.session, proposalEnabled]);
+  }, [machine.session, proposalEnabled, track]);
 
   const confirmGeneration = useCallback(async () => {
     const proposalId = machine.session?.proposal?.id;
@@ -191,6 +275,9 @@ export function QuickCreateProvider({
         generationJobId: confirmed.generationJobId,
       });
     } catch (error) {
+      track("QUICK_CREATE_GENERATION_FAILED", {
+        phase: "QUEUE",
+      });
       dispatch({
         type: "GENERATION_FAILED",
         message:
@@ -199,7 +286,7 @@ export function QuickCreateProvider({
             : "BrandForge could not start this creative.",
       });
     }
-  }, [machine.session?.proposal?.id, resultsEnabled]);
+  }, [machine.session?.proposal?.id, resultsEnabled, track]);
 
   useEffect(() => {
     const session = machine.session;
@@ -223,17 +310,34 @@ export function QuickCreateProvider({
         });
         if (stopped) return;
         pollingFailuresRef.current = 0;
-        if (status.status === "READY")
+        if (status.status === "READY") {
+          if (!trackedResultsRef.current.has(status.result.creativeVersionId)) {
+            trackedResultsRef.current.add(status.result.creativeVersionId);
+            track("QUICK_CREATE_RESULT_READY", {
+              elapsed_ms: Math.max(
+                0,
+                Date.now() - new Date(session.openedAt).getTime(),
+              ),
+              version_number: status.result.versionNumber,
+              source: session.source,
+            });
+          }
           dispatch({ type: "GENERATION_READY", result: status.result });
-        else if (status.status === "FAILED")
+        } else if (status.status === "FAILED") {
+          track("QUICK_CREATE_GENERATION_FAILED", {
+            phase: "WORKER",
+          });
           dispatch({
             type: "GENERATION_FAILED",
             message: status.message,
           });
-        else dispatch({ type: "GENERATION_STAGE", stage: status.stage });
+        } else dispatch({ type: "GENERATION_STAGE", stage: status.stage });
       } catch (error) {
         pollingFailuresRef.current += 1;
-        if (!stopped && pollingFailuresRef.current >= 3)
+        if (!stopped && pollingFailuresRef.current >= 3) {
+          track("QUICK_CREATE_GENERATION_FAILED", {
+            phase: "POLLING",
+          });
           dispatch({
             type: "GENERATION_FAILED",
             message:
@@ -241,6 +345,7 @@ export function QuickCreateProvider({
                 ? error.message
                 : "BrandForge lost contact with this generation. It may still be running in the background.",
           });
+        }
       } finally {
         running = false;
       }
@@ -253,21 +358,34 @@ export function QuickCreateProvider({
     };
   }, [
     machine.session?.generationJobId,
+    machine.session?.openedAt,
     machine.session?.projectId,
     machine.session?.proposal?.id,
+    machine.session?.source,
     machine.session?.state,
+    track,
   ]);
 
   const continueInBackground = useCallback(() => {
+    if (machine.session)
+      track("QUICK_CREATE_CONTINUED_IN_BACKGROUND", {
+        state: machine.session.state,
+      });
+    lastClosedAtRef.current = Date.now();
     dispatch({ type: "DISCARD" });
     restoreFocus();
-  }, [restoreFocus]);
+  }, [machine.session, restoreFocus, track]);
 
   const saveDraft = useCallback(async () => {
     const projectId = machine.session?.result?.projectId;
     if (!projectId) return;
     try {
       await saveQuickCreateDraft(projectId);
+      track("QUICK_CREATE_CLOSED", {
+        state: "RESULT_READY",
+        outcome: "SAVED",
+      });
+      lastClosedAtRef.current = Date.now();
       dispatch({ type: "DISCARD" });
       restoreFocus();
     } catch (error) {
@@ -279,7 +397,7 @@ export function QuickCreateProvider({
             : "BrandForge could not save this draft.",
       });
     }
-  }, [machine.session?.result?.projectId, restoreFocus]);
+  }, [machine.session?.result?.projectId, restoreFocus, track]);
 
   const scheduleResult = useCallback(
     async (scheduledFor: string) => {
@@ -374,6 +492,7 @@ export function QuickCreateProvider({
           onCancelClose={() => dispatch({ type: "CANCEL_CLOSE" })}
           onRetryMedia={retryMedia}
           onAssetUploaded={assetUploaded}
+          onUploadFailed={uploadFailed}
           proposalEnabled={proposalEnabled}
           onRequestPlan={requestPlan}
           resultsEnabled={resultsEnabled}

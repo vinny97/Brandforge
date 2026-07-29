@@ -34,6 +34,7 @@ export function QuickCreateMediaTray({
   onToggleAsset,
   onAssetUploaded,
   onRetryMedia,
+  onUploadFailed,
 }: {
   workspaceId: string;
   assets: QuickCreateMediaAsset[];
@@ -44,6 +45,7 @@ export function QuickCreateMediaTray({
   onToggleAsset: (assetId: string) => void;
   onAssetUploaded: (asset: QuickCreateMediaAsset) => void;
   onRetryMedia: () => void;
+  onUploadFailed: (message: string) => void;
 }) {
   const [tab, setTab] = useState<MediaTab>("RECOMMENDED");
   const [uploads, setUploads] = useState<UploadItem[]>([]);
@@ -105,18 +107,22 @@ export function QuickCreateMediaTray({
         updateUpload(id, { progress: 100, status: "COMPLETE" });
         onAssetUploaded(response.asset);
       } else {
+        const message = response.error ?? "Upload failed. Try again.";
         updateUpload(id, {
           status: "FAILED",
-          error: response.error ?? "Upload failed. Try again.",
+          error: message,
         });
+        onUploadFailed(message);
       }
     });
     request.addEventListener("error", () => {
       requestsRef.current.delete(id);
+      const message = "Upload failed. Check your connection and try again.";
       updateUpload(id, {
         status: "FAILED",
-        error: "Upload failed. Check your connection and try again.",
+        error: message,
       });
+      onUploadFailed(message);
     });
     request.addEventListener("abort", () => {
       requestsRef.current.delete(id);

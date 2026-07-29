@@ -8,6 +8,8 @@ import { AssetSelectionService } from "@/lib/assets/asset-selection-service";
 import { sourceTypeForAsset } from "@/lib/assets/asset-policy";
 import {
   isQuickCreateFollowUpEnabled,
+  isQuickCreateInlineMediaEnabled,
+  isQuickCreateModalEnabled,
   isQuickCreateProposalEnabled,
   isQuickCreateResultsEnabled,
 } from "@/lib/config/features";
@@ -19,6 +21,7 @@ import {
 import { createQuickCreateProposal } from "@/lib/quick-create/planning-service";
 import { parseQuickCreateRevisionCommand } from "@/lib/quick-create/revision-command";
 import { queueQuickCreateRevision } from "@/lib/quick-create/revision-service";
+import { isQuickCreateCapabilityAvailable } from "@/lib/quick-create/rollout";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type {
   QuickCreateMediaAsset,
@@ -58,16 +61,88 @@ const planRequestSchema = z.object({
   }),
 });
 
+async function requireQuickCreateCapability(input: {
+  userId: string;
+  globallyEnabled: boolean;
+  unavailableMessage: string;
+  workspaceId?: string;
+}) {
+  const membership = await getCurrentWorkspace(input.userId);
+  if (
+    !membership ||
+    (input.workspaceId && membership.workspace_id !== input.workspaceId)
+  )
+    throw new Error("This workspace is no longer available.");
+  if (
+    !(await isQuickCreateCapabilityAvailable(
+      membership.workspace_id,
+      input.globallyEnabled,
+    ))
+  )
+    throw new Error(input.unavailableMessage);
+  return membership;
+}
+
+const quickCreateEventSchema = z.object({
+  workspaceId: z.string().uuid(),
+  eventType: z.enum([
+    "QUICK_CREATE_OPENED",
+    "QUICK_CREATE_REOPENED",
+    "QUICK_CREATE_CLOSED",
+    "QUICK_CREATE_ABANDONED",
+    "QUICK_CREATE_CONTINUED_IN_BACKGROUND",
+    "QUICK_CREATE_UPLOAD_FAILED",
+    "QUICK_CREATE_PLAN_FAILED",
+    "QUICK_CREATE_GENERATION_FAILED",
+    "QUICK_CREATE_RESULT_READY",
+    "QUICK_CREATE_RECOMMENDATION_OVERRIDDEN",
+  ]),
+  metadata: z
+    .record(
+      z.string().max(60),
+      z.union([
+        z.string().max(120),
+        z.number().finite(),
+        z.boolean(),
+        z.null(),
+      ]),
+    )
+    .default({}),
+});
+
+export async function recordQuickCreateEvent(
+  rawInput: z.input<typeof quickCreateEventSchema>,
+) {
+  const input = quickCreateEventSchema.parse(rawInput);
+  const user = await requireUser();
+  await requireQuickCreateCapability({
+    userId: user.id,
+    globallyEnabled: isQuickCreateModalEnabled(),
+    unavailableMessage: "Quick Create is not enabled.",
+    workspaceId: input.workspaceId,
+  });
+  const result = await createSupabaseAdminClient().from("usage_events").insert({
+    workspace_id: input.workspaceId,
+    user_id: user.id,
+    event_type: input.eventType,
+    quantity: 1,
+    metadata: input.metadata,
+  });
+  if (result.error) throw result.error;
+  return { recorded: true };
+}
+
 export async function planQuickCreate(
   rawInput: z.input<typeof planRequestSchema>,
 ) {
-  if (!isQuickCreateProposalEnabled())
-    throw new Error("Quick Create planning is not enabled.");
   const input = planRequestSchema.parse(rawInput);
   const user = await requireUser();
-  const membership = await getCurrentWorkspace(user.id);
-  if (!membership || membership.workspace_id !== input.workspaceId)
-    throw new Error("This workspace is no longer available.");
+  await requireQuickCreateCapability({
+    userId: user.id,
+    globallyEnabled: isQuickCreateProposalEnabled(),
+    unavailableMessage: "Quick Create planning is not enabled.",
+    workspaceId: input.workspaceId,
+  });
   return createQuickCreateProposal({ ...input, userId: user.id });
 }
 
@@ -78,20 +153,26 @@ const generationStatusSchema = z.object({
 });
 
 export async function confirmQuickCreateGeneration(proposalId: string) {
-  if (!isQuickCreateResultsEnabled())
-    throw new Error("Quick Create generation is not enabled.");
   const id = z.string().uuid().parse(proposalId);
   const user = await requireUser();
+  await requireQuickCreateCapability({
+    userId: user.id,
+    globallyEnabled: isQuickCreateResultsEnabled(),
+    unavailableMessage: "Quick Create generation is not enabled.",
+  });
   return confirmQuickCreateProposal({ proposalId: id, userId: user.id });
 }
 
 export async function pollQuickCreateGeneration(
   rawInput: z.input<typeof generationStatusSchema>,
 ) {
-  if (!isQuickCreateResultsEnabled())
-    throw new Error("Quick Create results are not enabled.");
   const input = generationStatusSchema.parse(rawInput);
   const user = await requireUser();
+  await requireQuickCreateCapability({
+    userId: user.id,
+    globallyEnabled: isQuickCreateResultsEnabled(),
+    unavailableMessage: "Quick Create results are not enabled.",
+  });
   return getQuickCreateGenerationStatus({ ...input, userId: user.id });
 }
 
@@ -99,8 +180,6 @@ export async function scheduleQuickCreateResult(input: {
   projectId: string;
   scheduledFor: string;
 }) {
-  if (!isQuickCreateResultsEnabled())
-    throw new Error("Quick Create results are not enabled.");
   const parsed = z
     .object({
       projectId: z.string().uuid(),
@@ -108,6 +187,11 @@ export async function scheduleQuickCreateResult(input: {
     })
     .parse(input);
   const user = await requireUser();
+  await requireQuickCreateCapability({
+    userId: user.id,
+    globallyEnabled: isQuickCreateResultsEnabled(),
+    unavailableMessage: "Quick Create results are not enabled.",
+  });
   const scheduled = await scheduleProjectPostForUser({
     userId: user.id,
     projectId: parsed.projectId,
@@ -128,12 +212,13 @@ export async function scheduleQuickCreateResult(input: {
 }
 
 export async function saveQuickCreateDraft(projectId: string) {
-  if (!isQuickCreateResultsEnabled())
-    throw new Error("Quick Create results are not enabled.");
   const id = z.string().uuid().parse(projectId);
   const user = await requireUser();
-  const membership = await getCurrentWorkspace(user.id);
-  if (!membership) throw new Error("This workspace is no longer available.");
+  const membership = await requireQuickCreateCapability({
+    userId: user.id,
+    globallyEnabled: isQuickCreateResultsEnabled(),
+    unavailableMessage: "Quick Create results are not enabled.",
+  });
   const database = createSupabaseAdminClient();
   const { data: project, error } = await database
     .from("creative_projects")
@@ -183,10 +268,13 @@ const revisionRequestSchema = z.object({
 export async function reviseQuickCreateResult(
   rawInput: z.input<typeof revisionRequestSchema>,
 ) {
-  if (!isQuickCreateFollowUpEnabled())
-    throw new Error("Quick Create revisions are not enabled.");
   const input = revisionRequestSchema.parse(rawInput);
   const user = await requireUser();
+  await requireQuickCreateCapability({
+    userId: user.id,
+    globallyEnabled: isQuickCreateFollowUpEnabled(),
+    unavailableMessage: "Quick Create revisions are not enabled.",
+  });
   const revision =
     input.revision.kind === "FOLLOW_UP"
       ? parseQuickCreateRevisionCommand(
@@ -209,9 +297,12 @@ export async function loadQuickCreateMedia(input: {
 }) {
   const parsed = mediaRequestSchema.parse(input);
   const user = await requireUser();
-  const membership = await getCurrentWorkspace(user.id);
-  if (!membership || membership.workspace_id !== parsed.workspaceId)
-    throw new Error("This workspace is no longer available.");
+  await requireQuickCreateCapability({
+    userId: user.id,
+    globallyEnabled: isQuickCreateInlineMediaEnabled(),
+    unavailableMessage: "Quick Create media is not enabled.",
+    workspaceId: parsed.workspaceId,
+  });
 
   const database = createSupabaseAdminClient();
   const { data: brand, error: brandError } = await database

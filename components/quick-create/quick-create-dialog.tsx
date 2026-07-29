@@ -93,6 +93,7 @@ export function QuickCreateDialog({
   onCancelClose,
   onRetryMedia,
   onAssetUploaded,
+  onUploadFailed,
   proposalEnabled,
   onRequestPlan,
   resultsEnabled,
@@ -110,6 +111,7 @@ export function QuickCreateDialog({
   onCancelClose: () => void;
   onRetryMedia: () => void;
   onAssetUploaded: (asset: QuickCreateMediaAsset) => void;
+  onUploadFailed: (message: string) => void;
   proposalEnabled: boolean;
   onRequestPlan: () => void;
   resultsEnabled: boolean;
@@ -932,6 +934,7 @@ export function QuickCreateDialog({
                         dispatch({ type: "TOGGLE_ASSET", assetId })
                       }
                       onAssetUploaded={onAssetUploaded}
+                      onUploadFailed={onUploadFailed}
                       onRetryMedia={onRetryMedia}
                     />
                   )}

@@ -40,6 +40,11 @@ export default async function AuthenticatedLayout({
   const currentTestWorkspace = membership
     ? await getInternalTestWorkspaceForWorkspace(membership.workspace_id)
     : null;
+  const quickCreateInternalRollout = Boolean(
+    currentTestWorkspace?.status === "ACTIVE" &&
+    currentTestWorkspace.billing_mode === "INTERNAL_TEST" &&
+    currentTestWorkspace.publishing_disabled,
+  );
   if (membership && !currentTestWorkspace)
     await ensureWorkspaceBilling(membership.workspace_id);
   if (membership && !currentTestWorkspace && isStripeBillingEnabled()) {
@@ -138,11 +143,21 @@ export default async function AuthenticatedLayout({
           };
         })}
       isCurrentWorkspaceInternalTest={Boolean(currentTestWorkspace)}
-      quickCreateEnabled={isQuickCreateModalEnabled()}
-      quickCreateInlineMediaEnabled={isQuickCreateInlineMediaEnabled()}
-      quickCreateProposalEnabled={isQuickCreateProposalEnabled()}
-      quickCreateResultsEnabled={isQuickCreateResultsEnabled()}
-      quickCreateFollowUpEnabled={isQuickCreateFollowUpEnabled()}
+      quickCreateEnabled={
+        quickCreateInternalRollout || isQuickCreateModalEnabled()
+      }
+      quickCreateInlineMediaEnabled={
+        quickCreateInternalRollout || isQuickCreateInlineMediaEnabled()
+      }
+      quickCreateProposalEnabled={
+        quickCreateInternalRollout || isQuickCreateProposalEnabled()
+      }
+      quickCreateResultsEnabled={
+        quickCreateInternalRollout || isQuickCreateResultsEnabled()
+      }
+      quickCreateFollowUpEnabled={
+        quickCreateInternalRollout || isQuickCreateFollowUpEnabled()
+      }
     >
       {children}
     </AppShell>

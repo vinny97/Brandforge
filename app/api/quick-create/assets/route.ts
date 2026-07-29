@@ -4,6 +4,8 @@ import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { uploadBrandAssetForUser } from "@/lib/assets/upload-service";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { isQuickCreateInlineMediaEnabled } from "@/lib/config/features";
+import { isQuickCreateCapabilityAvailable } from "@/lib/quick-create/rollout";
 
 export async function POST(request: Request) {
   try {
@@ -20,6 +22,16 @@ export async function POST(request: Request) {
     if (!membership || membership.workspace_id !== workspaceId)
       return NextResponse.json(
         { error: "This workspace is no longer available." },
+        { status: 403 },
+      );
+    if (
+      !(await isQuickCreateCapabilityAvailable(
+        workspaceId,
+        isQuickCreateInlineMediaEnabled(),
+      ))
+    )
+      return NextResponse.json(
+        { error: "Quick Create media is not enabled." },
         { status: 403 },
       );
     const database = createSupabaseAdminClient();
