@@ -3,6 +3,12 @@ import { z } from "zod";
 import { runCreativeGeneration } from "../lib/creatives/generation-service";
 import { finalizeCredits, reverseCredits } from "../lib/billing/credits";
 import { WebsiteIntelligenceService } from "../lib/website-intelligence/website-service";
+import {
+  createSupabaseRiverflowJobProcessorDependencies,
+  failRiverflowGenerationJob,
+  processRiverflowGenerationJob,
+  type RiverflowJobProcessorDependencies,
+} from "../lib/ai-image/jobs/riverflow-job-processor";
 
 const environmentSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
@@ -37,6 +43,9 @@ const creativeJobSchema = z.object({
 const websiteScanJobSchema = z.object({
   connectionId: z.string().uuid(),
   userId: z.string().uuid(),
+});
+const riverflowJobSchema = z.object({
+  generationId: z.string().uuid(),
 });
 
 type ClaimedJob = {
@@ -89,6 +98,8 @@ async function processJob(job: ClaimedJob) {
   }, 30_000);
   heartbeat.unref();
 
+  let riverflowInput: z.infer<typeof riverflowJobSchema> | undefined;
+  let riverflowDependencies: RiverflowJobProcessorDependencies | undefined;
   try {
     let result: Record<string, unknown>;
     if (job.job_type === "CREATIVE_PLANNING" && job.project_id) {
@@ -107,6 +118,26 @@ async function processJob(job: ClaimedJob) {
       result = await new WebsiteIntelligenceService(database).processScan(
         input,
       );
+    } else if (job.job_type === "RIVERFLOW_IMAGE_GENERATION") {
+      riverflowInput = riverflowJobSchema.parse(job.input_payload);
+      riverflowDependencies = createSupabaseRiverflowJobProcessorDependencies({
+        workerId: environment.JOB_WORKER_ID,
+        heartbeat: async () => {
+          const { error } = await database.rpc("heartbeat_generation_job", {
+            job_id: job.id,
+            worker: environment.JOB_WORKER_ID,
+          });
+          if (error) throw error;
+        },
+      });
+      result = await processRiverflowGenerationJob(
+        {
+          generationId: riverflowInput.generationId,
+          jobId: job.id,
+          workerId: environment.JOB_WORKER_ID,
+        },
+        riverflowDependencies,
+      );
     } else {
       throw new Error(`Unsupported queued job type: ${job.job_type}`);
     }
@@ -119,6 +150,29 @@ async function processJob(job: ClaimedJob) {
     if (job.job_type === "CREATIVE_PLANNING")
       await finalizeCredits(job.idempotency_key);
   } catch (error) {
+    if (
+      job.job_type === "RIVERFLOW_IMAGE_GENERATION" &&
+      riverflowInput &&
+      riverflowDependencies
+    ) {
+      const normalized = await failRiverflowGenerationJob(
+        {
+          generationId: riverflowInput.generationId,
+          jobId: job.id,
+          workerId: environment.JOB_WORKER_ID,
+          error,
+        },
+        riverflowDependencies.repository,
+        riverflowDependencies.log,
+      );
+      console.warn("Riverflow generation job stopped", {
+        jobId: job.id,
+        generationId: riverflowInput.generationId,
+        failureCode: normalized.code,
+        retryable: normalized.retryable,
+      });
+      return;
+    }
     const message =
       error instanceof Error ? error.message : "Unknown generation failure";
     console.error("BrandForge job failed", { jobId: job.id, message });

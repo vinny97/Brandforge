@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  DEFAULT_RIVERFLOW_MODELS,
+  riverflowModelSchema,
+} from "@/lib/ai-image/riverflow-models";
 
 const serverEnvironmentSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
@@ -34,6 +38,18 @@ const serverEnvironmentSchema = z.object({
     .default("google/gemini-3.1-flash-image"),
   OPENROUTER_SITE_URL: z.string().url().optional(),
   OPENROUTER_APP_NAME: z.string().min(2).max(80).default("BrandForge"),
+  RIVERFLOW_STANDARD_MODEL: riverflowModelSchema.default(
+    DEFAULT_RIVERFLOW_MODELS.STANDARD,
+  ),
+  RIVERFLOW_PREMIUM_MODEL: riverflowModelSchema.default(
+    DEFAULT_RIVERFLOW_MODELS.PREMIUM,
+  ),
+  RIVERFLOW_FALLBACK_MODEL: riverflowModelSchema.default(
+    DEFAULT_RIVERFLOW_MODELS.FALLBACK,
+  ),
+  RIVERFLOW_BENCHMARK_MODEL: riverflowModelSchema.default(
+    DEFAULT_RIVERFLOW_MODELS.BENCHMARK,
+  ),
   COMPOSIO_PROJECT_ID: z
     .string()
     .regex(/^pr_[A-Za-z0-9]+$/)
@@ -118,6 +134,13 @@ const serverEnvironmentSchema = z.object({
   FEATURE_CONTEXT_HUB: z.enum(["true", "false"]).default("false"),
   FEATURE_OPPORTUNITY_ENGINE_V1: z.enum(["true", "false"]).default("false"),
   FEATURE_UNIFIED_CAMPAIGNS_DOMAIN: z.enum(["true", "false"]).default("false"),
+  FEATURE_RIVERFLOW_PROVIDER: z.enum(["true", "false"]).default("false"),
+  FEATURE_RIVERFLOW_ADMIN_TESTING: z
+    .enum(["true", "false"])
+    .default("false"),
+  FEATURE_RIVERFLOW_V25_OPTIONS: z
+    .enum(["true", "false"])
+    .default("false"),
   INTERNAL_ADMIN_EMAILS: z.string().default(""),
   ENCRYPTION_KEY: z.string().min(32).optional(),
 });
@@ -152,6 +175,33 @@ export function getServerEnvironment(): ServerEnvironment {
   ) {
     throw new Error(
       "OPENROUTER_API_KEY is required when IMAGE_PROVIDER is openrouter.",
+    );
+  }
+
+  if (
+    parsed.data.FEATURE_RIVERFLOW_PROVIDER === "true" &&
+    !parsed.data.OPENROUTER_API_KEY
+  ) {
+    throw new Error(
+      "OPENROUTER_API_KEY is required when FEATURE_RIVERFLOW_PROVIDER is true.",
+    );
+  }
+
+  if (
+    parsed.data.FEATURE_RIVERFLOW_ADMIN_TESTING === "true" &&
+    parsed.data.FEATURE_RIVERFLOW_PROVIDER !== "true"
+  ) {
+    throw new Error(
+      "FEATURE_RIVERFLOW_ADMIN_TESTING requires FEATURE_RIVERFLOW_PROVIDER.",
+    );
+  }
+
+  if (
+    parsed.data.FEATURE_RIVERFLOW_V25_OPTIONS === "true" &&
+    parsed.data.FEATURE_RIVERFLOW_PROVIDER !== "true"
+  ) {
+    throw new Error(
+      "FEATURE_RIVERFLOW_V25_OPTIONS requires FEATURE_RIVERFLOW_PROVIDER.",
     );
   }
 
