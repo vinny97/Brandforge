@@ -1,0 +1,19 @@
+import { NextResponse } from "next/server";
+import { requireUser } from "@/lib/auth/require-user";
+import { getCurrentWorkspace, requireWorkspaceAccess } from "@/lib/auth/workspace-access";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const user = await requireUser();
+  const membership = await getCurrentWorkspace(user.id);
+  if (!membership) return NextResponse.json({ error: "Workspace not found." }, { status: 404 });
+  await requireWorkspaceAccess(user.id, membership.workspace_id, ["OWNER", "ADMIN", "EDITOR"]);
+  const database = createSupabaseAdminClient();
+  const { id } = await params;
+  const { data: run, error } = await database.from("business_research_runs").select("id,status,canonical_url,pages_processed,result_summary,failure_code,warning_codes,started_at,completed_at").eq("id", id).eq("workspace_id", membership.workspace_id).maybeSingle();
+  if (error) throw error;
+  if (!run) return NextResponse.json({ error: "Scan not found." }, { status: 404 });
+  const { data: assets, error: assetsError } = await database.from("business_research_assets").select("candidate_url,candidate_type,confidence").eq("research_run_id", id).order("created_at").limit(12);
+  if (assetsError) throw assetsError;
+  return NextResponse.json({ ...run, assets: assets ?? [] });
+}

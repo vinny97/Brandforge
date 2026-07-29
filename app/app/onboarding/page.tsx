@@ -26,6 +26,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/form-field";
 import { WebsiteAnalysisProgress } from "@/components/onboarding/website-analysis-progress";
+import { FastScanProgress } from "@/components/onboarding/fast-scan-progress";
+import { isFastDeepBusinessScanEnabled, isOnboardingVisualScanEnabled, isPostRegistrationOnboardingEnabled } from "@/lib/config/features";
 import { OnboardingSubmitButton } from "@/components/onboarding/onboarding-submit-button";
 import {
   StarterContentProgress,
@@ -157,6 +159,7 @@ export default async function OnboardingPage({
     youtube?: string;
     linkedin?: string;
     facebook?: string;
+    runId?: string;
   }>;
 }) {
   const user = await requireUser();
@@ -297,6 +300,11 @@ export default async function OnboardingPage({
                   placeholder="example.com"
                 />
               </FormField>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Business category (optional)" htmlFor="businessCategory"><Input id="businessCategory" name="businessCategory" placeholder="Restaurant, SaaS, local service…" /></FormField>
+                <FormField label="Location (optional)" htmlFor="location"><Input id="location" name="location" placeholder="Manchester, UK" /></FormField>
+              </div>
+              <details className="rounded-xl bg-[#f7f5f0] p-4"><summary className="cursor-pointer text-sm font-semibold">Add public profiles (optional)</summary><div className="mt-4 grid gap-3 sm:grid-cols-2">{[["instagramUrl", "Instagram"], ["facebookUrl", "Facebook"], ["linkedinUrl", "LinkedIn"], ["tiktokUrl", "TikTok"], ["googleBusinessUrl", "Google Business / Maps"]].map(([name, label]) => <Input key={name} name={name} type="url" placeholder={`${label} URL`} />)}</div></details>
               <OnboardingSubmitButton
                 label="Build my brand profile"
                 pendingLabel="Starting your setup…"
@@ -316,6 +324,10 @@ export default async function OnboardingPage({
           failed={params.analysis === "failed"}
           reason={params.reason}
         />
+      )}
+
+      {step === "scan" && brand && params.runId && isPostRegistrationOnboardingEnabled() && isFastDeepBusinessScanEnabled() && isOnboardingVisualScanEnabled() && (
+        <FastScanProgress runId={params.runId} brandId={String(brand.id)} />
       )}
 
       {step === "review" && brand && (

@@ -27,6 +27,8 @@ import {
   oneLineSummary,
 } from "@/lib/websites/profile-heuristics";
 import { validateBusinessDescription } from "@/lib/business-research/synthesis";
+import { BusinessResearchService } from "@/lib/business-research/service";
+import { isFastDeepBusinessScanEnabled } from "@/lib/config/features";
 
 function slugify(value: string) {
   return (
@@ -154,6 +156,10 @@ export async function createWorkspaceAndBrand(formData: FormData) {
   const workspaceName =
     String(formData.get("workspaceName") ?? "").trim() || businessName;
   const websiteUrl = websiteFromForm(formData.get("websiteUrl"));
+  const businessCategory = textFromForm(formData, "businessCategory", 120);
+  const manualSocialUrls = ["instagramUrl", "facebookUrl", "linkedinUrl", "tiktokUrl", "googleBusinessUrl"]
+    .map((key) => websiteFromForm(formData.get(key)))
+    .filter(Boolean);
   if (workspaceName.length < 2 || businessName.length < 2)
     throw new Error("Enter a workspace and business name.");
   const admin = createSupabaseAdminClient();
@@ -174,6 +180,7 @@ export async function createWorkspaceAndBrand(formData: FormData) {
       workspace_id: workspace.id,
       name: businessName,
       website_url: websiteUrl || null,
+      industry: businessCategory || null,
     })
     .select("id")
     .single();
@@ -186,8 +193,32 @@ export async function createWorkspaceAndBrand(formData: FormData) {
       status: "BASIC_DETAILS",
     });
     if (onboardingError) throw onboardingError;
+    if (manualSocialUrls.length) {
+      const { error: sourcesError } = await admin.from("business_source_records").upsert(
+        manualSocialUrls.map((source_url) => ({
+          workspace_id: workspace.id,
+          brand_id: brand.id,
+          source_type: "CUSTOMER_CONFIRMED",
+          source_url,
+          status: "MANUALLY_ADDED",
+          confirmed_by_user_id: user.id,
+          confirmed_at: new Date().toISOString(),
+        })),
+        { onConflict: "brand_id,source_url" },
+      );
+      if (sourcesError) throw sourcesError;
+    }
   }
   await setCurrentWorkspace(workspace.id);
+  if (isPostRegistrationOnboardingEnabled() && isFastDeepBusinessScanEnabled() && websiteUrl) {
+    const scan = await new BusinessResearchService(admin).startFastScan({
+      workspaceId: workspace.id,
+      brandId: brand.id,
+      userId: user.id,
+      requestedUrl: websiteUrl,
+    });
+    redirect(`/app/onboarding?brandId=${brand.id}&step=scan&runId=${scan.runId}`);
+  }
   const nextPath = `/app/onboarding?brandId=${brand.id}&step=${websiteUrl ? "analyse" : "review"}`;
   redirect(nextPath);
 }
