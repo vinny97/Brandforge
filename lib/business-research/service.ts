@@ -1,0 +1,162 @@
+import "server-only";
+
+import { createHash, randomUUID } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { normaliseWebsiteUrl } from "@/lib/brandforge/url-safety";
+import { getBusinessResearchProvider } from "./provider-registry";
+import type { BusinessResearchResult } from "./contracts";
+
+function idempotencyKey(input: { workspaceId: string; brandId: string; canonicalUrl: string; scanType: string; forceVersion?: string }) {
+  return createHash("sha256")
+    .update([input.workspaceId, input.brandId, input.canonicalUrl, input.scanType, "business-research-v1", input.forceVersion ?? ""].join("|"))
+    .digest("hex");
+}
+
+function socialPlatform(url: string) {
+  if (/instagram\.com/i.test(url)) return "INSTAGRAM";
+  if (/facebook\.com/i.test(url)) return "FACEBOOK";
+  if (/linkedin\.com/i.test(url)) return "LINKEDIN";
+  if (/tiktok\.com/i.test(url)) return "TIKTOK";
+  if (/youtube\.com/i.test(url)) return "YOUTUBE";
+  if (/google\.com\/maps/i.test(url)) return "GOOGLE";
+  return null;
+}
+
+export class BusinessResearchService {
+  constructor(private readonly database: SupabaseClient) {}
+
+  async startFastScan(input: {
+    workspaceId: string;
+    brandId: string;
+    userId: string;
+    requestedUrl: string;
+    forceVersion?: string;
+  }) {
+    const canonicalUrl = normaliseWebsiteUrl(input.requestedUrl);
+    const key = idempotencyKey({ ...input, canonicalUrl, scanType: "FAST_SCAN" });
+    const existing = await this.database
+      .from("business_research_runs")
+      .select("id,status")
+      .eq("idempotency_key", key)
+      .maybeSingle();
+    if (existing.error) throw existing.error;
+    if (existing.data) return { runId: existing.data.id, status: existing.data.status, reused: true };
+    const provider = getBusinessResearchProvider();
+    const { data: run, error: runError } = await this.database
+      .from("business_research_runs")
+      .insert({
+        id: randomUUID(),
+        workspace_id: input.workspaceId,
+        brand_id: input.brandId,
+        provider: provider.getCapabilities().screenshots ? "FIRECRAWL" : "EXISTING_CRAWLER",
+        scan_type: "FAST_SCAN",
+        idempotency_key: key,
+        requested_url: canonicalUrl,
+        pages_requested: 5,
+        created_by_user_id: input.userId,
+      })
+      .select("id,status")
+      .single();
+    if (runError) throw runError;
+    const { error: jobError } = await this.database.from("generation_jobs").insert({
+      workspace_id: input.workspaceId,
+      brand_id: input.brandId,
+      job_type: "BUSINESS_FAST_SCAN",
+      status: "QUEUED",
+      idempotency_key: `business-fast-scan:${key}`,
+      input_payload: { runId: run.id },
+      priority: 35,
+    });
+    if (jobError) throw jobError;
+    await this.database.from("workspace_onboarding").update({ status: "FAST_SCAN_RUNNING", brand_id: input.brandId }).eq("workspace_id", input.workspaceId);
+    return { runId: run.id, status: run.status, reused: false };
+  }
+
+  async processFastScan(runId: string) {
+    const { data: run, error } = await this.database
+      .from("business_research_runs")
+      .select("*")
+      .eq("id", runId)
+      .single();
+    if (error) throw error;
+    await this.database.from("business_research_runs").update({ status: "RUNNING", started_at: new Date().toISOString() }).eq("id", runId);
+    try {
+      const result = await getBusinessResearchProvider().runFastScan({
+        workspaceId: run.workspace_id,
+        brandId: run.brand_id,
+        requestedUrl: run.requested_url,
+        scanType: "FAST_SCAN",
+        maxPages: run.pages_requested,
+      });
+      await this.persist(run, result);
+      await this.database.from("business_research_runs").update({
+        status: "COMPLETED",
+        canonical_url: result.canonicalUrl,
+        pages_processed: result.pages.length,
+        provider_credit_usage: result.providerUsage?.credits ?? null,
+        provider_cost: result.providerUsage?.cost ?? null,
+        warning_codes: result.warnings.slice(0, 20),
+        result_summary: {
+          screenshot: Boolean(result.screenshot),
+          logos: result.logoCandidates.length,
+          images: result.imageCandidates.length,
+          socialProfiles: result.socialUrls.length,
+          products: result.products.length,
+          services: result.services.length,
+        },
+        completed_at: new Date().toISOString(),
+      }).eq("id", runId);
+      await this.database.from("workspace_onboarding").update({ status: "REVIEW_REQUIRED", brand_id: run.brand_id }).eq("workspace_id", run.workspace_id);
+      return { runId, pages: result.pages.length };
+    } catch (cause) {
+      const code = cause && typeof cause === "object" && "code" in cause ? String(cause.code) : "FIRECRAWL_UNAVAILABLE";
+      await this.database.from("business_research_runs").update({ status: "FAILED", failure_code: code, completed_at: new Date().toISOString() }).eq("id", runId);
+      await this.database.from("workspace_onboarding").update({ status: "FAILED_RECOVERABLE", failure_code: code, failure_message: "The business scan could not finish. You can continue manually." }).eq("workspace_id", run.workspace_id);
+      throw cause;
+    }
+  }
+
+  private async persist(run: Record<string, unknown>, result: BusinessResearchResult) {
+    const now = new Date().toISOString();
+    const sourceRows = result.pages.map((page) => ({
+      brand_id: run.brand_id,
+      source_type: page.pageType === "product" ? "PRODUCT_PAGE" : "WEBSITE_PAGE",
+      source_url: page.url,
+      source_title: page.title,
+      extracted_text: page.text.slice(0, 30_000),
+      content_hash: createHash("sha256").update(`${page.url}\n${page.text}`).digest("hex"),
+      fetched_at: now,
+      metadata: { description: page.description, headings: page.headings, provider: result.provider },
+    }));
+    if (sourceRows.length) {
+      const { error } = await this.database.from("brand_sources").upsert(sourceRows, { onConflict: "brand_id,source_type,content_hash" });
+      if (error) throw error;
+    }
+    const sources = [
+      { source_type: "WEBSITE", source_url: result.canonicalUrl, platform: null },
+      ...result.socialUrls.map((source_url) => ({ source_type: "PUBLIC_SOCIAL", source_url, platform: socialPlatform(source_url) })),
+    ];
+    const { error: sourceError } = await this.database.from("business_source_records").upsert(
+      sources.map((source) => ({ ...source, workspace_id: run.workspace_id, brand_id: run.brand_id, discovered_by_run_id: run.id })),
+      { onConflict: "brand_id,source_url" },
+    );
+    if (sourceError) throw sourceError;
+    const assets = [result.screenshot, ...result.logoCandidates, ...result.imageCandidates].filter(Boolean);
+    if (assets.length) {
+      const { error: assetError } = await this.database.from("business_research_assets").upsert(
+        assets.map((asset) => ({
+          workspace_id: run.workspace_id,
+          brand_id: run.brand_id,
+          research_run_id: run.id,
+          candidate_url: asset!.url,
+          source_url: asset!.sourceUrl,
+          candidate_type: asset!.candidateType,
+          confidence: asset!.confidence,
+          metadata: { width: asset!.width, height: asset!.height, mimeType: asset!.mimeType },
+        })),
+        { onConflict: "research_run_id,candidate_url,candidate_type" },
+      );
+      if (assetError) throw assetError;
+    }
+  }
+}

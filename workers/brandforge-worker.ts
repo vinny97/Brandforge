@@ -3,6 +3,7 @@ import { z } from "zod";
 import { runCreativeGeneration } from "../lib/creatives/generation-service";
 import { finalizeCredits, reverseCredits } from "../lib/billing/credits";
 import { WebsiteIntelligenceService } from "../lib/website-intelligence/website-service";
+import { BusinessResearchService } from "../lib/business-research/service";
 import {
   createSupabaseRiverflowJobProcessorDependencies,
   failRiverflowGenerationJob,
@@ -44,6 +45,7 @@ const websiteScanJobSchema = z.object({
   connectionId: z.string().uuid(),
   userId: z.string().uuid(),
 });
+const businessResearchJobSchema = z.object({ runId: z.string().uuid() });
 const riverflowJobSchema = z.object({
   generationId: z.string().uuid(),
 });
@@ -118,6 +120,9 @@ async function processJob(job: ClaimedJob) {
       result = await new WebsiteIntelligenceService(database).processScan(
         input,
       );
+    } else if (job.job_type === "BUSINESS_FAST_SCAN") {
+      const input = businessResearchJobSchema.parse(job.input_payload);
+      result = await new BusinessResearchService(database).processFastScan(input.runId);
     } else if (job.job_type === "RIVERFLOW_IMAGE_GENERATION") {
       riverflowInput = riverflowJobSchema.parse(job.input_payload);
       riverflowDependencies = createSupabaseRiverflowJobProcessorDependencies({
