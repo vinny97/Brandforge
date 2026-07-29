@@ -1,26 +1,111 @@
 import { describe, expect, it } from "vitest";
-import { FirecrawlBusinessResearchProvider } from "@/lib/business-research/providers/firecrawl";
+import {
+  FirecrawlBusinessResearchProvider,
+  rankBusinessResearchLinks,
+} from "@/lib/business-research/providers/firecrawl";
 
-const response = (data: unknown) => new Response(JSON.stringify({ success: true, data }), { status: 200, headers: { "Content-Type": "application/json" } });
+const response = (data: unknown) =>
+  new Response(JSON.stringify({ success: true, data }), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
+
+const request = {
+  workspaceId: "w",
+  brandId: "b",
+  requestedUrl: "https://example.com/",
+  scanType: "FAST_SCAN" as const,
+  pageBudget: 5,
+  scanVersion: "test-v1",
+  pageSelectionVersion: "test-pages-v1",
+  idempotencyKey: "test-fast-scan",
+};
 
 describe("Firecrawl business research provider", () => {
-  it("normalizes a focused homepage scan without leaking Firecrawl response types", async () => {
-    const provider = new FirecrawlBusinessResearchProvider("test-key", async (_url, request) => {
-      const body = JSON.parse(String(request?.body));
-      if (body.url.endsWith("/about")) return response({ markdown: "About our coffee shop", metadata: { sourceURL: body.url, title: "About" }, links: [], images: [] });
-      return response({
-        markdown: "Speciality coffee and cakes for the local community.",
-        metadata: { sourceURL: "https://example.com/", title: "Example Coffee", description: "Coffee and cakes" },
-        links: ["/about", "https://instagram.com/examplecoffee"],
-        images: ["/assets/logo.png", "/assets/coffee.jpg"],
-        screenshot: "https://cdn.example.com/home.png",
-      });
+  it("uses bounded v2 scrapes and normalizes a focused homepage scan", async () => {
+    const requests: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const provider = new FirecrawlBusinessResearchProvider("test-key", {
+      assertPublicUrl: async (url) => new URL(url),
+      fetcher: async (url, init) => {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        requests.push({ url: String(url), body });
+        if (String(url).endsWith("/map"))
+          return new Response(
+            JSON.stringify({ success: true, links: [{ url: "https://example.com/contact", title: "Contact" }] }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        if (String(body.url).endsWith("/about"))
+          return response({ markdown: "About our coffee shop", metadata: { sourceURL: body.url, title: "About" }, links: [], images: [] });
+        if (String(body.url).endsWith("/contact"))
+          return response({ markdown: "Contact us", metadata: { sourceURL: body.url, title: "Contact" }, links: [], images: [] });
+        return response({
+          markdown: "Speciality coffee and cakes for the local community.",
+          metadata: { sourceURL: "https://example.com/", title: "Example Coffee", description: "Coffee and cakes" },
+          links: ["/about", "/login", "https://instagram.com/examplecoffee"],
+          images: ["/assets/logo.png", "/assets/coffee.jpg"],
+          screenshot: "https://cdn.example.com/home.png",
+          branding: { images: { logo: "/assets/logo.png" }, colors: ["#123456"] },
+        });
+      },
     });
-    const result = await provider.runFastScan({ workspaceId: "w", brandId: "b", requestedUrl: "https://example.com/", scanType: "FAST_SCAN", maxPages: 5 });
+
+    const result = await provider.runFastScan(request);
+
+    expect(requests[0]?.url).toBe("https://api.firecrawl.dev/v2/scrape");
+    expect(requests[0]?.body.formats).toContain("branding");
     expect(result).toMatchObject({ provider: "FIRECRAWL", canonicalUrl: "https://example.com/" });
-    expect(result.pages).toHaveLength(2);
+    expect(result.pages).toHaveLength(3);
     expect(result.screenshot?.candidateType).toBe("SCREENSHOT");
     expect(result.logoCandidates[0]?.url).toBe("https://example.com/assets/logo.png");
     expect(result.socialUrls).toEqual(["https://instagram.com/examplecoffee"]);
+    expect(requests.some((item) => item.url.endsWith("/map"))).toBe(true);
+  });
+
+  it("keeps a failed secondary page as a warning rather than failing the scan", async () => {
+    const provider = new FirecrawlBusinessResearchProvider("test-key", {
+      assertPublicUrl: async (url) => new URL(url),
+      fetcher: async (_url, init) => {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        if (String(body.url).endsWith("/about")) throw new Error("secondary page down");
+        return response({
+          markdown: "Homepage content",
+          metadata: { sourceURL: "https://example.com/" },
+          links: ["/about"],
+          images: [],
+        });
+      },
+    });
+    const result = await provider.runFastScan({ ...request, pageBudget: 2 });
+    expect(result.pages).toHaveLength(1);
+    expect(result.warnings).toContain("SECONDARY_PAGE_FAILED");
+  });
+
+  it("ranks same-domain high-value pages and excludes account/legal routes", () => {
+    expect(
+      rankBusinessResearchLinks(
+        [
+          { url: "/login", label: "Sign in" },
+          { url: "/privacy", label: "Privacy" },
+          { url: "/pricing", label: "Pricing" },
+          { url: "https://outside.example/about", label: "External" },
+          { url: "/about?utm_source=test", label: "Our story" },
+        ],
+        "https://example.com/",
+        3,
+      ),
+    ).toEqual([
+      { url: "https://example.com/about", label: "Our story" },
+      { url: "https://example.com/pricing", label: "Pricing" },
+    ]);
+  });
+
+  it("rejects an unbounded FAST_SCAN before making a provider request", async () => {
+    const provider = new FirecrawlBusinessResearchProvider("test-key", {
+      assertPublicUrl: async (url) => new URL(url),
+      fetcher: async () => response({}),
+    });
+    await expect(provider.runFastScan({ ...request, pageBudget: 7 })).rejects.toMatchObject({
+      code: "FIRECRAWL_PAGE_BUDGET_REQUIRED",
+    });
   });
 });

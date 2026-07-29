@@ -161,6 +161,7 @@ export default async function OnboardingPage({
     linkedin?: string;
     facebook?: string;
     runId?: string;
+    returnTo?: string;
   }>;
 }) {
   const user = await requireUser();
@@ -276,6 +277,9 @@ export default async function OnboardingPage({
           </p>
           <Card className="mt-8 p-6 text-left sm:p-8">
             <form action={createWorkspaceAndBrand} className="grid gap-6">
+              {params.returnTo && (
+                <input type="hidden" name="returnTo" value={params.returnTo} />
+              )}
               <FormField label="Business name" htmlFor="businessName">
                 <Input
                   id="businessName"
@@ -324,6 +328,7 @@ export default async function OnboardingPage({
           brandId={String(brand.id)}
           failed={params.analysis === "failed"}
           reason={params.reason}
+          returnTo={params.returnTo}
         />
       )}
 
@@ -332,11 +337,12 @@ export default async function OnboardingPage({
       )}
 
       {step === "review" && brand && (
-        isPostRegistrationOnboardingEnabled() && isFastDeepBusinessScanEnabled() ? <CoreBusinessReview
+        isPostRegistrationOnboardingEnabled() ? <CoreBusinessReview
           brand={brand}
           sources={(await admin.from("business_source_records").select("id,source_url,platform,status").eq("brand_id", brand.id).order("created_at")).data ?? []}
           assets={(await admin.from("business_research_assets").select("candidate_url,candidate_type,approval_status").eq("brand_id", brand.id).eq("approval_status", "PENDING").order("created_at").limit(10)).data ?? []}
           offerings={(await admin.from("products_services").select("name,type,description").eq("brand_id", brand.id).eq("is_active", true).order("created_at").limit(20)).data ?? []}
+          returnTo={params.returnTo}
         /> :
         <div className="mx-auto max-w-3xl">
           <div className="text-center">

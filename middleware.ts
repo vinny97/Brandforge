@@ -1,5 +1,4 @@
-import type { NextRequest } from "next/server";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { updateSupabaseSession } from "@/lib/supabase/proxy";
 
 export function middleware(request: NextRequest) {
@@ -11,7 +10,14 @@ export function middleware(request: NextRequest) {
     );
     return NextResponse.redirect(redirectUrl);
   }
-  return updateSupabaseSession(request);
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set(
+    "x-brandforge-request-path",
+    `${request.nextUrl.pathname}${request.nextUrl.search}`,
+  );
+  return updateSupabaseSession(
+    new NextRequest(request, { headers: requestHeaders }),
+  );
 }
 
 export const config = {

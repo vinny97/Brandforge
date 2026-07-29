@@ -19,6 +19,7 @@ export async function requireWorkspaceAccess(
     .select("id, workspace_id, user_id, role")
     .eq("workspace_id", workspaceId)
     .eq("user_id", userId)
+    .eq("status", "ACTIVE")
     .maybeSingle();
 
   if (
@@ -38,8 +39,9 @@ export async function getCurrentWorkspace(userId: string) {
   )?.value;
   let request = admin
     .from("workspace_members")
-    .select("workspace_id, role, workspaces(id, name, slug)")
-    .eq("user_id", userId);
+    .select("workspace_id, role, status, workspaces(id, name, slug)")
+    .eq("user_id", userId)
+    .eq("status", "ACTIVE");
   if (selectedWorkspaceId)
     request = request.eq("workspace_id", selectedWorkspaceId);
   const selected = await request
@@ -51,8 +53,9 @@ export async function getCurrentWorkspace(userId: string) {
 
   const { data, error } = await admin
     .from("workspace_members")
-    .select("workspace_id, role, workspaces(id, name, slug)")
+    .select("workspace_id, role, status, workspaces(id, name, slug)")
     .eq("user_id", userId)
+    .eq("status", "ACTIVE")
     .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
@@ -63,8 +66,9 @@ export async function getCurrentWorkspace(userId: string) {
 export async function listWorkspaceMemberships(userId: string) {
   const { data, error } = await createSupabaseAdminClient()
     .from("workspace_members")
-    .select("workspace_id, role, workspaces(id, name, slug)")
+    .select("workspace_id, role, status, workspaces(id, name, slug)")
     .eq("user_id", userId)
+    .eq("status", "ACTIVE")
     .order("created_at", { ascending: true });
   if (error) throw error;
   return data ?? [];

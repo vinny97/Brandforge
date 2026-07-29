@@ -62,11 +62,13 @@ function AnalysisChecklist({
   failed,
   reason,
   brandId,
+  returnTo,
 }: {
   started: boolean;
   failed: boolean;
   reason?: string;
   brandId: string;
+  returnTo?: string;
 }) {
   const { pending } = useFormStatus();
   const [activeIndex, setActiveIndex] = useState(0);
@@ -193,7 +195,7 @@ function AnalysisChecklist({
             Try website again
           </Button>
           <Link
-            href={`/app/onboarding?brandId=${brandId}&step=review`}
+            href={`/app/onboarding?brandId=${brandId}&step=review${returnTo ? `&returnTo=${encodeURIComponent(returnTo)}` : ""}`}
             className="text-sm font-semibold text-[#6c6962] underline decoration-[#c9c5bb] underline-offset-4"
           >
             Continue with what I enter manually
@@ -209,11 +211,13 @@ export function WebsiteAnalysisProgress({
   brandId,
   failed = false,
   reason,
+  returnTo,
 }: {
   action: (formData: FormData) => void | Promise<void>;
   brandId: string;
   failed?: boolean;
   reason?: string;
+  returnTo?: string;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [started, setStarted] = useState(!failed);
@@ -239,12 +243,14 @@ export function WebsiteAnalysisProgress({
         }}
       >
         <input type="hidden" name="brandId" value={brandId} />
+        {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
         <AnalysisChecklist
           key={attempt}
           started={started}
           failed={failed}
           reason={reason}
           brandId={brandId}
+          returnTo={returnTo}
         />
       </form>
     </Card>

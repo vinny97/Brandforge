@@ -3,12 +3,38 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normaliseWebsiteUrl } from "@/lib/brandforge/url-safety";
+import { getInternalTestWorkspaceForWorkspace } from "@/lib/internal-testing/access";
 import { getBusinessResearchProvider } from "./provider-registry";
-import type { BusinessResearchResult, BusinessResearchProviderName } from "./contracts";
+import { storeBusinessResearchAssets } from "./private-assets";
+import {
+  assertBusinessResearchRequest,
+  businessResearchPageBudgets,
+  type BusinessResearchProviderName,
+  type BusinessResearchResult,
+} from "./contracts";
 
-function idempotencyKey(input: { workspaceId: string; brandId: string; canonicalUrl: string; scanType: string; forceVersion?: string }) {
+const scanVersion = "business-research-v2";
+const pageSelectionVersion = "targeted-pages-v1";
+
+function domainProviderFromPersistence(value: string): BusinessResearchProviderName {
+  return value === "FIRECRAWL" ? "FIRECRAWL" : "LEGACY_ANALYZER";
+}
+
+function persistenceProvider(provider: BusinessResearchProviderName) {
+  return provider === "FIRECRAWL" ? "FIRECRAWL" : "EXISTING_CRAWLER";
+}
+
+function idempotencyKey(input: {
+  workspaceId: string;
+  brandId: string;
+  canonicalUrl: string;
+  scanType: string;
+  pageBudget: number;
+  pageSelectionVersion: string;
+  forceVersion?: string;
+}) {
   return createHash("sha256")
-    .update([input.workspaceId, input.brandId, input.canonicalUrl, input.scanType, "business-research-v1", input.forceVersion ?? ""].join("|"))
+    .update([input.workspaceId, input.brandId, input.canonicalUrl, input.scanType, scanVersion, input.pageBudget, input.pageSelectionVersion, input.forceVersion ?? ""].join("|"))
     .digest("hex");
 }
 
@@ -34,7 +60,14 @@ export class BusinessResearchService {
     providerOverride?: BusinessResearchProviderName;
   }) {
     const canonicalUrl = normaliseWebsiteUrl(input.requestedUrl);
-    const key = idempotencyKey({ ...input, canonicalUrl, scanType: "FAST_SCAN", forceVersion: `${input.forceVersion ?? ""}:${input.providerOverride ?? "default"}` });
+    const key = idempotencyKey({
+      ...input,
+      canonicalUrl,
+      scanType: "FAST_SCAN",
+      pageBudget: businessResearchPageBudgets.FAST_SCAN.default,
+      pageSelectionVersion,
+      forceVersion: `${input.forceVersion ?? ""}:${input.providerOverride ?? "default"}`,
+    });
     const existing = await this.database
       .from("business_research_runs")
       .select("id,status")
@@ -43,17 +76,22 @@ export class BusinessResearchService {
     if (existing.error) throw existing.error;
     if (existing.data) return { runId: existing.data.id, status: existing.data.status, reused: true };
     const provider = getBusinessResearchProvider(input.providerOverride);
+    if (provider.name === "FIRECRAWL" && !(await getInternalTestWorkspaceForWorkspace(input.workspaceId)))
+      throw new Error("Firecrawl FAST_SCAN is limited to internal test workspaces during O3.");
     const { data: run, error: runError } = await this.database
       .from("business_research_runs")
       .insert({
         id: randomUUID(),
         workspace_id: input.workspaceId,
         brand_id: input.brandId,
-        provider: provider.getCapabilities().screenshots ? "FIRECRAWL" : "EXISTING_CRAWLER",
+        provider: persistenceProvider(provider.name),
         scan_type: "FAST_SCAN",
         idempotency_key: key,
         requested_url: canonicalUrl,
-        pages_requested: 5,
+        requested_page_urls: [canonicalUrl],
+        pages_requested: businessResearchPageBudgets.FAST_SCAN.default,
+        scan_version: scanVersion,
+        page_selection_version: pageSelectionVersion,
         created_by_user_id: input.userId,
       })
       .select("id,status")
@@ -69,7 +107,7 @@ export class BusinessResearchService {
       priority: 35,
     });
     if (jobError) throw jobError;
-    await this.database.from("workspace_onboarding").update({ status: "FAST_SCAN_RUNNING", brand_id: input.brandId }).eq("workspace_id", input.workspaceId);
+    await this.database.from("workspace_onboarding").update({ status: "FAST_SCAN_QUEUED", brand_id: input.brandId }).eq("workspace_id", input.workspaceId);
     return { runId: run.id, status: run.status, reused: false };
   }
 
@@ -81,22 +119,29 @@ export class BusinessResearchService {
       .single();
     if (error) throw error;
     await this.database.from("business_research_runs").update({ status: "RUNNING", started_at: new Date().toISOString() }).eq("id", runId);
+    await this.database.from("workspace_onboarding").update({ status: "FAST_SCAN_RUNNING", brand_id: run.brand_id }).eq("workspace_id", run.workspace_id);
     try {
-      const result = await getBusinessResearchProvider(run.provider as BusinessResearchProviderName).runFastScan({
+      const request = assertBusinessResearchRequest({
         workspaceId: run.workspace_id,
         brandId: run.brand_id,
         requestedUrl: run.requested_url,
         scanType: "FAST_SCAN",
-        maxPages: run.pages_requested,
+        pageBudget: run.pages_requested,
+        scanVersion: run.scan_version ?? scanVersion,
+        pageSelectionVersion: run.page_selection_version ?? pageSelectionVersion,
+        idempotencyKey: run.idempotency_key,
       });
-      await this.persist(run, result);
+      const result = await getBusinessResearchProvider(
+        domainProviderFromPersistence(run.provider),
+      ).runFastScan(request);
+      const persistenceWarnings = await this.persist(run, result);
       await this.database.from("business_research_runs").update({
         status: "COMPLETED",
         canonical_url: result.canonicalUrl,
-        pages_processed: result.pages.length,
+        pages_processed: result.pagesProcessed,
         provider_credit_usage: result.providerUsage?.credits ?? null,
         provider_cost: result.providerUsage?.cost ?? null,
-        warning_codes: result.warnings.slice(0, 20),
+        warning_codes: [...result.warnings, ...persistenceWarnings].slice(0, 20),
         result_summary: {
           screenshot: Boolean(result.screenshot),
           logos: result.logoCandidates.length,
@@ -138,19 +183,28 @@ export class BusinessResearchService {
     requestedUrl: string;
   }) {
     const canonicalUrl = normaliseWebsiteUrl(input.requestedUrl);
-    const key = idempotencyKey({ ...input, canonicalUrl, scanType: "DEEP_SCAN" });
+    const key = idempotencyKey({
+      ...input,
+      canonicalUrl,
+      scanType: "DEEP_SCAN",
+      pageBudget: businessResearchPageBudgets.DEEP_SCAN.default,
+      pageSelectionVersion,
+    });
     const existing = await this.database.from("business_research_runs").select("id,status").eq("idempotency_key", key).maybeSingle();
     if (existing.error) throw existing.error;
     if (existing.data) return { runId: existing.data.id, reused: true };
-    const provider = getBusinessResearchProvider();
+    const provider = getBusinessResearchProvider("LEGACY_ANALYZER");
     const { data: run, error } = await this.database.from("business_research_runs").insert({
       workspace_id: input.workspaceId,
       brand_id: input.brandId,
-      provider: provider.getCapabilities().screenshots ? "FIRECRAWL" : "EXISTING_CRAWLER",
+      provider: persistenceProvider(provider.name),
       scan_type: "DEEP_SCAN",
       idempotency_key: key,
       requested_url: canonicalUrl,
-      pages_requested: 25,
+      requested_page_urls: [canonicalUrl],
+      pages_requested: businessResearchPageBudgets.DEEP_SCAN.default,
+      scan_version: scanVersion,
+      page_selection_version: pageSelectionVersion,
       created_by_user_id: input.userId,
     }).select("id").single();
     if (error) throw error;
@@ -164,7 +218,7 @@ export class BusinessResearchService {
       priority: 90,
     });
     if (jobError) throw jobError;
-    await this.database.from("workspace_onboarding").update({ status: "DEEP_SCAN_RUNNING", deep_scan_started_at: new Date().toISOString() }).eq("workspace_id", input.workspaceId);
+    await this.database.from("workspace_onboarding").update({ status: "DEEP_SCAN_QUEUED" }).eq("workspace_id", input.workspaceId);
     return { runId: run.id, reused: false };
   }
 
@@ -172,20 +226,27 @@ export class BusinessResearchService {
     const { data: run, error } = await this.database.from("business_research_runs").select("*").eq("id", runId).single();
     if (error) throw error;
     await this.database.from("business_research_runs").update({ status: "RUNNING", started_at: new Date().toISOString() }).eq("id", runId);
+    await this.database.from("workspace_onboarding").update({ status: "DEEP_SCAN_RUNNING", deep_scan_started_at: new Date().toISOString() }).eq("workspace_id", run.workspace_id);
     try {
-      const result = await getBusinessResearchProvider(run.provider as BusinessResearchProviderName).runDeepScan({
+      const request = assertBusinessResearchRequest({
         workspaceId: run.workspace_id,
         brandId: run.brand_id,
         requestedUrl: run.requested_url,
         scanType: "DEEP_SCAN",
-        maxPages: run.pages_requested,
+        pageBudget: run.pages_requested,
+        scanVersion: run.scan_version ?? scanVersion,
+        pageSelectionVersion: run.page_selection_version ?? pageSelectionVersion,
+        idempotencyKey: run.idempotency_key,
       });
-      await this.persist(run, result);
+      const result = await getBusinessResearchProvider(
+        domainProviderFromPersistence(run.provider),
+      ).runDeepScan(request);
+      const persistenceWarnings = await this.persist(run, result);
       await this.database.from("business_research_runs").update({
         status: "COMPLETED",
         canonical_url: result.canonicalUrl,
-        pages_processed: result.pages.length,
-        warning_codes: result.warnings.slice(0, 20),
+        pages_processed: result.pagesProcessed,
+        warning_codes: [...result.warnings, ...persistenceWarnings].slice(0, 20),
         completed_at: new Date().toISOString(),
       }).eq("id", runId);
       await this.database.from("workspace_onboarding").update({ status: "COMPLETE", deep_scan_completed_at: new Date().toISOString() }).eq("workspace_id", run.workspace_id);
@@ -213,12 +274,12 @@ export class BusinessResearchService {
     const sourceRows = result.pages.map((page) => ({
       brand_id: run.brand_id,
       source_type: page.pageType === "product" ? "PRODUCT_PAGE" : "WEBSITE_PAGE",
-      source_url: page.url,
+      source_url: page.finalUrl,
       source_title: page.title,
-      extracted_text: page.text.slice(0, 30_000),
-      content_hash: createHash("sha256").update(`${page.url}\n${page.text}`).digest("hex"),
+      extracted_text: (page.markdown ?? "").slice(0, 30_000),
+      content_hash: createHash("sha256").update(`${page.finalUrl}\n${page.markdown ?? ""}`).digest("hex"),
       fetched_at: now,
-      metadata: { description: page.description, headings: page.headings, provider: result.provider },
+      metadata: { description: page.description ?? null, headings: page.headings, provider: result.provider },
     }));
     if (sourceRows.length) {
       const { error } = await this.database.from("brand_sources").upsert(sourceRows, { onConflict: "brand_id,source_type,content_hash" });
@@ -233,7 +294,17 @@ export class BusinessResearchService {
       { onConflict: "brand_id,source_url" },
     );
     if (sourceError) throw sourceError;
-    const assets = [result.screenshot, ...result.logoCandidates, ...result.imageCandidates].filter(Boolean);
+    const candidates = [
+      result.screenshot,
+      ...result.logoCandidates,
+      ...result.imageCandidates,
+    ].filter((asset): asset is NonNullable<typeof asset> => Boolean(asset));
+    const stored = await storeBusinessResearchAssets({
+      workspaceId: String(run.workspace_id),
+      brandId: String(run.brand_id),
+      candidates,
+    });
+    const assets = stored.assets;
     if (assets.length) {
       const { error: assetError } = await this.database.from("business_research_assets").upsert(
         assets.map((asset) => ({
@@ -244,11 +315,17 @@ export class BusinessResearchService {
           source_url: asset!.sourceUrl,
           candidate_type: asset!.candidateType,
           confidence: asset!.confidence,
-          metadata: { width: asset!.width, height: asset!.height, mimeType: asset!.mimeType },
+          metadata: {
+            width: asset!.width,
+            height: asset!.height,
+            mimeType: asset!.mimeType,
+            remote_url: asset!.remoteUrl,
+          },
         })),
         { onConflict: "research_run_id,candidate_url,candidate_type" },
       );
       if (assetError) throw assetError;
     }
+    return stored.warnings;
   }
 }

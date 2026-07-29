@@ -7,7 +7,11 @@ import { getInternalTestWorkspaceForWorkspace } from "@/lib/internal-testing/acc
 import { BusinessResearchService } from "@/lib/business-research/service";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-const schema = z.object({ url: z.string().min(4).max(2_048), provider: z.enum(["EXISTING_CRAWLER", "FIRECRAWL"]), forceVersion: z.string().max(80).optional() });
+const schema = z.object({
+  url: z.string().min(4).max(2_048),
+  provider: z.enum(["LEGACY_ANALYZER", "FIRECRAWL"]),
+  forceVersion: z.string().max(80).optional(),
+});
 
 export async function POST(request: Request) {
   if (!isFirecrawlAdminBenchmarkEnabled()) return NextResponse.json({ error: "Not found." }, { status: 404 });

@@ -10,7 +10,7 @@ import {
   getInternalTestWorkspaceForWorkspace,
   requireInternalTestWorkspaceAccess,
 } from "@/lib/internal-testing/access";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { resolvePostAuthDestinationForUser } from "@/lib/onboarding/destination";
 
 export async function switchWorkspace(formData: FormData) {
   const user = await requireUser();
@@ -31,19 +31,10 @@ export async function switchWorkspace(formData: FormData) {
   }
 
   await setCurrentWorkspace(workspaceId);
-  const { data: brand, error } = await createSupabaseAdminClient()
-    .from("brands")
-    .select("id,onboarding_status")
-    .eq("workspace_id", workspaceId)
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) throw error;
-  if (brand && brand.onboarding_status !== "COMPLETE")
-    redirect(
-      `/app/onboarding?brandId=${brand.id}&step=${
-        brand.onboarding_status === "DRAFT" ? "analyse" : "review"
-      }`,
-    );
+  const onboardingRoute = await resolvePostAuthDestinationForUser({
+    userId: user.id,
+    internalTestWorkspace: Boolean(testWorkspace),
+  });
+  if (onboardingRoute !== "/app") redirect(onboardingRoute);
   redirect("/app");
 }

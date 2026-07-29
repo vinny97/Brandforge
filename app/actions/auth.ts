@@ -8,6 +8,7 @@ import {
   sendPasswordResetEmail,
   sendSignupConfirmationEmail,
 } from "@/lib/email/resend";
+import { resolvePostAuthDestinationForUser } from "@/lib/onboarding/destination";
 
 export type AuthActionState = {
   error?: string;
@@ -23,9 +24,17 @@ export async function signIn(
   const password = String(formData.get("password") ?? "");
   const nextPath = safeReturnPath(String(formData.get("next") ?? ""));
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
   if (error) return { error: "Email or password is incorrect." };
-  redirect(nextPath);
+  redirect(
+    await resolvePostAuthDestinationForUser({
+      userId: data.user.id,
+      requestedPath: nextPath,
+    }),
+  );
 }
 
 export async function signUp(

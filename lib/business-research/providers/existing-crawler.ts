@@ -2,6 +2,7 @@ import "server-only";
 
 import { SafeHtmlWebsiteAnalyzer } from "@/lib/websites/safe-analyzer";
 import type {
+  BusinessResearchImageCandidate,
   BusinessResearchProvider,
   BusinessResearchProviderCapabilities,
   BusinessResearchRequest,
@@ -11,21 +12,26 @@ import type {
 export class ExistingCrawlerBusinessResearchProvider
   implements BusinessResearchProvider
 {
+  readonly name = "LEGACY_ANALYZER" as const;
+
   getCapabilities(): BusinessResearchProviderCapabilities {
     return {
-      screenshots: false,
+      scrape: true,
+      map: false,
+      screenshot: false,
+      branding: true,
+      links: false,
+      images: true,
       structuredExtraction: false,
-      pageMapping: false,
-      maxFastScanPages: 5,
     };
   }
 
   async runFastScan(request: BusinessResearchRequest) {
-    return this.run(request, Math.min(request.maxPages, 5), 1);
+    return this.run(request, request.pageBudget, 1);
   }
 
   async runDeepScan(request: BusinessResearchRequest) {
-    return this.run(request, Math.min(request.maxPages, 25), 2);
+    return this.run(request, request.pageBudget, 2);
   }
 
   private async run(
@@ -42,21 +48,34 @@ export class ExistingCrawlerBusinessResearchProvider
       url: request.requestedUrl,
     });
     const canonicalUrl = result.pages[0]?.url ?? request.requestedUrl;
+    const startedAt = new Date().toISOString();
+    const pages = result.pages.map((page) => ({
+      requestedUrl: page.url,
+      finalUrl: page.url,
+      title: page.title ?? undefined,
+      description: page.description ?? undefined,
+      markdown: page.bodyText,
+      pageType: page.pageType,
+      headings: page.headings,
+      links: [],
+      images: (Array.isArray(page.metadata.images)
+        ? page.metadata.images.filter((image): image is string => typeof image === "string")
+        : []).map((url) => ({
+        url,
+        sourceUrl: page.url,
+        candidateType: "IMAGE" as const,
+        confidence: "LOW" as const,
+      })) satisfies BusinessResearchImageCandidate[],
+      warnings: [],
+    }));
     return {
-      provider: "EXISTING_CRAWLER",
+      provider: this.name,
+      scanType: request.scanType,
+      requestedUrl: request.requestedUrl,
       canonicalUrl,
-      pages: result.pages.map((page) => ({
-        url: page.url,
-        title: page.title ?? null,
-        description: page.description ?? null,
-        pageType: page.pageType,
-        headings: page.headings,
-        text: page.bodyText,
-        links: [],
-        images: Array.isArray(page.metadata.images)
-          ? page.metadata.images.filter((image): image is string => typeof image === "string")
-          : [],
-      })),
+      pages,
+      pagesRequested: request.pageBudget,
+      pagesProcessed: pages.length,
       screenshot: null,
       logoCandidates: result.logoUrl
         ? [{
@@ -75,7 +94,7 @@ export class ExistingCrawlerBusinessResearchProvider
             candidateType: "IMAGE" as const,
             confidence: "LOW" as const,
           })),
-      ).slice(0, 10),
+      ).slice(0, 10) as BusinessResearchImageCandidate[],
       faviconUrl: null,
       colours: result.prominentColours.slice(0, 8),
       fonts: result.fonts.slice(0, 4),
@@ -91,6 +110,8 @@ export class ExistingCrawlerBusinessResearchProvider
         sourceUrl: canonicalUrl,
       })),
       warnings: result.warnings,
+      startedAt,
+      completedAt: new Date().toISOString(),
     };
   }
 }

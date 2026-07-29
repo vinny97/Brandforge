@@ -1,6 +1,6 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -11,6 +11,7 @@ import {
 } from "@/lib/auth/workspace-access";
 import { isPostRegistrationOnboardingEnabled } from "@/lib/config/features";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { brandProfileInputSchema } from "@/lib/domain/schemas";
 import { WebsiteAnalysisError } from "@/lib/domain/errors";
 import { SafeHtmlWebsiteAnalyzer } from "@/lib/websites/safe-analyzer";
@@ -27,8 +28,7 @@ import {
   oneLineSummary,
 } from "@/lib/websites/profile-heuristics";
 import { validateBusinessDescription } from "@/lib/business-research/synthesis";
-import { BusinessResearchService } from "@/lib/business-research/service";
-import { isFastDeepBusinessScanEnabled } from "@/lib/config/features";
+import { safeOnboardingReturnPath } from "@/lib/onboarding/state";
 
 function slugify(value: string) {
   return (
@@ -157,6 +157,9 @@ export async function createWorkspaceAndBrand(formData: FormData) {
     String(formData.get("workspaceName") ?? "").trim() || businessName;
   const websiteUrl = websiteFromForm(formData.get("websiteUrl"));
   const businessCategory = textFromForm(formData, "businessCategory", 120);
+  const returnTo = safeOnboardingReturnPath(
+    String(formData.get("returnTo") ?? ""),
+  );
   const manualSocialUrls = ["instagramUrl", "facebookUrl", "linkedinUrl", "tiktokUrl", "googleBusinessUrl"]
     .map((key) => websiteFromForm(formData.get(key)))
     .filter(Boolean);
@@ -164,35 +167,33 @@ export async function createWorkspaceAndBrand(formData: FormData) {
     throw new Error("Enter a workspace and business name.");
   const admin = createSupabaseAdminClient();
   const slug = `${slugify(workspaceName)}-${randomUUID().slice(0, 6)}`;
-  const { data: workspace, error: workspaceError } = await admin
-    .from("workspaces")
-    .insert({ name: workspaceName, slug, created_by_user_id: user.id })
-    .select("id")
-    .single();
-  if (workspaceError) throw workspaceError;
-  const { error: memberError } = await admin
-    .from("workspace_members")
-    .insert({ workspace_id: workspace.id, user_id: user.id, role: "OWNER" });
-  if (memberError) throw memberError;
-  const { data: brand, error: brandError } = await admin
-    .from("brands")
-    .insert({
-      workspace_id: workspace.id,
-      name: businessName,
-      website_url: websiteUrl || null,
-      industry: businessCategory || null,
+  const onboardingEnabled = isPostRegistrationOnboardingEnabled();
+  const onboardingKey = createHash("sha256")
+    .update([user.id, businessName.trim().toLowerCase(), websiteUrl].join("|"))
+    .digest("hex");
+  const { data: created, error: createError } = await (
+    await createSupabaseServerClient()
+  )
+    .rpc("create_post_registration_workspace", {
+      p_workspace_name: workspaceName,
+      p_workspace_slug: slug,
+      p_business_name: businessName,
+      p_website_url: websiteUrl || null,
+      p_business_category: businessCategory || null,
+      p_owner_user_id: user.id,
+      p_onboarding_key: onboardingKey,
+      p_create_onboarding: onboardingEnabled,
     })
-    .select("id")
     .single();
-  if (brandError) throw brandError;
-  if (isPostRegistrationOnboardingEnabled()) {
-    const { error: onboardingError } = await admin.from("workspace_onboarding").upsert({
-      workspace_id: workspace.id,
-      brand_id: brand.id,
-      owner_user_id: user.id,
-      status: "BASIC_DETAILS",
-    });
-    if (onboardingError) throw onboardingError;
+  if (createError || !created)
+    throw createError ?? new Error("We could not create that workspace.");
+  const createdWorkspace = created as {
+    workspace_id: string;
+    brand_id: string;
+  };
+  const workspace = { id: createdWorkspace.workspace_id };
+  const brand = { id: createdWorkspace.brand_id };
+  if (onboardingEnabled) {
     if (manualSocialUrls.length) {
       const { error: sourcesError } = await admin.from("business_source_records").upsert(
         manualSocialUrls.map((source_url) => ({
@@ -210,21 +211,19 @@ export async function createWorkspaceAndBrand(formData: FormData) {
     }
   }
   await setCurrentWorkspace(workspace.id);
-  if (isPostRegistrationOnboardingEnabled() && isFastDeepBusinessScanEnabled() && websiteUrl) {
-    const scan = await new BusinessResearchService(admin).startFastScan({
-      workspaceId: workspace.id,
-      brandId: brand.id,
-      userId: user.id,
-      requestedUrl: websiteUrl,
-    });
-    redirect(`/app/onboarding?brandId=${brand.id}&step=scan&runId=${scan.runId}`);
-  }
-  const nextPath = `/app/onboarding?brandId=${brand.id}&step=${websiteUrl ? "analyse" : "review"}`;
+  const nextPath = `/app/onboarding?brandId=${brand.id}&step=${websiteUrl ? "analyse" : "review"}${returnTo !== "/app" ? `&returnTo=${encodeURIComponent(returnTo)}` : ""}`;
   redirect(nextPath);
 }
 
-export async function analyseBrandWebsite(brandId: string) {
+export async function analyseBrandWebsite(brandId: string, formData: FormData) {
   const user = await requireUser();
+  const safeReturnTo = safeOnboardingReturnPath(
+    String(formData.get("returnTo") ?? ""),
+  );
+  const returnToQuery =
+    safeReturnTo === "/app"
+      ? ""
+      : `&returnTo=${encodeURIComponent(safeReturnTo)}`;
   const admin = createSupabaseAdminClient();
   const { data: brand, error } = await admin
     .from("brands")
@@ -238,7 +237,7 @@ export async function analyseBrandWebsite(brandId: string) {
     "EDITOR",
   ]);
   if (!brand.website_url)
-    redirect(`/app/onboarding?brandId=${brandId}&step=review`);
+    redirect(`/app/onboarding?brandId=${brandId}&step=review${returnToQuery}`);
   await admin
     .from("brands")
     .update({ onboarding_status: "ANALYSING" })
@@ -559,13 +558,13 @@ export async function analyseBrandWebsite(brandId: string) {
         ? analysisError.message
         : "We reached the website but could not finish the scan. Please retry.";
     redirect(
-      `/app/onboarding?brandId=${brandId}&step=analyse&analysis=failed&reason=${encodeURIComponent(reason)}`,
+      `/app/onboarding?brandId=${brandId}&step=analyse&analysis=failed&reason=${encodeURIComponent(reason)}${returnToQuery}`,
     );
   }
   redirect(
     `/app/onboarding?brandId=${brandId}&step=review${
       analysisOutcome === "partial" ? "&analysis=partial" : ""
-    }`,
+    }${returnToQuery}`,
   );
 }
 
@@ -651,6 +650,9 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
   const industry = textFromForm(formData, "industry", 120);
   const websiteUrl = websiteFromForm(formData.get("websiteUrl"));
   const shortDescription = textFromForm(formData, "shortDescription", 500);
+  const returnTo = safeOnboardingReturnPath(
+    String(formData.get("returnTo") ?? ""),
+  );
   const offerings = listFromForm(formData.get("offerings")).slice(0, 30).map((name) => name.slice(0, 200));
   const validation = validateBusinessDescription({
     description: shortDescription,
@@ -690,23 +692,9 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     core_completed_at: new Date().toISOString(),
   }).eq("workspace_id", brand.workspace_id);
   if (onboardingError) throw onboardingError;
-  if (isFastDeepBusinessScanEnabled() && websiteUrl) {
-    try {
-      await new BusinessResearchService(admin).startDeepScan({
-        workspaceId: brand.workspace_id,
-        brandId,
-        userId: user.id,
-        requestedUrl: websiteUrl,
-      });
-    } catch (error) {
-      console.warn("Deep business scan could not be queued", {
-        brandId,
-        code: error instanceof Error ? error.name : "BUSINESS_DEEP_SCAN_QUEUE_FAILED",
-      });
-    }
-  }
   revalidatePath("/app");
-  redirect("/app?welcome=ready");
+  const destination = returnTo === "/app" ? "/app?welcome=ready" : returnTo;
+  redirect(destination);
 }
 
 export async function uploadBrandLogo(formData: FormData) {

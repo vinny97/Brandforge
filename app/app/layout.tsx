@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { requireUser } from "@/lib/auth/require-user";
 import {
   getCurrentWorkspace,
@@ -25,6 +26,7 @@ import {
   isQuickCreateProposalEnabled,
   isQuickCreateResultsEnabled,
 } from "@/lib/config/features";
+import { resolvePostAuthDestinationForUser } from "@/lib/onboarding/destination";
 
 export default async function AuthenticatedLayout({
   children,
@@ -40,6 +42,14 @@ export default async function AuthenticatedLayout({
   const currentTestWorkspace = membership
     ? await getInternalTestWorkspaceForWorkspace(membership.workspace_id)
     : null;
+  const requestPath = (await headers()).get("x-brandforge-request-path") ?? "/app";
+  const onboardingDestination = await resolvePostAuthDestinationForUser({
+    userId: user.id,
+    requestedPath: requestPath,
+    internalTestWorkspace: Boolean(currentTestWorkspace),
+  });
+  if (onboardingDestination !== requestPath)
+    redirect(onboardingDestination);
   const quickCreateInternalRollout = Boolean(
     currentTestWorkspace?.status === "ACTIVE" &&
     currentTestWorkspace.billing_mode === "INTERNAL_TEST" &&

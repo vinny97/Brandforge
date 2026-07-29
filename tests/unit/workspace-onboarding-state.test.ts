@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   onboardingAllowsDashboard,
   onboardingRouteFor,
+  resolvePostAuthDestination,
+  safeOnboardingReturnPath,
   type WorkspaceOnboardingRecord,
 } from "@/lib/onboarding/state";
 
@@ -37,6 +39,65 @@ describe("workspace onboarding state", () => {
         onboarding,
       }),
     ).toBeNull();
+  });
+
+  it("preserves a safe direct-route destination until core onboarding completes", () => {
+    expect(
+      onboardingRouteFor({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding,
+        requestedPath: "/app/create?from=welcome",
+      }),
+    ).toBe(
+      "/app/onboarding?brandId=brand-1&returnTo=%2Fapp%2Fcreate%3Ffrom%3Dwelcome",
+    );
+  });
+
+  it("does not create an onboarding redirect loop", () => {
+    expect(
+      onboardingRouteFor({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding,
+        requestedPath: "/app/onboarding?brandId=brand-1",
+      }),
+    ).toBe("/app/onboarding?brandId=brand-1");
+  });
+
+  it("accepts only safe in-app return destinations", () => {
+    expect(safeOnboardingReturnPath("/app/settings/billing?plan=PRO")).toBe(
+      "/app/settings/billing?plan=PRO",
+    );
+    expect(safeOnboardingReturnPath("https://example.com")).toBe("/app");
+    expect(safeOnboardingReturnPath("//example.com")).toBe("/app");
+    expect(safeOnboardingReturnPath("/login")).toBe("/app");
+  });
+
+  it("resolves completed owners to their intended destination", () => {
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: { ...onboarding, status: "CORE_COMPLETE", core_completed_at: "2026-07-29T12:00:00Z" },
+        requestedPath: "/app/settings/billing?plan=PRO",
+      }),
+    ).toBe("/app/settings/billing?plan=PRO");
+  });
+
+  it("keeps normal routes available to active non-owner members", () => {
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "EDITOR",
+        userId: "member-1",
+        onboarding,
+        requestedPath: "/app/create?from=invite",
+      }),
+    ).toBe("/app/create?from=invite");
   });
 
   it("preserves legacy behaviour while the rollout flag is off", () => {

@@ -4,11 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
-import { isPostRegistrationOnboardingEnabled } from "@/lib/config/features";
-import {
-  getWorkspaceOnboarding,
-  onboardingRouteFor,
-} from "@/lib/onboarding/state";
+import { resolvePostAuthDestinationForUser } from "@/lib/onboarding/destination";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getActivePlanForWorkspace } from "@/lib/autopilot/plans";
 import { getActiveCampaignAutopilotForWorkspace } from "@/lib/autopilot/campaign-adapter";
@@ -59,16 +55,11 @@ export default async function AppHome({
     );
   }
 
-  const onboardingRoute = onboardingRouteFor({
-    featureEnabled: isPostRegistrationOnboardingEnabled(),
-    membershipRole: membership.role,
+  const onboardingDestination = await resolvePostAuthDestinationForUser({
     userId: user.id,
-    onboarding: await getWorkspaceOnboarding(
-      createSupabaseAdminClient(),
-      membership.workspace_id,
-    ),
+    requestedPath: "/app",
   });
-  if (onboardingRoute) redirect(onboardingRoute);
+  if (onboardingDestination !== "/app") redirect(onboardingDestination);
 
   const displayName =
     typeof user.user_metadata?.display_name === "string"
