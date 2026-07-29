@@ -24,7 +24,6 @@ import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { templateRegistry } from "@/lib/rendering/renderer";
 import {
   formatInTimeZone,
   toDateTimeLocal,
@@ -57,6 +56,7 @@ export function ProjectInspector({
   projectId,
   current,
   post,
+  templateOptions,
   timezone,
   approvalRequired,
   scheduledNotice,
@@ -64,6 +64,7 @@ export function ProjectInspector({
   projectId: string;
   current: CurrentVersion;
   post: ProjectPost | null;
+  templateOptions: Array<{ key: string; label: string }>;
   timezone: string;
   approvalRequired: boolean;
   scheduledNotice: boolean;
@@ -262,9 +263,9 @@ export function ProjectInspector({
                 className="h-12 w-full rounded-xl border border-[#d9d7d0] bg-white px-4"
                 defaultValue={current.templateKey}
               >
-                {Object.entries(templateRegistry).map(([key, value]) => (
-                  <option key={key} value={key}>
-                    {value.label}
+                {templateOptions.map((template) => (
+                  <option key={template.key} value={template.key}>
+                    {template.label}
                   </option>
                 ))}
               </select>

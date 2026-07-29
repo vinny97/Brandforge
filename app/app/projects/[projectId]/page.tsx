@@ -185,6 +185,9 @@ export default async function ProjectPage({
                 }
               : null
           }
+          templateOptions={Object.entries(templateRegistry).map(
+            ([key, template]) => ({ key, label: template.label }),
+          )}
           timezone={timezone}
           approvalRequired={settings?.approval_required !== false}
           scheduledNotice={pageState.post === "scheduled"}

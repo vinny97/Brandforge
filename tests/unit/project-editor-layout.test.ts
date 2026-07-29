@@ -27,6 +27,8 @@ describe("project editor workspace", () => {
     expect(inspector).toContain('label: "Publish"');
     expect(inspector).toContain("Regenerate options");
     expect(inspector).toContain("Save as new version");
+    expect(inspector).toContain("templateOptions");
+    expect(inspector).not.toContain('from "@/lib/rendering/renderer"');
   });
 
   it("contains inspector scrolling on desktop while preserving a usable mobile flow", () => {
