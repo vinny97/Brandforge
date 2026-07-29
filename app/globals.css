@@ -14,6 +14,72 @@
   --surface-subtle: #f3f1eb;
 }
 
+/* Project editor: retain the creative while editing, with a self-contained inspector. */
+.project-editor-workspace {
+  display: grid;
+  align-items: start;
+  gap: 1.5rem;
+}
+
+.project-editor-canvas {
+  min-width: 0;
+}
+
+.project-editor-preview {
+  display: grid;
+  min-height: min(720px, calc(100dvh - 14rem));
+  place-items: center;
+}
+
+.project-inspector {
+  min-width: 0;
+}
+
+.project-inspector-scroll {
+  max-height: none;
+}
+
+@media (min-width: 1280px) {
+  .project-editor-workspace {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
+    min-height: calc(100dvh - 13rem);
+  }
+
+  .project-editor-canvas {
+    position: sticky;
+    top: 1.5rem;
+    min-height: calc(100dvh - 13rem);
+  }
+
+  .project-editor-preview {
+    height: calc(100dvh - 17rem);
+    min-height: unset;
+  }
+
+  .project-inspector {
+    position: sticky;
+    top: 1.5rem;
+    display: flex;
+    max-height: calc(100dvh - 3rem);
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .project-inspector-scroll {
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .project-inspector-save {
+    position: sticky;
+    bottom: 0;
+    padding-top: 1rem;
+    background: linear-gradient(to bottom, transparent, white 1.25rem);
+  }
+}
+
 .dashboard-shell {
   background:
     radial-gradient(
@@ -2155,8 +2221,7 @@ select {
 
 .bf-autopilot-reel {
   overflow: hidden;
-  background:
-    radial-gradient(circle at 82% 16%, rgba(255, 92, 53, 0.16), transparent 24rem),
+  background: radial-gradient(circle at 82% 16%, rgba(255, 92, 53, 0.16), transparent 24rem),
     #171816;
   color: #f7f5ef;
   padding: clamp(5rem, 9vw, 8rem) 0;
