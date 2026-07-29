@@ -10,6 +10,26 @@ export function isPostRegistrationOnboardingEnabled() {
   return process.env.FEATURE_POST_REGISTRATION_ONBOARDING === "true";
 }
 
+export function isFirecrawlBusinessScanEnabled() {
+  return process.env.FEATURE_FIRECRAWL_BUSINESS_SCAN === "true";
+}
+
+export function isFastDeepBusinessScanEnabled() {
+  return process.env.FEATURE_FAST_DEEP_BUSINESS_SCAN === "true";
+}
+
+export function isOnboardingVisualScanEnabled() {
+  return process.env.FEATURE_ONBOARDING_VISUAL_SCAN === "true";
+}
+
+export function isOnboardingSourceConfirmationEnabled() {
+  return process.env.FEATURE_ONBOARDING_SOURCE_CONFIRMATION === "true";
+}
+
+export function isFirecrawlAdminBenchmarkEnabled() {
+  return process.env.FEATURE_FIRECRAWL_ADMIN_BENCHMARK === "true";
+}
+
 export function isContextHubEnabled() {
   return process.env.FEATURE_CONTEXT_HUB === "true";
 }

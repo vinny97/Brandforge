@@ -117,6 +117,10 @@ const serverEnvironmentSchema = z.object({
     .positive()
     .default(5_000_000),
   WEBSITE_MAX_REDIRECTS: z.coerce.number().int().min(0).max(10).default(5),
+  FIRECRAWL_API_KEY: z.string().min(10).optional(),
+  BUSINESS_RESEARCH_PROVIDER: z
+    .enum(["existing_crawler", "firecrawl"])
+    .default("existing_crawler"),
   OPEN_METEO_API_KEY: z.string().min(2).optional(),
   OPEN_METEO_BASE_URL: z.string().url().default("https://api.open-meteo.com"),
   OPEN_METEO_GEOCODING_BASE_URL: z
@@ -137,6 +141,15 @@ const serverEnvironmentSchema = z.object({
   FEATURE_BRAND_KNOWLEDGE_V2: z.enum(["true", "false"]).default("false"),
   FEATURE_WEBSITE_INTELLIGENCE_V1: z.enum(["true", "false"]).default("false"),
   FEATURE_POST_REGISTRATION_ONBOARDING: z
+    .enum(["true", "false"])
+    .default("false"),
+  FEATURE_FIRECRAWL_BUSINESS_SCAN: z.enum(["true", "false"]).default("false"),
+  FEATURE_FAST_DEEP_BUSINESS_SCAN: z.enum(["true", "false"]).default("false"),
+  FEATURE_ONBOARDING_VISUAL_SCAN: z.enum(["true", "false"]).default("false"),
+  FEATURE_ONBOARDING_SOURCE_CONFIRMATION: z
+    .enum(["true", "false"])
+    .default("false"),
+  FEATURE_FIRECRAWL_ADMIN_BENCHMARK: z
     .enum(["true", "false"])
     .default("false"),
   FEATURE_CONTEXT_HUB: z.enum(["true", "false"]).default("false"),
