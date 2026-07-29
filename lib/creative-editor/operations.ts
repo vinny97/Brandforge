@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   editableCreativeDocumentSchema,
   editableCreativeLayerSchema,
+  resolvedCreativeLayoutSchema,
   type AssetValidationRecord,
   type EditableCreativeDocumentV1,
   type EditableCreativeLayerV1,
@@ -190,6 +191,15 @@ export const creativeEditOperationSchema = z.discriminatedUnion("type", [
       requestedValue: editableCreativeLayerSchema,
     })
     .strict(),
+  z
+    .object({
+      ...operationBase,
+      source: z.literal("SYSTEM"),
+      type: z.literal("RESTORE_DOCUMENT"),
+      previousValue: resolvedCreativeLayoutSchema,
+      requestedValue: resolvedCreativeLayoutSchema,
+    })
+    .strict(),
 ]);
 
 export type CreativeEditOperation = z.infer<typeof creativeEditOperationSchema>;
@@ -352,6 +362,29 @@ export function applyCreativeEditOperation(
 ) {
   const operation = creativeEditOperationSchema.parse(rawOperation);
   const document = structuredClone(editableCreativeDocumentSchema.parse(input));
+  if (operation.type === "RESTORE_DOCUMENT") {
+    const current = {
+      schemaVersion: document.schemaVersion,
+      template: document.template,
+      format: document.format,
+      brandTokens: document.brandTokens,
+      layers: document.layers,
+      policy: document.policy,
+      sourceAssetIds: document.sourceAssetIds,
+    };
+    if (!same(operation.previousValue, current))
+      throw new CreativeEditError(
+        "EDIT_PRECONDITION_FAILED",
+        "The design changed before this version could be restored.",
+      );
+    Object.assign(
+      document,
+      structuredClone(
+        resolvedCreativeLayoutSchema.parse(operation.requestedValue),
+      ),
+    );
+    return editableCreativeDocumentSchema.parse(document);
+  }
   const layer = requireEditableLayer(document, operation);
 
   switch (operation.type) {

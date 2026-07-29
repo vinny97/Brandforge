@@ -153,6 +153,8 @@ export type FabricAdapterResult = {
 export type ReadonlyCreativeEditorPayload = {
   workspaceId: string;
   autosave: boolean;
+  saveEnabled: boolean;
+  versionHistoryEnabled: boolean;
   project: {
     id: string;
     title: string;
@@ -165,6 +167,17 @@ export type ReadonlyCreativeEditorPayload = {
     saved: EditableCreativeDocumentV1;
   };
   operationHistory: CreativeEditBatch[];
+  versionHistory: Array<{
+    id: string;
+    versionNumber: number;
+    createdAt: string;
+    actorLabel: string;
+    summary: string;
+    source: string;
+    qaStatus: "PASSED" | "FAILED" | "NOT_RECORDED";
+    thumbnailUrl: string | null;
+    current: boolean;
+  }>;
   assetPreviews: Record<string, FabricAssetPreview>;
   assetOptions: EditorAssetOption[];
 };

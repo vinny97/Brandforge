@@ -30,6 +30,10 @@ export function EditorToolbar({
   canRedo,
   onUndo,
   onRedo,
+  saveEnabled,
+  canSave,
+  saveBusy,
+  onSave,
 }: {
   projectId: string;
   title: string;
@@ -42,17 +46,15 @@ export function EditorToolbar({
   directManipulation: boolean;
   dirty: boolean;
   autosave?: boolean;
-  saveState?:
-    | "SAVED"
-    | "DIRTY"
-    | "SAVING"
-    | "OFFLINE"
-    | "FAILED"
-    | "CONFLICT";
+  saveState?: "SAVED" | "DIRTY" | "SAVING" | "OFFLINE" | "FAILED" | "CONFLICT";
   canUndo?: boolean;
   canRedo?: boolean;
   onUndo?: () => void;
   onRedo?: () => void;
+  saveEnabled?: boolean;
+  canSave?: boolean;
+  saveBusy?: boolean;
+  onSave?: () => void;
 }) {
   const statusText =
     saveState === "SAVING"
@@ -174,8 +176,13 @@ export function EditorToolbar({
       >
         <GitCompareArrows size={16} /> Compare
       </Button>
-      <Button type="button" size="sm" disabled>
-        Save
+      <Button
+        type="button"
+        size="sm"
+        disabled={!saveEnabled || !canSave || saveBusy}
+        onClick={onSave}
+      >
+        {saveBusy ? "Rendering…" : "Save changes"}
       </Button>
     </header>
   );

@@ -15,6 +15,7 @@ import { EditorFallback } from "@/components/creative-editor/editor-fallback";
 import { EditorMediaTray } from "@/components/creative-editor/editor-media-tray";
 import { EditorSidebar } from "@/components/creative-editor/editor-sidebar";
 import { EditorToolbar } from "@/components/creative-editor/editor-toolbar";
+import { EditorVersionHistory } from "@/components/creative-editor/editor-version-history";
 import { LayerPanel } from "@/components/creative-editor/layer-panel";
 import { MobileEditorTabs } from "@/components/creative-editor/mobile-editor-tabs";
 import type { EditableCreativeLayerV1 } from "@/lib/creative-editor/contracts";
@@ -169,7 +170,7 @@ describe("E2 read-only editor components", () => {
     expect(
       screen.getByRole("button", { name: "Fit canvas to view" }),
     ).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Compare/ })).toBeDisabled();
     expect(
       screen.getByRole("link", { name: "Back to project" }),
@@ -249,7 +250,9 @@ describe("E3 direct editor controls", () => {
       target: { value: "A better headline" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Apply text" }));
-    await waitFor(() => expect(onText).toHaveBeenCalledWith("A better headline"));
+    await waitFor(() =>
+      expect(onText).toHaveBeenCalledWith("A better headline"),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Lock" }));
     expect(onLock).toHaveBeenCalledWith(true);
@@ -324,5 +327,66 @@ describe("E4 editor reliability controls", () => {
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(onUndo).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "Redo" })).toBeDisabled();
+  });
+});
+
+describe("E5 immutable version controls", () => {
+  it("enables an explicit save only when the working draft is ready", () => {
+    const onSave = vi.fn();
+    render(
+      <EditorToolbar
+        projectId={IDS.project}
+        title="Ready draft"
+        versionNumber={3}
+        zoom={1}
+        directManipulation
+        dirty
+        autosave
+        saveState="SAVED"
+        saveEnabled
+        canSave
+        saveBusy={false}
+        onSave={onSave}
+        onZoomOut={vi.fn()}
+        onZoomIn={vi.fn()}
+        onFit={vi.fn()}
+        onReset={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSave).toHaveBeenCalledOnce();
+  });
+
+  it("shows immutable history metadata and keeps selection explicit", () => {
+    const onUse = vi.fn();
+    const onRestore = vi.fn();
+    render(
+      <EditorVersionHistory
+        versions={[
+          {
+            id: "30000000-0000-4000-8000-000000000020",
+            versionNumber: 4,
+            createdAt: "2026-07-29T12:00:00.000Z",
+            actorLabel: "You",
+            summary: "Edited 2 changes: Move headline, Change colour",
+            source: "Editor",
+            qaStatus: "PASSED",
+            thumbnailUrl: null,
+            current: false,
+          },
+        ]}
+        busyVersionId={null}
+        onUse={onUse}
+        onRestore={onRestore}
+      />,
+    );
+    expect(screen.getByText("Version 4")).toBeVisible();
+    expect(screen.getByText(/Editor · You/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Use this version" }));
+    expect(onUse).toHaveBeenCalledWith("30000000-0000-4000-8000-000000000020");
+    fireEvent.click(screen.getByRole("button", { name: "Make current draft" }));
+    expect(onRestore).toHaveBeenCalledWith(
+      "30000000-0000-4000-8000-000000000020",
+    );
   });
 });

@@ -37,6 +37,7 @@ import {
   serializeCreativeEditorRecovery,
   type CreativeEditorRecovery,
 } from "@/lib/creative-editor/recovery";
+import { Button } from "@/components/ui/button";
 
 import {
   CreativeCanvas,
@@ -45,6 +46,7 @@ import {
 } from "./creative-canvas";
 import { EditorSidebar } from "./editor-sidebar";
 import { EditorToolbar } from "./editor-toolbar";
+import { EditorVersionHistory } from "./editor-version-history";
 import { LayerPanel } from "./layer-panel";
 import { MobileEditorTabs, type MobileEditorTab } from "./mobile-editor-tabs";
 
@@ -77,8 +79,21 @@ function operationSummary(operation: CreativeEditOperation) {
     UNLOCK_LAYER: "Unlock layer",
     RESET_LAYER: "Reset layer",
     RESTORE_LAYER: "Restore layer",
+    RESTORE_DOCUMENT: "Restore saved version",
   };
   return names[operation.type];
+}
+
+function visualDocument(document: EditableCreativeDocumentV1) {
+  return {
+    schemaVersion: document.schemaVersion,
+    template: document.template,
+    format: document.format,
+    brandTokens: document.brandTokens,
+    layers: document.layers,
+    policy: document.policy,
+    sourceAssetIds: document.sourceAssetIds,
+  };
 }
 
 export function CreativeEditorShell({
@@ -108,6 +123,18 @@ export function CreativeEditorShell({
     rebuildCreativeEditorHistory(payload.operationHistory),
   );
   const [recovery, setRecovery] = useState<CreativeEditorRecovery | null>(null);
+  const [versionDirty, setVersionDirty] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [savedResetDocument, setSavedResetDocument] = useState(
+    payload.resetDocuments.saved,
+  );
+  const [versionHistory, setVersionHistory] = useState(payload.versionHistory);
+  const [busyVersionId, setBusyVersionId] = useState<string | null>(null);
+  const [savedVersion, setSavedVersion] = useState<{
+    id: string;
+    versionNumber: number;
+    previewUrl: string | null;
+  } | null>(null);
   const directManipulation =
     eligibility.capabilities.moveLayers ||
     eligibility.capabilities.editText ||
@@ -133,10 +160,13 @@ export function CreativeEditorShell({
   }, []);
 
   const replacePendingBatches = useCallback(
-    (next: CreativeEditBatch[] | ((current: CreativeEditBatch[]) => CreativeEditBatch[])) => {
+    (
+      next:
+        | CreativeEditBatch[]
+        | ((current: CreativeEditBatch[]) => CreativeEditBatch[]),
+    ) => {
       setPendingBatches((current) => {
-        const resolved =
-          typeof next === "function" ? next(current) : next;
+        const resolved = typeof next === "function" ? next(current) : next;
         pendingBatchesRef.current = resolved;
         return resolved;
       });
@@ -153,6 +183,7 @@ export function CreativeEditorShell({
       documentRef.current = nextDocument;
       setWorkingDocument(nextDocument);
       setDirty(true);
+      setVersionDirty(true);
       setError(null);
       if (nextHistory) setHistory(nextHistory);
       else setHistory((current) => recordCreativeEditBatch(current, batch));
@@ -172,15 +203,11 @@ export function CreativeEditorShell({
     (
       operation: CreativeEditOperation,
       context: CreativeEditContext = {},
-      batchSource: "DIRECT" | "RESET_LAYER" = "DIRECT",
+      batchSource: "DIRECT" | "RESET_LAYER" | "RESET_DOCUMENT" = "DIRECT",
     ) => {
       try {
         const before = documentRef.current;
-        const next = applyCreativeEditOperation(
-          before,
-          operation,
-          context,
-        );
+        const next = applyCreativeEditOperation(before, operation, context);
         const batch = createCreativeEditBatch({
           id: operationId(),
           source: batchSource,
@@ -524,7 +551,7 @@ export function CreativeEditorShell({
     const resetDocument =
       source === "GENERATED_DOCUMENT"
         ? payload.resetDocuments.generated
-        : payload.resetDocuments.saved;
+        : savedResetDocument;
     applyOperation(
       {
         type: "RESET_LAYER",
@@ -552,7 +579,7 @@ export function CreativeEditorShell({
     const resetDocument =
       source === "GENERATED_DOCUMENT"
         ? payload.resetDocuments.generated
-        : payload.resetDocuments.saved;
+        : savedResetDocument;
     const before = documentRef.current;
     const operations: CreativeEditOperation[] = before.layers.flatMap(
       (layer) => {
@@ -722,8 +749,7 @@ export function CreativeEditorShell({
       });
       setError(null);
     } catch (saveError) {
-      const offline =
-        typeof navigator !== "undefined" && !navigator.onLine;
+      const offline = typeof navigator !== "undefined" && !navigator.onLine;
       setSaveState(offline ? "OFFLINE" : "FAILED");
       setError(
         offline
@@ -735,11 +761,7 @@ export function CreativeEditorShell({
     } finally {
       saveInFlightRef.current = false;
     }
-  }, [
-    payload.autosave,
-    payload.project.id,
-    replacePendingBatches,
-  ]);
+  }, [payload.autosave, payload.project.id, replacePendingBatches]);
 
   useEffect(() => {
     if (
@@ -774,12 +796,7 @@ export function CreativeEditorShell({
         savedAt: new Date().toISOString(),
       }),
     );
-  }, [
-    payload.autosave,
-    payload.document.id,
-    pendingBatches,
-    workingDocument,
-  ]);
+  }, [payload.autosave, payload.document.id, pendingBatches, workingDocument]);
 
   useEffect(() => {
     if (!payload.autosave) return;
@@ -849,30 +866,201 @@ export function CreativeEditorShell({
     setRecovery(null);
   }
 
+  async function saveChanges() {
+    if (
+      !payload.saveEnabled ||
+      !versionDirty ||
+      pendingBatchesRef.current.length ||
+      saveInFlightRef.current
+    )
+      return;
+    setSaveBusy(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/creative-editor/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: payload.project.id,
+          documentId: documentRef.current.id,
+          expectedRevision: revisionRef.current,
+        }),
+      });
+      const result = (await response.json()) as {
+        creativeVersionId?: string;
+        versionNumber?: number;
+        previewUrl?: string | null;
+        workingDocument?: EditableCreativeDocumentV1;
+        message?: string;
+      };
+      if (
+        !response.ok ||
+        !result.creativeVersionId ||
+        result.versionNumber === undefined
+      )
+        throw new Error(
+          result.message ??
+            (response.status === 202
+              ? "This design is already being saved."
+              : "The final design could not be rendered."),
+        );
+      if (result.workingDocument) {
+        const next = editableCreativeDocumentSchema.parse(
+          result.workingDocument,
+        );
+        documentRef.current = next;
+        revisionRef.current = next.revision;
+        setWorkingDocument(next);
+        setSavedResetDocument(next);
+      }
+      setVersionDirty(false);
+      setSavedVersion({
+        id: result.creativeVersionId,
+        versionNumber: result.versionNumber,
+        previewUrl: result.previewUrl ?? null,
+      });
+      setVersionHistory((current) => [
+        {
+          id: result.creativeVersionId!,
+          versionNumber: result.versionNumber!,
+          createdAt: new Date().toISOString(),
+          actorLabel: "You",
+          summary: "Saved editor changes",
+          source: "Editor",
+          qaStatus: "PASSED",
+          thumbnailUrl: result.previewUrl ?? null,
+          current: false,
+        },
+        ...current.filter((version) => version.id !== result.creativeVersionId),
+      ]);
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : "The final design could not be rendered.",
+      );
+    } finally {
+      setSaveBusy(false);
+    }
+  }
+
+  async function selectSavedVersion(versionId: string) {
+    setBusyVersionId(versionId);
+    setError(null);
+    try {
+      const response = await fetch("/api/creative-editor/versions/select", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: payload.project.id,
+          versionId,
+          action: "MAKE_CURRENT",
+        }),
+      });
+      const result = (await response.json()) as { message?: string };
+      if (!response.ok)
+        throw new Error(
+          result.message ?? "This version could not be selected.",
+        );
+      setVersionHistory((current) =>
+        current.map((version) => ({
+          ...version,
+          current: version.id === versionId,
+        })),
+      );
+      setSavedVersion((current) =>
+        current?.id === versionId ? null : current,
+      );
+    } catch (versionError) {
+      setError(
+        versionError instanceof Error
+          ? versionError.message
+          : "This version could not be selected.",
+      );
+    } finally {
+      setBusyVersionId(null);
+    }
+  }
+
+  async function restoreVersion(versionId: string) {
+    setBusyVersionId(versionId);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/creative-editor/versions/${versionId}/document`,
+      );
+      const result = (await response.json()) as {
+        document?: EditableCreativeDocumentV1;
+        assetPreviews?: typeof assetPreviews;
+        error?: string;
+      };
+      if (!response.ok || !result.document)
+        throw new Error("This saved version could not be restored.");
+      const source = editableCreativeDocumentSchema.parse(result.document);
+      const current = documentRef.current;
+      const applied = applyOperation(
+        {
+          type: "RESTORE_DOCUMENT",
+          layerId: current.id,
+          previousValue: visualDocument(current),
+          requestedValue: visualDocument(source),
+          source: "SYSTEM",
+          clientOperationId: operationId(),
+        },
+        {},
+        "RESET_DOCUMENT",
+      );
+      if (!applied) return;
+      setAssetPreviews((previews) => ({
+        ...previews,
+        ...(result.assetPreviews ?? {}),
+      }));
+      setSavedVersion(null);
+    } catch (versionError) {
+      setError(
+        versionError instanceof Error
+          ? versionError.message
+          : "This saved version could not be restored.",
+      );
+    } finally {
+      setBusyVersionId(null);
+    }
+  }
+
   const sidebar = (
-    <EditorSidebar
-      key={`${selectedLayer?.id ?? "none"}:${selectedLayer?.type === "TEXT" ? selectedLayer.text.value : ""}`}
-      document={workingDocument}
-      layer={selectedLayer}
-      directManipulation={directManipulation}
-      editingLayerId={editingLayerId}
-      assets={assetOptions}
-      projectId={payload.project.id}
-      onMove={move}
-      onResize={resize}
-      onRotate={rotate}
-      onText={updateText}
-      onFont={updateFont}
-      onColour={updateColour}
-      onReplaceImage={replaceImage}
-      onCrop={updateCrop}
-      onVisibility={updateVisibility}
-      onLock={updateLock}
-      onOrder={updateOrder}
-      onResetLayer={resetLayer}
-      onResetDesign={resetDesign}
-      onAssetUploaded={addUploadedAsset}
-    />
+    <div className="space-y-4">
+      <EditorSidebar
+        key={`${selectedLayer?.id ?? "none"}:${selectedLayer?.type === "TEXT" ? selectedLayer.text.value : ""}`}
+        document={workingDocument}
+        layer={selectedLayer}
+        directManipulation={directManipulation}
+        editingLayerId={editingLayerId}
+        assets={assetOptions}
+        projectId={payload.project.id}
+        onMove={move}
+        onResize={resize}
+        onRotate={rotate}
+        onText={updateText}
+        onFont={updateFont}
+        onColour={updateColour}
+        onReplaceImage={replaceImage}
+        onCrop={updateCrop}
+        onVisibility={updateVisibility}
+        onLock={updateLock}
+        onOrder={updateOrder}
+        onResetLayer={resetLayer}
+        onResetDesign={resetDesign}
+        onAssetUploaded={addUploadedAsset}
+      />
+      {payload.versionHistoryEnabled ? (
+        <EditorVersionHistory
+          versions={versionHistory}
+          busyVersionId={busyVersionId}
+          onUse={(versionId) => void selectSavedVersion(versionId)}
+          onRestore={(versionId) => void restoreVersion(versionId)}
+        />
+      ) : null}
+    </div>
   );
 
   return (
@@ -890,6 +1078,12 @@ export function CreativeEditorShell({
         canRedo={history.cursor < history.entries.length}
         onUndo={undo}
         onRedo={redo}
+        saveEnabled={payload.saveEnabled}
+        canSave={
+          versionDirty && saveState === "SAVED" && pendingBatches.length === 0
+        }
+        saveBusy={saveBusy}
+        onSave={() => void saveChanges()}
         onZoomOut={() => canvasRef.current?.zoomOut()}
         onZoomIn={() => canvasRef.current?.zoomIn()}
         onFit={() => canvasRef.current?.fit()}
@@ -946,6 +1140,44 @@ export function CreativeEditorShell({
                   Discard recovery
                 </button>
               </div>
+            </div>
+          ) : null}
+          {savedVersion ? (
+            <div
+              role="status"
+              className="absolute bottom-4 left-1/2 z-20 flex w-[min(92%,560px)] -translate-x-1/2 items-center gap-3 rounded-xl border border-[#b9d9be] bg-[#f1faf2] p-3 text-sm text-[#245e31] shadow-xl"
+            >
+              {savedVersion.previewUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={savedVersion.previewUrl}
+                  alt=""
+                  className="size-14 rounded-lg object-cover"
+                />
+              ) : null}
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">
+                  Version {savedVersion.versionNumber} is ready
+                </p>
+                <p className="text-xs">
+                  Your original remains unchanged until you choose this version.
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                disabled={busyVersionId === savedVersion.id}
+                onClick={() => void selectSavedVersion(savedVersion.id)}
+              >
+                Use this version
+              </Button>
+              <button
+                type="button"
+                className="min-h-10 px-2 text-xs font-semibold"
+                onClick={() => setSavedVersion(null)}
+              >
+                Dismiss
+              </button>
             </div>
           ) : null}
           {error ? (

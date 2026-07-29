@@ -4,6 +4,8 @@ import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import {
   isCreativeEditorAutosaveEnabled,
   isCreativeEditorDirectManipulationEnabled,
+  isCreativeEditorSaveEnabled,
+  isCreativeEditorVersionHistoryEnabled,
 } from "@/lib/config/features";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
@@ -154,6 +156,8 @@ export async function loadCreativeEditor(input: {
 
   const directManipulation = isCreativeEditorDirectManipulationEnabled();
   const autosave = directManipulation && isCreativeEditorAutosaveEnabled();
+  const saveEnabled = autosave && isCreativeEditorSaveEnabled();
+  const versionHistoryEnabled = isCreativeEditorVersionHistoryEnabled();
   const document = autosave
     ? await loadOrCreateWorkingDocument({
         savedDocument,
@@ -270,12 +274,113 @@ export async function loadCreativeEditor(input: {
   const operationHistory = autosave
     ? await loadCreativeEditHistory(document.id)
     : [];
+  let versionHistory: ReadonlyCreativeEditorPayload["versionHistory"] = [];
+  if (versionHistoryEnabled) {
+    const { data: historyVersions, error: historyError } = await database
+      .from("creative_versions")
+      .select(
+        "id,version_number,change_type,created_at,created_by_user_id,final_asset_id,generation_metadata",
+      )
+      .eq("project_id", project.id)
+      .order("version_number", { ascending: false })
+      .limit(30);
+    if (historyError) throw historyError;
+    const versionIds = (historyVersions ?? []).map((item) => item.id);
+    const finalAssetIds = (historyVersions ?? []).flatMap((item) =>
+      item.final_asset_id ? [item.final_asset_id] : [],
+    );
+    const [qaResult, templateQaResult, finalAssetsResult] = await Promise.all([
+      versionIds.length
+        ? database
+            .from("creative_qa_results")
+            .select("creative_version_id,passed")
+            .in("creative_version_id", versionIds)
+            .eq("category", "TECHNICAL_RENDER")
+        : Promise.resolve({ data: [], error: null }),
+      versionIds.length
+        ? database
+            .from("template_render_qa_results")
+            .select("creative_version_id,passed")
+            .in("creative_version_id", versionIds)
+        : Promise.resolve({ data: [], error: null }),
+      finalAssetIds.length
+        ? database
+            .from("assets")
+            .select("id,storage_path")
+            .in("id", finalAssetIds)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (qaResult.error) throw qaResult.error;
+    if (templateQaResult.error) throw templateQaResult.error;
+    if (finalAssetsResult.error) throw finalAssetsResult.error;
+    const qaByVersion = new Map<string, boolean>();
+    for (const qa of templateQaResult.data ?? [])
+      if (qa.creative_version_id)
+        qaByVersion.set(
+          qa.creative_version_id,
+          (qaByVersion.get(qa.creative_version_id) ?? false) || qa.passed,
+        );
+    for (const qa of qaResult.data ?? [])
+      qaByVersion.set(
+        qa.creative_version_id,
+        (qaByVersion.get(qa.creative_version_id) ?? false) || qa.passed,
+      );
+    const pathByAsset = new Map(
+      (finalAssetsResult.data ?? []).map((asset) => [
+        asset.id,
+        asset.storage_path,
+      ]),
+    );
+    versionHistory = await Promise.all(
+      (historyVersions ?? []).map(async (item) => {
+        const metadata =
+          item.generation_metadata &&
+          typeof item.generation_metadata === "object"
+            ? (item.generation_metadata as Record<string, unknown>)
+            : {};
+        const editorSave =
+          metadata.editorSave && typeof metadata.editorSave === "object"
+            ? (metadata.editorSave as Record<string, unknown>)
+            : {};
+        const qa = qaByVersion.get(item.id);
+        const storagePath = item.final_asset_id
+          ? pathByAsset.get(item.final_asset_id)
+          : null;
+        return {
+          id: item.id,
+          versionNumber: item.version_number,
+          createdAt: item.created_at,
+          actorLabel:
+            item.created_by_user_id === input.userId ? "You" : "Team member",
+          summary:
+            typeof editorSave.operationSummary === "string"
+              ? editorSave.operationSummary
+              : item.change_type.replaceAll("_", " ").toLowerCase(),
+          source:
+            item.change_type === "EDITOR_EDIT"
+              ? "Editor"
+              : item.change_type.replaceAll("_", " "),
+          qaStatus:
+            qa === undefined ? "NOT_RECORDED" : qa ? "PASSED" : "FAILED",
+          thumbnailUrl: storagePath
+            ? await storage.createSignedUrl({
+                path: storagePath,
+                expiresIn: 900,
+              })
+            : null,
+          current: project.current_version_id === item.id,
+        } satisfies ReadonlyCreativeEditorPayload["versionHistory"][number];
+      }),
+    );
+  }
   return {
     available: true,
     eligibility: { ...eligibility, eligible: true },
     payload: {
       workspaceId: project.workspace_id,
       autosave,
+      saveEnabled,
+      versionHistoryEnabled,
       project: {
         id: project.id,
         title: project.title,
@@ -288,6 +393,7 @@ export async function loadCreativeEditor(input: {
         saved: savedDocument,
       },
       operationHistory,
+      versionHistory,
       assetPreviews: Object.fromEntries(previews),
       assetOptions: directManipulation
         ? safeAssets.map((asset) => ({
