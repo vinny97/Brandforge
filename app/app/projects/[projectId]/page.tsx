@@ -1,11 +1,11 @@
 /* eslint-disable @next/next/no-img-element */
 import { notFound } from "next/navigation";
-import { Clapperboard, Download, RotateCcw } from "lucide-react";
+import { Clapperboard, Download, RefreshCw, RotateCcw } from "lucide-react";
 import { requireUser } from "@/lib/auth/require-user";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
-import { restoreCreative } from "@/app/actions/creatives";
+import { regenerateCreative, restoreCreative } from "@/app/actions/creatives";
 import { requestAiVideo } from "@/app/actions/ai-video";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -102,10 +102,24 @@ export default async function ProjectPage({
             : "We’re preparing your creative."}
         </h1>
         {generationJob?.status === "FAILED" || project.status === "FAILED" ? (
-          <p className="mt-4 max-w-2xl rounded-xl bg-[#fff1ed] p-4 text-sm leading-6 text-[#96351f]">
-            {generationJob?.user_error_message ||
-              "Image generation failed. Retry the visual from this project once the image provider is available."}
-          </p>
+          <div className="mt-4 max-w-2xl rounded-xl bg-[#fff1ed] p-4 text-sm leading-6 text-[#96351f]">
+            <p>
+              {generationJob?.user_error_message ||
+                "BrandForge could not validate this design. Retry the visual."}
+            </p>
+            <form
+              className="mt-4"
+              action={regenerateCreative.bind(
+                null,
+                project.id,
+                "REGENERATE_VISUAL",
+              )}
+            >
+              <Button type="submit" size="sm" variant="outline">
+                <RefreshCw size={15} /> Retry visual
+              </Button>
+            </form>
+          </div>
         ) : (
           <ol
             className="mt-6 grid gap-3 text-sm text-[#6c6962]"

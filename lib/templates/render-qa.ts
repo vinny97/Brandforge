@@ -18,6 +18,7 @@ export const TEMPLATE_RENDER_QA_CODES = [
   "ASSET_CROSS_TENANT",
   "ASSET_NOT_APPROVED",
   "ASSET_DO_NOT_USE",
+  "ASSET_NEEDS_REVIEW",
   "ASSET_UNSUITABLE",
   "FONT_NOT_ALLOWED",
   "MISSING_REQUIRED_LOGO",
@@ -37,6 +38,16 @@ export type TemplateRenderQaResult = {
   issues: TemplateRenderQaIssue[];
   renderMetadata: TemplateRenderMetadata;
 };
+
+export class TemplateRenderQaError extends Error {
+  readonly result: TemplateRenderQaResult;
+
+  constructor(result: TemplateRenderQaResult) {
+    super(templateRenderQaUserMessage(result));
+    this.name = "TemplateRenderQaError";
+    this.result = result;
+  }
+}
 
 export type TemplateRenderQaInput = {
   rendered: TemplateRenderV2Result;
@@ -79,7 +90,9 @@ function validateAssets(input: TemplateRenderQaInput): TemplateRenderQaIssue[] {
       issues.push({ code: "ASSET_DO_NOT_USE", severity: "error", message: "A do-not-use asset reached the renderer." });
     if (asset.approval_status !== "APPROVED")
       issues.push({ code: "ASSET_NOT_APPROVED", severity: "error", message: "A non-approved asset reached the renderer." });
-    if (asset.eligibility_status !== "READY_TO_USE")
+    if (asset.eligibility_status === "NEEDS_REVIEW")
+      issues.push({ code: "ASSET_NEEDS_REVIEW", severity: "error", message: "A review-only asset reached the renderer." });
+    else if (asset.eligibility_status !== "READY_TO_USE")
       issues.push({ code: "ASSET_UNSUITABLE", severity: "error", message: "An ineligible asset reached the renderer." });
   }
   return issues;
@@ -95,6 +108,27 @@ function validateFonts(input: TemplateRenderQaInput): TemplateRenderQaIssue[] {
       severity: "error" as const,
       message: `Font ${font} is not approved for deterministic server rendering.`,
     }));
+}
+
+export function templateRenderQaUserMessage(result: TemplateRenderQaResult) {
+  const codes = new Set(result.issues.map((issue) => issue.code));
+  if (codes.has("ASSET_NEEDS_REVIEW"))
+    return "A selected brand image needs review before it can be used. Retry the visual and BrandForge will use a text-led design instead.";
+  if (codes.has("ASSET_UNSUITABLE") || codes.has("ASSET_NOT_APPROVED"))
+    return "A selected brand image cannot be used for this design. Review your brand assets, then retry the visual.";
+  if (codes.has("ASSET_DO_NOT_USE"))
+    return "A brand image marked do not use was selected. Review your brand assets, then retry the visual.";
+  if (codes.has("INSUFFICIENT_CONTRAST"))
+    return "Your brand colours need more contrast for this design. Update your brand colours, then retry the visual.";
+  if (codes.has("TEXT_OVERFLOW"))
+    return "The message did not fit this design. Try a shorter offer or retry the visual.";
+  if (codes.has("MISSING_REQUIRED_LOGO") || codes.has("INVALID_LOGO"))
+    return "This design needs a valid brand logo. Add or update your logo, then retry the visual.";
+  if (codes.has("FONT_NOT_ALLOWED"))
+    return "Your brand font is not available for this design. Choose a supported font, then retry the visual.";
+  if (codes.has("INVALID_DIMENSIONS") || codes.has("INVALID_MIME_TYPE") || codes.has("DECODE_FAILED"))
+    return "BrandForge could not validate the rendered image. Retry the visual.";
+  return "BrandForge could not validate this design. Retry the visual.";
 }
 
 export async function runTemplateRenderQa(
@@ -143,6 +177,8 @@ export async function persistTemplateRenderQaResult(input: {
   workspaceId: string;
   brandId: string;
   creativeVersionId?: string;
+  projectId?: string;
+  generationJobId?: string;
   result: TemplateRenderQaResult;
 }) {
   const database = createSupabaseAdminClient();
@@ -154,7 +190,19 @@ export async function persistTemplateRenderQaResult(input: {
       creative_version_id: input.creativeVersionId ?? null,
       template_id: input.result.renderMetadata.templateId,
       template_version: input.result.renderMetadata.templateVersion,
-      render_metadata: input.result.renderMetadata,
+      render_metadata: {
+        ...input.result.renderMetadata,
+        ...(input.projectId || input.generationJobId
+          ? {
+              generationContext: {
+                ...(input.projectId ? { projectId: input.projectId } : {}),
+                ...(input.generationJobId
+                  ? { generationJobId: input.generationJobId }
+                  : {}),
+              },
+            }
+          : {}),
+      },
       passed: input.result.passed,
       score: input.result.score,
       issues: input.result.issues,

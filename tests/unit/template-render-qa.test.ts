@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 
 import { internalTemplateDefinitions } from "@/lib/templates/internal-template-definitions";
-import { runTemplateRenderQa } from "@/lib/templates/render-qa";
+import {
+  runTemplateRenderQa,
+  templateRenderQaUserMessage,
+} from "@/lib/templates/render-qa";
 import { SharpSvgTemplateRendererV2 } from "@/lib/templates/sharp-svg-renderer-v2";
 
 const template = { ...internalTemplateDefinitions[0]!, status: "QUALIFIED" as const };
@@ -18,6 +22,10 @@ const asset = {
   width: 1200, height: 1200, approval_status: "APPROVED" as const, eligibility_status: "READY_TO_USE" as const,
   is_preferred: false, do_not_use: false,
 };
+const generationService = readFileSync(
+  new URL("../../lib/creatives/generation-service.ts", import.meta.url),
+  "utf8",
+);
 
 async function rendered() {
   const image = await sharp({ create: { width: 1200, height: 1200, channels: 3, background: "#E07A5F" } }).png().toBuffer();
@@ -57,5 +65,37 @@ describe("template render QA", () => {
     });
 
     expect(result.issues.map((issue) => issue.code)).toEqual(expect.arrayContaining(["INSUFFICIENT_CONTRAST", "MISSING_REQUIRED_LOGO"]));
+  });
+
+  it("returns a clear, actionable message for a failed asset check", async () => {
+    const result = await runTemplateRenderQa({
+      rendered: await rendered(),
+      template,
+      brand,
+      workspaceId: "workspace-1",
+      brandId: "brand-1",
+      sourceAssets: [
+        { ...asset, eligibility_status: "NEEDS_REVIEW" },
+      ],
+    });
+
+    expect(templateRenderQaUserMessage(result)).toContain("needs review");
+  });
+
+  it("persists and logs a failed QA result before failing the generation job", () => {
+    const failedQa = generationService.indexOf(
+      "BrandForge template render QA failed",
+    );
+    const persistedQa = generationService.indexOf(
+      "BrandForge could not persist failed template render QA",
+    );
+    const thrownQa = generationService.indexOf(
+      "throw new TemplateRenderQaError(templateQa)",
+    );
+
+    expect(failedQa).toBeGreaterThan(-1);
+    expect(persistedQa).toBeGreaterThan(failedQa);
+    expect(thrownQa).toBeGreaterThan(persistedQa);
+    expect(generationService).toContain("generationJobId: job.id");
   });
 });

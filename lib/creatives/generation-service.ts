@@ -24,7 +24,11 @@ import { qualifiedDefinitions, qualifyTemplateDefinitions } from "@/lib/template
 import { selectTemplate } from "@/lib/templates/selection";
 import { fitCopyToTemplate } from "@/lib/templates/copy-contract";
 import { SharpSvgTemplateRendererV2 } from "@/lib/templates/sharp-svg-renderer-v2";
-import { persistTemplateRenderQaResult, runTemplateRenderQa } from "@/lib/templates/render-qa";
+import {
+  persistTemplateRenderQaResult,
+  runTemplateRenderQa,
+  TemplateRenderQaError,
+} from "@/lib/templates/render-qa";
 
 type GenerateMode =
   | "INITIAL"
@@ -314,8 +318,32 @@ export async function runCreativeGeneration(input: {
         brandId: brand.id,
         sourceAssets: selectedAssets,
       });
-      if (!templateQa.passed)
-        throw new Error("The template render did not pass BrandForge quality checks.");
+      if (!templateQa.passed) {
+        console.warn("BrandForge template render QA failed", {
+          projectId: project.id,
+          jobId: job.id,
+          issueCodes: templateQa.issues.map((issue) => issue.code),
+        });
+        try {
+          await persistTemplateRenderQaResult({
+            workspaceId: project.workspace_id,
+            brandId: brand.id,
+            projectId: project.id,
+            generationJobId: job.id,
+            result: templateQa,
+          });
+        } catch (qaPersistError) {
+          console.error("BrandForge could not persist failed template render QA", {
+            projectId: project.id,
+            jobId: job.id,
+            message:
+              qaPersistError instanceof Error
+                ? qaPersistError.message
+                : "Unknown persistence error",
+          });
+        }
+        throw new TemplateRenderQaError(templateQa);
+      }
       rendered = v2;
       templateRenderMetadata = v2.metadata;
       imageProvider = "asset-first-template-pipeline";
@@ -474,6 +502,8 @@ export async function runCreativeGeneration(input: {
         workspaceId: project.workspace_id,
         brandId: brand.id,
         creativeVersionId: createdVersion.id,
+        projectId: project.id,
+        generationJobId: job.id,
         result: templateQa,
       });
 

@@ -38,4 +38,10 @@ describe("project editor workspace", () => {
     expect(styles).toContain(".project-inspector-scroll");
     expect(styles).toContain("overflow-y: auto");
   });
+
+  it("shows a failed visual's actual reason and a direct retry action", () => {
+    expect(projectPage).toContain("BrandForge could not validate this design");
+    expect(projectPage).toContain("Retry visual");
+    expect(projectPage).toContain('"REGENERATE_VISUAL"');
+  });
 });

@@ -5,6 +5,7 @@ export const ASSET_SELECTION_REASON_CODES = [
   "ASSET_TOO_SMALL",
   "ASSET_UNSUPPORTED_FORMAT",
   "ASSET_WRONG_ASPECT_RATIO",
+  "ASSET_NEEDS_REVIEW",
   "ASSET_CROSS_TENANT",
   "ASSET_DUPLICATE",
   "ASSET_UNSUITABLE",
@@ -104,6 +105,7 @@ export function policyReasonForAsset(
   if (asset.approval_status === "PENDING") return "ASSET_PENDING_APPROVAL";
   if (asset.approval_status !== "APPROVED") return "NO_APPROVED_ASSETS";
   if (asset.eligibility_status === "UNSUITABLE") return "ASSET_UNSUITABLE";
+  if (asset.eligibility_status === "NEEDS_REVIEW") return "ASSET_NEEDS_REVIEW";
   if (!asset.width || !asset.height || asset.width < input.minimumWidth || asset.height < input.minimumHeight)
     return "ASSET_TOO_SMALL";
   if (!matchesPreferredAspectRatio(asset, input.preferredAspectRatios))

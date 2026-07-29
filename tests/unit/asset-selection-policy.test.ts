@@ -51,12 +51,13 @@ describe("asset selection policy", () => {
     ]);
   });
 
-  it("hard-excludes do-not-use, pending, rejected, unsuitable and undersized assets", () => {
+  it("hard-excludes do-not-use, pending, rejected, review-only, unsuitable and undersized assets", () => {
     const result = rankEligibleAssets(
       [
         asset({ id: "do-not-use", is_preferred: true, do_not_use: true }),
         asset({ id: "pending", approval_status: "PENDING" }),
         asset({ id: "rejected", approval_status: "REJECTED" }),
+        asset({ id: "needs-review", eligibility_status: "NEEDS_REVIEW" }),
         asset({ id: "unsuitable", eligibility_status: "UNSUITABLE" }),
         asset({ id: "small", width: 300, height: 300 }),
       ],
@@ -67,6 +68,7 @@ describe("asset selection policy", () => {
       "ASSET_DO_NOT_USE",
       "ASSET_PENDING_APPROVAL",
       "NO_APPROVED_ASSETS",
+      "ASSET_NEEDS_REVIEW",
       "ASSET_UNSUITABLE",
       "ASSET_TOO_SMALL",
     ]);
