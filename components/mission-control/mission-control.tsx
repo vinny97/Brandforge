@@ -18,8 +18,8 @@ import { PostStatus } from "@/components/brandforge/post-status";
 import { approvePost } from "@/app/actions/posts";
 import { OpportunityActions } from "@/components/opportunities/opportunity-actions";
 import {
+  getActiveSocialConnections,
   getContentOpportunities,
-  getInstagramConnection,
   getMissionPosts,
   getMissionSettings,
   heroPriority,
@@ -31,6 +31,8 @@ import {
   timelineStatus,
   type TimelineStatus,
 } from "@/lib/dashboard/mission-control";
+import { getDashboardBrandIdeas } from "@/lib/dashboard/brand-ideas";
+import { DashboardPromptComposer } from "@/components/mission-control/dashboard-prompt-composer";
 import { formatInTimeZone } from "@/lib/content/scheduling";
 import {
   getActivePlanForWorkspace,
@@ -70,16 +72,16 @@ export async function DashboardHero({
   workspaceId: string;
   name?: string;
 }) {
-  const [posts, settings, instagram] = await Promise.all([
+  const [posts, settings, socialConnections] = await Promise.all([
     getMissionPosts(workspaceId),
     getMissionSettings(workspaceId),
-    getInstagramConnection(workspaceId),
+    getActiveSocialConnections(workspaceId),
   ]);
   const approvals = posts.filter((post) => post.status === "NEEDS_APPROVAL");
   const nextPost = upcomingPosts(posts)[0];
   const priorityKind = heroPriority({
     approvals: approvals.length,
-    instagramConnected: Boolean(instagram),
+    hasConnectedSocialAccount: socialConnections.length > 0,
     hasScheduledPost: Boolean(nextPost),
     hasContent: posts.length > 0,
   });
@@ -89,9 +91,10 @@ export async function DashboardHero({
       action: "Review posts",
       href: "/app/library?status=approval",
     },
-    instagram: {
-      detail: "Connect Instagram before your next post is ready to publish.",
-      action: "Connect Instagram",
+    connection: {
+      detail:
+        "Connect the social account you want BrandForge to create for. You can start with just one.",
+      action: "Choose a social account",
       href: "/app/settings",
     },
     schedule: {
@@ -246,6 +249,80 @@ export async function PublishingTimeline({
             );
           })}
         </div>
+      </div>
+    </section>
+  );
+}
+
+export async function DashboardCreatePrompt({
+  workspaceId,
+}: {
+  workspaceId: string;
+}) {
+  const ideas = await getDashboardBrandIdeas(workspaceId);
+  return <DashboardPromptComposer ideas={ideas} />;
+}
+
+export async function BrandIdeas({ workspaceId }: { workspaceId: string }) {
+  const ideas = await getDashboardBrandIdeas(workspaceId);
+  if (!ideas.length) return null;
+  return (
+    <section className="mt-9" aria-labelledby="brand-ideas-heading">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-[#a34a32]">
+            Made for your business
+          </p>
+          <h2
+            id="brand-ideas-heading"
+            className="mt-1 text-2xl font-semibold tracking-[-.045em]"
+          >
+            Do you like any of these ideas?
+          </h2>
+          <p className="mt-2 text-sm text-[#716e66]">
+            BrandForge quietly refreshes these using your confirmed Brand Brain.
+          </p>
+        </div>
+        <Link
+          href="/app/ideas"
+          className="text-sm font-semibold text-[#4e4b45] hover:text-[#181816]"
+        >
+          See all ideas <ArrowRight className="inline" size={15} />
+        </Link>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {ideas.slice(0, 3).map((idea) => (
+          <Card
+            key={idea.id}
+            className="flex flex-col p-5 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_30px_rgba(24,24,22,.08)]"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <span className="rounded-full bg-[#f1e7f8] px-3 py-1 text-[10px] font-bold uppercase tracking-[.12em] text-[#75479a]">
+                {idea.format.replaceAll("_", " ")}
+              </span>
+              <Sparkles size={17} className="text-[#c35435]" />
+            </div>
+            <h3 className="mt-4 text-lg font-semibold tracking-[-.025em]">
+              {idea.title}
+            </h3>
+            <p className="mt-2 text-sm font-medium leading-6 text-[#3f3c36]">
+              {idea.hook}
+            </p>
+            <p className="mt-3 text-xs leading-5 text-[#817c73]">
+              Why it fits: {idea.reason}
+            </p>
+            <Link
+              href={
+                idea.id.startsWith("brand-idea-")
+                  ? `/app/create?prompt=${encodeURIComponent(idea.prompt)}`
+                  : `/app/create?ideaId=${idea.id}`
+              }
+              className="mt-5 inline-flex w-fit items-center gap-1.5 rounded-full bg-[#181816] px-4 py-2 text-sm font-semibold text-white"
+            >
+              Use this idea <ArrowRight size={14} />
+            </Link>
+          </Card>
+        ))}
       </div>
     </section>
   );
@@ -442,9 +519,9 @@ type AttentionItem = {
 };
 
 export async function NeedsAttention({ workspaceId }: { workspaceId: string }) {
-  const [posts, instagram] = await Promise.all([
+  const [posts, socialConnections] = await Promise.all([
     getMissionPosts(workspaceId),
-    getInstagramConnection(workspaceId),
+    getActiveSocialConnections(workspaceId),
   ]);
   const approvals = posts.filter((post) => post.status === "NEEDS_APPROVAL");
   const failed = posts.find((post) => post.status === "FAILED");
@@ -461,12 +538,13 @@ export async function NeedsAttention({ workspaceId }: { workspaceId: string }) {
           },
         ]
       : []),
-    ...(!instagram
+    ...(!socialConnections.length
       ? [
           {
-            title: "Instagram disconnected",
-            detail: "Reconnect it before your next post is due.",
-            action: "Connect",
+            title: "No social account connected",
+            detail:
+              "Connect whichever network matters to you. One account is enough to get started.",
+            action: "Choose",
             href: "/app/settings",
             tone: "warning" as const,
           },
@@ -552,14 +630,20 @@ export async function AutopilotSummary({
       <Card className="p-5" aria-labelledby="autopilot-heading">
         <div className="flex items-center gap-2">
           <Zap size={18} className="text-[#a34a32]" />
-          <h2 id="autopilot-heading" className="text-lg font-semibold tracking-[-.03em]">
+          <h2
+            id="autopilot-heading"
+            className="text-lg font-semibold tracking-[-.03em]"
+          >
             Autopilot
           </h2>
         </div>
         <p className="mt-3 text-sm leading-6 text-[#716e66]">
           Turn on Autopilot to give this brand a Weekly Plan.
         </p>
-        <Link href="/app/autopilot" className="mt-4 inline-flex text-sm font-semibold text-[#4e4b45]">
+        <Link
+          href="/app/autopilot"
+          className="mt-4 inline-flex text-sm font-semibold text-[#4e4b45]"
+        >
           Set up Autopilot <ArrowRight className="ml-1" size={15} />
         </Link>
       </Card>
@@ -571,12 +655,35 @@ export async function AutopilotSummary({
     return (
       <Card className="p-5" aria-labelledby="autopilot-heading">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2"><Zap size={18} className="text-[#a34a32]" /><h2 id="autopilot-heading" className="text-lg font-semibold tracking-[-.03em]">Autopilot</h2></div>
-          <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${health.status === "Healthy" ? "text-[#2e7b49]" : "text-[#8a6417]"}`}><span className={`size-2 rounded-full ${health.status === "Healthy" ? "bg-[#41a660]" : "bg-[#d69816]"}`} />{health.status}</span>
+          <div className="flex items-center gap-2">
+            <Zap size={18} className="text-[#a34a32]" />
+            <h2
+              id="autopilot-heading"
+              className="text-lg font-semibold tracking-[-.03em]"
+            >
+              Autopilot
+            </h2>
+          </div>
+          <span
+            className={`inline-flex items-center gap-1.5 text-xs font-bold ${health.status === "Healthy" ? "text-[#2e7b49]" : "text-[#8a6417]"}`}
+          >
+            <span
+              className={`size-2 rounded-full ${health.status === "Healthy" ? "bg-[#41a660]" : "bg-[#d69816]"}`}
+            />
+            {health.status}
+          </span>
         </div>
         <p className="mt-4 text-sm font-semibold">{health.detail}</p>
-        <p className="mt-1 text-xs text-[#716e66]">{health.approvals} post{health.approvals === 1 ? "" : "s"} waiting approval · {plan.posts_per_week} posts/week</p>
-        <Link href={`/app/autopilot?plan=${plan.id}`} className="mt-5 inline-flex text-sm font-semibold text-[#4e4b45] hover:text-[#181816]">Open Autopilot <ArrowRight className="ml-1" size={15} /></Link>
+        <p className="mt-1 text-xs text-[#716e66]">
+          {health.approvals} post{health.approvals === 1 ? "" : "s"} waiting
+          approval · {plan.posts_per_week} posts/week
+        </p>
+        <Link
+          href={`/app/autopilot?plan=${plan.id}`}
+          className="mt-5 inline-flex text-sm font-semibold text-[#4e4b45] hover:text-[#181816]"
+        >
+          Open Autopilot <ArrowRight className="ml-1" size={15} />
+        </Link>
       </Card>
     );
   }

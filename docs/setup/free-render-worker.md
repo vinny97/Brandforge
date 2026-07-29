@@ -51,8 +51,9 @@ request that wakes the service for Autopilot planning and scheduled publishing.
 
 `brandforge-autopilot-daily` runs at 06:00 UTC. It keeps every Autopilot
 workspace topped up to its configured `posts_per_week` using the selected
-schedule days. `brandforge-publish-due` checks scheduled posts every five
-minutes.
+schedule days. The same background run refreshes the brand-aware idea shelf
+shown on Home without debiting customer credits. `brandforge-publish-due`
+checks scheduled posts every five minutes.
 
 The planner is idempotent by brand and publishing date. Repeated cron requests
 repair missing jobs but do not duplicate posts.

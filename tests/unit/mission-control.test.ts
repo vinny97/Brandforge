@@ -16,7 +16,7 @@ describe("Mission Control priority", () => {
     expect(
       heroPriority({
         approvals: 2,
-        instagramConnected: false,
+        hasConnectedSocialAccount: false,
         hasScheduledPost: false,
         hasContent: false,
       }),
@@ -27,15 +27,15 @@ describe("Mission Control priority", () => {
     expect(
       heroPriority({
         approvals: 0,
-        instagramConnected: false,
+        hasConnectedSocialAccount: false,
         hasScheduledPost: true,
         hasContent: true,
       }),
-    ).toBe("instagram");
+    ).toBe("connection");
     expect(
       heroPriority({
         approvals: 0,
-        instagramConnected: true,
+        hasConnectedSocialAccount: true,
         hasScheduledPost: false,
         hasContent: true,
       }),
@@ -43,7 +43,7 @@ describe("Mission Control priority", () => {
     expect(
       heroPriority({
         approvals: 0,
-        instagramConnected: true,
+        hasConnectedSocialAccount: true,
         hasScheduledPost: true,
         hasContent: false,
       }),
@@ -51,7 +51,7 @@ describe("Mission Control priority", () => {
     expect(
       heroPriority({
         approvals: 0,
-        instagramConnected: true,
+        hasConnectedSocialAccount: true,
         hasScheduledPost: true,
         hasContent: true,
       }),

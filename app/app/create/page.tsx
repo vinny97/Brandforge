@@ -24,7 +24,11 @@ const objectives = [
 export default async function CreatePage({
   searchParams,
 }: {
-  searchParams: Promise<{ ideaId?: string; opportunityId?: string }>;
+  searchParams: Promise<{
+    ideaId?: string;
+    opportunityId?: string;
+    prompt?: string;
+  }>;
 }) {
   const user = await requireUser();
   const query = await searchParams;
@@ -89,7 +93,9 @@ export default async function CreatePage({
         .createSignedUrl(asset.storage_path, 900);
       return {
         id: asset.id,
-        label: asset.subject_tags?.[0] ?? (asset.source === "UPLOAD" ? "Brand image" : "Website image"),
+        label:
+          asset.subject_tags?.[0] ??
+          (asset.source === "UPLOAD" ? "Brand image" : "Website image"),
         url: data?.signedUrl ?? null,
       };
     }),
@@ -99,10 +105,17 @@ export default async function CreatePage({
     ? `${selectedIdea.title}\n${selectedIdea.hook || selectedIdea.description || ""}`
     : selectedOpportunity
       ? `${selectedOpportunity.title}\n${selectedOpportunity.summary}`
-      : "";
-  const defaultObjective = selectedIdea?.objective || (selectedOpportunity ? objectiveForCategory(selectedOpportunity.category) : objectives[0]);
+      : String(query.prompt ?? "").slice(0, 500);
+  const defaultObjective =
+    selectedIdea?.objective ||
+    (selectedOpportunity
+      ? objectiveForCategory(selectedOpportunity.category)
+      : objectives[0]);
   const defaultDirection = selectedOpportunity
-    ? `Use this opportunity because: ${(opportunityMetadata?.reasons ?? []).slice(0, 3).map((reason) => reason.label).join("; ")}`
+    ? `Use this opportunity because: ${(opportunityMetadata?.reasons ?? [])
+        .slice(0, 3)
+        .map((reason) => reason.label)
+        .join("; ")}`
     : "";
 
   return (
@@ -134,7 +147,10 @@ function BrandSetupPrompt({ incomplete = false }: { incomplete?: boolean }) {
           ? "Add a business name, website and a short description so BrandForge has the essentials it needs."
           : "A confirmed brand gives BrandForge the context it needs."}
       </p>
-      <Link href={incomplete ? "/app/brands" : "/app/onboarding"} className="mt-6 inline-flex rounded-full bg-[#171716] px-6 py-3 font-semibold text-white">
+      <Link
+        href={incomplete ? "/app/brands" : "/app/onboarding"}
+        className="mt-6 inline-flex rounded-full bg-[#171716] px-6 py-3 font-semibold text-white"
+      >
         {incomplete ? "Open brands" : "Start brand setup"}
       </Link>
     </Card>
@@ -142,9 +158,11 @@ function BrandSetupPrompt({ incomplete = false }: { incomplete?: boolean }) {
 }
 
 function objectiveForCategory(category: string) {
-  if (category === "PRODUCT" || category === "PROMOTION") return "Sell a product";
+  if (category === "PRODUCT" || category === "PROMOTION")
+    return "Sell a product";
   if (category === "SERVICE") return "Promote a service";
   if (category === "ANNOUNCEMENT") return "Announce something";
-  if (["SPORTS", "EVENT", "LOCAL"].includes(category)) return "Create social engagement";
+  if (["SPORTS", "EVENT", "LOCAL"].includes(category))
+    return "Create social engagement";
   return "Build awareness";
 }

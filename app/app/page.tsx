@@ -8,7 +8,9 @@ import { getActiveCampaignAutopilotForWorkspace } from "@/lib/autopilot/campaign
 import { isUnifiedCampaignsDomainEnabled } from "@/lib/config/features";
 import {
   AutopilotSummary,
+  BrandIdeas,
   ContentOpportunities,
+  DashboardCreatePrompt,
   DashboardHero,
   DashboardSectionSkeleton,
   NeedsAttention,
@@ -62,6 +64,12 @@ export default async function AppHome({
         <DashboardHero workspaceId={workspaceId} name={displayName} />
       </Suspense>
 
+      <Suspense
+        fallback={<DashboardSectionSkeleton className="mt-6 min-h-64" />}
+      >
+        <DashboardCreatePrompt workspaceId={workspaceId} />
+      </Suspense>
+
       {!activePlan && (
         <section className="mt-6 rounded-[28px] border border-[#e5d9ee] bg-gradient-to-br from-[#fff8f5] to-[#f5edfb] p-7 sm:p-9">
           <p className="text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
@@ -87,6 +95,12 @@ export default async function AppHome({
         fallback={<DashboardSectionSkeleton className="mt-6 min-h-48" />}
       >
         <PublishingTimeline workspaceId={workspaceId} />
+      </Suspense>
+
+      <Suspense
+        fallback={<DashboardSectionSkeleton className="mt-9 min-h-64" />}
+      >
+        <BrandIdeas workspaceId={workspaceId} />
       </Suspense>
 
       <div className="mt-9 grid gap-8 xl:grid-cols-[minmax(0,1.85fr)_minmax(300px,.9fr)]">

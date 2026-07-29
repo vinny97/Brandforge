@@ -46,17 +46,14 @@ export const getMissionPosts = cache(async (workspaceId: string) =>
   listWorkspacePosts(workspaceId),
 );
 
-export const getInstagramConnection = cache(async (workspaceId: string) => {
+export const getActiveSocialConnections = cache(async (workspaceId: string) => {
   const { data } = await createSupabaseAdminClient()
     .from("social_connections")
-    .select("id,account_name")
+    .select("id,provider,account_name")
     .eq("workspace_id", workspaceId)
-    .eq("provider", "INSTAGRAM")
     .eq("status", "ACTIVE")
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  return data;
+    .order("updated_at", { ascending: false });
+  return data ?? [];
 });
 
 export const getContentOpportunities = cache(
@@ -106,19 +103,19 @@ export type TimelineStatus = "published" | "scheduled" | "approval" | "empty";
 
 export type HeroPriority =
   | "approval"
-  | "instagram"
+  | "connection"
   | "schedule"
   | "queue"
   | "healthy";
 
 export function heroPriority(input: {
   approvals: number;
-  instagramConnected: boolean;
+  hasConnectedSocialAccount: boolean;
   hasScheduledPost: boolean;
   hasContent: boolean;
 }): HeroPriority {
   if (input.approvals > 0) return "approval";
-  if (!input.instagramConnected) return "instagram";
+  if (!input.hasConnectedSocialAccount) return "connection";
   if (!input.hasScheduledPost) return "schedule";
   if (!input.hasContent) return "queue";
   return "healthy";
