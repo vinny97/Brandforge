@@ -1,0 +1,249 @@
+import "server-only";
+
+import { z } from "zod";
+
+import { createCreativeProviders } from "@/lib/ai/providers";
+import { AssetSelectionService } from "@/lib/assets/asset-selection-service";
+import { creditCost } from "@/lib/billing/credit-costs";
+import { getWorkspaceCreditBalance } from "@/lib/billing/credits";
+import { BrandService } from "@/lib/brand-knowledge/brand-service";
+import { isBrandKnowledgeV2Enabled } from "@/lib/config/features";
+import { generatedCreativeBriefSchema } from "@/lib/domain/schemas";
+import type { OutputFormat } from "@/lib/domain/types";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { internalTemplateDefinitions } from "@/lib/templates/internal-template-definitions";
+import {
+  qualifiedDefinitions,
+  qualifyTemplateDefinitions,
+} from "@/lib/templates/qualification";
+import { selectTemplate } from "@/lib/templates/selection";
+
+const planInputSchema = z.object({
+  workspaceId: z.string().uuid(),
+  userId: z.string().uuid(),
+  source: z.enum([
+    "HEADER",
+    "HOME",
+    "CALENDAR",
+    "POSTS",
+    "IDEAS",
+    "CAMPAIGN",
+    "OPPORTUNITY",
+  ]),
+  prompt: z.string().trim().min(3).max(500),
+  platform: z.string().trim().min(2).max(40).default("INSTAGRAM"),
+  format: z.enum(["AUTO", "IMAGE", "CAROUSEL", "REEL", "UPLOAD_VIDEO"]),
+  selectedAssetIds: z.array(z.string().uuid()).max(20).default([]),
+  context: z
+    .object({
+      campaignId: z.string().uuid().optional(),
+      campaignItemId: z.string().uuid().optional(),
+      ideaId: z.string().uuid().optional(),
+      opportunityId: z.string().uuid().optional(),
+      suggestedDate: z.string().datetime().optional(),
+      productOrServiceId: z.string().uuid().optional(),
+    })
+    .default({}),
+});
+
+function objectiveForPrompt(prompt: string) {
+  const value = prompt.toLowerCase();
+  if (/(book|booking|appointment|reserve)/.test(value))
+    return "Increase bookings";
+  if (/(offer|sale|discount|deal)/.test(value)) return "Promote an offer";
+  if (/(launch|announce|new)/.test(value)) return "Announce something";
+  if (/(lead|enquir|trial|demo)/.test(value)) return "Generate leads";
+  if (/(sell|buy|shop|product)/.test(value)) return "Sell a product";
+  if (/(tip|educat|guide|learn)/.test(value)) return "Educate customers";
+  return "Build awareness";
+}
+
+function categoryForObjective(objective: string) {
+  const value = objective.toLowerCase();
+  if (/(offer|sale|discount|book)/.test(value)) return "OFFER" as const;
+  if (/(educate|learn|tip)/.test(value)) return "EDUCATIONAL_TIP" as const;
+  if (/(announce|launch)/.test(value)) return "ANNOUNCEMENT" as const;
+  return "PRODUCT_SHOWCASE" as const;
+}
+
+function totalBalance(
+  balance: Awaited<ReturnType<typeof getWorkspaceCreditBalance>>,
+) {
+  return (
+    balance.monthly_credits_remaining + balance.purchased_credits_remaining
+  );
+}
+
+export async function createQuickCreateProposal(
+  rawInput: z.input<typeof planInputSchema>,
+) {
+  const input = planInputSchema.parse(rawInput);
+  if (input.platform !== "INSTAGRAM")
+    throw new Error(
+      "Quick Create currently supports Instagram posts. Choose Instagram to continue.",
+    );
+  if (!["AUTO", "IMAGE"].includes(input.format))
+    throw new Error(
+      "That format is not available in Quick Create yet. Choose Auto or Image.",
+    );
+
+  const database = createSupabaseAdminClient();
+  const { data: brand, error: brandError } = await database
+    .from("brands")
+    .select("*")
+    .eq("workspace_id", input.workspaceId)
+    .in("onboarding_status", ["REVIEW_REQUIRED", "COMPLETE"])
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (brandError) throw brandError;
+  if (!brand)
+    throw new Error("Finish setting up your brand before planning a post.");
+
+  const requestedEvent = await database.from("usage_events").insert({
+    workspace_id: input.workspaceId,
+    user_id: input.userId,
+    event_type: "QUICK_CREATE_PLAN_REQUESTED",
+    quantity: 1,
+    metadata: {
+      source: input.source,
+      format: input.format,
+      platform: input.platform,
+      selected_asset_count: input.selectedAssetIds.length,
+    },
+  });
+  if (requestedEvent.error) throw requestedEvent.error;
+
+  const objective = objectiveForPrompt(input.prompt);
+  const brandKnowledge = isBrandKnowledgeV2Enabled()
+    ? await new BrandService(database).getBrandKnowledge(brand.id)
+    : undefined;
+  const brief = generatedCreativeBriefSchema.parse(
+    await createCreativeProviders().intelligence.generateCreativeBrief({
+      brand,
+      brandKnowledge,
+      objective,
+      offer: input.prompt,
+    }),
+  );
+  const assetSelection = await new AssetSelectionService().select({
+    workspaceId: input.workspaceId,
+    brandId: brand.id,
+    requestedFormat: "INSTAGRAM_PORTRAIT",
+    requiredImageCount: 8,
+    preferredAspectRatios: ["4:5", "1:1", "9:16"],
+    relevanceTags: [input.prompt, brief.imageSubject, brief.visualConcept],
+    requestedPostType: categoryForObjective(objective),
+    requireRelevantAsset: false,
+  });
+  const eligibleIds = new Set(assetSelection.assets.map((asset) => asset.id));
+  const invalidSelected = input.selectedAssetIds.filter(
+    (assetId) => !eligibleIds.has(assetId),
+  );
+  if (invalidSelected.length)
+    throw new Error(
+      "One of the selected images is no longer approved for this brand.",
+    );
+  const selectedAssetIds = (
+    input.selectedAssetIds.length
+      ? input.selectedAssetIds
+      : assetSelection.assets.slice(0, 1).map((asset) => asset.id)
+  ).slice(0, 1);
+
+  const outputFormat: OutputFormat = "INSTAGRAM_PORTRAIT";
+  const templates = qualifiedDefinitions(
+    internalTemplateDefinitions,
+    qualifyTemplateDefinitions(internalTemplateDefinitions),
+  );
+  const template = selectTemplate(templates, {
+    category: categoryForObjective(objective),
+    assetCount: selectedAssetIds.length,
+    tone: "EDITORIAL",
+    format: outputFormat,
+    platform: "INSTAGRAM",
+  }).template;
+  if (!template)
+    throw new Error(
+      "BrandForge could not find a qualified design for this plan. Try another image.",
+    );
+
+  const [{ data: settings, error: settingsError }, balance] = await Promise.all(
+    [
+      database
+        .from("workspace_settings")
+        .select("approval_required")
+        .eq("workspace_id", input.workspaceId)
+        .maybeSingle(),
+      getWorkspaceCreditBalance(input.workspaceId),
+    ],
+  );
+  if (settingsError) throw settingsError;
+  const estimatedCredits = creditCost("SINGLE_IMAGE_POST");
+  const approvalRequired = settings?.approval_required ?? true;
+  const { data: proposal, error: proposalError } = await database
+    .from("quick_create_proposals")
+    .insert({
+      workspace_id: input.workspaceId,
+      brand_id: brand.id,
+      created_by_user_id: input.userId,
+      source: input.source,
+      prompt: input.prompt,
+      platform: input.platform,
+      requested_format: input.format,
+      output_format: outputFormat,
+      selected_asset_ids: selectedAssetIds,
+      recommended_asset_ids: assetSelection.assets.map((asset) => asset.id),
+      creative_brief: brief,
+      template_id: template.id,
+      template_version: template.version,
+      production_style: "BRANDFORGE_DESIGN",
+      estimated_credits: estimatedCredits,
+      approval_required: approvalRequired,
+      context: input.context,
+    })
+    .select("id,expires_at")
+    .single();
+  if (proposalError) throw proposalError;
+
+  const completedEvent = await database.from("usage_events").insert({
+    workspace_id: input.workspaceId,
+    user_id: input.userId,
+    event_type: "QUICK_CREATE_PLAN_COMPLETED",
+    quantity: 1,
+    metadata: {
+      source: input.source,
+      format: "IMAGE",
+      platform: input.platform,
+      selected_asset_count: selectedAssetIds.length,
+      recommendation_accepted: input.format === "AUTO",
+      estimated_credits: estimatedCredits,
+    },
+  });
+  if (completedEvent.error) throw completedEvent.error;
+
+  return {
+    id: proposal.id,
+    expiresAt: proposal.expires_at,
+    interpretedGoal: brief.objective,
+    platform: "INSTAGRAM" as const,
+    format: "IMAGE" as const,
+    outputFormat,
+    dimensions: { width: 1080, height: 1350 },
+    selectedAssetIds,
+    recommendedAssetIds: assetSelection.assets.map((asset) => asset.id),
+    productionStyle: "BRANDFORGE_DESIGN" as const,
+    creativeAngle: brief.visualConcept,
+    headlineDirection: brief.headline,
+    callToAction: brief.callToAction,
+    approvalRequired,
+    estimatedCredits,
+    currentBalance: totalBalance(balance),
+    missingMediaRecommendation: selectedAssetIds.length
+      ? undefined
+      : "A relevant business photo would make this post stronger. You can still continue with a branded text design.",
+    warnings:
+      totalBalance(balance) < estimatedCredits
+        ? ["Your workspace needs more credits before this post can be created."]
+        : [],
+  };
+}

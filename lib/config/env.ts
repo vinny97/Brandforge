@@ -149,9 +149,7 @@ const serverEnvironmentSchema = z.object({
   FEATURE_ONBOARDING_SOURCE_CONFIRMATION: z
     .enum(["true", "false"])
     .default("false"),
-  FEATURE_FIRECRAWL_ADMIN_BENCHMARK: z
-    .enum(["true", "false"])
-    .default("false"),
+  FEATURE_FIRECRAWL_ADMIN_BENCHMARK: z.enum(["true", "false"]).default("false"),
   FEATURE_CONTEXT_HUB: z.enum(["true", "false"]).default("false"),
   FEATURE_OPPORTUNITY_ENGINE_V1: z.enum(["true", "false"]).default("false"),
   FEATURE_UNIFIED_CAMPAIGNS_DOMAIN: z.enum(["true", "false"]).default("false"),
@@ -160,6 +158,7 @@ const serverEnvironmentSchema = z.object({
   FEATURE_RIVERFLOW_V25_OPTIONS: z.enum(["true", "false"]).default("false"),
   FEATURE_QUICK_CREATE_MODAL: z.enum(["true", "false"]).default("false"),
   FEATURE_QUICK_CREATE_INLINE_MEDIA: z.enum(["true", "false"]).default("false"),
+  FEATURE_QUICK_CREATE_PROPOSAL: z.enum(["true", "false"]).default("false"),
   INTERNAL_ADMIN_EMAILS: z.string().default(""),
   ENCRYPTION_KEY: z.string().min(32).optional(),
 });

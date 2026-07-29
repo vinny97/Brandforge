@@ -114,4 +114,73 @@ describe("Quick Create state machine", () => {
     expect(machine.session?.selectedAssetIds).toEqual(["asset-uploaded"]);
     expect(machine.session?.dirty).toBe(true);
   });
+
+  it("moves through planning and preserves the confirmed proposal", () => {
+    let machine = quickCreateReducer(initialQuickCreateMachine, {
+      type: "OPEN",
+      context: {
+        workspaceId: launchContext.workspaceId,
+        source: "HEADER",
+        initialPrompt: "Launch our new service",
+      },
+      sessionId: "session-six",
+    });
+    machine = quickCreateReducer(machine, { type: "PLAN_REQUESTED" });
+    expect(machine.session?.state).toBe("PLANNING");
+
+    machine = quickCreateReducer(machine, {
+      type: "PLAN_SUCCEEDED",
+      proposal: {
+        id: "proposal-one",
+        expiresAt: "2026-07-30T12:00:00.000Z",
+        interpretedGoal: "Announce something",
+        platform: "INSTAGRAM",
+        format: "IMAGE",
+        outputFormat: "INSTAGRAM_PORTRAIT",
+        dimensions: { width: 1080, height: 1350 },
+        selectedAssetIds: ["asset-one"],
+        recommendedAssetIds: ["asset-one", "asset-two"],
+        productionStyle: "BRANDFORGE_DESIGN",
+        creativeAngle: "A confident product launch",
+        headlineDirection: "Meet the easier way to book",
+        callToAction: "Book now",
+        approvalRequired: true,
+        estimatedCredits: 2,
+        currentBalance: 20,
+        warnings: [],
+      },
+    });
+
+    expect(machine.session).toMatchObject({
+      state: "PLAN_READY",
+      selectedAssetIds: ["asset-one"],
+      proposal: {
+        id: "proposal-one",
+        estimatedCredits: 2,
+      },
+    });
+  });
+
+  it("returns recoverably to Describe after a planning error", () => {
+    let machine = quickCreateReducer(initialQuickCreateMachine, {
+      type: "OPEN",
+      context: launchContext,
+      sessionId: "session-seven",
+    });
+    machine = quickCreateReducer(machine, { type: "PLAN_REQUESTED" });
+    machine = quickCreateReducer(machine, {
+      type: "PLAN_FAILED",
+      message: "Planning failed safely.",
+    });
+    expect(machine.session).toMatchObject({
+      state: "ERROR",
+      prompt: launchContext.initialPrompt,
+      errorMessage: "Planning failed safely.",
+    });
+    machine = quickCreateReducer(machine, { type: "BACK_TO_DESCRIBE" });
+    expect(machine.session).toMatchObject({
+      state: "DESCRIBE",
+      prompt: launchContext.initialPrompt,
+    });
+  });
 });

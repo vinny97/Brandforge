@@ -2,8 +2,13 @@
 
 import Image from "next/image";
 import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Coins,
   Images,
   LayoutGrid,
+  LoaderCircle,
   RectangleHorizontal,
   Sparkles,
   Upload,
@@ -72,6 +77,8 @@ export function QuickCreateDialog({
   onCancelClose,
   onRetryMedia,
   onAssetUploaded,
+  proposalEnabled,
+  onRequestPlan,
 }: {
   session: QuickCreateSession;
   dispatch: Dispatch<QuickCreateAction>;
@@ -80,6 +87,8 @@ export function QuickCreateDialog({
   onCancelClose: () => void;
   onRetryMedia: () => void;
   onAssetUploaded: (asset: QuickCreateMediaAsset) => void;
+  proposalEnabled: boolean;
+  onRequestPlan: () => void;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
@@ -91,7 +100,7 @@ export function QuickCreateDialog({
     const target =
       session.state === "CONFIRM_CLOSE"
         ? cancelCloseRef.current
-        : promptRef.current;
+        : (promptRef.current ?? dialogRef.current);
     window.setTimeout(() => target?.focus(), 0);
     return () => {
       document.body.style.overflow = previousOverflow;
@@ -134,6 +143,7 @@ export function QuickCreateDialog({
         aria-labelledby="quick-create-title"
         aria-describedby="quick-create-description"
         onKeyDown={handleKeyDown}
+        tabIndex={-1}
         className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#fbf8f4] text-[#262126] shadow-[0_32px_100px_rgba(21,14,23,.30)] outline-none sm:h-auto sm:max-h-[calc(100dvh-2.5rem)] sm:max-w-[960px] sm:rounded-[30px]"
       >
         {session.state === "CONFIRM_CLOSE" ? (
@@ -164,6 +174,280 @@ export function QuickCreateDialog({
               </button>
               <Button type="button" variant="outline" onClick={onDiscard}>
                 Discard post
+              </Button>
+            </div>
+          </div>
+        ) : session.state === "PLANNING" ? (
+          <div className="flex min-h-[520px] flex-col">
+            <header className="flex items-start justify-between px-6 pt-6 sm:px-9 sm:pt-8">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#8b5a9f]">
+                  Planning your post
+                </p>
+                <h1
+                  id="quick-create-title"
+                  className="mt-2 text-3xl font-semibold tracking-[-.05em]"
+                >
+                  Shaping the strongest direction
+                </h1>
+                <p
+                  id="quick-create-description"
+                  className="mt-2 text-sm text-[#756d75]"
+                >
+                  BrandForge is reviewing your goal, brand, media and available
+                  formats.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onRequestClose}
+                className="grid size-10 place-items-center rounded-full bg-[#eee9e3]"
+                aria-label="Close Quick Create"
+              >
+                <X size={18} />
+              </button>
+            </header>
+            <div
+              className="flex flex-1 items-center justify-center px-6 py-12"
+              role="status"
+              aria-live="polite"
+            >
+              <div className="w-full max-w-md">
+                <span className="mx-auto grid size-14 place-items-center rounded-[20px] bg-[#eee1f2] text-[#75479a]">
+                  <LoaderCircle
+                    size={24}
+                    className="animate-spin motion-reduce:animate-none"
+                  />
+                </span>
+                <div className="mt-8 grid gap-3">
+                  {[
+                    "Understanding your goal",
+                    "Checking your brand",
+                    "Choosing your strongest assets",
+                    "Planning the format",
+                    "Preparing your creative direction",
+                  ].map((stage, index) => (
+                    <div
+                      key={stage}
+                      className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-[#4f4850]"
+                    >
+                      <span
+                        className={`grid size-6 place-items-center rounded-full ${
+                          index === 0
+                            ? "bg-[#75479a] text-white"
+                            : "bg-[#eee9ed] text-[#8d858e]"
+                        }`}
+                      >
+                        {index === 0 ? (
+                          <LoaderCircle
+                            size={13}
+                            className="animate-spin motion-reduce:animate-none"
+                          />
+                        ) : (
+                          index + 1
+                        )}
+                      </span>
+                      {stage}
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-5 text-center text-xs text-[#847c84]">
+                  No generation credits are being used yet.
+                </p>
+              </div>
+            </div>
+          </div>
+        ) : session.state === "PLAN_READY" && session.proposal ? (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <header className="flex shrink-0 items-start justify-between gap-4 px-5 pb-4 pt-6 sm:px-8">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#8b5a9f]">
+                  BrandForge recommends
+                </p>
+                <h1
+                  id="quick-create-title"
+                  className="mt-2 text-3xl font-semibold tracking-[-.05em]"
+                >
+                  Instagram portrait image
+                </h1>
+                <p
+                  id="quick-create-description"
+                  className="mt-1 text-sm text-[#756d75]"
+                >
+                  Review the direction before BrandForge creates anything.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onRequestClose}
+                className="grid size-10 shrink-0 place-items-center rounded-full bg-[#eee9e3]"
+                aria-label="Close Quick Create"
+              >
+                <X size={18} />
+              </button>
+            </header>
+            <div className="grid min-h-0 flex-1 overflow-y-auto px-5 pb-6 sm:px-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(300px,.8fr)] lg:gap-8">
+              <div>
+                <dl className="grid gap-5 rounded-[24px] bg-white p-5 shadow-[0_12px_34px_rgba(53,39,55,.06)] sm:p-6">
+                  <div>
+                    <dt className="text-[10px] font-bold uppercase tracking-[.14em] text-[#918891]">
+                      Angle
+                    </dt>
+                    <dd className="mt-1.5 text-sm font-semibold leading-6">
+                      {session.proposal.creativeAngle}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] font-bold uppercase tracking-[.14em] text-[#918891]">
+                      Headline direction
+                    </dt>
+                    <dd className="mt-1.5 text-xl font-semibold tracking-[-.025em]">
+                      “{session.proposal.headlineDirection}”
+                    </dd>
+                  </div>
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-[.14em] text-[#918891]">
+                        Call to action
+                      </dt>
+                      <dd className="mt-1.5 text-sm font-semibold">
+                        {session.proposal.callToAction}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-[.14em] text-[#918891]">
+                        Approval
+                      </dt>
+                      <dd className="mt-1.5 text-sm font-semibold">
+                        {session.proposal.approvalRequired
+                          ? "Review required"
+                          : "Normal workspace flow"}
+                      </dd>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 border-t border-[#eee8ea] pt-5">
+                    <div>
+                      <p className="text-sm font-semibold">BrandForge Design</p>
+                      <p className="mt-0.5 text-xs text-[#807880]">
+                        Reliable branded design using approved media.
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff0eb] px-3 py-2 text-sm font-bold text-[#9d402a]">
+                      <Coins size={15} />
+                      {session.proposal.estimatedCredits} credits
+                    </span>
+                  </div>
+                </dl>
+                {session.proposal.missingMediaRecommendation && (
+                  <div className="mt-3 rounded-2xl bg-[#fff8e9] p-4 text-sm leading-6 text-[#765c25]">
+                    {session.proposal.missingMediaRecommendation}
+                  </div>
+                )}
+                {session.proposal.warnings.map((warning) => (
+                  <div
+                    key={warning}
+                    className="mt-3 flex gap-2 rounded-2xl bg-[#fff0eb] p-4 text-sm text-[#8b3b27]"
+                  >
+                    <AlertTriangle size={17} className="mt-0.5 shrink-0" />
+                    {warning}
+                  </div>
+                ))}
+              </div>
+              <aside className="mt-5 lg:mt-0">
+                <div className="overflow-hidden rounded-[24px] bg-[#2d2730] p-4 text-white">
+                  {session.proposal.selectedAssetIds[0] &&
+                  session.assets.find(
+                    (asset) =>
+                      asset.id === session.proposal?.selectedAssetIds[0],
+                  ) ? (
+                    <div className="relative aspect-[4/5] overflow-hidden rounded-[18px]">
+                      <Image
+                        src={
+                          session.assets.find(
+                            (asset) =>
+                              asset.id ===
+                              session.proposal?.selectedAssetIds[0],
+                          )!.url
+                        }
+                        alt="Selected image for the proposed post"
+                        fill
+                        unoptimized
+                        sizes="360px"
+                        className="object-cover opacity-75"
+                      />
+                      <div className="absolute inset-x-5 bottom-5 rounded-2xl bg-[#241f26]/88 p-4 backdrop-blur">
+                        <p className="text-lg font-semibold leading-6">
+                          {session.proposal.headlineDirection}
+                        </p>
+                        <p className="mt-2 text-xs font-bold uppercase tracking-wider text-[#f4cfff]">
+                          {session.proposal.callToAction}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex aspect-[4/5] flex-col justify-end rounded-[18px] bg-[#75479a] p-6">
+                      <Sparkles size={22} className="text-[#f5d6ff]" />
+                      <p className="mt-5 text-3xl font-semibold leading-9 tracking-[-.045em]">
+                        {session.proposal.headlineDirection}
+                      </p>
+                      <p className="mt-4 text-sm font-semibold text-white/75">
+                        {session.proposal.callToAction}
+                      </p>
+                    </div>
+                  )}
+                </div>
+                <p className="mt-3 flex items-center gap-1.5 text-xs text-[#716a72]">
+                  <CheckCircle2 size={14} className="text-[#4e8a60]" />
+                  Balance after creation:{" "}
+                  {Math.max(
+                    0,
+                    session.proposal.currentBalance -
+                      session.proposal.estimatedCredits,
+                  )}{" "}
+                  credits
+                </p>
+              </aside>
+            </div>
+            <footer className="shrink-0 border-t border-[#e6dfda] bg-[#fbf8f4]/95 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:flex sm:items-center sm:justify-between sm:px-8 sm:py-4">
+              <button
+                type="button"
+                onClick={() => dispatch({ type: "BACK_TO_DESCRIBE" })}
+                className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-[#645d65] sm:mb-0"
+              >
+                <ArrowLeft size={16} /> Change direction
+              </button>
+              <Button type="button" size="lg" disabled>
+                <Sparkles size={17} /> Create my post
+              </Button>
+            </footer>
+          </div>
+        ) : session.state === "ERROR" ? (
+          <div className="flex min-h-[460px] flex-col items-center justify-center px-6 text-center">
+            <span className="grid size-12 place-items-center rounded-2xl bg-[#fff0eb] text-[#a9432b]">
+              <AlertTriangle size={21} />
+            </span>
+            <h1
+              id="quick-create-title"
+              className="mt-5 text-2xl font-semibold tracking-[-.04em]"
+            >
+              BrandForge couldn&apos;t plan this post
+            </h1>
+            <p
+              id="quick-create-description"
+              className="mt-2 max-w-md text-sm leading-6 text-[#746d74]"
+            >
+              {session.errorMessage ??
+                "Your prompt and selected images are still here. Try again when you’re ready."}
+            </p>
+            <div className="mt-7 flex gap-2">
+              <Button
+                type="button"
+                onClick={() => dispatch({ type: "BACK_TO_DESCRIBE" })}
+              >
+                Review post
+              </Button>
+              <Button type="button" variant="outline" onClick={onRequestClose}>
+                Close
               </Button>
             </div>
           </div>
@@ -219,8 +503,15 @@ export function QuickCreateDialog({
                       if (
                         (event.metaKey || event.ctrlKey) &&
                         event.key === "Enter"
-                      )
+                      ) {
                         event.preventDefault();
+                        if (
+                          proposalEnabled &&
+                          session.prompt.trim().length >= 3 &&
+                          ["AUTO", "IMAGE"].includes(session.format)
+                        )
+                          onRequestPlan();
+                      }
                     }}
                     placeholder="Promote our new summer menu and encourage weekend bookings."
                     className="min-h-36 w-full resize-none bg-transparent px-5 py-5 text-base leading-7 outline-none placeholder:text-[#aaa2aa] sm:min-h-40 sm:px-6 sm:text-lg"
@@ -320,18 +611,20 @@ export function QuickCreateDialog({
                     {formats.map((format) => {
                       const Icon = format.icon;
                       const selected = session.format === format.id;
+                      const available = ["AUTO", "IMAGE"].includes(format.id);
                       return (
                         <button
                           key={format.id}
                           type="button"
                           aria-pressed={selected}
+                          disabled={!available}
                           onClick={() =>
                             dispatch({
                               type: "SET_FORMAT",
                               format: format.id,
                             })
                           }
-                          className={`min-h-28 rounded-2xl px-3 py-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff5c35] ${
+                          className={`relative min-h-28 rounded-2xl px-3 py-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff5c35] disabled:cursor-not-allowed disabled:opacity-50 ${
                             selected
                               ? "bg-[#2a242b] text-white shadow-[0_9px_24px_rgba(42,36,43,.16)]"
                               : "bg-white text-[#373137] ring-1 ring-[#e6dfe3] hover:bg-[#faf7fa]"
@@ -346,6 +639,11 @@ export function QuickCreateDialog({
                           <span className="mt-3 block text-sm font-semibold">
                             {format.title}
                           </span>
+                          {!available && (
+                            <span className="absolute right-2 top-2 rounded-full bg-[#eee9ed] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#746c75]">
+                              Later
+                            </span>
+                          )}
                           <span
                             className={`mt-1 block text-[11px] leading-4 ${
                               selected ? "text-white/65" : "text-[#837b83]"
@@ -363,19 +661,26 @@ export function QuickCreateDialog({
 
             <footer className="shrink-0 border-t border-[#e6dfda] bg-[#fbf8f4]/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:flex sm:items-center sm:justify-between sm:px-7 sm:py-4">
               <p className="mb-3 text-xs leading-5 text-[#777078] sm:mb-0">
-                Planning and generation are added in the next rollout phase.
+                {proposalEnabled
+                  ? "Review the plan before any generation credits are used."
+                  : "Planning is not enabled for this workspace yet."}
               </p>
               <Button
                 type="button"
                 size="lg"
-                disabled
+                disabled={
+                  !proposalEnabled ||
+                  session.prompt.trim().length < 3 ||
+                  !["AUTO", "IMAGE"].includes(session.format)
+                }
+                onClick={onRequestPlan}
                 aria-describedby="quick-create-planning-note"
                 className="w-full sm:w-auto"
               >
                 <Sparkles size={17} /> Plan my post
               </Button>
               <span id="quick-create-planning-note" className="sr-only">
-                Planning is not enabled in this release.
+                Planning does not reserve generation credits.
               </span>
             </footer>
           </>

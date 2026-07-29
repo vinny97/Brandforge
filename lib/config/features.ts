@@ -75,3 +75,11 @@ export function isQuickCreateInlineMediaEnabled() {
     process.env.FEATURE_QUICK_CREATE_INLINE_MEDIA === "true"
   );
 }
+
+/** Enables the real no-charge planning and proposal phase. */
+export function isQuickCreateProposalEnabled() {
+  return (
+    isQuickCreateModalEnabled() &&
+    process.env.FEATURE_QUICK_CREATE_PROPOSAL === "true"
+  );
+}

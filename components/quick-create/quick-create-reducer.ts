@@ -2,6 +2,7 @@ import type {
   QuickCreateFormat,
   QuickCreateLaunchContext,
   QuickCreateMediaAsset,
+  QuickCreateProposal,
   QuickCreateSession,
 } from "./quick-create-types";
 
@@ -24,6 +25,10 @@ export type QuickCreateAction =
   | { type: "MEDIA_FAILED"; message: string }
   | { type: "ASSET_UPLOADED"; asset: QuickCreateMediaAsset }
   | { type: "TOGGLE_ASSET"; assetId: string }
+  | { type: "PLAN_REQUESTED" }
+  | { type: "PLAN_SUCCEEDED"; proposal: QuickCreateProposal }
+  | { type: "PLAN_FAILED"; message: string }
+  | { type: "BACK_TO_DESCRIBE" }
   | { type: "REQUEST_CLOSE" }
   | { type: "CANCEL_CLOSE" }
   | { type: "DISCARD" };
@@ -151,6 +156,50 @@ export function quickCreateReducer(
         },
       };
     }
+    case "PLAN_REQUESTED":
+      return {
+        ...machine,
+        session: {
+          ...session,
+          state: "PLANNING",
+          errorMessage: undefined,
+          errorReturnState: undefined,
+        },
+      };
+    case "PLAN_SUCCEEDED":
+      return {
+        ...machine,
+        session: {
+          ...session,
+          state: "PLAN_READY",
+          proposal: action.proposal,
+          selectedAssetIds: action.proposal.selectedAssetIds,
+          recommendedAssetIds: action.proposal.recommendedAssetIds,
+          errorMessage: undefined,
+          errorReturnState: undefined,
+        },
+      };
+    case "PLAN_FAILED":
+      return {
+        ...machine,
+        session: {
+          ...session,
+          state: "ERROR",
+          errorMessage: action.message,
+          errorReturnState: "DESCRIBE",
+        },
+      };
+    case "BACK_TO_DESCRIBE":
+      return {
+        ...machine,
+        session: {
+          ...session,
+          state: "DESCRIBE",
+          proposal: undefined,
+          errorMessage: undefined,
+          errorReturnState: undefined,
+        },
+      };
     case "REQUEST_CLOSE":
       if (!session.dirty) return initialQuickCreateMachine;
       return {

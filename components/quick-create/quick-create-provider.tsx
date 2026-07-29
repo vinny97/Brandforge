@@ -10,7 +10,10 @@ import {
   useRef,
 } from "react";
 
-import { loadQuickCreateMedia } from "@/app/actions/quick-create";
+import {
+  loadQuickCreateMedia,
+  planQuickCreate,
+} from "@/app/actions/quick-create";
 import { QuickCreateDialog } from "./quick-create-dialog";
 import {
   initialQuickCreateMachine,
@@ -31,11 +34,13 @@ const QuickCreateContext = createContext<QuickCreateController | null>(null);
 export function QuickCreateProvider({
   enabled,
   inlineMediaEnabled,
+  proposalEnabled,
   workspaceId,
   children,
 }: {
   enabled: boolean;
   inlineMediaEnabled: boolean;
+  proposalEnabled: boolean;
   workspaceId?: string;
   children: ReactNode;
 }) {
@@ -123,6 +128,40 @@ export function QuickCreateProvider({
     dispatch({ type: "ASSET_UPLOADED", asset });
   }, []);
 
+  const requestPlan = useCallback(async () => {
+    const session = machine.session;
+    if (!session || !proposalEnabled || session.prompt.trim().length < 3)
+      return;
+    dispatch({ type: "PLAN_REQUESTED" });
+    try {
+      const proposal = await planQuickCreate({
+        workspaceId: session.workspaceId,
+        source: session.source,
+        prompt: session.prompt,
+        platform: session.platform,
+        format: session.format,
+        selectedAssetIds: session.selectedAssetIds,
+        context: {
+          campaignId: session.campaignId,
+          campaignItemId: session.campaignItemId,
+          ideaId: session.ideaId,
+          opportunityId: session.opportunityId,
+          suggestedDate: session.suggestedDate,
+          productOrServiceId: session.productOrServiceId,
+        },
+      });
+      dispatch({ type: "PLAN_SUCCEEDED", proposal });
+    } catch (error) {
+      dispatch({
+        type: "PLAN_FAILED",
+        message:
+          error instanceof Error
+            ? error.message
+            : "BrandForge could not plan this post. Try again.",
+      });
+    }
+  }, [machine.session, proposalEnabled]);
+
   const controller = useMemo(
     () => ({ enabled: enabled && Boolean(workspaceId), openQuickCreate }),
     [enabled, openQuickCreate, workspaceId],
@@ -140,6 +179,8 @@ export function QuickCreateProvider({
           onCancelClose={() => dispatch({ type: "CANCEL_CLOSE" })}
           onRetryMedia={retryMedia}
           onAssetUploaded={assetUploaded}
+          proposalEnabled={proposalEnabled}
+          onRequestPlan={requestPlan}
         />
       )}
     </QuickCreateContext.Provider>

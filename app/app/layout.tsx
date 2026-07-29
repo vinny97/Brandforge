@@ -21,6 +21,7 @@ import { getSimulatedCreditBalance } from "@/lib/internal-testing/billing";
 import {
   isQuickCreateInlineMediaEnabled,
   isQuickCreateModalEnabled,
+  isQuickCreateProposalEnabled,
 } from "@/lib/config/features";
 
 export default async function AuthenticatedLayout({
@@ -137,6 +138,7 @@ export default async function AuthenticatedLayout({
       isCurrentWorkspaceInternalTest={Boolean(currentTestWorkspace)}
       quickCreateEnabled={isQuickCreateModalEnabled()}
       quickCreateInlineMediaEnabled={isQuickCreateInlineMediaEnabled()}
+      quickCreateProposalEnabled={isQuickCreateProposalEnabled()}
     >
       {children}
     </AppShell>

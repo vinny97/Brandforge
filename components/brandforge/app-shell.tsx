@@ -28,6 +28,7 @@ export function AppShell({
   isCurrentWorkspaceInternalTest = false,
   quickCreateEnabled = false,
   quickCreateInlineMediaEnabled = false,
+  quickCreateProposalEnabled = false,
   children,
 }: {
   userEmail?: string;
@@ -41,12 +42,14 @@ export function AppShell({
   isCurrentWorkspaceInternalTest?: boolean;
   quickCreateEnabled?: boolean;
   quickCreateInlineMediaEnabled?: boolean;
+  quickCreateProposalEnabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <QuickCreateProvider
       enabled={quickCreateEnabled}
       inlineMediaEnabled={quickCreateInlineMediaEnabled}
+      proposalEnabled={quickCreateProposalEnabled}
       workspaceId={currentWorkspaceId}
     >
       <div className="dashboard-shell min-h-screen lg:h-screen lg:overflow-hidden">

@@ -64,6 +64,27 @@ export type QuickCreateMediaAsset = {
   isPreferred: boolean;
 };
 
+export type QuickCreateProposal = {
+  id: string;
+  expiresAt: string;
+  interpretedGoal: string;
+  platform: "INSTAGRAM";
+  format: "IMAGE";
+  outputFormat: "INSTAGRAM_PORTRAIT";
+  dimensions: { width: number; height: number };
+  selectedAssetIds: string[];
+  recommendedAssetIds: string[];
+  productionStyle: "BRANDFORGE_DESIGN";
+  creativeAngle: string;
+  headlineDirection: string;
+  callToAction: string;
+  approvalRequired: boolean;
+  estimatedCredits: number;
+  currentBalance: number;
+  missingMediaRecommendation?: string;
+  warnings: string[];
+};
+
 export type QuickCreateSession = {
   id: string;
   workspaceId: string;
@@ -84,5 +105,8 @@ export type QuickCreateSession = {
   mediaStatus: "IDLE" | "LOADING" | "READY" | "ERROR";
   mediaError?: string;
   mediaTrayOpen: boolean;
+  proposal?: QuickCreateProposal;
+  errorMessage?: string;
+  errorReturnState?: QuickCreateState;
   dirty: boolean;
 };

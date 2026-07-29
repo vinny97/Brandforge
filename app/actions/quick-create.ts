@@ -6,6 +6,8 @@ import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { AssetSelectionService } from "@/lib/assets/asset-selection-service";
 import { sourceTypeForAsset } from "@/lib/assets/asset-policy";
+import { isQuickCreateProposalEnabled } from "@/lib/config/features";
+import { createQuickCreateProposal } from "@/lib/quick-create/planning-service";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type {
   QuickCreateMediaAsset,
@@ -19,6 +21,44 @@ const mediaRequestSchema = z.object({
     .enum(["AUTO", "IMAGE", "CAROUSEL", "REEL", "UPLOAD_VIDEO"])
     .default("AUTO"),
 });
+
+const planRequestSchema = z.object({
+  workspaceId: z.string().uuid(),
+  source: z.enum([
+    "HEADER",
+    "HOME",
+    "CALENDAR",
+    "POSTS",
+    "IDEAS",
+    "CAMPAIGN",
+    "OPPORTUNITY",
+  ]),
+  prompt: z.string().trim().min(3).max(500),
+  platform: z.string().trim().min(2).max(40),
+  format: z.enum(["AUTO", "IMAGE", "CAROUSEL", "REEL", "UPLOAD_VIDEO"]),
+  selectedAssetIds: z.array(z.string().uuid()).max(20),
+  context: z.object({
+    campaignId: z.string().uuid().optional(),
+    campaignItemId: z.string().uuid().optional(),
+    ideaId: z.string().uuid().optional(),
+    opportunityId: z.string().uuid().optional(),
+    suggestedDate: z.string().datetime().optional(),
+    productOrServiceId: z.string().uuid().optional(),
+  }),
+});
+
+export async function planQuickCreate(
+  rawInput: z.input<typeof planRequestSchema>,
+) {
+  if (!isQuickCreateProposalEnabled())
+    throw new Error("Quick Create planning is not enabled.");
+  const input = planRequestSchema.parse(rawInput);
+  const user = await requireUser();
+  const membership = await getCurrentWorkspace(user.id);
+  if (!membership || membership.workspace_id !== input.workspaceId)
+    throw new Error("This workspace is no longer available.");
+  return createQuickCreateProposal({ ...input, userId: user.id });
+}
 
 export async function loadQuickCreateMedia(input: {
   workspaceId: string;
