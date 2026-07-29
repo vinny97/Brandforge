@@ -168,6 +168,7 @@ export default async function AuthenticatedLayout({
       quickCreateFollowUpEnabled={
         quickCreateInternalRollout || isQuickCreateFollowUpEnabled()
       }
+      isStandaloneOnboarding={requestPath.startsWith("/app/onboarding")}
     >
       {children}
     </AppShell>
