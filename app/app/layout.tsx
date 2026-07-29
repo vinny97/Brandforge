@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/require-user";
-import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
+import {
+  getCurrentWorkspace,
+  listWorkspaceMemberships,
+} from "@/lib/auth/workspace-access";
 import { AppShell } from "@/components/brandforge/app-shell";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isStripeBillingEnabled } from "@/lib/billing/config";
@@ -10,7 +13,11 @@ import {
   ensureWorkspaceBilling,
   getWorkspaceCreditBalance,
 } from "@/lib/billing/credits";
-import { isInternalTestAdmin } from "@/lib/internal-testing/access";
+import {
+  getInternalTestWorkspaceForWorkspace,
+  isInternalTestAdmin,
+} from "@/lib/internal-testing/access";
+import { getSimulatedCreditBalance } from "@/lib/internal-testing/billing";
 
 export default async function AuthenticatedLayout({
   children,
@@ -19,9 +26,16 @@ export default async function AuthenticatedLayout({
 }) {
   const user = await requireUser();
   const internalTestAdmin = await isInternalTestAdmin(user.id);
-  const membership = await getCurrentWorkspace(user.id);
-  if (membership) await ensureWorkspaceBilling(membership.workspace_id);
-  if (membership && isStripeBillingEnabled()) {
+  const [membership, memberships] = await Promise.all([
+    getCurrentWorkspace(user.id),
+    internalTestAdmin ? listWorkspaceMemberships(user.id) : Promise.resolve([]),
+  ]);
+  const currentTestWorkspace = membership
+    ? await getInternalTestWorkspaceForWorkspace(membership.workspace_id)
+    : null;
+  if (membership && !currentTestWorkspace)
+    await ensureWorkspaceBilling(membership.workspace_id);
+  if (membership && !currentTestWorkspace && isStripeBillingEnabled()) {
     const billing = await getWorkspaceBilling(membership.workspace_id);
     if (!billingStatusAllowsAccess(billing?.status)) {
       redirect(
@@ -30,6 +44,20 @@ export default async function AuthenticatedLayout({
     }
   }
   const admin = createSupabaseAdminClient();
+  const testWorkspaceIds = memberships.map((item) => item.workspace_id);
+  const { data: internalTestWorkspaces } =
+    internalTestAdmin && testWorkspaceIds.length
+      ? await admin
+          .from("internal_test_workspaces")
+          .select("id,workspace_id,status")
+          .in("workspace_id", testWorkspaceIds)
+      : { data: [] };
+  const internalTestByWorkspace = new Map(
+    (internalTestWorkspaces ?? []).map((item) => [
+      item.workspace_id,
+      { id: item.id, status: item.status },
+    ]),
+  );
   const [brandResult, profileResult, notificationsResult, creditBalance] =
     membership
       ? await Promise.all([
@@ -50,7 +78,9 @@ export default async function AuthenticatedLayout({
             .or(`user_id.is.null,user_id.eq.${user.id}`)
             .order("created_at", { ascending: false })
             .limit(8),
-          getWorkspaceCreditBalance(membership.workspace_id),
+          currentTestWorkspace
+            ? getSimulatedCreditBalance(currentTestWorkspace.id)
+            : getWorkspaceCreditBalance(membership.workspace_id),
         ])
       : [{ count: 0 }, { data: null }, { data: [] }, null];
   const displayName =
@@ -72,12 +102,35 @@ export default async function AuthenticatedLayout({
         createdAt: notification.created_at,
       }))}
       credits={
-        creditBalance
-          ? creditBalance.monthly_credits_remaining +
-            creditBalance.purchased_credits_remaining
-          : undefined
+        typeof creditBalance === "number"
+          ? creditBalance
+          : creditBalance
+            ? creditBalance.monthly_credits_remaining +
+              creditBalance.purchased_credits_remaining
+            : undefined
       }
       isInternalTestAdmin={internalTestAdmin}
+      currentWorkspaceId={membership?.workspace_id}
+      workspaceOptions={memberships
+        .filter((item) => {
+          const testWorkspace = internalTestByWorkspace.get(item.workspace_id);
+          return (
+            !testWorkspace ||
+            testWorkspace.status === "ACTIVE" ||
+            item.workspace_id === membership?.workspace_id
+          );
+        })
+        .map((item) => {
+          const workspace = Array.isArray(item.workspaces)
+            ? item.workspaces[0]
+            : item.workspaces;
+          return {
+            id: item.workspace_id,
+            name: workspace?.name ?? "Workspace",
+            isInternalTest: internalTestByWorkspace.has(item.workspace_id),
+          };
+        })}
+      isCurrentWorkspaceInternalTest={Boolean(currentTestWorkspace)}
     >
       {children}
     </AppShell>

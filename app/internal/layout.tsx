@@ -16,7 +16,7 @@ export default async function InternalLayout({
           <Link href="/internal/errors">Errors</Link>
           <Link href="/internal/usage">Usage</Link>
           <Link href="/internal/system">System</Link>
-          <Link href="/admin/testing">Testing Centre</Link>
+          <Link href="/app/testing">Testing Centre</Link>
           <Link href="/app" className="ml-auto text-white/60">
             Back to app
           </Link>

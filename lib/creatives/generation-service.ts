@@ -39,6 +39,7 @@ import {
   runTemplateRenderQa,
   TemplateRenderQaError,
 } from "@/lib/templates/render-qa";
+import { isInternalTestWorkspace } from "@/lib/internal-testing/billing";
 
 type GenerateMode =
   | "INITIAL"
@@ -49,6 +50,7 @@ type GenerateMode =
   | "RESTORE";
 
 async function enforceGenerationLimit(workspaceId: string, eventType: string) {
+  if (await isInternalTestWorkspace(workspaceId)) return;
   const env = getServerEnvironment();
   const limit =
     eventType === "FULL_GENERATION"
@@ -798,7 +800,9 @@ export async function runCreativeGeneration(input: {
           output_asset_id: finalAssetId,
           template_id: brief.templateFamily,
           generation_job_id: job.id,
-          renderer_version: templateRenderMetadata ? "template-image-pipeline-v1" : "legacy",
+          renderer_version: templateRenderMetadata
+            ? "template-image-pipeline-v1"
+            : "legacy",
           render_metadata: templateRenderMetadata ?? {},
           qa_result: templateQa ?? {},
           simulated_credit_final: testAttempt.simulated_credit_estimate,

@@ -367,8 +367,7 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
           .update(`${title ?? ""}\n${description ?? ""}\n${bodyText}`)
           .digest("hex");
 
-        if (!siteName)
-          siteName = title?.replace(/\s*[|\u2013\u2014-].*$/, "");
+        if (!siteName) siteName = title?.replace(/\s*[|\u2013\u2014-].*$/, "");
         if (!siteDescription) siteDescription = description;
 
         const pageSocialLinks = $("a[href]")
@@ -500,7 +499,11 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
       }
     }
 
-    if (!pages.length) throw new WebsiteAnalysisError();
+    if (!pages.length)
+      throw new WebsiteAnalysisError(
+        warnings[0] ||
+          "We could not read any pages from that website. Check the address, retry once, or continue manually.",
+      );
     return {
       name: siteName,
       description: siteDescription,

@@ -4,6 +4,7 @@ import { creditCost, type CreditAction } from "@/lib/billing/credit-costs";
 import { PLAN_CONFIG, type PlanKey } from "@/lib/billing/plans";
 import {
   isInternalTestWorkspace,
+  getSimulatedCreditBalanceForWorkspace,
   reserveSimulatedCredits,
   settleSimulatedCredits,
 } from "@/lib/internal-testing/billing";
@@ -27,11 +28,13 @@ export async function ensureWorkspaceBilling(workspaceId: string) {
 export async function getWorkspaceCreditBalance(workspaceId: string) {
   if (await isInternalTestWorkspace(workspaceId)) {
     const now = new Date();
+    const remaining =
+      (await getSimulatedCreditBalanceForWorkspace(workspaceId)) ?? 0;
     return {
       workspace_id: workspaceId,
-      monthly_credits_remaining: 0,
+      monthly_credits_remaining: remaining,
       purchased_credits_remaining: 0,
-      monthly_credits_allowance: 0,
+      monthly_credits_allowance: 100,
       billing_period_start: now.toISOString(),
       billing_period_end: now.toISOString(),
       internal_test: true,

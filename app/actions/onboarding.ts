@@ -257,9 +257,9 @@ export async function analyseBrandWebsite(brandId: string) {
       profile = synthesis.data;
     } catch (synthesisError) {
       analysisOutcome = "partial";
-      console.warn("AI brand synthesis was unavailable; using website facts", {
+      console.info("Using deterministic website facts for brand synthesis", {
         brandId,
-        error:
+        reason:
           synthesisError instanceof Error
             ? synthesisError.name
             : "Unknown error",
@@ -489,7 +489,17 @@ export async function analyseBrandWebsite(brandId: string) {
       });
     }
   } catch (analysisError) {
-    console.error("Website analysis failed", { brandId, analysisError });
+    console.warn("Website analysis could not read enough public content", {
+      brandId,
+      code:
+        analysisError instanceof WebsiteAnalysisError
+          ? analysisError.code
+          : "WEBSITE_ANALYSIS_FAILED",
+      message:
+        analysisError instanceof Error
+          ? analysisError.message
+          : "Website analysis failed.",
+    });
     await admin
       .from("brands")
       .update({ onboarding_status: "FAILED" })

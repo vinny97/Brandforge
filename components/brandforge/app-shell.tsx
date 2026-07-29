@@ -9,6 +9,10 @@ import {
   NotificationsMenu,
   type HeaderNotification,
 } from "./header-menus";
+import {
+  WorkspaceSwitcher,
+  type WorkspaceSwitcherOption,
+} from "./workspace-switcher";
 
 export function AppShell({
   userEmail,
@@ -17,6 +21,9 @@ export function AppShell({
   credits,
   notifications,
   isInternalTestAdmin = false,
+  currentWorkspaceId,
+  workspaceOptions = [],
+  isCurrentWorkspaceInternalTest = false,
   children,
 }: {
   userEmail?: string;
@@ -25,6 +32,9 @@ export function AppShell({
   credits?: number;
   notifications?: HeaderNotification[];
   isInternalTestAdmin?: boolean;
+  currentWorkspaceId?: string;
+  workspaceOptions?: WorkspaceSwitcherOption[];
+  isCurrentWorkspaceInternalTest?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -33,6 +43,12 @@ export function AppShell({
         <aside className="sticky top-0 hidden h-dvh min-h-0 overflow-hidden border-r border-[#e4e1d9] bg-[#fbfaf6] p-5 lg:flex lg:flex-col">
           <div className="shrink-0">
             <BrandMark href="/app" />
+            {isInternalTestAdmin && (
+              <WorkspaceSwitcher
+                currentWorkspaceId={currentWorkspaceId}
+                workspaces={workspaceOptions}
+              />
+            )}
           </div>
           <div className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
             <AppNavigation isInternalTestAdmin={isInternalTestAdmin} />
@@ -40,12 +56,16 @@ export function AppShell({
           <div className="shrink-0 bg-[#fbfaf6] pt-3">
             {typeof credits === "number" && (
               <Link
-                href="/app/settings/billing"
+                href={
+                  isCurrentWorkspaceInternalTest
+                    ? "/app/testing"
+                    : "/app/settings/billing"
+                }
                 className="flex items-center justify-between rounded-2xl border border-[#ffd1c4] bg-[#fff4f0] px-4 py-3 text-sm font-semibold text-[#a43d25]"
               >
                 <span className="flex items-center gap-2">
                   <Coins size={17} />
-                  Credits
+                  {isCurrentWorkspaceInternalTest ? "Test credits" : "Credits"}
                 </span>
                 <strong>{credits}</strong>
               </Link>
@@ -78,11 +98,16 @@ export function AppShell({
             <div className="ml-6 flex items-center gap-2">
               {typeof credits === "number" && (
                 <Link
-                  href="/app/settings/billing"
+                  href={
+                    isCurrentWorkspaceInternalTest
+                      ? "/app/testing"
+                      : "/app/settings/billing"
+                  }
                   className="inline-flex items-center gap-2 rounded-full bg-[#fff0eb] px-3 py-2 text-sm font-semibold text-[#a43d25]"
                 >
                   <Coins size={16} />
-                  {credits} credits
+                  {credits}{" "}
+                  {isCurrentWorkspaceInternalTest ? "test credits" : "credits"}
                 </Link>
               )}
               <Link

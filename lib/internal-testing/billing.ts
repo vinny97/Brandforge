@@ -4,9 +4,11 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { creditCost, type CreditAction } from "@/lib/billing/credit-costs";
 import { getInternalTestWorkspaceForWorkspace } from "./access";
 
+export const INTERNAL_TEST_CREDIT_ALLOWANCE = 100;
+
 export async function isInternalTestWorkspace(workspaceId: string) {
   const testWorkspace = await getInternalTestWorkspaceForWorkspace(workspaceId);
-  return Boolean(testWorkspace && testWorkspace.status === "ACTIVE");
+  return Boolean(testWorkspace);
 }
 
 export async function reserveSimulatedCredits(input: {
@@ -15,8 +17,12 @@ export async function reserveSimulatedCredits(input: {
   idempotencyKey: string;
   metadata?: Record<string, unknown>;
 }) {
-  const testWorkspace = await getInternalTestWorkspaceForWorkspace(input.workspaceId);
+  const testWorkspace = await getInternalTestWorkspaceForWorkspace(
+    input.workspaceId,
+  );
   if (!testWorkspace) return null;
+  if (testWorkspace.status !== "ACTIVE")
+    throw new Error("INTERNAL_TEST_WORKSPACE_ARCHIVED");
   const amount = creditCost(input.action);
   const database = createSupabaseAdminClient();
   const { data: existing, error: existingError } = await database
@@ -26,6 +32,18 @@ export async function reserveSimulatedCredits(input: {
     .maybeSingle();
   if (existingError) throw existingError;
   if (existing) return existing;
+  const { data: chargedEvents, error: chargedEventsError } = await database
+    .from("internal_test_credit_events")
+    .select("amount,status")
+    .eq("internal_test_workspace_id", testWorkspace.id)
+    .in("status", ["RESERVED", "FINALIZED"]);
+  if (chargedEventsError) throw chargedEventsError;
+  const committed = (chargedEvents ?? []).reduce(
+    (total, event) => total + Number(event.amount),
+    0,
+  );
+  if (committed + amount > INTERNAL_TEST_CREDIT_ALLOWANCE)
+    throw new Error("INTERNAL_TEST_CREDITS_EXHAUSTED");
   const { data, error } = await database
     .from("internal_test_credit_events")
     .insert({
@@ -59,7 +77,11 @@ export async function settleSimulatedCredits(
   if (!event || event.status !== "RESERVED") return Boolean(event);
   const { error: updateError } = await database
     .from("internal_test_credit_events")
-    .update({ event_type: outcome, status: outcome, reason_code: reason ?? null })
+    .update({
+      event_type: outcome,
+      status: outcome,
+      reason_code: reason ?? null,
+    })
     .eq("id", event.id)
     .eq("status", "RESERVED");
   if (updateError) throw updateError;
@@ -74,4 +96,22 @@ export async function getSimulatedCreditsUsed(internalTestWorkspaceId: string) {
     .eq("status", "FINALIZED");
   if (error) throw error;
   return (data ?? []).reduce((total, event) => total + Number(event.amount), 0);
+}
+
+export async function getSimulatedCreditBalance(
+  internalTestWorkspaceId: string,
+) {
+  return Math.max(
+    0,
+    INTERNAL_TEST_CREDIT_ALLOWANCE -
+      (await getSimulatedCreditsUsed(internalTestWorkspaceId)),
+  );
+}
+
+export async function getSimulatedCreditBalanceForWorkspace(
+  workspaceId: string,
+) {
+  const testWorkspace = await getInternalTestWorkspaceForWorkspace(workspaceId);
+  if (!testWorkspace) return null;
+  return getSimulatedCreditBalance(testWorkspace.id);
 }
