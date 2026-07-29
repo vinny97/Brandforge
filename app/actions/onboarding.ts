@@ -769,7 +769,7 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     .eq("workspace_id", brand.workspace_id);
   if (onboardingError) throw onboardingError;
   revalidatePath("/app");
-  const destination = returnTo === "/app" ? "/app?welcome=ready" : returnTo;
+  const destination = returnTo === "/app" ? "/app?welcome=ready&prepared=1" : returnTo;
   redirect(`/app/subscribe?returnTo=${encodeURIComponent(destination)}`);
 }
 

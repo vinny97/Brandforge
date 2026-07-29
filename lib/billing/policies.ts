@@ -1,13 +1,16 @@
-export const ACCESSIBLE_BILLING_STATUSES = [
-  "not_started",
-  "trialing",
-  "active",
-] as const;
+export const ACCESSIBLE_BILLING_STATUSES = ["trialing", "active"] as const;
+
+export const BILLING_TRIAL_DAYS = 7;
 
 export function billingStatusAllowsAccess(status?: string | null) {
   return ACCESSIBLE_BILLING_STATUSES.includes(
     status as (typeof ACCESSIBLE_BILLING_STATUSES)[number],
   );
+}
+
+/** Production is always subscription-gated; local development may opt in. */
+export function billingGateIsRequired(billingEnabled: boolean) {
+  return process.env.NODE_ENV === "production" || billingEnabled;
 }
 
 export function safeBillingReturnPath(value?: string | null) {

@@ -47,14 +47,14 @@ const heroPlatforms = [
 
 const faqs = [
   {
-    question: "Can I use BrandForge for free?",
+    question: "Is there a free trial?",
     answer:
-      "Yes. The Free plan includes 10 generation credits every month and does not require a payment card. Upgrade only when you need more content or features.",
+      "Yes. Choose Starter or Growth after completing setup, add a payment card securely through Stripe, and get seven days to try BrandForge before the first charge.",
   },
   {
     question: "Can I cancel a paid plan?",
     answer:
-      "Yes. You can cancel through your billing page at any time. Your paid features continue until the end of the current billing period, then your workspace moves to Free.",
+      "Yes. You can cancel through your billing page at any time. Cancel during the trial and you will not be charged.",
   },
   {
     question: "Does BrandForge publish automatically?",
@@ -102,17 +102,17 @@ export default function Home() {
               approve or publish.
             </p>
             <div className="bf-hero-actions">
-              <TrialCta>Start creating free</TrialCta>
+              <TrialCta>Start your 7-day trial</TrialCta>
               <Link className="bf-secondary-cta" href="#calendar">
                 Explore the calendar
               </Link>
             </div>
             <div className="bf-trial-line">
               <span>
-                <Check size={14} aria-hidden="true" /> 10 free credits monthly
+                <Check size={14} aria-hidden="true" /> 7-day trial
               </span>
-              <span>No card required</span>
-              <span>Upgrade anytime</span>
+              <span>Card required to start</span>
+              <span>Cancel anytime</span>
             </div>
           </div>
 
@@ -292,15 +292,16 @@ export default function Home() {
       <section className="bf-trial-card-section">
         <div className="marketing-shell bf-trial-card">
           <div>
-            <p className="marketing-kicker">START WITHOUT A CARD</p>
-            <h2>Create your first content for free.</h2>
+            <p className="marketing-kicker">START WITH A 7-DAY TRIAL</p>
+            <h2>Build your first content week with confidence.</h2>
             <p>
-              The Free plan includes 10 generation credits every month. Move to
-              Starter or Growth only when your business needs more.
+              Complete your business setup, choose Starter or Growth, then add
+              your card securely through Stripe. You will not be charged for
+              seven days.
             </p>
           </div>
           <div>
-            <TrialCta>Start free</TrialCta>
+            <TrialCta>Start 7-day trial</TrialCta>
             <Link href="/pricing">See plans and credits</Link>
           </div>
         </div>
@@ -335,8 +336,8 @@ export default function Home() {
             Give BrandForge your business once. Get a week you are proud to
             publish.
           </p>
-          <TrialCta>Create my free content week</TrialCta>
-          <small>10 free credits monthly. No card required.</small>
+          <TrialCta>Create my content week</TrialCta>
+          <small>7-day trial. Card required. Cancel anytime.</small>
         </div>
       </section>
 

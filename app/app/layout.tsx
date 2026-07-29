@@ -9,7 +9,10 @@ import { AppShell } from "@/components/brandforge/app-shell";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isStripeBillingEnabled } from "@/lib/billing/config";
 import { getWorkspaceBilling } from "@/lib/billing/stripe";
-import { billingStatusAllowsAccess } from "@/lib/billing/policies";
+import {
+  billingGateIsRequired,
+  billingStatusAllowsAccess,
+} from "@/lib/billing/policies";
 import {
   ensureWorkspaceBilling,
   getWorkspaceCreditBalance,
@@ -42,14 +45,17 @@ export default async function AuthenticatedLayout({
   const currentTestWorkspace = membership
     ? await getInternalTestWorkspaceForWorkspace(membership.workspace_id)
     : null;
-  const requestPath = (await headers()).get("x-brandforge-request-path") ?? "/app";
+  const requestPath =
+    (await headers()).get("x-brandforge-request-path") ?? "/app";
+  const isSetupRoute =
+    requestPath.startsWith("/app/onboarding") ||
+    requestPath.startsWith("/app/subscribe");
   const onboardingDestination = await resolvePostAuthDestinationForUser({
     userId: user.id,
     requestedPath: requestPath,
     internalTestWorkspace: Boolean(currentTestWorkspace),
   });
-  if (onboardingDestination !== requestPath)
-    redirect(onboardingDestination);
+  if (onboardingDestination !== requestPath) redirect(onboardingDestination);
   const quickCreateInternalRollout = Boolean(
     currentTestWorkspace?.status === "ACTIVE" &&
     currentTestWorkspace.billing_mode === "INTERNAL_TEST" &&
@@ -57,12 +63,15 @@ export default async function AuthenticatedLayout({
   );
   if (membership && !currentTestWorkspace)
     await ensureWorkspaceBilling(membership.workspace_id);
-  if (membership && !currentTestWorkspace && isStripeBillingEnabled()) {
+  if (
+    membership &&
+    !currentTestWorkspace &&
+    !isSetupRoute &&
+    billingGateIsRequired(isStripeBillingEnabled())
+  ) {
     const billing = await getWorkspaceBilling(membership.workspace_id);
     if (!billingStatusAllowsAccess(billing?.status)) {
-      redirect(
-        `/billing/start?workspaceId=${membership.workspace_id}&returnTo=%2Fapp`,
-      );
+      redirect(`/app/subscribe?returnTo=${encodeURIComponent(requestPath)}`);
     }
   }
   const admin = createSupabaseAdminClient();
@@ -168,7 +177,7 @@ export default async function AuthenticatedLayout({
       quickCreateFollowUpEnabled={
         quickCreateInternalRollout || isQuickCreateFollowUpEnabled()
       }
-      isStandaloneOnboarding={requestPath.startsWith("/app/onboarding")}
+      isStandaloneSetup={isSetupRoute}
     >
       {children}
     </AppShell>

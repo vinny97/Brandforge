@@ -7,7 +7,7 @@ import {
   requireStripeEnvironment,
   stripePriceForPlan,
 } from "@/lib/billing/config";
-import { unixToIso } from "@/lib/billing/policies";
+import { BILLING_TRIAL_DAYS, unixToIso } from "@/lib/billing/policies";
 import {
   annualPricePence,
   creditsForPlan,
@@ -213,6 +213,6 @@ export function getBillingPresentation() {
     enabled: getStripeEnvironment().STRIPE_BILLING_ENABLED === "true",
     planName: PLAN_CONFIG.STARTER.name,
     priceDisplay: PLAN_CONFIG.STARTER.priceDisplay,
-    trialDays: 0,
+    trialDays: BILLING_TRIAL_DAYS,
   };
 }

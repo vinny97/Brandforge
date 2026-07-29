@@ -29,7 +29,7 @@ import { Card } from "@/components/ui/card";
 export default async function AppHome({
   searchParams,
 }: {
-  searchParams: Promise<{ businessUpdate?: string; welcome?: string }>;
+  searchParams: Promise<{ businessUpdate?: string; welcome?: string; prepared?: string }>;
 }) {
   const user = await requireUser();
   const query = await searchParams;
@@ -84,7 +84,8 @@ export default async function AppHome({
           </h2>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[#526758]">
             Your confirmed business profile is now available across BrandForge.
-            You can connect accounts, review media, or create your first post.
+            Start with a connected account, approved media, or a first post—your
+            workspace is prepared rather than empty.
           </p>
           <div className="mt-5 flex flex-wrap gap-3 text-sm font-semibold">
             <Link href="/app/settings">Connect social accounts</Link>
@@ -96,6 +97,7 @@ export default async function AppHome({
               Create your first post
             </QuickCreateTrigger>
           </div>
+          {query.prepared === "1" && <p className="mt-5 text-xs font-medium text-[#526758]">More optional discoveries will stay proposed until you review them.</p>}
         </Card>
       )}
 

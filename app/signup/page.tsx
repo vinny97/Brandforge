@@ -14,11 +14,8 @@ export default async function SignupPage({
 }) {
   const params = await searchParams;
   const selectedPlan =
-    isPlanKey(params.plan) && params.plan !== "FREE" ? params.plan : "FREE";
-  const nextPath =
-    selectedPlan === "FREE"
-      ? "/app/onboarding"
-      : `/app/onboarding?next=${encodeURIComponent(`/app/settings/billing?plan=${selectedPlan}`)}`;
+    isPlanKey(params.plan) && params.plan !== "FREE" ? params.plan : "STARTER";
+  const nextPath = "/app/onboarding";
   const plan = PLAN_CONFIG[selectedPlan];
   return (
     <main className="grid min-h-screen bg-[#f6f5f0] lg:h-screen lg:grid-cols-[minmax(560px,1.08fr)_minmax(420px,.92fr)] lg:overflow-hidden">
@@ -45,6 +42,10 @@ export default async function SignupPage({
             <span className="flex items-center gap-2">
               <Check className="text-[#ff5c35]" size={15} /> Instagram and
               TikTok content
+            </span>
+            <span className="flex items-center gap-2">
+              <Check className="text-[#ff5c35]" size={15} /> 7-day trial after
+              your business setup
             </span>
           </div>
           <Card className="mt-4 p-4 sm:p-5">

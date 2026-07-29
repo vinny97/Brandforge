@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  BILLING_TRIAL_DAYS,
   billingStatusAllowsAccess,
   safeBillingReturnPath,
   unixToIso,
@@ -7,14 +8,18 @@ import {
 import { readFileSync } from "node:fs";
 
 describe("billing access policy", () => {
-  it("allows Free workspaces, active subscriptions and trials", () => {
-    expect(billingStatusAllowsAccess("not_started")).toBe(true);
+  it("allows only active subscriptions and card-backed trials", () => {
+    expect(billingStatusAllowsAccess("not_started")).toBe(false);
     expect(billingStatusAllowsAccess("trialing")).toBe(true);
     expect(billingStatusAllowsAccess("active")).toBe(true);
     expect(billingStatusAllowsAccess("past_due")).toBe(false);
     expect(billingStatusAllowsAccess("unpaid")).toBe(false);
     expect(billingStatusAllowsAccess("canceled")).toBe(false);
     expect(billingStatusAllowsAccess(null)).toBe(false);
+  });
+
+  it("uses a seven-day trial", () => {
+    expect(BILLING_TRIAL_DAYS).toBe(7);
   });
 
   it("only accepts same-origin relative return paths", () => {
@@ -50,8 +55,18 @@ describe("Stripe billing migration", () => {
 
   it("lets workspace members read billing state without client writes", () => {
     expect(migration).toContain("billing_subscriptions_select_member");
-    expect(migration).not.toContain(
-      "billing_subscriptions_insert_member",
-    );
+    expect(migration).not.toContain("billing_subscriptions_insert_member");
+  });
+});
+
+describe("subscription checkout", () => {
+  const route = readFileSync(
+    new URL("../../app/api/stripe/checkout/route.ts", import.meta.url),
+    "utf8",
+  );
+
+  it("requires a card and starts a seven-day trial for new subscriptions", () => {
+    expect(route).toContain('payment_method_collection: "always"');
+    expect(route).toContain("trial_period_days: BILLING_TRIAL_DAYS");
   });
 });

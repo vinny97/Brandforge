@@ -31,7 +31,7 @@ export function AppShell({
   quickCreateProposalEnabled = false,
   quickCreateResultsEnabled = false,
   quickCreateFollowUpEnabled = false,
-  isStandaloneOnboarding = false,
+  isStandaloneSetup = false,
   children,
 }: {
   userEmail?: string;
@@ -48,11 +48,11 @@ export function AppShell({
   quickCreateProposalEnabled?: boolean;
   quickCreateResultsEnabled?: boolean;
   quickCreateFollowUpEnabled?: boolean;
-  /** Keeps first-run setup outside the dashboard navigation chrome. */
-  isStandaloneOnboarding?: boolean;
+  /** Keeps setup and subscription activation outside dashboard navigation. */
+  isStandaloneSetup?: boolean;
   children: React.ReactNode;
 }) {
-  if (isStandaloneOnboarding) {
+  if (isStandaloneSetup) {
     return (
       <div className="min-h-screen bg-[#faf9f5] text-[#171716]">
         <header className="border-b border-[#e4e1d9] bg-[#fbfaf6]/95 px-5 py-4 backdrop-blur sm:px-8">

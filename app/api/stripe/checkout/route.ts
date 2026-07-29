@@ -12,7 +12,10 @@ import {
   syncStripeSubscription,
 } from "@/lib/billing/stripe";
 import { planForStripePrice, stripePriceForPlan } from "@/lib/billing/config";
-import { safeBillingReturnPath } from "@/lib/billing/policies";
+import {
+  BILLING_TRIAL_DAYS,
+  safeBillingReturnPath,
+} from "@/lib/billing/policies";
 import { assertSameOrigin } from "@/lib/billing/request-security";
 import { paidPlan, PLAN_CONFIG } from "@/lib/billing/plans";
 import { isBillingInterval } from "@/lib/billing/plans";
@@ -150,8 +153,9 @@ export async function POST(request: NextRequest) {
     const successUrl = new URL("/api/stripe/checkout/success", publicOrigin);
     successUrl.searchParams.set("return_to", returnTo);
     const successUrlWithSession = `${successUrl.toString()}&session_id={CHECKOUT_SESSION_ID}`;
-    const cancelUrl = new URL("/app/settings/billing", publicOrigin);
+    const cancelUrl = new URL("/app/subscribe", publicOrigin);
     cancelUrl.searchParams.set("checkout", "cancelled");
+    cancelUrl.searchParams.set("returnTo", returnTo);
 
     const session = await getStripeClient().checkout.sessions.create(
       {
@@ -159,9 +163,13 @@ export async function POST(request: NextRequest) {
         customer: customerId,
         client_reference_id: membership.workspace_id,
         line_items: [{ price: priceId, quantity: 1 }],
+        // A trial still requires a payment method; BrandForge never provides
+        // an unrestricted free workspace.
+        payment_method_collection: "always",
         success_url: successUrlWithSession,
         cancel_url: cancelUrl.toString(),
         subscription_data: {
+          trial_period_days: BILLING_TRIAL_DAYS,
           metadata: {
             workspace_id: membership.workspace_id,
             owner_user_id: user.id,
@@ -192,7 +200,7 @@ export async function POST(request: NextRequest) {
       error: error instanceof Error ? error.message : String(error),
     });
     return NextResponse.redirect(
-      new URL("/app/settings/billing?checkout=unavailable", publicOrigin),
+      new URL("/app/subscribe?checkout=unavailable", publicOrigin),
       303,
     );
   }
