@@ -27,6 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/form-field";
 import { WebsiteAnalysisProgress } from "@/components/onboarding/website-analysis-progress";
 import { FastScanProgress } from "@/components/onboarding/fast-scan-progress";
+import { CoreBusinessReview } from "@/components/onboarding/core-business-review";
 import { isFastDeepBusinessScanEnabled, isOnboardingVisualScanEnabled, isPostRegistrationOnboardingEnabled } from "@/lib/config/features";
 import { OnboardingSubmitButton } from "@/components/onboarding/onboarding-submit-button";
 import {
@@ -331,6 +332,12 @@ export default async function OnboardingPage({
       )}
 
       {step === "review" && brand && (
+        isPostRegistrationOnboardingEnabled() && isFastDeepBusinessScanEnabled() ? <CoreBusinessReview
+          brand={brand}
+          sources={(await admin.from("business_source_records").select("id,source_url,platform,status").eq("brand_id", brand.id).order("created_at")).data ?? []}
+          assets={(await admin.from("business_research_assets").select("candidate_url,candidate_type,approval_status").eq("brand_id", brand.id).eq("approval_status", "PENDING").order("created_at").limit(10)).data ?? []}
+          offerings={(await admin.from("products_services").select("name,type,description").eq("brand_id", brand.id).eq("is_active", true).order("created_at").limit(20)).data ?? []}
+        /> :
         <div className="mx-auto max-w-3xl">
           <div className="text-center">
             <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#eaf7ee] text-[#2f7046]">
