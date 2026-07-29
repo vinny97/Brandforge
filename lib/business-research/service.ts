@@ -156,7 +156,6 @@ export class BusinessResearchService {
         },
         completed_at: new Date().toISOString(),
       }).eq("id", runId);
-      await this.database.from("workspace_onboarding").update({ status: "REVIEW_REQUIRED", brand_id: run.brand_id }).eq("workspace_id", run.workspace_id);
       const { error: synthesisJobError } = await this.database.from("generation_jobs").insert({
         workspace_id: run.workspace_id,
         brand_id: run.brand_id,

@@ -6,6 +6,7 @@ import {
   deterministicBusinessDescription,
   validateBusinessDescription,
 } from "./synthesis";
+import { extractBusinessFacts } from "./extraction";
 
 export class BusinessProfileSynthesisService {
   constructor(private readonly database: SupabaseClient) {}
@@ -25,10 +26,11 @@ export class BusinessProfileSynthesisService {
     if (brandError) throw brandError;
     if (sourcesError) throw sourcesError;
     if (onboardingError) throw onboardingError;
+    const extracted = extractBusinessFacts(sources ?? []);
     const summary = (run.result_summary ?? {}) as Record<string, unknown>;
     const offerings = Array.isArray(summary.offerings) ? summary.offerings as Array<{ name?: unknown; type?: unknown }> : [];
-    const products = offerings.filter((item) => item.type === "PRODUCT").map((item) => String(item.name ?? "")).filter(Boolean);
-    const services = offerings.filter((item) => item.type === "SERVICE").map((item) => String(item.name ?? "")).filter(Boolean);
+    const products = [...new Set([...offerings.filter((item) => item.type === "PRODUCT").map((item) => String(item.name ?? "")).filter(Boolean), ...extracted.products])];
+    const services = [...new Set([...offerings.filter((item) => item.type === "SERVICE").map((item) => String(item.name ?? "")).filter(Boolean), ...extracted.services])];
     const hasOfferingEvidence = Boolean(products.length || services.length || brand.industry);
     let proposed: string | null = null;
     try {
@@ -50,13 +52,14 @@ export class BusinessProfileSynthesisService {
     if (!proposed)
       proposed = deterministicBusinessDescription({
         name: brand.name,
-        category: brand.industry,
+        category: brand.industry || extracted.category,
         products,
         services,
+        location: extracted.location,
       });
     const validation = validateBusinessDescription({ description: proposed, hasOfferingEvidence });
     const source = (sources ?? [])[0];
-    await this.database.from("business_fact_evidence").insert({
+    const evidenceRows = [{
       workspace_id: run.workspace_id,
       brand_id: run.brand_id,
       field_type: "BUSINESS_DESCRIPTION",
@@ -67,7 +70,39 @@ export class BusinessProfileSynthesisService {
       supporting_text: source?.extracted_text?.slice(0, 1_000) ?? null,
       confidence: validation.valid ? "MEDIUM" : "LOW",
       confirmation_status: "PROPOSED",
-    });
+    }, ...[extracted.category ? { field_type: "BUSINESS_CATEGORY", value_json: { category: extracted.category } } : null, extracted.location ? { field_type: "BUSINESS_LOCATION", value_json: { location: extracted.location } } : null]
+      .filter(Boolean)
+      .map((item) => ({
+        workspace_id: run.workspace_id,
+        brand_id: run.brand_id,
+        field_type: item!.field_type,
+        value_json: item!.value_json,
+        source_type: "WEBSITE",
+        source_url: source?.source_url ?? null,
+        source_page_title: source?.source_title ?? null,
+        supporting_text: extracted.evidence.slice(0, 1_000),
+        confidence: "LOW",
+        confirmation_status: "PROPOSED",
+      }))];
+    await this.database.from("business_fact_evidence").insert(evidenceRows);
+    const { data: existingOfferings } = await this.database
+      .from("products_services")
+      .select("name,type,provenance")
+      .eq("brand_id", run.brand_id);
+    const existingNames = new Set((existingOfferings ?? []).map((item) => item.name.toLowerCase()));
+    const inferredOfferings = [
+      ...products.map((name) => ({ type: "PRODUCT", name })),
+      ...services.map((name) => ({ type: "SERVICE", name })),
+    ].filter((item) => !existingNames.has(item.name.toLowerCase()));
+    if (inferredOfferings.length)
+      await this.database.from("products_services").insert(
+        inferredOfferings.map((item) => ({
+          brand_id: run.brand_id,
+          type: item.type,
+          name: item.name,
+          provenance: "INFERRED",
+        })),
+      );
     const currentValidation = validateBusinessDescription({ description: brand.short_description, hasOfferingEvidence: true });
     if (!onboarding?.core_completed_at && validation.valid && !currentValidation.valid) {
       const { error } = await this.database.from("brands").update({
@@ -86,6 +121,10 @@ export class BusinessProfileSynthesisService {
         proposed_source_type: "WEBSITE",
       });
     }
+    await this.database
+      .from("workspace_onboarding")
+      .update({ status: "REVIEW_REQUIRED", brand_id: run.brand_id })
+      .eq("workspace_id", run.workspace_id);
     return { runId, description: validation.valid ? validation.description : null, needsManualDescription: !validation.valid };
   }
 }
