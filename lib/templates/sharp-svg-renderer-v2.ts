@@ -6,6 +6,14 @@ import sharp, { type OverlayOptions } from "sharp";
 
 import { outputDimensions, type OutputFormat } from "@/lib/domain/types";
 import type { SocialProvider } from "@/lib/social/capability-types";
+import { createHash as createAssetHash } from "node:crypto";
+
+import { fontTokenIdForServerIdentifier } from "@/lib/creative-editor/font-registry";
+import { resolvePedestalTemplateLayout } from "@/lib/creative-editor/pedestal-resolver";
+import {
+  editableDocumentToSharpRenderSpec,
+  renderSharpCreativeSpec,
+} from "@/lib/creative-editor/sharp-render-spec";
 
 import {
   validateCopyForTemplate,
@@ -31,7 +39,10 @@ export type TemplateRenderV2Input = {
   brand: TemplateBrandTokens;
   approvedImages?: Uint8Array[];
   logo?: Uint8Array;
+  approvedImageAssetIds?: string[];
+  logoAssetId?: string;
   focalPosition?: { x: number; y: number };
+  variant?: "WARM" | "NIGHT" | "TRANSPARENT_PRODUCT";
   output?: "png" | "jpeg";
 };
 
@@ -76,6 +87,11 @@ export type TemplateRenderV2Result = {
 
 const hash = (value: Uint8Array | string) =>
   createHash("sha256").update(value).digest("hex");
+
+function stableRenderOnlyAssetId(bytes: Uint8Array) {
+  const value = createAssetHash("sha256").update(bytes).digest("hex");
+  return `${value.slice(0, 8)}-${value.slice(8, 12)}-4${value.slice(13, 16)}-8${value.slice(17, 20)}-${value.slice(20, 32)}`;
+}
 
 const escapeXml = (value: string) =>
   value.replace(
@@ -311,6 +327,136 @@ function assertRenderable(input: TemplateRenderV2Input) {
 export class SharpSvgTemplateRendererV2 {
   async render(input: TemplateRenderV2Input): Promise<TemplateRenderV2Result> {
     const copy = assertRenderable(input);
+    if (input.template.id === "pedestal-product-pilot") {
+      const sourceBytes = input.approvedImages?.[0];
+      if (!sourceBytes)
+        throw new Error("The pedestal pilot requires one approved image.");
+      const sourceMetadata = await sharp(sourceBytes).rotate().metadata();
+      if (!sourceMetadata.width || !sourceMetadata.height)
+        throw new Error("Approved image dimensions could not be determined.");
+      const sourceAssetId =
+        input.approvedImageAssetIds?.[0] ??
+        stableRenderOnlyAssetId(sourceBytes);
+      let logoAsset:
+        | { id: string; width: number; height: number }
+        | undefined;
+      if (input.logo) {
+        const logoMetadata = await sharp(input.logo).rotate().metadata();
+        if (!logoMetadata.width || !logoMetadata.height)
+          throw new Error("Logo dimensions could not be determined.");
+        logoAsset = {
+          id: input.logoAssetId ?? stableRenderOnlyAssetId(input.logo),
+          width: logoMetadata.width,
+          height: logoMetadata.height,
+        };
+      }
+      const layout = await resolvePedestalTemplateLayout({
+        templateVersion: input.template.version,
+        format: input.format,
+        platform: input.platform,
+        copy: copy.copy,
+        selectedAsset: {
+          id: sourceAssetId,
+          width: sourceMetadata.width,
+          height: sourceMetadata.height,
+        },
+        ...(logoAsset ? { logoAsset } : {}),
+        brand: {
+          name: input.brand.name,
+          primaryColour: input.brand.primaryColour,
+          accentColour: input.brand.accentColour,
+          backgroundColour: input.brand.backgroundColour,
+          foregroundColour: input.brand.foregroundColour,
+          headingFontToken: fontTokenIdForServerIdentifier(
+            input.brand.headingFont,
+          ),
+          bodyFontToken: fontTokenIdForServerIdentifier(input.brand.bodyFont),
+        },
+        focalPoint: input.focalPosition,
+        variant: input.variant,
+      });
+      const spec = editableDocumentToSharpRenderSpec(
+        layout,
+        input.output ?? "png",
+      );
+      const assets = new Map<string, Uint8Array>([
+        [sourceAssetId, sourceBytes],
+        ...(input.logo && logoAsset
+          ? ([[logoAsset.id, input.logo]] as Array<[string, Uint8Array]>)
+          : []),
+      ]);
+      const rendered = await renderSharpCreativeSpec({ spec, assets });
+      const textForRole = (
+        role: "HEADLINE" | "BODY_TEXT" | "CTA",
+      ) => {
+        const layer = layout.layers.find(
+          (candidate) =>
+            candidate.type === "TEXT" && candidate.semanticRole === role,
+        );
+        if (!layer || layer.type !== "TEXT")
+          throw new Error(`Resolved pedestal layout is missing ${role}.`);
+        return layer;
+      };
+      const headline = textForRole("HEADLINE");
+      const supporting = textForRole("BODY_TEXT");
+      const cta = textForRole("CTA");
+      const textBoxes = Object.fromEntries(
+        [
+          ["headline", headline],
+          ["supportingText", supporting],
+          ["cta", cta],
+        ].map(([name, layer]) => {
+          const textLayer = layer as typeof headline;
+          return [
+            name,
+            {
+              x: textLayer.geometry.x,
+              y: textLayer.geometry.y,
+              width: textLayer.text.measuredWidth,
+              height: textLayer.text.measuredHeight,
+              maximumWidth:
+                textLayer.semanticRole === "CTA"
+                  ? Math.round(textLayer.geometry.width * 0.82)
+                  : textLayer.geometry.width,
+              maximumHeight: textLayer.geometry.height,
+              fontSize: textLayer.text.fontSize,
+            },
+          ];
+        }),
+      ) as NonNullable<TemplateRenderMetadata["textBoxes"]>;
+      return {
+        ...rendered,
+        metadata: {
+          rendererVersion: "sharp-svg-v2",
+          templateId: input.template.id,
+          templateVersion: input.template.version,
+          format: input.format,
+          platform: input.platform,
+          width: rendered.width,
+          height: rendered.height,
+          outputMimeType: rendered.mimeType,
+          copyHash: hash(JSON.stringify(copy.copy)),
+          imageHashes: [hash(sourceBytes)],
+          ...(input.logo ? { logoHash: hash(input.logo) } : {}),
+          textLines: {
+            headline: {
+              lines: headline.text.measuredLines,
+              overflow: headline.text.overflow,
+            },
+            supportingText: {
+              lines: supporting.text.measuredLines,
+              overflow: supporting.text.overflow,
+            },
+            cta: {
+              lines: cta.text.measuredLines,
+              overflow: cta.text.overflow,
+            },
+          },
+          textBoxes,
+          focalPosition: input.focalPosition ?? { x: 0.5, y: 0.5 },
+        },
+      };
+    }
     const { width, height } = outputDimensions[input.format];
     const focalPosition = input.focalPosition ?? { x: 0.5, y: 0.5 };
     const safe = Math.round(width * 0.075);
