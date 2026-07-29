@@ -377,8 +377,7 @@
 .pricingSection,
 .storySection,
 .faqSection,
-.testimonialSection,
-.carouselSection {
+.testimonialSection {
   padding: 7.2rem 0;
 }
 
@@ -398,7 +397,6 @@
 .centredHeading h2,
 .splitHeading h2,
 .storyCopy h2,
-.carouselHeading h2,
 .finalCta h2 {
   margin: 0.55rem 0 0;
   font-size: clamp(2.35rem, 5vw, 4.35rem);
@@ -1375,112 +1373,6 @@
   text-align: center;
 }
 
-.carouselSection {
-  padding-bottom: 8.5rem;
-  background: var(--stage-paper);
-}
-
-.carouselHeading {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 2rem;
-}
-
-.carouselHeading h2 {
-  max-width: 790px;
-}
-
-.carouselControls {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.carouselControls button {
-  display: grid;
-  width: 46px;
-  height: 46px;
-  place-items: center;
-  border: 1px solid var(--stage-line);
-  border-radius: 50%;
-  background: var(--stage-cream);
-  color: var(--stage-ink);
-  transition:
-    background 160ms ease,
-    color 160ms ease;
-}
-
-.carouselControls button:hover {
-  background: var(--stage-ink);
-  color: white;
-}
-
-.carouselControls svg {
-  width: 18px;
-}
-
-.carousel {
-  display: flex;
-  margin-top: 2.5rem;
-  overflow-x: auto;
-  gap: 1rem;
-  padding-bottom: 1rem;
-  scroll-behavior: smooth;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-}
-
-.carousel::-webkit-scrollbar {
-  display: none;
-}
-
-.carouselLead,
-.carouselTrail {
-  flex: 0 0 max(20px, calc((100vw - 1180px) / 2));
-}
-
-.carousel article {
-  flex: 0 0 min(360px, 78vw);
-  overflow: hidden;
-  border: 1px solid var(--stage-line);
-  border-radius: 17px;
-  background: var(--stage-cream);
-  scroll-snap-align: start;
-}
-
-.carouselImage {
-  position: relative;
-  overflow: hidden;
-  aspect-ratio: 4 / 5;
-}
-
-.carouselImage img {
-  object-fit: cover;
-  transition: transform 450ms ease;
-}
-
-.carousel article:hover img {
-  transform: scale(1.025);
-}
-
-.carousel article > div:last-child {
-  padding: 1.15rem;
-}
-
-.carousel article span {
-  color: var(--stage-coral);
-  font-size: 0.65rem;
-  font-weight: 900;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
-}
-
-.carousel article h3 {
-  margin: 0.45rem 0 0;
-  font-size: 1.05rem;
-  letter-spacing: -0.03em;
-}
-
 .finalCta {
   position: relative;
   padding: 7rem 0;
@@ -1770,8 +1662,7 @@
   .pricingSection,
   .storySection,
   .faqSection,
-  .testimonialSection,
-  .carouselSection {
+  .testimonialSection {
     padding: 5rem 0;
   }
 
@@ -1792,7 +1683,6 @@
   .centredHeading h2,
   .splitHeading h2,
   .storyCopy h2,
-  .carouselHeading h2,
   .finalCta h2 {
     font-size: clamp(2.2rem, 11vw, 3.25rem);
   }
@@ -1891,20 +1781,6 @@
     min-height: 230px;
   }
 
-  .carouselHeading {
-    align-items: start;
-    flex-direction: column;
-  }
-
-  .carouselControls {
-    align-self: flex-end;
-  }
-
-  .carouselLead,
-  .carouselTrail {
-    flex-basis: 15px;
-  }
-
   .finalCta {
     padding: 5.5rem 0;
   }
@@ -1929,12 +1805,10 @@
     animation: none;
   }
 
-  .carousel,
   .primaryButton,
   .primaryButtonSmall,
   .secondaryButton,
-  .lightButton,
-  .carouselImage img {
+  .lightButton {
     scroll-behavior: auto;
     transition: none;
   }

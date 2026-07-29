@@ -3,7 +3,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import {
-  ArrowLeft,
   ArrowRight,
   BarChart3,
   CalendarCheck2,
@@ -116,7 +115,7 @@ const audiences = [
     tab: "Founders",
     eyebrow: "FOR FOUNDERS",
     title: "Keep showing up without becoming your own content team.",
-    body: "Turn what you are building, learning and selling into a consistent social presence—without losing the hours needed to run the company.",
+    body: "Turn what you are building, learning and selling into a consistent social presence without losing the hours needed to run the company.",
     image: "/staging/audiences/founders-micro-saas.webp",
     imageAlt:
       "A micro-SaaS founder reviewing product analytics in a warm studio workspace",
@@ -142,7 +141,7 @@ const audiences = [
       "A local electrician professionally testing a consumer unit in a modern home",
     bullets: [
       "Create around services, availability and local moments",
-      "Build trust with useful, specific posts—not generic filler",
+      "Build trust with useful, specific posts, not generic filler",
       "Stay active even through your busiest weeks",
     ],
     metrics: [
@@ -244,45 +243,6 @@ const testimonials = [
   },
 ] as const;
 
-const contentCards = [
-  {
-    image: "/comparisons/salon.webp",
-    label: "Salon",
-    title: "Soft shape. Strong identity.",
-    platform: "Instagram",
-  },
-  {
-    image: "/comparisons/cafe.webp",
-    label: "Cafe",
-    title: "The quiet ten minutes customers remember.",
-    platform: "TikTok",
-  },
-  {
-    image: "/comparisons/restaurant.webp",
-    label: "Restaurant",
-    title: "A menu moment worth booking for.",
-    platform: "Instagram",
-  },
-  {
-    image: "/comparisons/pub.webp",
-    label: "Pub",
-    title: "Friday starts here.",
-    platform: "Facebook",
-  },
-  {
-    image: "/comparisons/local-service.webp",
-    label: "Local service",
-    title: "Clean work. Clear communication.",
-    platform: "X",
-  },
-  {
-    image: "/comparisons/saas.webp",
-    label: "SaaS",
-    title: "Make the next decision obvious.",
-    platform: "LinkedIn",
-  },
-] as const;
-
 const pulseboardLaunchWeek = [
   {
     day: "Mon",
@@ -304,7 +264,7 @@ const pulseboardLaunchWeek = [
     time: "12:15 PM",
     status: "Published",
     caption:
-      "Spreadsheets tell you what happened. Pulseboard shows where customers get stuck—and what to fix next.",
+      "Spreadsheets tell you what happened. Pulseboard shows where customers get stuck and what to fix next.",
   },
   {
     day: "Wed",
@@ -392,7 +352,7 @@ const faqs = [
   {
     question: "Is this replacing a designer or social media manager?",
     answer:
-      "It is built to remove the repetitive blank-page work. You still own the taste, context and final decision—and can edit or pause anything before it goes live.",
+      "It is built to remove the repetitive blank-page work. You still own the taste, context and final decision, and can edit or pause anything before it goes live.",
   },
 ] as const;
 
@@ -410,7 +370,6 @@ export function LandingStagingPage() {
   const [billing, setBilling] = useState<BillingInterval>("ANNUAL");
   const [menuOpen, setMenuOpen] = useState(false);
   const [videoPlaying, setVideoPlaying] = useState(true);
-  const carouselRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const activeAudience =
     audiences.find((audience) => audience.id === audienceTab) ?? audiences[0];
@@ -427,13 +386,6 @@ export function LandingStagingPage() {
 
     return () => window.clearInterval(timer);
   }, []);
-
-  function moveCarousel(direction: -1 | 1) {
-    carouselRef.current?.scrollBy({
-      left: direction * Math.min(window.innerWidth * 0.82, 430),
-      behavior: "smooth",
-    });
-  }
 
   function toggleVideo() {
     if (!videoRef.current) return;
@@ -516,7 +468,7 @@ export function LandingStagingPage() {
           </h1>
           <p className={styles.heroCopy}>
             BrandForge learns your business, creates the posts and keeps your
-            calendar moving—while you stay in control of every word, visual and
+            calendar moving while you stay in control of every word, visual and
             publish date.
           </p>
           <div className={styles.heroActions}>
@@ -562,7 +514,7 @@ export function LandingStagingPage() {
             <h2>Give it the goal. Get the content week.</h2>
             <p>
               BrandForge turns one business goal into timely, channel-ready
-              content—then puts it where you can edit, approve and schedule it.
+              content, then puts it where you can edit, approve and schedule it.
             </p>
             <ul className={styles.tickList}>
               <li>Brand context learned once and reused</li>
@@ -908,7 +860,7 @@ export function LandingStagingPage() {
             </p>
             <blockquote>
               We are building BrandForge to be the organised content partner in
-              the room—the one that learns the business, prepares the week and
+              the room: the one that learns the business, prepares the week and
               still leaves the final call with you.
             </blockquote>
             <div className={styles.storySignature}>
@@ -967,55 +919,6 @@ export function LandingStagingPage() {
         </div>
       </section>
 
-      <section className={styles.carouselSection}>
-        <div className={styles.shell}>
-          <div className={styles.carouselHeading}>
-            <div>
-              <p className={styles.kicker}>CREATED WITH BRANDFORGE</p>
-              <h2>A week of content should look this considered.</h2>
-            </div>
-            <div className={styles.carouselControls}>
-              <button
-                type="button"
-                onClick={() => moveCarousel(-1)}
-                aria-label="Previous content examples"
-              >
-                <ArrowLeft />
-              </button>
-              <button
-                type="button"
-                onClick={() => moveCarousel(1)}
-                aria-label="Next content examples"
-              >
-                <ArrowRight />
-              </button>
-            </div>
-          </div>
-        </div>
-        <div className={styles.carousel} ref={carouselRef}>
-          <div className={styles.carouselLead} aria-hidden="true" />
-          {contentCards.map((card) => (
-            <article key={card.label}>
-              <div className={styles.carouselImage}>
-                <Image
-                  src={card.image}
-                  alt={`BrandForge content example for a ${card.label.toLowerCase()}`}
-                  fill
-                  sizes="(max-width: 700px) 78vw, 360px"
-                />
-              </div>
-              <div>
-                <span>
-                  {card.label} · {card.platform}
-                </span>
-                <h3>{card.title}</h3>
-              </div>
-            </article>
-          ))}
-          <div className={styles.carouselTrail} aria-hidden="true" />
-        </div>
-      </section>
-
       <section className={styles.finalCta}>
         <div className={styles.shell}>
           <div>
@@ -1063,7 +966,7 @@ export function LandingStagingPage() {
         </div>
         <div className={`${styles.shell} ${styles.footerBottom}`}>
           <span>© {new Date().getFullYear()} BrandForge</span>
-          <span>Staging concept — not linked from the live homepage</span>
+          <span>Staging concept. Not linked from the live homepage.</span>
         </div>
       </footer>
     </main>
