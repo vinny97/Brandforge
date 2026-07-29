@@ -6,7 +6,11 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { outputDimensions } from "@/lib/domain/types";
 import type { AssetPolicyRecord } from "@/lib/assets/asset-policy";
 
-import type { TemplateBrandTokens, TemplateRenderMetadata, TemplateRenderV2Result } from "./sharp-svg-renderer-v2";
+import type {
+  TemplateBrandTokens,
+  TemplateRenderMetadata,
+  TemplateRenderV2Result,
+} from "./sharp-svg-renderer-v2";
 import type { CreativeTemplateDefinition } from "./contract";
 
 export const TEMPLATE_RENDER_QA_CODES = [
@@ -62,8 +66,16 @@ export type TemplateRenderQaInput = {
 function parseHexColour(value: string) {
   const hex = value.trim().replace(/^#/, "");
   if (!/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(hex)) return null;
-  const normalized = hex.length === 3 ? hex.split("").map((part) => `${part}${part}`).join("") : hex;
-  return [0, 2, 4].map((index) => Number.parseInt(normalized.slice(index, index + 2), 16));
+  const normalized =
+    hex.length === 3
+      ? hex
+          .split("")
+          .map((part) => `${part}${part}`)
+          .join("")
+      : hex;
+  return [0, 2, 4].map((index) =>
+    Number.parseInt(normalized.slice(index, index + 2), 16),
+  );
 }
 
 function contrastRatio(first: string, second: string) {
@@ -73,34 +85,68 @@ function contrastRatio(first: string, second: string) {
   const luminance = (rgb: number[]) => {
     const [red, green, blue] = rgb.map((channel) => {
       const value = channel / 255;
-      return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      return value <= 0.03928
+        ? value / 12.92
+        : ((value + 0.055) / 1.055) ** 2.4;
     });
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
   };
-  const [light, dark] = [luminance(a), luminance(b)].sort((left, right) => right - left);
+  const [light, dark] = [luminance(a), luminance(b)].sort(
+    (left, right) => right - left,
+  );
   return (light + 0.05) / (dark + 0.05);
 }
 
 function validateAssets(input: TemplateRenderQaInput): TemplateRenderQaIssue[] {
   const issues: TemplateRenderQaIssue[] = [];
   for (const asset of input.sourceAssets ?? []) {
-    if (asset.workspace_id !== input.workspaceId || asset.brand_id !== input.brandId)
-      issues.push({ code: "ASSET_CROSS_TENANT", severity: "error", message: "A rendered asset is outside the selected brand." });
+    if (
+      asset.workspace_id !== input.workspaceId ||
+      asset.brand_id !== input.brandId
+    )
+      issues.push({
+        code: "ASSET_CROSS_TENANT",
+        severity: "error",
+        message: "A rendered asset is outside the selected brand.",
+      });
     if (asset.do_not_use)
-      issues.push({ code: "ASSET_DO_NOT_USE", severity: "error", message: "A do-not-use asset reached the renderer." });
+      issues.push({
+        code: "ASSET_DO_NOT_USE",
+        severity: "error",
+        message: "A do-not-use asset reached the renderer.",
+      });
     if (asset.approval_status !== "APPROVED")
-      issues.push({ code: "ASSET_NOT_APPROVED", severity: "error", message: "A non-approved asset reached the renderer." });
+      issues.push({
+        code: "ASSET_NOT_APPROVED",
+        severity: "error",
+        message: "A non-approved asset reached the renderer.",
+      });
     if (asset.eligibility_status === "NEEDS_REVIEW")
-      issues.push({ code: "ASSET_NEEDS_REVIEW", severity: "error", message: "A review-only asset reached the renderer." });
+      issues.push({
+        code: "ASSET_NEEDS_REVIEW",
+        severity: "error",
+        message: "A review-only asset reached the renderer.",
+      });
     else if (asset.eligibility_status !== "READY_TO_USE")
-      issues.push({ code: "ASSET_UNSUITABLE", severity: "error", message: "An ineligible asset reached the renderer." });
+      issues.push({
+        code: "ASSET_UNSUITABLE",
+        severity: "error",
+        message: "An ineligible asset reached the renderer.",
+      });
   }
   return issues;
 }
 
 function validateFonts(input: TemplateRenderQaInput): TemplateRenderQaIssue[] {
-  const allowed = new Set((input.allowedFonts ?? ["Arial", "Helvetica", "sans-serif"]).map((font) => font.toLowerCase()));
-  const fonts = [input.brand.headingFont ?? "Arial", input.brand.bodyFont ?? "Arial"];
+  const allowed = new Set(
+    (input.allowedFonts ?? ["Arial", "Helvetica", "sans-serif"]).map((font) =>
+      font.toLowerCase(),
+    ),
+  );
+  const fonts = [
+    input.brand.headingFont ?? "Arial",
+    input.brand.bodyFont ?? "Arial",
+  ];
   return fonts
     .filter((font) => !allowed.has(font.toLowerCase()))
     .map((font) => ({
@@ -126,7 +172,11 @@ export function templateRenderQaUserMessage(result: TemplateRenderQaResult) {
     return "This design needs a valid brand logo. Add or update your logo, then retry the visual.";
   if (codes.has("FONT_NOT_ALLOWED"))
     return "Your brand font is not available for this design. Choose a supported font, then retry the visual.";
-  if (codes.has("INVALID_DIMENSIONS") || codes.has("INVALID_MIME_TYPE") || codes.has("DECODE_FAILED"))
+  if (
+    codes.has("INVALID_DIMENSIONS") ||
+    codes.has("INVALID_MIME_TYPE") ||
+    codes.has("DECODE_FAILED")
+  )
     return "BrandForge could not validate the rendered image. Retry the visual.";
   return "BrandForge could not validate this design. Retry the visual.";
 }
@@ -142,29 +192,94 @@ export async function runTemplateRenderQa(
     return {
       passed: false,
       score: 0,
-      issues: [{ code: "DECODE_FAILED", severity: "error", message: "The rendered image cannot be decoded." }],
+      issues: [
+        {
+          code: "DECODE_FAILED",
+          severity: "error",
+          message: "The rendered image cannot be decoded.",
+        },
+      ],
       renderMetadata: input.rendered.metadata,
     };
   }
   const expected = outputDimensions[input.rendered.metadata.format];
   if (metadata.width !== expected.width || metadata.height !== expected.height)
-    issues.push({ code: "INVALID_DIMENSIONS", severity: "error", message: "Rendered dimensions do not match the requested output format." });
-  const expectedMime = input.rendered.mimeType === "image/jpeg" ? "jpeg" : "png";
+    issues.push({
+      code: "INVALID_DIMENSIONS",
+      severity: "error",
+      message: "Rendered dimensions do not match the requested output format.",
+    });
+  const expectedMime =
+    input.rendered.mimeType === "image/jpeg" ? "jpeg" : "png";
   if (metadata.format !== expectedMime)
-    issues.push({ code: "INVALID_MIME_TYPE", severity: "error", message: "Rendered MIME type does not match its output metadata." });
-  if (Object.values(input.rendered.metadata.textLines).some((text) => text.overflow))
-    issues.push({ code: "TEXT_OVERFLOW", severity: "error", message: "At least one text layer overflowed its template bounds." });
-  if (contrastRatio(input.brand.foregroundColour, input.brand.backgroundColour) < 4.5)
-    issues.push({ code: "INSUFFICIENT_CONTRAST", severity: "error", message: "Brand foreground and background tokens do not meet 4.5:1 contrast." });
-  if (input.rendered.metadata.textLines.cta.lines.length && contrastRatio("#FFFFFF", input.brand.primaryColour) < 3)
-    issues.push({ code: "INSUFFICIENT_CONTRAST", severity: "error", message: "CTA text and primary colour do not meet 3:1 contrast." });
+    issues.push({
+      code: "INVALID_MIME_TYPE",
+      severity: "error",
+      message: "Rendered MIME type does not match its output metadata.",
+    });
+  const measuredBoxOverflow = input.rendered.metadata.textBoxes
+    ? Object.values(input.rendered.metadata.textBoxes).some(
+        (box) => box.width > box.maximumWidth || box.height > box.maximumHeight,
+      )
+    : false;
+  if (
+    measuredBoxOverflow ||
+    Object.values(input.rendered.metadata.textLines).some(
+      (text) => text.overflow,
+    )
+  )
+    issues.push({
+      code: "TEXT_OVERFLOW",
+      severity: "error",
+      message: "At least one text layer overflowed its template bounds.",
+    });
+  if (
+    contrastRatio(input.brand.foregroundColour, input.brand.backgroundColour) <
+    4.5
+  )
+    issues.push({
+      code: "INSUFFICIENT_CONTRAST",
+      severity: "error",
+      message:
+        "Brand foreground and background tokens do not meet 4.5:1 contrast.",
+    });
+  if (
+    input.rendered.metadata.textLines.cta.lines.length &&
+    contrastRatio("#FFFFFF", input.brand.primaryColour) < 3
+  )
+    issues.push({
+      code: "INSUFFICIENT_CONTRAST",
+      severity: "error",
+      message: "CTA text and primary colour do not meet 3:1 contrast.",
+    });
   issues.push(...validateAssets(input));
   issues.push(...validateFonts(input));
-  if (input.template.requirements.requiresLogo && !input.rendered.metadata.logoHash)
-    issues.push({ code: "MISSING_REQUIRED_LOGO", severity: "error", message: "This template requires a logo." });
-  if (input.rendered.metadata.logoHash && !input.rendered.metadata.logoHash.match(/^[a-f0-9]{64}$/))
-    issues.push({ code: "INVALID_LOGO", severity: "error", message: "Logo render metadata is invalid." });
-  const score = Math.max(0, 100 - issues.reduce((total, issue) => total + (issue.severity === "error" ? 20 : 5), 0));
+  if (
+    input.template.requirements.requiresLogo &&
+    !input.rendered.metadata.logoHash
+  )
+    issues.push({
+      code: "MISSING_REQUIRED_LOGO",
+      severity: "error",
+      message: "This template requires a logo.",
+    });
+  if (
+    input.rendered.metadata.logoHash &&
+    !input.rendered.metadata.logoHash.match(/^[a-f0-9]{64}$/)
+  )
+    issues.push({
+      code: "INVALID_LOGO",
+      severity: "error",
+      message: "Logo render metadata is invalid.",
+    });
+  const score = Math.max(
+    0,
+    100 -
+      issues.reduce(
+        (total, issue) => total + (issue.severity === "error" ? 20 : 5),
+        0,
+      ),
+  );
   return {
     passed: !issues.some((issue) => issue.severity === "error"),
     score,

@@ -4,6 +4,7 @@ import { BrandForgeError } from "./errors";
 
 export const templateFamilies = [
   "editorial_split",
+  "pedestal_product",
   "bold_frame",
   "quiet_luxury",
   "product_stage",
@@ -120,6 +121,8 @@ function templateDecoration(
   switch (template) {
     case "editorial_split":
       return `${common}<rect x="${width * 0.58}" width="${width * 0.42}" height="${height}" fill="${accent}" opacity=".12"/>`;
+    case "pedestal_product":
+      return `<ellipse cx="${width * 0.5}" cy="${height * 0.75}" rx="${width * 0.32}" ry="${height * 0.08}" fill="${accent}" opacity=".24"/><path d="M${width * 0.18} ${height * 0.79}H${width * 0.82}" stroke="${accent}" stroke-width="3" opacity=".55"/>`;
     case "bold_frame":
       return `<rect x="48" y="48" width="${width - 96}" height="${height - 96}" rx="24" fill="none" stroke="${accent}" stroke-width="6"/>`;
     case "quiet_luxury":

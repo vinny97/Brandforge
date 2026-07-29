@@ -1,0 +1,424 @@
+{
+  "template": {
+    "id": "pedestal-product-pilot",
+    "version": 1,
+    "sourceStatus": "DRAFT",
+    "productionRegistry": false
+  },
+  "qualification": {
+    "templateId": "pedestal-product-pilot",
+    "version": 1,
+    "fingerprint": "94ad7b5e432be98a8bdb10bc3286a27a4f91ac83e3de5c37634da5d3d4c0a3c6",
+    "status": "QUALIFIED",
+    "rendererKey": "pedestal_product",
+    "issues": [
+      {
+        "code": "SERVER_FONT_FALLBACK",
+        "severity": "warning",
+        "message": "Preview uses the current server font fallback; production font provisioning still needs deployment verification."
+      }
+    ]
+  },
+  "previewCount": 5,
+  "renders": [
+    {
+      "id": "photographic-square-normal",
+      "file": "docs/templates/pilot-previews/pedestal-product-showcase/photographic-square-normal.png",
+      "qa": {
+        "passed": true,
+        "score": 100,
+        "issues": []
+      },
+      "metadata": {
+        "rendererVersion": "sharp-svg-v2",
+        "templateId": "pedestal-product-pilot",
+        "templateVersion": 1,
+        "format": "INSTAGRAM_SQUARE",
+        "platform": "INSTAGRAM",
+        "width": 1080,
+        "height": 1080,
+        "outputMimeType": "image/png",
+        "copyHash": "6886142c3e617f4863d46e9822b86c79798d659c28fc40ddd0d4a8fe0ec199c8",
+        "imageHashes": [
+          "3486c581a36a01612e2720ba33daf467339db7e728ff3e7119c30a26031dd100"
+        ],
+        "logoHash": "a0f0638de0e08233a0885f285b7c3153d45fc74de7ce292dd2c31793bc88a31d",
+        "textLines": {
+          "headline": {
+            "lines": [
+              "A daily ritual, refined"
+            ],
+            "overflow": false
+          },
+          "supportingText": {
+            "lines": [
+              "Lightweight hydration for skin that feels calm, balanced and",
+              "cared for."
+            ],
+            "overflow": false
+          },
+          "cta": {
+            "lines": [
+              "Discover the ritual"
+            ],
+            "overflow": false
+          }
+        },
+        "textBoxes": {
+          "headline": {
+            "x": 81,
+            "y": 599,
+            "width": 741,
+            "height": 82,
+            "maximumWidth": 918,
+            "maximumHeight": 167,
+            "fontSize": 76
+          },
+          "supportingText": {
+            "x": 81,
+            "y": 778,
+            "width": 843,
+            "height": 86,
+            "maximumWidth": 918,
+            "maximumHeight": 113,
+            "fontSize": 32
+          },
+          "cta": {
+            "x": 81,
+            "y": 934,
+            "width": 187,
+            "height": 22,
+            "maximumWidth": 284,
+            "maximumHeight": 65,
+            "fontSize": 22
+          }
+        },
+        "focalPosition": {
+          "x": 0.5,
+          "y": 0.55
+        }
+      }
+    },
+    {
+      "id": "photographic-portrait-normal",
+      "file": "docs/templates/pilot-previews/pedestal-product-showcase/photographic-portrait-normal.png",
+      "qa": {
+        "passed": true,
+        "score": 100,
+        "issues": []
+      },
+      "metadata": {
+        "rendererVersion": "sharp-svg-v2",
+        "templateId": "pedestal-product-pilot",
+        "templateVersion": 1,
+        "format": "INSTAGRAM_PORTRAIT",
+        "platform": "INSTAGRAM",
+        "width": 1080,
+        "height": 1350,
+        "outputMimeType": "image/png",
+        "copyHash": "6886142c3e617f4863d46e9822b86c79798d659c28fc40ddd0d4a8fe0ec199c8",
+        "imageHashes": [
+          "3486c581a36a01612e2720ba33daf467339db7e728ff3e7119c30a26031dd100"
+        ],
+        "logoHash": "a0f0638de0e08233a0885f285b7c3153d45fc74de7ce292dd2c31793bc88a31d",
+        "textLines": {
+          "headline": {
+            "lines": [
+              "A daily ritual, refined"
+            ],
+            "overflow": false
+          },
+          "supportingText": {
+            "lines": [
+              "Lightweight hydration for skin that feels calm, balanced and",
+              "cared for."
+            ],
+            "overflow": false
+          },
+          "cta": {
+            "lines": [
+              "Discover the ritual"
+            ],
+            "overflow": false
+          }
+        },
+        "textBoxes": {
+          "headline": {
+            "x": 81,
+            "y": 749,
+            "width": 780,
+            "height": 86,
+            "maximumWidth": 918,
+            "maximumHeight": 196,
+            "fontSize": 80
+          },
+          "supportingText": {
+            "x": 81,
+            "y": 959,
+            "width": 886,
+            "height": 92,
+            "maximumWidth": 918,
+            "maximumHeight": 142,
+            "fontSize": 34
+          },
+          "cta": {
+            "x": 81,
+            "y": 1175,
+            "width": 187,
+            "height": 22,
+            "maximumWidth": 284,
+            "maximumHeight": 74,
+            "fontSize": 22
+          }
+        },
+        "focalPosition": {
+          "x": 0.5,
+          "y": 0.55
+        }
+      }
+    },
+    {
+      "id": "photographic-portrait-long-copy",
+      "file": "docs/templates/pilot-previews/pedestal-product-showcase/photographic-portrait-long-copy.png",
+      "qa": {
+        "passed": true,
+        "score": 100,
+        "issues": []
+      },
+      "metadata": {
+        "rendererVersion": "sharp-svg-v2",
+        "templateId": "pedestal-product-pilot",
+        "templateVersion": 1,
+        "format": "INSTAGRAM_PORTRAIT",
+        "platform": "INSTAGRAM",
+        "width": 1080,
+        "height": 1350,
+        "outputMimeType": "image/png",
+        "copyHash": "96720abbc4d05562cfcbb051f6849aafef259288f7c00c993e9e8157b92acc99",
+        "imageHashes": [
+          "3486c581a36a01612e2720ba33daf467339db7e728ff3e7119c30a26031dd100"
+        ],
+        "logoHash": "a0f0638de0e08233a0885f285b7c3153d45fc74de7ce292dd2c31793bc88a31d",
+        "textLines": {
+          "headline": {
+            "lines": [
+              "A replenishing ritual for",
+              "everyday balance"
+            ],
+            "overflow": false
+          },
+          "supportingText": {
+            "lines": [
+              "A concentrated daily serum that layers effortlessly and",
+              "leaves skin feeling hydrated, comfortable and visibly",
+              "renewed."
+            ],
+            "overflow": false
+          },
+          "cta": {
+            "lines": [
+              "Shop the serum"
+            ],
+            "overflow": false
+          }
+        },
+        "textBoxes": {
+          "headline": {
+            "x": 81,
+            "y": 749,
+            "width": 899,
+            "height": 172,
+            "maximumWidth": 918,
+            "maximumHeight": 196,
+            "fontSize": 80
+          },
+          "supportingText": {
+            "x": 81,
+            "y": 959,
+            "width": 810,
+            "height": 138,
+            "maximumWidth": 918,
+            "maximumHeight": 142,
+            "fontSize": 34
+          },
+          "cta": {
+            "x": 81,
+            "y": 1175,
+            "width": 163,
+            "height": 22,
+            "maximumWidth": 284,
+            "maximumHeight": 74,
+            "fontSize": 22
+          }
+        },
+        "focalPosition": {
+          "x": 0.5,
+          "y": 0.55
+        }
+      }
+    },
+    {
+      "id": "transparent-product-portrait",
+      "file": "docs/templates/pilot-previews/pedestal-product-showcase/transparent-product-portrait.png",
+      "qa": {
+        "passed": true,
+        "score": 100,
+        "issues": []
+      },
+      "metadata": {
+        "rendererVersion": "sharp-svg-v2",
+        "templateId": "pedestal-product-pilot",
+        "templateVersion": 1,
+        "format": "INSTAGRAM_PORTRAIT",
+        "platform": "INSTAGRAM",
+        "width": 1080,
+        "height": 1350,
+        "outputMimeType": "image/png",
+        "copyHash": "bd989c32abb396a3ac0a6af0834e929e54106c3ab39f8347cf98621d06b9116a",
+        "imageHashes": [
+          "9e926423d777d7f5967b494f9e79896789faffb192f921a95356d0eebff2453b"
+        ],
+        "logoHash": "a0f0638de0e08233a0885f285b7c3153d45fc74de7ce292dd2c31793bc88a31d",
+        "textLines": {
+          "headline": {
+            "lines": [
+              "Meet your new essential"
+            ],
+            "overflow": false
+          },
+          "supportingText": {
+            "lines": [
+              "A simple formula made for everyday care."
+            ],
+            "overflow": false
+          },
+          "cta": {
+            "lines": [
+              "Explore now"
+            ],
+            "overflow": false
+          }
+        },
+        "textBoxes": {
+          "headline": {
+            "x": 81,
+            "y": 749,
+            "width": 906,
+            "height": 86,
+            "maximumWidth": 918,
+            "maximumHeight": 196,
+            "fontSize": 80
+          },
+          "supportingText": {
+            "x": 81,
+            "y": 959,
+            "width": 623,
+            "height": 46,
+            "maximumWidth": 918,
+            "maximumHeight": 142,
+            "fontSize": 34
+          },
+          "cta": {
+            "x": 81,
+            "y": 1175,
+            "width": 129,
+            "height": 22,
+            "maximumWidth": 284,
+            "maximumHeight": 74,
+            "fontSize": 22
+          }
+        },
+        "focalPosition": {
+          "x": 0.5,
+          "y": 0.55
+        }
+      }
+    },
+    {
+      "id": "night-variant-portrait",
+      "file": "docs/templates/pilot-previews/pedestal-product-showcase/night-variant-portrait.png",
+      "qa": {
+        "passed": true,
+        "score": 100,
+        "issues": []
+      },
+      "metadata": {
+        "rendererVersion": "sharp-svg-v2",
+        "templateId": "pedestal-product-pilot",
+        "templateVersion": 1,
+        "format": "INSTAGRAM_PORTRAIT",
+        "platform": "INSTAGRAM",
+        "width": 1080,
+        "height": 1350,
+        "outputMimeType": "image/png",
+        "copyHash": "478b85dd51ceef46b1f40f691aca85fe18cc2458eb8f180ef4d0b96204287808",
+        "imageHashes": [
+          "3486c581a36a01612e2720ba33daf467339db7e728ff3e7119c30a26031dd100"
+        ],
+        "logoHash": "a0f0638de0e08233a0885f285b7c3153d45fc74de7ce292dd2c31793bc88a31d",
+        "textLines": {
+          "headline": {
+            "lines": [
+              "Care that fits your",
+              "evening"
+            ],
+            "overflow": false
+          },
+          "supportingText": {
+            "lines": [
+              "A quiet reset for your skin and your routine."
+            ],
+            "overflow": false
+          },
+          "cta": {
+            "lines": [
+              "Make it yours"
+            ],
+            "overflow": false
+          }
+        },
+        "textBoxes": {
+          "headline": {
+            "x": 81,
+            "y": 749,
+            "width": 682,
+            "height": 172,
+            "maximumWidth": 918,
+            "maximumHeight": 196,
+            "fontSize": 80
+          },
+          "supportingText": {
+            "x": 81,
+            "y": 959,
+            "width": 643,
+            "height": 46,
+            "maximumWidth": 918,
+            "maximumHeight": 142,
+            "fontSize": 34
+          },
+          "cta": {
+            "x": 81,
+            "y": 1175,
+            "width": 137,
+            "height": 22,
+            "maximumWidth": 284,
+            "maximumHeight": 74,
+            "fontSize": 22
+          }
+        },
+        "focalPosition": {
+          "x": 0.5,
+          "y": 0.55
+        }
+      }
+    }
+  ],
+  "visualReview": {
+    "status": "NEEDS_REVIEW",
+    "findings": [
+      "All five previews now use renderer-measured wrapping inside explicit square and portrait safe regions.",
+      "The long-copy headline and supporting text wrap without horizontal clipping or declared-region overflow.",
+      "The pilot remains DRAFT and outside the production registry pending product-owner visual approval."
+    ]
+  }
+}

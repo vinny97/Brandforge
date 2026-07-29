@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { outputFormats, type OutputFormat } from "@/lib/domain/types";
-import { SOCIAL_PROVIDERS, type SocialProvider } from "@/lib/social/capability-types";
+import {
+  SOCIAL_PROVIDERS,
+  type SocialProvider,
+} from "@/lib/social/capability-types";
 
 export const TEMPLATE_CATEGORIES = [
   "PRODUCT_SHOWCASE",
@@ -26,14 +29,60 @@ export const TEMPLATE_CATEGORIES = [
 ] as const;
 export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
 
-export const TEMPLATE_TONES = ["PREMIUM", "BOLD", "CALM", "PLAYFUL", "EDITORIAL"] as const;
+export const TEMPLATE_TONES = [
+  "PREMIUM",
+  "BOLD",
+  "CALM",
+  "PLAYFUL",
+  "EDITORIAL",
+] as const;
 export type TemplateTone = (typeof TEMPLATE_TONES)[number];
 
 export const TEMPLATE_STATUSES = ["DRAFT", "QUALIFIED", "DISABLED"] as const;
 export type TemplateStatus = (typeof TEMPLATE_STATUSES)[number];
 
+const assetSlotSchema = z.object({
+  name: z.string().regex(/^[a-z][a-zA-Z0-9]*$/),
+  required: z.boolean(),
+  minimumWidth: z.number().int().min(0).max(4000),
+  minimumHeight: z.number().int().min(0).max(4000),
+  preferredAspectRatio: z.string().regex(/^\d+:\d+$/),
+  cropMode: z.enum(["COVER", "CONTAIN"]),
+  focalArea: z.object({
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+  }),
+  supportsTransparentBackground: z.boolean(),
+  requiresAuthenticMedia: z.boolean(),
+  allowAiGenerated: z.boolean(),
+});
+
+const sourceReferenceSchema = z.object({
+  referencePath: z.string().min(1),
+  family: z.string().min(2).max(100),
+  rebuiltAt: z.string().datetime(),
+  referenceFontImpression: z.string().min(2).max(120),
+  productionFontToken: z.string().min(2).max(120),
+  fontSubstitutionReason: z.string().min(2).max(240),
+});
+
 const outputFormatSchema = z.enum(outputFormats);
 const providerSchema = z.enum(SOCIAL_PROVIDERS);
+const normalizedTextRegionSchema = z.object({
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  width: z.number().positive().max(1),
+  height: z.number().positive().max(1),
+  minimumFontSize: z.number().int().min(8).max(240),
+  maximumFontSize: z.number().int().min(8).max(240),
+});
+
+const formatTextRegionsSchema = z.object({
+  format: outputFormatSchema,
+  headline: normalizedTextRegionSchema,
+  supportingText: normalizedTextRegionSchema,
+  cta: normalizedTextRegionSchema,
+});
 
 export const creativeTemplateDefinitionSchema = z
   .object({
@@ -64,19 +113,24 @@ export const creativeTemplateDefinitionSchema = z
       minimumHeight: z.number().int().min(0).max(4000),
       allowAiGenerated: z.boolean(),
     }),
+    assetSlots: z.array(assetSlotSchema).max(4).optional(),
+    sourceReference: sourceReferenceSchema.optional(),
     layout: z.object({
       width: z.number().int().positive(),
       height: z.number().int().positive(),
       renderer: z.literal("SHARP_SVG"),
       rendererKey: z.string().regex(/^[a-z0-9_]+$/),
       definitionPath: z.string().regex(/^lib\/templates\/[a-z0-9_./-]+\.ts$/),
+      textRegions: z.array(formatTextRegionsSchema).min(1).max(8).optional(),
     }),
     tags: z.array(z.string().min(1).max(48)).max(16),
     status: z.enum(TEMPLATE_STATUSES),
   })
   .strict();
 
-export type CreativeTemplateDefinition = z.infer<typeof creativeTemplateDefinitionSchema>;
+export type CreativeTemplateDefinition = z.infer<
+  typeof creativeTemplateDefinitionSchema
+>;
 
 export type TemplateValidationIssue = {
   code:
@@ -84,6 +138,8 @@ export type TemplateValidationIssue = {
     | "INVALID_IMAGE_RANGE"
     | "NO_IMAGE_CONFLICT"
     | "BEFORE_AFTER_REQUIRES_TWO_IMAGES"
+    | "INVALID_TEXT_REGION"
+    | "MISSING_TEXT_REGION"
     | "UNQUALIFIED_TEMPLATE";
   message: string;
 };
@@ -101,17 +157,53 @@ export function validateTemplateDefinition(raw: unknown) {
   const definition = parsed.data;
   const issues: TemplateValidationIssue[] = [];
   if (definition.requirements.minImages > definition.requirements.maxImages)
-    issues.push({ code: "INVALID_IMAGE_RANGE", message: "minImages cannot exceed maxImages." });
-  if (definition.requirements.supportsNoImage && definition.requirements.minImages > 0)
-    issues.push({ code: "NO_IMAGE_CONFLICT", message: "A no-image template cannot require an image." });
+    issues.push({
+      code: "INVALID_IMAGE_RANGE",
+      message: "minImages cannot exceed maxImages.",
+    });
+  if (
+    definition.requirements.supportsNoImage &&
+    definition.requirements.minImages > 0
+  )
+    issues.push({
+      code: "NO_IMAGE_CONFLICT",
+      message: "A no-image template cannot require an image.",
+    });
   if (
     definition.category === "BEFORE_AFTER" &&
-    (definition.requirements.minImages < 2 || definition.requirements.maxImages < 2)
+    (definition.requirements.minImages < 2 ||
+      definition.requirements.maxImages < 2)
   )
     issues.push({
       code: "BEFORE_AFTER_REQUIRES_TWO_IMAGES",
       message: "Before-and-after templates must require two approved images.",
     });
+  if (definition.layout.textRegions) {
+    const formats = new Set(
+      definition.layout.textRegions.map((regions) => regions.format),
+    );
+    for (const format of definition.supportedFormats)
+      if (!formats.has(format))
+        issues.push({
+          code: "MISSING_TEXT_REGION",
+          message: `No measured text regions are defined for ${format}.`,
+        });
+    for (const regions of definition.layout.textRegions)
+      for (const [name, region] of Object.entries({
+        headline: regions.headline,
+        supportingText: regions.supportingText,
+        cta: regions.cta,
+      }))
+        if (
+          region.x + region.width > 1 ||
+          region.y + region.height > 1 ||
+          region.minimumFontSize > region.maximumFontSize
+        )
+          issues.push({
+            code: "INVALID_TEXT_REGION",
+            message: `${regions.format} ${name} region exceeds the canvas or has an invalid font-size range.`,
+          });
+  }
   return issues.length
     ? { success: false as const, issues }
     : { success: true as const, definition };

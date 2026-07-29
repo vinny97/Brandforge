@@ -13,7 +13,13 @@ import {
 } from "./contract";
 import { InternalTemplateRegistry } from "./registry";
 
-const INTERNAL_DEFINITION_PATH = "lib/templates/internal-template-definitions.ts";
+const INTERNAL_DEFINITION_PATH =
+  "lib/templates/internal-template-definitions.ts";
+const PILOT_DEFINITION_PATH = "lib/templates/pilot-template-definitions.ts";
+const TRUSTED_DEFINITION_PATHS = new Set([
+  INTERNAL_DEFINITION_PATH,
+  PILOT_DEFINITION_PATH,
+]);
 
 export type TemplateQualificationCode =
   | TemplateValidationIssue["code"]
@@ -48,7 +54,12 @@ export type TemplateQualificationReport = {
 };
 
 function structuralFingerprint(definition: CreativeTemplateDefinition) {
-  const { id: _id, name: _name, version: _version, status: _status, tags: _tags, ...structure } = definition;
+  const structure: Partial<CreativeTemplateDefinition> = { ...definition };
+  delete structure.id;
+  delete structure.name;
+  delete structure.version;
+  delete structure.status;
+  delete structure.tags;
   return createHash("sha256").update(JSON.stringify(structure)).digest("hex");
 }
 
@@ -75,7 +86,9 @@ export function qualifyTemplateDefinition(
 
   const definition = validation.definition;
   const issues: TemplateQualificationIssue[] = [];
-  const rendererKey = templateFamilies.includes(definition.layout.rendererKey as TemplateFamily)
+  const rendererKey = templateFamilies.includes(
+    definition.layout.rendererKey as TemplateFamily,
+  )
     ? (definition.layout.rendererKey as TemplateFamily)
     : undefined;
   if (definition.status === "DISABLED") {
@@ -85,31 +98,36 @@ export function qualifyTemplateDefinition(
       message: "A disabled template cannot be qualified.",
     });
   }
-  if (definition.layout.definitionPath !== INTERNAL_DEFINITION_PATH) {
+  if (!TRUSTED_DEFINITION_PATHS.has(definition.layout.definitionPath)) {
     issues.push({
       code: "UNTRUSTED_DEFINITION_PATH",
       severity: "error",
-      message: "Only the reviewed internal template definition file may be qualified in this release.",
+      message:
+        "Only reviewed internal or pilot template definition files may be qualified in this release.",
     });
   }
   if (!rendererKey) {
     issues.push({
       code: "UNKNOWN_RENDERER_TEMPLATE",
       severity: "error",
-      message: "No trusted Sharp/SVG renderer implementation is registered for this template.",
+      message:
+        "No trusted Sharp/SVG renderer implementation is registered for this template.",
     });
   }
   issues.push({
     code: "SERVER_FONT_FALLBACK",
     severity: "warning",
-    message: "Preview uses the current server font fallback; production font provisioning still needs deployment verification.",
+    message:
+      "Preview uses the current server font fallback; production font provisioning still needs deployment verification.",
   });
 
   return {
     templateId: definition.id,
     version: definition.version,
     fingerprint: structuralFingerprint(definition),
-    status: issues.some((issue) => issue.severity === "error") ? "DISABLED" : "QUALIFIED",
+    status: issues.some((issue) => issue.severity === "error")
+      ? "DISABLED"
+      : "QUALIFIED",
     ...(rendererKey ? { rendererKey } : {}),
     issues,
   };
@@ -129,20 +147,27 @@ export function qualifyTemplateDefinitions(
   }
   for (const group of fingerprintGroups.values()) {
     if (group.length < 2) continue;
-    for (const duplicate of [...group].sort((a, b) => a.templateId.localeCompare(b.templateId)).slice(1)) {
+    for (const duplicate of [...group]
+      .sort((a, b) => a.templateId.localeCompare(b.templateId))
+      .slice(1)) {
       duplicate.status = "DISABLED";
       duplicate.issues.push({
         code: "DUPLICATE_TEMPLATE",
         severity: "error",
-        message: "This template has the same qualified structure as another template and is withheld from the registry.",
+        message:
+          "This template has the same qualified structure as another template and is withheld from the registry.",
       });
     }
   }
   return {
     generatedAt,
     results,
-    qualifiedTemplateIds: results.filter((result) => result.status === "QUALIFIED").map((result) => result.templateId),
-    disabledTemplateIds: results.filter((result) => result.status === "DISABLED").map((result) => result.templateId),
+    qualifiedTemplateIds: results
+      .filter((result) => result.status === "QUALIFIED")
+      .map((result) => result.templateId),
+    disabledTemplateIds: results
+      .filter((result) => result.status === "DISABLED")
+      .map((result) => result.templateId),
   };
 }
 
@@ -164,7 +189,9 @@ export function createQualifiedTemplateRegistry(
   definitions: readonly CreativeTemplateDefinition[],
   report: TemplateQualificationReport,
 ) {
-  return new InternalTemplateRegistry(qualifiedDefinitions(definitions, report));
+  return new InternalTemplateRegistry(
+    qualifiedDefinitions(definitions, report),
+  );
 }
 
 export async function renderQualificationPreview(
@@ -172,7 +199,9 @@ export async function renderQualificationPreview(
 ): Promise<Uint8Array> {
   const result = qualifyTemplateDefinition(definition);
   if (result.status !== "QUALIFIED" || !result.rendererKey)
-    throw new Error(`Template ${definition.id} is not eligible for preview rendering.`);
+    throw new Error(
+      `Template ${definition.id} is not eligible for preview rendering.`,
+    );
 
   const renderer = new SharpStaticCreativeRenderer();
   const rendered = await renderer.render({
@@ -192,6 +221,8 @@ export async function renderQualificationPreview(
     output: "png",
   });
   if (rendered.textMetrics.overflow)
-    throw new Error(`Template ${definition.id} overflowed its qualification preview.`);
+    throw new Error(
+      `Template ${definition.id} overflowed its qualification preview.`,
+    );
   return rendered.bytes;
 }
