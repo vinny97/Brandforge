@@ -26,6 +26,7 @@ import {
   conciseIndustry,
   oneLineSummary,
 } from "@/lib/websites/profile-heuristics";
+import { validateBusinessDescription } from "@/lib/business-research/synthesis";
 
 function slugify(value: string) {
   return (
@@ -75,15 +76,13 @@ function fallbackBrandProfile(
   sources: Array<{ id: string }>,
 ): BrandProfile {
   const sourceIds = sources.slice(0, 6).map((source) => source.id);
-  const summary =
-    result.description ||
-    `Public information collected from ${String(brand.name)}'s website.`;
+  const summary = result.description || "";
   const evidence = result.pages.map((page) => page.bodyText).join("\n");
   return {
     name: result.name || String(brand.name),
     industry: conciseIndustry(null, evidence),
     shortDescription: oneLineSummary(summary),
-    longDescription: summary.slice(0, 4_000),
+    longDescription: summary ? summary.slice(0, 4_000) : null,
     mission: null,
     valueProposition: null,
     audiences: [],
@@ -289,12 +288,18 @@ export async function analyseBrandWebsite(brandId: string) {
       ) ||
       brand.target_audience ||
       "Please confirm the primary customer audience.";
-    const shortDescription =
-      oneLineSummary(
-        profile.shortDescription ||
-          result.description ||
-          brand.short_description,
-      ) || `${brand.name} business profile`;
+    const descriptionCandidate = oneLineSummary(
+      profile.shortDescription || result.description || brand.short_description,
+    );
+    const descriptionValidation = validateBusinessDescription({
+      description: descriptionCandidate,
+      hasOfferingEvidence: Boolean(
+        result.products.length || result.services.length || brand.industry,
+      ),
+    });
+    const shortDescription = descriptionValidation.valid
+      ? descriptionValidation.description
+      : null;
     const coreProfile = {
       name: profile.name || result.name || brand.name,
       industry:
@@ -306,7 +311,7 @@ export async function analyseBrandWebsite(brandId: string) {
         profile.longDescription ||
         result.description ||
         brand.detailed_description ||
-        `${brand.name} business information collected from its public website.`,
+        null,
       mission: profile.mission || brand.mission,
       target_audience: targetAudience,
       brand_voice:

@@ -103,10 +103,24 @@ export class BusinessResearchService {
           socialProfiles: result.socialUrls.length,
           products: result.products.length,
           services: result.services.length,
+          offerings: [
+            ...result.products.slice(0, 20).map((item) => ({ name: item.name, type: "PRODUCT" })),
+            ...result.services.slice(0, 20).map((item) => ({ name: item.name, type: "SERVICE" })),
+          ],
         },
         completed_at: new Date().toISOString(),
       }).eq("id", runId);
       await this.database.from("workspace_onboarding").update({ status: "REVIEW_REQUIRED", brand_id: run.brand_id }).eq("workspace_id", run.workspace_id);
+      const { error: synthesisJobError } = await this.database.from("generation_jobs").insert({
+        workspace_id: run.workspace_id,
+        brand_id: run.brand_id,
+        job_type: "BUSINESS_PROFILE_SYNTHESIS",
+        status: "QUEUED",
+        idempotency_key: `business-profile-synthesis:${runId}`,
+        input_payload: { runId },
+        priority: 34,
+      });
+      if (synthesisJobError) throw synthesisJobError;
       return { runId, pages: result.pages.length };
     } catch (cause) {
       const code = cause && typeof cause === "object" && "code" in cause ? String(cause.code) : "FIRECRAWL_UNAVAILABLE";

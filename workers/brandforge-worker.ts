@@ -4,6 +4,7 @@ import { runCreativeGeneration } from "../lib/creatives/generation-service";
 import { finalizeCredits, reverseCredits } from "../lib/billing/credits";
 import { WebsiteIntelligenceService } from "../lib/website-intelligence/website-service";
 import { BusinessResearchService } from "../lib/business-research/service";
+import { BusinessProfileSynthesisService } from "../lib/business-research/synthesis-service";
 import {
   createSupabaseRiverflowJobProcessorDependencies,
   failRiverflowGenerationJob,
@@ -38,6 +39,10 @@ const creativeJobSchema = z.object({
     "RESTORE",
   ]),
   editedBrief: z.unknown().optional(),
+  editIntent: z.enum(["COPY", "DESIGN", "COLOURS"]).optional(),
+  editInstructions: z.string().max(500).optional(),
+  requestedTemplateId: z.string().max(160).optional(),
+  requestedSourceAssetId: z.string().uuid().optional(),
   restoreVersionId: z.string().uuid().optional(),
   campaignExecutionSlotId: z.string().uuid().optional(),
 });
@@ -111,6 +116,10 @@ async function processJob(job: ClaimedJob) {
         userId: input.userId,
         mode: input.mode,
         editedBrief: input.editedBrief as never,
+        editIntent: input.editIntent,
+        editInstructions: input.editInstructions,
+        requestedTemplateId: input.requestedTemplateId,
+        requestedSourceAssetId: input.requestedSourceAssetId,
         restoreVersionId: input.restoreVersionId,
         campaignExecutionSlotId: input.campaignExecutionSlotId,
         existingJobId: job.id,
@@ -123,6 +132,9 @@ async function processJob(job: ClaimedJob) {
     } else if (job.job_type === "BUSINESS_FAST_SCAN") {
       const input = businessResearchJobSchema.parse(job.input_payload);
       result = await new BusinessResearchService(database).processFastScan(input.runId);
+    } else if (job.job_type === "BUSINESS_PROFILE_SYNTHESIS") {
+      const input = businessResearchJobSchema.parse(job.input_payload);
+      result = await new BusinessProfileSynthesisService(database).process(input.runId);
     } else if (job.job_type === "RIVERFLOW_IMAGE_GENERATION") {
       riverflowInput = riverflowJobSchema.parse(job.input_payload);
       riverflowDependencies = createSupabaseRiverflowJobProcessorDependencies({
