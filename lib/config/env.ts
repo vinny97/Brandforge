@@ -136,6 +136,9 @@ const serverEnvironmentSchema = z.object({
   FEATURE_VOICEOVER: z.enum(["true", "false"]).default("false"),
   FEATURE_BRAND_KNOWLEDGE_V2: z.enum(["true", "false"]).default("false"),
   FEATURE_WEBSITE_INTELLIGENCE_V1: z.enum(["true", "false"]).default("false"),
+  FEATURE_POST_REGISTRATION_ONBOARDING: z
+    .enum(["true", "false"])
+    .default("false"),
   FEATURE_CONTEXT_HUB: z.enum(["true", "false"]).default("false"),
   FEATURE_OPPORTUNITY_ENGINE_V1: z.enum(["true", "false"]).default("false"),
   FEATURE_UNIFIED_CAMPAIGNS_DOMAIN: z.enum(["true", "false"]).default("false"),

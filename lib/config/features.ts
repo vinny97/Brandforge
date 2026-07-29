@@ -6,6 +6,10 @@ export function isWebsiteIntelligenceV1Enabled() {
   return process.env.FEATURE_WEBSITE_INTELLIGENCE_V1 === "true";
 }
 
+export function isPostRegistrationOnboardingEnabled() {
+  return process.env.FEATURE_POST_REGISTRATION_ONBOARDING === "true";
+}
+
 export function isContextHubEnabled() {
   return process.env.FEATURE_CONTEXT_HUB === "true";
 }

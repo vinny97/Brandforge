@@ -1,8 +1,15 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
+import { isPostRegistrationOnboardingEnabled } from "@/lib/config/features";
+import {
+  getWorkspaceOnboarding,
+  onboardingRouteFor,
+} from "@/lib/onboarding/state";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getActivePlanForWorkspace } from "@/lib/autopilot/plans";
 import { getActiveCampaignAutopilotForWorkspace } from "@/lib/autopilot/campaign-adapter";
 import { isUnifiedCampaignsDomainEnabled } from "@/lib/config/features";
@@ -48,6 +55,17 @@ export default async function AppHome({
       </div>
     );
   }
+
+  const onboardingRoute = onboardingRouteFor({
+    featureEnabled: isPostRegistrationOnboardingEnabled(),
+    membershipRole: membership.role,
+    userId: user.id,
+    onboarding: await getWorkspaceOnboarding(
+      createSupabaseAdminClient(),
+      membership.workspace_id,
+    ),
+  });
+  if (onboardingRoute) redirect(onboardingRoute);
 
   const displayName =
     typeof user.user_metadata?.display_name === "string"

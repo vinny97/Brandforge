@@ -5,7 +5,11 @@ import sharp from "sharp";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth/require-user";
-import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
+import {
+  requireWorkspaceAccess,
+  setCurrentWorkspace,
+} from "@/lib/auth/workspace-access";
+import { isPostRegistrationOnboardingEnabled } from "@/lib/config/features";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { brandProfileInputSchema } from "@/lib/domain/schemas";
 import { WebsiteAnalysisError } from "@/lib/domain/errors";
@@ -175,6 +179,16 @@ export async function createWorkspaceAndBrand(formData: FormData) {
     .select("id")
     .single();
   if (brandError) throw brandError;
+  if (isPostRegistrationOnboardingEnabled()) {
+    const { error: onboardingError } = await admin.from("workspace_onboarding").upsert({
+      workspace_id: workspace.id,
+      brand_id: brand.id,
+      owner_user_id: user.id,
+      status: "BASIC_DETAILS",
+    });
+    if (onboardingError) throw onboardingError;
+  }
+  await setCurrentWorkspace(workspace.id);
   const nextPath = `/app/onboarding?brandId=${brand.id}&step=${websiteUrl ? "analyse" : "review"}`;
   redirect(nextPath);
 }
