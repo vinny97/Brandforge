@@ -63,6 +63,59 @@ export function isCreativeTestComparisonEnabled() {
   return process.env.FEATURE_CREATIVE_TEST_COMPARISON === "true";
 }
 
+/** Enables the server-gated structured creative editor route. */
+export function isCreativeEditorEnabled() {
+  return process.env.FEATURE_CREATIVE_EDITOR === "true";
+}
+
+/**
+ * Restricts the editor rollout to active, publishing-disabled internal test
+ * workspaces. This flag never enables the editor by itself.
+ */
+export function isCreativeEditorInternalTestingEnabled() {
+  return process.env.FEATURE_CREATIVE_EDITOR_INTERNAL_TESTING === "true";
+}
+
+/** Reserved for E3. Exposed server-side so hidden controls cannot be enabled by clients. */
+export function isCreativeEditorDirectManipulationEnabled() {
+  return process.env.FEATURE_CREATIVE_EDITOR_DIRECT_MANIPULATION === "true";
+}
+
+/** Reserved for E4. */
+export function isCreativeEditorAutosaveEnabled() {
+  return process.env.FEATURE_CREATIVE_EDITOR_AUTOSAVE === "true";
+}
+
+/** Reserved for E5. */
+export function isCreativeEditorSaveEnabled() {
+  return process.env.FEATURE_CREATIVE_EDITOR_SAVE === "true";
+}
+
+/** Reserved for E6. */
+export function isCreativeEditorAiChatEnabled() {
+  return process.env.FEATURE_CREATIVE_EDITOR_AI_CHAT === "true";
+}
+
+/** Reserved for E7. */
+export function isCreativeEditorLocalizedImageEditEnabled() {
+  return process.env.FEATURE_CREATIVE_EDITOR_LOCALIZED_IMAGE_EDIT === "true";
+}
+
+/** Reserved for E5/E8. */
+export function isCreativeEditorVersionHistoryEnabled() {
+  return process.env.FEATURE_CREATIVE_EDITOR_VERSION_HISTORY === "true";
+}
+
+/** Reserved for E8. */
+export function isCreativeEditorProductIntegrationEnabled() {
+  return process.env.FEATURE_CREATIVE_EDITOR_PRODUCT_INTEGRATION === "true";
+}
+
+/** Reserved for E9. */
+export function isCreativeEditorAdminTestingEnabled() {
+  return process.env.FEATURE_CREATIVE_EDITOR_ADMIN_TESTING === "true";
+}
+
 /** Enables the global Quick Create shell while preserving the legacy route. */
 export function isQuickCreateModalEnabled() {
   return process.env.FEATURE_QUICK_CREATE_MODAL === "true";

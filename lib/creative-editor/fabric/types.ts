@@ -1,0 +1,137 @@
+import type {
+  EditableCreativeDocumentV1,
+  EditableCreativeLayerV1,
+} from "../contracts";
+
+export type FabricLayerMetadata = {
+  documentLayerId: string;
+  layerType: EditableCreativeLayerV1["type"];
+  semanticRole: EditableCreativeLayerV1["semanticRole"];
+  friendlyName: string;
+};
+
+export type FabricAssetPreview = {
+  url: string;
+  width: number;
+  height: number;
+};
+
+export type FabricAssetResolver = (
+  assetId: string,
+) => Promise<FabricAssetPreview>;
+
+export type FabricFontResolution = {
+  family: string;
+  fallback: string;
+};
+
+export type FabricFontResolver = (
+  fontToken: string,
+  weight: number,
+) => Promise<FabricFontResolution>;
+
+export type FabricObjectHandle = {
+  set: (properties: Record<string, unknown>) => FabricObjectHandle;
+  visible?: boolean;
+  documentLayerId?: string;
+  semanticRole?: string;
+  friendlyName?: string;
+  clipPath?: FabricObjectHandle;
+};
+
+export type FabricCanvasHandle = {
+  add: (object: FabricObjectHandle) => unknown;
+  clear: () => unknown;
+  renderAll: () => unknown;
+};
+
+export type FabricObjectDescriptor =
+  | {
+      kind: "TEXT";
+      metadata: FabricLayerMetadata;
+      bounds: { x: number; y: number; width: number; height: number };
+      zIndex: number;
+      visible: boolean;
+      locked: boolean;
+      rotation: number;
+      value: string;
+      fontToken: string;
+      fontSize: number;
+      weight: number;
+      lineHeight: number;
+      letterSpacing: number;
+      alignment: "left" | "center" | "right";
+      verticalAlignment: "top" | "center" | "bottom";
+      measuredLines: string[];
+      measuredHeight: number;
+      fill: string;
+      backgroundFill?: string;
+      opacity: number;
+    }
+  | {
+      kind: "IMAGE";
+      metadata: FabricLayerMetadata;
+      bounds: { x: number; y: number; width: number; height: number };
+      zIndex: number;
+      visible: boolean;
+      locked: boolean;
+      rotation: number;
+      assetId: string;
+      fit: "COVER" | "CONTAIN";
+      crop: { x: number; y: number; width: number; height: number };
+      focalPoint: { x: number; y: number };
+      clipShape: "RECTANGLE" | "ROUNDED_RECTANGLE" | "ELLIPSE";
+      opacity: number;
+    }
+  | {
+      kind: "SHAPE";
+      metadata: FabricLayerMetadata;
+      bounds: { x: number; y: number; width: number; height: number };
+      zIndex: number;
+      visible: boolean;
+      locked: boolean;
+      rotation: number;
+      shapeType: "RECTANGLE" | "ELLIPSE" | "LINE";
+      fill?: string;
+      stroke?: string;
+      strokeWidth: number;
+      cornerRadius: number;
+      renderVariant: "SOLID" | "PEDESTAL_DECORATION";
+      opacity: number;
+    }
+  | {
+      kind: "GROUP";
+      metadata: FabricLayerMetadata;
+      bounds: { x: number; y: number; width: number; height: number };
+      zIndex: number;
+      visible: boolean;
+      locked: boolean;
+      rotation: number;
+      childLayerIds: string[];
+      opacity: number;
+    };
+
+export type FabricDocumentDescriptor = {
+  schemaVersion: 1;
+  width: number;
+  height: number;
+  background: string;
+  objects: FabricObjectDescriptor[];
+};
+
+export type FabricAdapterResult = {
+  descriptor: FabricDocumentDescriptor;
+  objectByLayerId: Map<string, FabricObjectHandle>;
+  dispose: () => void;
+};
+
+export type ReadonlyCreativeEditorPayload = {
+  project: {
+    id: string;
+    title: string;
+    versionId: string;
+    versionNumber: number;
+  };
+  document: EditableCreativeDocumentV1;
+  assetPreviews: Record<string, FabricAssetPreview>;
+};

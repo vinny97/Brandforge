@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const migration = readFileSync(
   path.resolve(
     process.cwd(),
-    "supabase/migrations/202607290010_editable_creative_documents.sql",
+    "supabase/migrations/202607290011_editable_creative_documents.sql",
   ),
   "utf8",
 );
