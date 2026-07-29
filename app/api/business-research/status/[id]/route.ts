@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace, requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { SupabaseAssetStorage } from "@/lib/brandforge/storage";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -15,5 +16,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (!run) return NextResponse.json({ error: "Scan not found." }, { status: 404 });
   const { data: assets, error: assetsError } = await database.from("business_research_assets").select("candidate_url,candidate_type,confidence").eq("research_run_id", id).order("created_at").limit(12);
   if (assetsError) throw assetsError;
-  return NextResponse.json({ ...run, assets: assets ?? [] });
+  const storage = new SupabaseAssetStorage(database);
+  const previews = await Promise.all(
+    (assets ?? []).map(async (asset) => ({
+      ...asset,
+      preview_url: await storage.createSignedUrl(asset.candidate_url, 600).catch(() => null),
+    })),
+  );
+  return NextResponse.json({ ...run, assets: previews });
 }
