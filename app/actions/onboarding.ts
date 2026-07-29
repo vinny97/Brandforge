@@ -160,7 +160,13 @@ export async function createWorkspaceAndBrand(formData: FormData) {
   const returnTo = safeOnboardingReturnPath(
     String(formData.get("returnTo") ?? ""),
   );
-  const manualSocialUrls = ["instagramUrl", "facebookUrl", "linkedinUrl", "tiktokUrl", "googleBusinessUrl"]
+  const manualSocialUrls = [
+    "instagramUrl",
+    "facebookUrl",
+    "linkedinUrl",
+    "tiktokUrl",
+    "googleBusinessUrl",
+  ]
     .map((key) => websiteFromForm(formData.get(key)))
     .filter(Boolean);
   if (workspaceName.length < 2 || businessName.length < 2)
@@ -195,18 +201,20 @@ export async function createWorkspaceAndBrand(formData: FormData) {
   const brand = { id: createdWorkspace.brand_id };
   if (onboardingEnabled) {
     if (manualSocialUrls.length) {
-      const { error: sourcesError } = await admin.from("business_source_records").upsert(
-        manualSocialUrls.map((source_url) => ({
-          workspace_id: workspace.id,
-          brand_id: brand.id,
-          source_type: "CUSTOMER_CONFIRMED",
-          source_url,
-          status: "MANUALLY_ADDED",
-          confirmed_by_user_id: user.id,
-          confirmed_at: new Date().toISOString(),
-        })),
-        { onConflict: "brand_id,source_url" },
-      );
+      const { error: sourcesError } = await admin
+        .from("business_source_records")
+        .upsert(
+          manualSocialUrls.map((source_url) => ({
+            workspace_id: workspace.id,
+            brand_id: brand.id,
+            source_type: "CUSTOMER_CONFIRMED",
+            source_url,
+            status: "MANUALLY_ADDED",
+            confirmed_by_user_id: user.id,
+            confirmed_at: new Date().toISOString(),
+          })),
+          { onConflict: "brand_id,source_url" },
+        );
       if (sourcesError) throw sourcesError;
     }
   }
@@ -653,48 +661,116 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
   const returnTo = safeOnboardingReturnPath(
     String(formData.get("returnTo") ?? ""),
   );
-  const offerings = listFromForm(formData.get("offerings")).slice(0, 30).map((name) => name.slice(0, 200));
+  const offerings = listFromForm(formData.get("offerings"))
+    .slice(0, 30)
+    .map((name) => name.slice(0, 200));
   const validation = validateBusinessDescription({
     description: shortDescription,
     hasOfferingEvidence: Boolean(industry || offerings.length),
   });
   if (!name || !industry || !validation.valid)
-    throw new Error("Confirm a business name, category, and meaningful description before continuing.");
+    throw new Error(
+      "Confirm a business name, category, and meaningful description before continuing.",
+    );
   const admin = createSupabaseAdminClient();
-  const { data: brand, error } = await admin.from("brands").select("workspace_id").eq("id", brandId).single();
+  const { data: brand, error } = await admin
+    .from("brands")
+    .select("workspace_id")
+    .eq("id", brandId)
+    .single();
   if (error) throw error;
   await requireWorkspaceAccess(user.id, brand.workspace_id, ["OWNER", "ADMIN"]);
-  const { error: brandError } = await admin.from("brands").update({
-    name,
-    industry,
-    website_url: websiteUrl || null,
-    short_description: validation.description,
-    detailed_description: validation.description,
-    onboarding_status: "COMPLETE",
-    onboarding_completed_at: new Date().toISOString(),
-    confirmed_at: new Date().toISOString(),
-  }).eq("id", brandId);
+  const { error: brandError } = await admin
+    .from("brands")
+    .update({
+      name,
+      industry,
+      website_url: websiteUrl || null,
+      short_description: validation.description,
+      detailed_description: validation.description,
+      onboarding_status: "COMPLETE",
+      onboarding_completed_at: new Date().toISOString(),
+      confirmed_at: new Date().toISOString(),
+    })
+    .eq("id", brandId);
   if (brandError) throw brandError;
-  const confirmedSourceIds = formData.getAll("confirmedSourceIds").map(String).filter(Boolean);
+  const confirmedSourceIds = formData
+    .getAll("confirmedSourceIds")
+    .map(String)
+    .filter(Boolean);
+  const confirmedAssetIds = formData
+    .getAll("confirmedAssetIds")
+    .map(String)
+    .filter(Boolean);
   await Promise.all([
-    admin.from("business_source_records").update({ status: "CONFIRMED", confirmed_by_user_id: user.id, confirmed_at: new Date().toISOString() }).eq("brand_id", brandId).in("id", confirmedSourceIds.length ? confirmedSourceIds : ["00000000-0000-0000-0000-000000000000"]),
-    admin.from("business_fact_evidence").update({ confirmation_status: "CONFIRMED", confirmed_by_user_id: user.id, confirmed_at: new Date().toISOString() }).eq("brand_id", brandId).eq("field_type", "BUSINESS_DESCRIPTION").eq("confirmation_status", "PROPOSED"),
+    admin
+      .from("business_source_records")
+      .update({
+        status: "CONFIRMED",
+        confirmed_by_user_id: user.id,
+        confirmed_at: new Date().toISOString(),
+      })
+      .eq("brand_id", brandId)
+      .in(
+        "id",
+        confirmedSourceIds.length
+          ? confirmedSourceIds
+          : ["00000000-0000-0000-0000-000000000000"],
+      ),
+    admin
+      .from("business_fact_evidence")
+      .update({
+        confirmation_status: "CONFIRMED",
+        confirmed_by_user_id: user.id,
+        confirmed_at: new Date().toISOString(),
+      })
+      .eq("brand_id", brandId)
+      .eq("field_type", "BUSINESS_DESCRIPTION")
+      .eq("confirmation_status", "PROPOSED"),
+    confirmedAssetIds.length
+      ? admin
+          .from("business_research_assets")
+          .update({ approval_status: "APPROVED" })
+          .eq("brand_id", brandId)
+          .in("id", confirmedAssetIds)
+      : Promise.resolve(),
   ]);
   if (offerings.length) {
-    const { data: existing } = await admin.from("products_services").select("name").eq("brand_id", brandId);
-    const existingNames = new Set((existing ?? []).map((item) => item.name.toLowerCase()));
-    const missing = offerings.filter((offering) => !existingNames.has(offering.toLowerCase()));
-    if (missing.length) await admin.from("products_services").insert(missing.map((name) => ({ brand_id: brandId, type: "PRODUCT", name, short_description: null, provenance: "CONFIRMED" })));
+    const { data: existing } = await admin
+      .from("products_services")
+      .select("name")
+      .eq("brand_id", brandId);
+    const existingNames = new Set(
+      (existing ?? []).map((item) => item.name.toLowerCase()),
+    );
+    const missing = offerings.filter(
+      (offering) => !existingNames.has(offering.toLowerCase()),
+    );
+    if (missing.length)
+      await admin
+        .from("products_services")
+        .insert(
+          missing.map((name) => ({
+            brand_id: brandId,
+            type: "PRODUCT",
+            name,
+            short_description: null,
+            provenance: "CONFIRMED",
+          })),
+        );
   }
-  const { error: onboardingError } = await admin.from("workspace_onboarding").update({
-    brand_id: brandId,
-    status: "CORE_COMPLETE",
-    core_completed_at: new Date().toISOString(),
-  }).eq("workspace_id", brand.workspace_id);
+  const { error: onboardingError } = await admin
+    .from("workspace_onboarding")
+    .update({
+      brand_id: brandId,
+      status: "CORE_COMPLETE",
+      core_completed_at: new Date().toISOString(),
+    })
+    .eq("workspace_id", brand.workspace_id);
   if (onboardingError) throw onboardingError;
   revalidatePath("/app");
   const destination = returnTo === "/app" ? "/app?welcome=ready" : returnTo;
-  redirect(destination);
+  redirect(`/app/subscribe?returnTo=${encodeURIComponent(destination)}`);
 }
 
 export async function uploadBrandLogo(formData: FormData) {
@@ -867,7 +943,9 @@ export async function confirmBrand(brandId: string, formData: FormData) {
   revalidatePath("/app/autopilot");
   revalidatePath("/app/calendar");
   revalidatePath("/app/library");
-  redirect(`/app?setup=${autopilotEnabled ? "starter-posts" : "review-first"}`);
+  redirect(
+    `/app/subscribe?returnTo=${encodeURIComponent(`/app?setup=${autopilotEnabled ? "starter-posts" : "review-first"}`)}`,
+  );
 }
 
 export async function createStarterPosts(brandId: string, formData?: FormData) {
