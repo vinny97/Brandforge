@@ -2,7 +2,19 @@
 
 import { useState } from "react";
 import { CheckCircle2, Clock3, ShieldCheck } from "lucide-react";
+import type { IconType } from "react-icons";
 import { SiInstagram, SiTiktok, SiX, SiYoutube } from "react-icons/si";
+
+export type CalendarPost = {
+  day: string;
+  date: string;
+  image: string;
+  platform: string;
+  Icon: IconType;
+  time: string;
+  status: string;
+  caption: string;
+};
 
 const week = [
   {
@@ -80,11 +92,23 @@ const week = [
     caption:
       "A little preview of the people and care behind every appointment.",
   },
-] as const;
+] as const satisfies readonly CalendarPost[];
 
-export function CalendarShowcase() {
-  const [selectedIndex, setSelectedIndex] = useState(1);
-  const selected = week[selectedIndex];
+export function CalendarShowcase({
+  posts = week,
+  initialIndex = 1,
+  calendarLabel = "CONTENT CALENDAR",
+  rangeLabel = "12–18 August",
+  readyLabel = "Week ready",
+}: {
+  posts?: readonly CalendarPost[];
+  initialIndex?: number;
+  calendarLabel?: string;
+  rangeLabel?: string;
+  readyLabel?: string;
+}) {
+  const [selectedIndex, setSelectedIndex] = useState(initialIndex);
+  const selected = posts[selectedIndex] ?? posts[0];
   const PlatformIcon = selected.Icon;
 
   return (
@@ -94,11 +118,11 @@ export function CalendarShowcase() {
     >
       <div className="bf-calendar-showcase-top">
         <div>
-          <span>CONTENT CALENDAR</span>
-          <strong>12–18 August</strong>
+          <span>{calendarLabel}</span>
+          <strong>{rangeLabel}</strong>
         </div>
         <span className="bf-calendar-ready">
-          <i aria-hidden="true" /> Week ready
+          <i aria-hidden="true" /> {readyLabel}
         </span>
       </div>
 
@@ -107,7 +131,7 @@ export function CalendarShowcase() {
         role="tablist"
         aria-label="Posts for the week"
       >
-        {week.map((post, index) => {
+        {posts.map((post, index) => {
           const Icon = post.Icon;
           const selectedPost = index === selectedIndex;
           return (

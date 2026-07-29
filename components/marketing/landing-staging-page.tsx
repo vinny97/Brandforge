@@ -9,11 +9,9 @@ import {
   CalendarCheck2,
   Check,
   CheckCircle2,
-  Clock3,
   Menu,
   Pause,
   Play,
-  ShieldCheck,
   Sparkles,
   WandSparkles,
   X as Close,
@@ -27,7 +25,10 @@ import {
 } from "react-icons/si";
 import { useEffect, useRef, useState } from "react";
 import { BrandMark } from "@/components/brandforge/brand-mark";
-import { CalendarShowcase } from "@/components/marketing/calendar-showcase";
+import {
+  CalendarShowcase,
+  type CalendarPost,
+} from "@/components/marketing/calendar-showcase";
 import { ComparisonShowcase } from "@/components/marketing/comparison-showcase";
 import {
   annualPricePence,
@@ -116,8 +117,9 @@ const audiences = [
     eyebrow: "FOR FOUNDERS",
     title: "Keep showing up without becoming your own content team.",
     body: "Turn what you are building, learning and selling into a consistent social presence—without losing the hours needed to run the company.",
-    image: "/comparisons/saas.webp",
-    imageAlt: "A polished BrandForge example for a growing software business",
+    image: "/staging/audiences/founders-micro-saas.webp",
+    imageAlt:
+      "A micro-SaaS founder reviewing product analytics in a warm studio workspace",
     bullets: [
       "Turn product updates and customer wins into channel-ready posts",
       "Batch the week in one review instead of writing every day",
@@ -135,8 +137,9 @@ const audiences = [
     eyebrow: "FOR LOCAL BUSINESSES",
     title: "Make the quality people see in person obvious online.",
     body: "BrandForge turns services, seasonal moments and everyday proof into content that gives nearby customers a reason to choose you.",
-    image: "/comparisons/local-service.webp",
-    imageAlt: "A polished BrandForge example for a local service business",
+    image: "/staging/audiences/local-electrician.webp",
+    imageAlt:
+      "A local electrician professionally testing a consumer unit in a modern home",
     bullets: [
       "Create around services, availability and local moments",
       "Build trust with useful, specific posts—not generic filler",
@@ -150,16 +153,17 @@ const audiences = [
   },
   {
     id: "shops",
-    tab: "Shops",
-    eyebrow: "FOR SHOPS",
-    title: "Give every product, drop and in-store moment a better story.",
-    body: "Plan launch content, spotlight products and keep the feed moving between busy weekends with creative that still feels like your shop.",
-    image: "/comparisons/cafe.webp",
-    imageAlt: "A polished BrandForge example for an independent shop",
+    tab: "Coffee shops",
+    eyebrow: "FOR COFFEE SHOPS",
+    title: "Make every cup, quiet corner and busy morning worth sharing.",
+    body: "Turn the coffee, people and atmosphere customers love in person into a social presence that brings them back through the door.",
+    image: "/staging/audiences/shops-coffee.webp",
+    imageAlt:
+      "A barista preparing coffee inside a warm independent neighbourhood cafe",
     bullets: [
-      "Build campaigns around products and seasonal launches",
-      "Adapt one idea for visual, short-form and text channels",
-      "Keep a recognisable look across every post",
+      "Build content around new drinks, regulars and seasonal moments",
+      "Show the care and personality behind the counter",
+      "Keep the feed warm even through the morning rush",
     ],
     metrics: [
       ["319", "example likes"],
@@ -173,8 +177,9 @@ const audiences = [
     eyebrow: "FOR HOSPITALITY",
     title: "Fill quieter tables without adding another job to service.",
     body: "Turn menus, atmosphere, events and last-minute availability into timely content while your team focuses on the people already through the door.",
-    image: "/comparisons/pub.webp",
-    imageAlt: "A polished BrandForge example for an independent pub",
+    image: "/staging/audiences/bars-live-sports.webp",
+    imageAlt:
+      "Friends enjoying fresh beer while watching a live football match in a sports bar",
     bullets: [
       "Promote events, menus and availability while they matter",
       "Create around the mood and personality of the venue",
@@ -277,6 +282,86 @@ const contentCards = [
     platform: "LinkedIn",
   },
 ] as const;
+
+const pulseboardLaunchWeek = [
+  {
+    day: "Mon",
+    date: "12",
+    image: "/staging/calendar/pulseboard/day-1-teaser.webp",
+    platform: "Instagram",
+    Icon: SiInstagram,
+    time: "9:30 AM",
+    status: "Published",
+    caption:
+      "Something calmer is coming. Pulseboard turns scattered product signals into one clear view.",
+  },
+  {
+    day: "Tue",
+    date: "13",
+    image: "/staging/calendar/pulseboard/day-2-problem.webp",
+    platform: "TikTok",
+    Icon: SiTiktok,
+    time: "12:15 PM",
+    status: "Published",
+    caption:
+      "Spreadsheets tell you what happened. Pulseboard shows where customers get stuck—and what to fix next.",
+  },
+  {
+    day: "Wed",
+    date: "14",
+    image: "/staging/calendar/pulseboard/day-3-feature.webp",
+    platform: "X",
+    Icon: SiX,
+    time: "10:00 AM",
+    status: "Scheduled",
+    caption:
+      "Meet the live growth view: cohorts, retention and momentum in one dashboard built for small SaaS teams.",
+  },
+  {
+    day: "Thu",
+    date: "15",
+    image: "/staging/calendar/pulseboard/day-4-team.webp",
+    platform: "YouTube",
+    Icon: SiYoutube,
+    time: "4:45 PM",
+    status: "Ready to approve",
+    caption:
+      "Three people, one shared view. Give product, growth and support the same customer story.",
+  },
+  {
+    day: "Fri",
+    date: "16",
+    image: "/staging/calendar/pulseboard/day-5-launch.webp",
+    platform: "Instagram",
+    Icon: SiInstagram,
+    time: "9:00 AM",
+    status: "Launch day",
+    caption:
+      "Pulseboard is live. One home for the signals that tell you what users love, miss and need next.",
+  },
+  {
+    day: "Sat",
+    date: "17",
+    image: "/staging/calendar/pulseboard/day-6-founder.webp",
+    platform: "TikTok",
+    Icon: SiTiktok,
+    time: "11:30 AM",
+    status: "Ready to approve",
+    caption:
+      "Built by a founder tired of stitching together five dashboards before every product decision.",
+  },
+  {
+    day: "Sun",
+    date: "18",
+    image: "/staging/calendar/pulseboard/day-7-results.webp",
+    platform: "X",
+    Icon: SiX,
+    time: "6:30 PM",
+    status: "Next up",
+    caption:
+      "One week in: faster questions, clearer priorities and a product team moving from the same truth.",
+  },
+] as const satisfies readonly CalendarPost[];
 
 const faqs = [
   {
@@ -577,7 +662,13 @@ export function LandingStagingPage() {
               without switching between five different apps.
             </p>
           </div>
-          <CalendarShowcase />
+          <CalendarShowcase
+            posts={pulseboardLaunchWeek}
+            initialIndex={4}
+            calendarLabel="PULSEBOARD LAUNCH"
+            rangeLabel="12–18 August"
+            readyLabel="Campaign ready"
+          />
         </div>
       </section>
 
