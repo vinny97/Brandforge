@@ -27,13 +27,15 @@ import {
   UpcomingPosts,
 } from "@/components/mission-control/mission-control";
 import { BusinessUpdateForm } from "@/components/mission-control/business-update-form";
+import { Card } from "@/components/ui/card";
 
 export default async function AppHome({
   searchParams,
 }: {
-  searchParams: Promise<{ businessUpdate?: string }>;
+  searchParams: Promise<{ businessUpdate?: string; welcome?: string }>;
 }) {
   const user = await requireUser();
+  const query = await searchParams;
   const membership = await getCurrentWorkspace(user.id);
   if (!membership) {
     return (
@@ -81,6 +83,24 @@ export default async function AppHome({
       <Suspense fallback={<DashboardSectionSkeleton className="min-h-64" />}>
         <DashboardHero workspaceId={workspaceId} name={displayName} />
       </Suspense>
+
+      {query.welcome === "ready" && (
+        <Card className="mt-6 border-[#cfe6d4] bg-[#f4fbf5] p-6 sm:p-7">
+          <p className="eyebrow text-[#2f7046]">Workspace ready</p>
+          <h2 className="mt-2 text-3xl font-semibold tracking-[-.05em]">
+            Your BrandForge workspace is ready.
+          </h2>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-[#526758]">
+            Your confirmed business profile is now available across BrandForge.
+            You can connect accounts, review media, or create your first post.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-3 text-sm font-semibold">
+            <Link href="/app/settings">Connect social accounts</Link>
+            <Link href="/app/brand/assets">Review assets</Link>
+            <Link href="/app/create">Create your first post</Link>
+          </div>
+        </Card>
+      )}
 
       <Suspense
         fallback={<DashboardSectionSkeleton className="mt-6 min-h-64" />}
@@ -147,7 +167,7 @@ export default async function AppHome({
             <AutopilotSummary workspaceId={workspaceId} />
           </Suspense>
           <BusinessUpdateForm
-            saved={(await searchParams).businessUpdate === "saved"}
+          saved={query.businessUpdate === "saved"}
           />
           <QuickActions />
         </aside>
