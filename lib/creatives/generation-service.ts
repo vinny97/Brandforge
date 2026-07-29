@@ -93,6 +93,7 @@ function boundedCopy(value: string, maximum: number) {
 
 function creativeRelevanceTags(
   project: {
+    title: string;
     objective: string;
     offer: string | null;
     audience_override: string | null;
@@ -101,6 +102,7 @@ function creativeRelevanceTags(
   brief: GeneratedCreativeBrief,
 ) {
   return [
+    project.title,
     project.objective,
     project.offer,
     project.audience_override,

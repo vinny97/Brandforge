@@ -63,7 +63,9 @@ describe("asset selection policy", () => {
         asset({
           id: "dessert",
           subject_tags: ["chocolate", "dessert"],
-          metadata: { source_url: "https://restaurant.example/menu/chocolate-dessert" },
+          metadata: {
+            source_url: "https://restaurant.example/menu/chocolate-dessert",
+          },
         }),
       ],
       {
@@ -103,6 +105,27 @@ describe("asset selection policy", () => {
       assetId: "exterior",
       reasonCode: "ASSET_NOT_RELEVANT",
     });
+  });
+
+  it("uses the requested post type as a relevance signal", () => {
+    const result = selectAssetsForRequest(
+      [
+        asset({
+          id: "testimonial",
+          subject_tags: ["testimonial", "customer story"],
+        }),
+        asset({ id: "product", subject_tags: ["product"] }),
+      ],
+      {
+        ...input,
+        requiredImageCount: 1,
+        relevanceTags: ["A story from our community"],
+        requestedPostType: "TESTIMONIAL",
+        requireRelevantAsset: true,
+      },
+    );
+
+    expect(result.assets.map((item) => item.id)).toEqual(["testimonial"]);
   });
 
   it("avoids a recently used asset when an equally relevant alternative exists", () => {
@@ -149,31 +172,88 @@ describe("asset selection policy", () => {
 
   it("keeps the first candidate for a duplicate source fingerprint", () => {
     const result = rankEligibleAssets(
-      [asset({ id: "first", source_fingerprint: "same" }), asset({ id: "second", source_fingerprint: "same" })],
+      [
+        asset({ id: "first", source_fingerprint: "same" }),
+        asset({ id: "second", source_fingerprint: "same" }),
+      ],
       input,
     );
     expect(result.eligible.map((item) => item.id)).toEqual(["first"]);
-    expect(result.excluded).toContainEqual({ assetId: "second", reasonCode: "ASSET_DUPLICATE" });
+    expect(result.excluded).toContainEqual({
+      assetId: "second",
+      reasonCode: "ASSET_DUPLICATE",
+    });
   });
 
   it("classifies website media from reliable technical signals", () => {
-    expect(classifyWebsiteImage({ mimeType: "image/jpeg", width: 1200, height: 1200, assetUrl: "https://example.com/product.jpg", duplicate: false })).toBe("READY_TO_USE");
-    expect(classifyWebsiteImage({ mimeType: "image/jpeg", width: 480, height: 480, assetUrl: "https://example.com/product.jpg", duplicate: false })).toBe("NEEDS_REVIEW");
-    expect(classifyWebsiteImage({ mimeType: "image/png", width: 24, height: 24, assetUrl: "https://example.com/favicon.png", duplicate: false })).toBe("UNSUITABLE");
-    expect(classifyWebsiteImage({ mimeType: "image/jpeg", width: 1200, height: 1200, assetUrl: "https://example.com/product.jpg", duplicate: true })).toBe("UNSUITABLE");
+    expect(
+      classifyWebsiteImage({
+        mimeType: "image/jpeg",
+        width: 1200,
+        height: 1200,
+        assetUrl: "https://example.com/product.jpg",
+        duplicate: false,
+      }),
+    ).toBe("READY_TO_USE");
+    expect(
+      classifyWebsiteImage({
+        mimeType: "image/jpeg",
+        width: 480,
+        height: 480,
+        assetUrl: "https://example.com/product.jpg",
+        duplicate: false,
+      }),
+    ).toBe("NEEDS_REVIEW");
+    expect(
+      classifyWebsiteImage({
+        mimeType: "image/png",
+        width: 24,
+        height: 24,
+        assetUrl: "https://example.com/favicon.png",
+        duplicate: false,
+      }),
+    ).toBe("UNSUITABLE");
+    expect(
+      classifyWebsiteImage({
+        mimeType: "image/jpeg",
+        width: 1200,
+        height: 1200,
+        assetUrl: "https://example.com/product.jpg",
+        duplicate: true,
+      }),
+    ).toBe("UNSUITABLE");
   });
 
   it("reports cross-tenant assets without selecting them", () => {
-    expect(tenantReasonForAsset(asset({ workspace_id: "workspace-b" }), "workspace-a", "brand-a")).toBe("ASSET_CROSS_TENANT");
-    expect(tenantReasonForAsset(asset({ brand_id: "brand-b" }), "workspace-a", "brand-a")).toBe("ASSET_CROSS_TENANT");
+    expect(
+      tenantReasonForAsset(
+        asset({ workspace_id: "workspace-b" }),
+        "workspace-a",
+        "brand-a",
+      ),
+    ).toBe("ASSET_CROSS_TENANT");
+    expect(
+      tenantReasonForAsset(
+        asset({ brand_id: "brand-b" }),
+        "workspace-a",
+        "brand-a",
+      ),
+    ).toBe("ASSET_CROSS_TENANT");
   });
 
   it("falls back to typography when no asset qualifies or enough images are unavailable", () => {
-    expect(selectAssetsForRequest([], { ...input, requiredImageCount: 1 })).toMatchObject({
+    expect(
+      selectAssetsForRequest([], { ...input, requiredImageCount: 1 }),
+    ).toMatchObject({
       fallback: "TYPOGRAPHY",
       reasonCodes: ["NO_APPROVED_ASSETS"],
     });
-    expect(selectAssetsForRequest([asset({ id: "one" })], { ...input, requiredImageCount: 2 })).toMatchObject({
+    expect(
+      selectAssetsForRequest([asset({ id: "one" })], {
+        ...input,
+        requiredImageCount: 2,
+      }),
+    ).toMatchObject({
       fallback: "TYPOGRAPHY",
     });
   });

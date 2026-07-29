@@ -193,16 +193,17 @@ function assetRelevanceText(asset: AssetPolicyRecord) {
   ]
     .filter((value): value is string => typeof value === "string")
     .join(" ");
-  return [...(asset.subject_tags ?? []), asset.type, asset.source, sourcePage]
-    .join(" ")
-    .toLowerCase();
+  return [...(asset.subject_tags ?? []), sourcePage].join(" ").toLowerCase();
 }
 
 export function relevanceScoreForAsset(
   asset: AssetPolicyRecord,
   input: { relevanceTags?: string[]; requestedPostType?: string },
 ) {
-  const terms = relevanceTerms([...(input.relevanceTags ?? [])]);
+  const terms = relevanceTerms([
+    ...(input.relevanceTags ?? []),
+    ...(input.requestedPostType ? [input.requestedPostType] : []),
+  ]);
   if (!terms.length) return 0;
   const text = assetRelevanceText(asset);
   return terms.reduce(
@@ -244,7 +245,10 @@ export function rankEligibleAssets(
   );
   if (
     input.requireRelevantAsset &&
-    relevanceTerms(input.relevanceTags).length
+    relevanceTerms([
+      ...(input.relevanceTags ?? []),
+      ...(input.requestedPostType ? [input.requestedPostType] : []),
+    ]).length
   ) {
     const relevant = eligible.filter(
       (asset) => (relevance.get(asset.id) ?? 0) > 0,
