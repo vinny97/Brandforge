@@ -95,6 +95,7 @@ export type QuickCreateResult = {
   callToAction: string;
   caption: string;
   hashtags: string[];
+  sourceImageAssetId?: string;
   postId?: string;
   postStatus?: string;
   scheduledFor?: string | null;

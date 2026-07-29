@@ -16,6 +16,7 @@ import {
   loadQuickCreateMedia,
   planQuickCreate,
   pollQuickCreateGeneration,
+  reviseQuickCreateResult,
   saveQuickCreateDraft,
   scheduleQuickCreateResult,
 } from "@/app/actions/quick-create";
@@ -28,6 +29,11 @@ import type {
   QuickCreateLaunchContext,
   QuickCreateMediaAsset,
 } from "./quick-create-types";
+import type { QuickCreateStructuredRevision } from "@/lib/quick-create/revision-command";
+
+type QuickCreateRevision =
+  | QuickCreateStructuredRevision
+  | { kind: "FOLLOW_UP"; command: string };
 
 type QuickCreateController = {
   enabled: boolean;
@@ -41,6 +47,7 @@ export function QuickCreateProvider({
   inlineMediaEnabled,
   proposalEnabled,
   resultsEnabled,
+  followUpEnabled,
   workspaceId,
   children,
 }: {
@@ -48,6 +55,7 @@ export function QuickCreateProvider({
   inlineMediaEnabled: boolean;
   proposalEnabled: boolean;
   resultsEnabled: boolean;
+  followUpEnabled: boolean;
   workspaceId?: string;
   children: ReactNode;
 }) {
@@ -300,6 +308,55 @@ export function QuickCreateProvider({
     [machine.session?.result?.projectId],
   );
 
+  const requestRevision = useCallback(
+    async (revision: QuickCreateRevision) => {
+      const session = machine.session;
+      if (
+        !followUpEnabled ||
+        !session?.proposal?.id ||
+        !session.result?.projectId
+      )
+        return;
+      const stage =
+        revision.kind === "REWRITE_COPY" || revision.kind === "CHANGE_CTA"
+          ? "Updating your copy"
+          : revision.kind === "CHANGE_IMAGE"
+            ? "Changing your image"
+            : revision.kind === "ANOTHER_DESIGN"
+              ? "Trying another design"
+              : "Applying your change";
+      dispatch({ type: "REVISION_REQUESTED", stage });
+      try {
+        const queued = await reviseQuickCreateResult({
+          proposalId: session.proposal.id,
+          projectId: session.result.projectId,
+          revision:
+            revision.kind === "FOLLOW_UP"
+              ? {
+                  ...revision,
+                  candidateAssetIds: session.assets.map((asset) => asset.id),
+                }
+              : revision,
+        });
+        pollingFailuresRef.current = 0;
+        dispatch({
+          type: "GENERATION_CONFIRMED",
+          projectId: queued.projectId,
+          generationJobId: queued.generationJobId,
+        });
+      } catch (error) {
+        dispatch({
+          type: "REVISION_FAILED",
+          message:
+            error instanceof Error
+              ? error.message
+              : "BrandForge could not apply that change.",
+        });
+      }
+    },
+    [followUpEnabled, machine.session],
+  );
+
   const controller = useMemo(
     () => ({ enabled: enabled && Boolean(workspaceId), openQuickCreate }),
     [enabled, openQuickCreate, workspaceId],
@@ -320,10 +377,12 @@ export function QuickCreateProvider({
           proposalEnabled={proposalEnabled}
           onRequestPlan={requestPlan}
           resultsEnabled={resultsEnabled}
+          followUpEnabled={followUpEnabled}
           onConfirmGeneration={confirmGeneration}
           onContinueInBackground={continueInBackground}
           onSaveDraft={saveDraft}
           onSchedule={scheduleResult}
+          onRequestRevision={requestRevision}
         />
       )}
     </QuickCreateContext.Provider>

@@ -181,7 +181,7 @@ export async function getQuickCreateGenerationStatus(input: {
   const { data: version, error: versionError } = await database
     .from("creative_versions")
     .select(
-      "id,version_number,headline,supporting_copy,call_to_action,caption,hashtags,final_asset_id,assets!creative_versions_final_asset_id_fkey(storage_path)",
+      "id,version_number,headline,supporting_copy,call_to_action,caption,hashtags,source_image_asset_id,final_asset_id,assets!creative_versions_final_asset_id_fkey(storage_path)",
     )
     .eq("project_id", project.id)
     .order("version_number", { ascending: false })
@@ -221,6 +221,7 @@ export async function getQuickCreateGenerationStatus(input: {
       callToAction: version.call_to_action,
       caption: version.caption,
       hashtags: version.hashtags ?? [],
+      sourceImageAssetId: version.source_image_asset_id ?? undefined,
       postId: post?.id,
       postStatus: post?.status,
       scheduledFor: post?.scheduled_for,

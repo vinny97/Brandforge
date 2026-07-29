@@ -91,3 +91,11 @@ export function isQuickCreateResultsEnabled() {
     process.env.FEATURE_QUICK_CREATE_RESULTS === "true"
   );
 }
+
+/** Enables structured, policy-checked revisions from the Quick Create result. */
+export function isQuickCreateFollowUpEnabled() {
+  return (
+    isQuickCreateResultsEnabled() &&
+    process.env.FEATURE_QUICK_CREATE_FOLLOW_UP === "true"
+  );
+}

@@ -264,4 +264,44 @@ describe("Quick Create state machine", () => {
       postStatus: "NEEDS_APPROVAL",
     });
   });
+
+  it("returns to the existing result when a surgical revision cannot start", () => {
+    let machine = quickCreateReducer(initialQuickCreateMachine, {
+      type: "OPEN",
+      context: launchContext,
+      sessionId: "session-revision",
+    });
+    machine = quickCreateReducer(machine, {
+      type: "GENERATION_READY",
+      result: {
+        projectId: "project-revision",
+        creativeVersionId: "version-revision",
+        versionNumber: 1,
+        imageUrl: "https://example.com/creative",
+        headline: "Original headline",
+        supportingCopy: null,
+        callToAction: "Learn more",
+        caption: "Original caption",
+        hashtags: [],
+      },
+    });
+    machine = quickCreateReducer(machine, {
+      type: "REVISION_REQUESTED",
+      stage: "Trying another design",
+    });
+    expect(machine.session).toMatchObject({
+      state: "GENERATING",
+      generationStage: "Trying another design",
+      result: { headline: "Original headline" },
+    });
+    machine = quickCreateReducer(machine, {
+      type: "REVISION_FAILED",
+      message: "No alternative design is available.",
+    });
+    expect(machine.session).toMatchObject({
+      state: "RESULT_READY",
+      result: { headline: "Original headline" },
+      resultActionError: "No alternative design is available.",
+    });
+  });
 });

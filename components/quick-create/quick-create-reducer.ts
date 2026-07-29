@@ -39,6 +39,8 @@ export type QuickCreateAction =
   | { type: "GENERATION_STAGE"; stage: string }
   | { type: "GENERATION_READY"; result: QuickCreateResult }
   | { type: "GENERATION_FAILED"; message: string }
+  | { type: "REVISION_REQUESTED"; stage: string }
+  | { type: "REVISION_FAILED"; message: string }
   | {
       type: "SCHEDULE_SUCCEEDED";
       scheduledFor: string;
@@ -263,6 +265,26 @@ export function quickCreateReducer(
           errorMessage: action.message,
           errorReturnState: session.projectId ? "RESULT_READY" : "PLAN_READY",
           generationStage: undefined,
+        },
+      };
+    case "REVISION_REQUESTED":
+      return {
+        ...machine,
+        session: {
+          ...session,
+          state: "GENERATING",
+          generationStage: action.stage,
+          resultActionError: undefined,
+        },
+      };
+    case "REVISION_FAILED":
+      return {
+        ...machine,
+        session: {
+          ...session,
+          state: "RESULT_READY",
+          generationStage: undefined,
+          resultActionError: action.message,
         },
       };
     case "SCHEDULE_SUCCEEDED":

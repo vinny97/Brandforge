@@ -160,6 +160,7 @@ const serverEnvironmentSchema = z.object({
   FEATURE_QUICK_CREATE_INLINE_MEDIA: z.enum(["true", "false"]).default("false"),
   FEATURE_QUICK_CREATE_PROPOSAL: z.enum(["true", "false"]).default("false"),
   FEATURE_QUICK_CREATE_RESULTS: z.enum(["true", "false"]).default("false"),
+  FEATURE_QUICK_CREATE_FOLLOW_UP: z.enum(["true", "false"]).default("false"),
   INTERNAL_ADMIN_EMAILS: z.string().default(""),
   ENCRYPTION_KEY: z.string().min(32).optional(),
 });

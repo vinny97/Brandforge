@@ -20,6 +20,7 @@ import {
 import { getSimulatedCreditBalance } from "@/lib/internal-testing/billing";
 import {
   isQuickCreateInlineMediaEnabled,
+  isQuickCreateFollowUpEnabled,
   isQuickCreateModalEnabled,
   isQuickCreateProposalEnabled,
   isQuickCreateResultsEnabled,
@@ -141,6 +142,7 @@ export default async function AuthenticatedLayout({
       quickCreateInlineMediaEnabled={isQuickCreateInlineMediaEnabled()}
       quickCreateProposalEnabled={isQuickCreateProposalEnabled()}
       quickCreateResultsEnabled={isQuickCreateResultsEnabled()}
+      quickCreateFollowUpEnabled={isQuickCreateFollowUpEnabled()}
     >
       {children}
     </AppShell>

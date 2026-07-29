@@ -30,6 +30,7 @@ export function AppShell({
   quickCreateInlineMediaEnabled = false,
   quickCreateProposalEnabled = false,
   quickCreateResultsEnabled = false,
+  quickCreateFollowUpEnabled = false,
   children,
 }: {
   userEmail?: string;
@@ -45,6 +46,7 @@ export function AppShell({
   quickCreateInlineMediaEnabled?: boolean;
   quickCreateProposalEnabled?: boolean;
   quickCreateResultsEnabled?: boolean;
+  quickCreateFollowUpEnabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -53,6 +55,7 @@ export function AppShell({
       inlineMediaEnabled={quickCreateInlineMediaEnabled}
       proposalEnabled={quickCreateProposalEnabled}
       resultsEnabled={quickCreateResultsEnabled}
+      followUpEnabled={quickCreateFollowUpEnabled}
       workspaceId={currentWorkspaceId}
     >
       <div className="dashboard-shell min-h-screen lg:h-screen lg:overflow-hidden">

@@ -13,6 +13,9 @@ import {
   LoaderCircle,
   RectangleHorizontal,
   Sparkles,
+  RefreshCw,
+  Send,
+  Type,
   Upload,
   Video,
   WandSparkles,
@@ -35,6 +38,11 @@ import type {
   QuickCreateMediaAsset,
   QuickCreateSession,
 } from "./quick-create-types";
+import type { QuickCreateStructuredRevision } from "@/lib/quick-create/revision-command";
+
+type QuickCreateRevision =
+  | QuickCreateStructuredRevision
+  | { kind: "FOLLOW_UP"; command: string };
 
 const formats: Array<{
   id: QuickCreateFormat;
@@ -88,10 +96,12 @@ export function QuickCreateDialog({
   proposalEnabled,
   onRequestPlan,
   resultsEnabled,
+  followUpEnabled,
   onConfirmGeneration,
   onContinueInBackground,
   onSaveDraft,
   onSchedule,
+  onRequestRevision,
 }: {
   session: QuickCreateSession;
   dispatch: Dispatch<QuickCreateAction>;
@@ -103,10 +113,12 @@ export function QuickCreateDialog({
   proposalEnabled: boolean;
   onRequestPlan: () => void;
   resultsEnabled: boolean;
+  followUpEnabled: boolean;
   onConfirmGeneration: () => void;
   onContinueInBackground: () => void;
   onSaveDraft: () => void;
   onSchedule: (scheduledFor: string) => void;
+  onRequestRevision: (revision: QuickCreateRevision) => void;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
@@ -117,6 +129,8 @@ export function QuickCreateDialog({
     const offset = date.getTimezoneOffset() * 60_000;
     return new Date(date.getTime() - offset).toISOString().slice(0, 16);
   });
+  const [followUpCommand, setFollowUpCommand] = useState("");
+  const [imageChoicesOpen, setImageChoicesOpen] = useState(false);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -601,6 +615,141 @@ export function QuickCreateDialog({
                     </a>
                   </div>
                 </div>
+                {followUpEnabled && (
+                  <div className="mt-4 rounded-[24px] bg-white p-5">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <h3 className="text-sm font-semibold">Quick changes</h3>
+                        <p className="mt-1 text-xs leading-5 text-[#7b737b]">
+                          BrandForge keeps the parts you already approved.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onRequestRevision({
+                            kind: "REWRITE_COPY",
+                            instructions:
+                              "Rewrite the copy while preserving the message and brand voice.",
+                          })
+                        }
+                        className="inline-flex h-10 items-center gap-2 rounded-full border border-[#d9d2d8] px-4 text-sm font-semibold transition hover:bg-[#f7f2f5]"
+                      >
+                        <Type size={14} /> Rewrite copy · 1 credit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onRequestRevision({ kind: "ANOTHER_DESIGN" })
+                        }
+                        className="inline-flex h-10 items-center gap-2 rounded-full border border-[#d9d2d8] px-4 text-sm font-semibold transition hover:bg-[#f7f2f5]"
+                      >
+                        <RefreshCw size={14} /> Try another design
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setImageChoicesOpen((open) => !open)}
+                        className="inline-flex h-10 items-center gap-2 rounded-full border border-[#d9d2d8] px-4 text-sm font-semibold transition hover:bg-[#f7f2f5]"
+                        aria-expanded={imageChoicesOpen}
+                      >
+                        <Images size={14} /> Change image
+                      </button>
+                    </div>
+                    {imageChoicesOpen && (
+                      <div className="mt-4">
+                        {session.assets.length ? (
+                          <div
+                            className="flex gap-3 overflow-x-auto pb-2"
+                            aria-label="Choose a replacement image"
+                          >
+                            {session.assets.map((asset) => {
+                              const current =
+                                asset.id === session.result?.sourceImageAssetId;
+                              return (
+                                <button
+                                  key={asset.id}
+                                  type="button"
+                                  disabled={current}
+                                  onClick={() => {
+                                    setImageChoicesOpen(false);
+                                    onRequestRevision({
+                                      kind: "CHANGE_IMAGE",
+                                      assetId: asset.id,
+                                    });
+                                  }}
+                                  className="relative size-20 shrink-0 overflow-hidden rounded-2xl ring-2 ring-transparent focus-visible:ring-[#75479a] disabled:ring-[#75479a]"
+                                  aria-label={
+                                    current
+                                      ? `${asset.label}, current image`
+                                      : `Use ${asset.label}`
+                                  }
+                                >
+                                  <Image
+                                    src={asset.url}
+                                    alt=""
+                                    fill
+                                    unoptimized
+                                    sizes="80px"
+                                    className="object-cover"
+                                  />
+                                  {current && (
+                                    <span className="absolute inset-x-1 bottom-1 rounded-full bg-[#2d2730]/85 px-1 py-0.5 text-[9px] font-bold text-white">
+                                      Current
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <p className="rounded-xl bg-[#f6f1f4] p-3 text-xs text-[#716971]">
+                            No alternative approved images are available.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    <form
+                      className="mt-4 flex gap-2 border-t border-[#eee8ea] pt-4"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const command = followUpCommand.trim();
+                        if (!command) return;
+                        onRequestRevision({ kind: "FOLLOW_UP", command });
+                        setFollowUpCommand("");
+                      }}
+                    >
+                      <label
+                        htmlFor="quick-create-follow-up"
+                        className="sr-only"
+                      >
+                        Ask BrandForge to change something
+                      </label>
+                      <input
+                        id="quick-create-follow-up"
+                        value={followUpCommand}
+                        onChange={(event) =>
+                          setFollowUpCommand(event.target.value.slice(0, 300))
+                        }
+                        placeholder="Ask BrandForge to change something…"
+                        className="h-11 min-w-0 flex-1 rounded-xl border border-[#d9d2d8] bg-white px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#75479a]"
+                      />
+                      <Button
+                        type="submit"
+                        className="size-11 px-0"
+                        disabled={followUpCommand.trim().length < 3}
+                        aria-label="Apply requested change"
+                      >
+                        <Send size={15} />
+                      </Button>
+                    </form>
+                    <p className="mt-2 text-[11px] leading-4 text-[#817981]">
+                      Try “Make the headline shorter”, “Use the second image”,
+                      or “Change the CTA to Book now”.
+                    </p>
+                  </div>
+                )}
                 <div className="mt-4 rounded-[24px] bg-white p-5">
                   <label
                     htmlFor="quick-create-schedule"
