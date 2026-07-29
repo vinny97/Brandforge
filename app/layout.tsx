@@ -18,12 +18,12 @@ export async function generateMetadata(): Promise<Metadata> {
     process.env.RENDER_EXTERNAL_URL ??
     "https://brand-forge.co.uk";
   const origin = host ? `${protocol}://${host}` : fallbackOrigin;
-  const previewImage = new URL("/og-create-composer.png", origin).toString();
+  const previewImage = new URL("/og-brandforge-social.png", origin).toString();
 
   return {
     metadataBase: new URL(origin),
     title: {
-      default: "BrandForge · Create posts that perform",
+      default: "BrandForge · Social content, handled",
       template: `%s · ${productConfig.name}`,
     },
     description: productConfig.description,
@@ -41,7 +41,7 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       type: "website",
       siteName: productConfig.name,
-      title: "Create posts that perform",
+      title: "Social content, handled",
       description: productConfig.description,
       url: origin,
       images: [
@@ -49,13 +49,13 @@ export async function generateMetadata(): Promise<Metadata> {
           url: previewImage,
           width: 1200,
           height: 630,
-          alt: "BrandForge's conversational post creation experience",
+          alt: "BrandForge social content calendar ready for the week",
         },
       ],
     },
     twitter: {
       card: "summary_large_image",
-      title: "Create posts that perform",
+      title: "Social content, handled",
       description: productConfig.description,
       images: [previewImage],
     },

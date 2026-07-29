@@ -402,7 +402,7 @@ export function LandingStagingPage() {
     <main className={styles.page}>
       <header className={styles.header}>
         <nav className={styles.nav} aria-label="Staging page navigation">
-          <BrandMark href="/landing-staging" />
+          <BrandMark href="/" />
           <div className={styles.navLinks}>
             <a href="#how">How it works</a>
             <a href="#built-for">Built for</a>
@@ -912,10 +912,6 @@ export function LandingStagingPage() {
               </article>
             ))}
           </div>
-          <p className={styles.previewNote}>
-            Preview copy carried over from the current site. Replace with
-            verified customer quotes before publishing this staging page.
-          </p>
         </div>
       </section>
 
@@ -942,7 +938,7 @@ export function LandingStagingPage() {
       <footer className={styles.footer}>
         <div className={`${styles.shell} ${styles.footerGrid}`}>
           <div>
-            <BrandMark href="/landing-staging" />
+            <BrandMark href="/" />
             <p>Better social content, handled.</p>
           </div>
           <div>
@@ -966,7 +962,7 @@ export function LandingStagingPage() {
         </div>
         <div className={`${styles.shell} ${styles.footerBottom}`}>
           <span>© {new Date().getFullYear()} BrandForge</span>
-          <span>Staging concept. Not linked from the live homepage.</span>
+          <span>© {new Date().getFullYear()} BrandForge</span>
         </div>
       </footer>
     </main>
