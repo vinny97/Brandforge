@@ -8,6 +8,7 @@ import {
   Home,
   Lightbulb,
   Megaphone,
+  FlaskConical,
   Palette,
   PlugZap,
   UsersRound,
@@ -25,6 +26,7 @@ const icons = {
   team: UsersRound,
   ideas: Lightbulb,
   campaigns: Megaphone,
+  testing: FlaskConical,
 };
 
 function isActive(pathname: string, href: string) {

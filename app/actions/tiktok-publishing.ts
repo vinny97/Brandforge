@@ -10,6 +10,7 @@ import {
 } from "@/lib/auth/workspace-access";
 import { getServerEnvironment } from "@/lib/config/env";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { assertInternalTestPublishingDisabled } from "@/lib/internal-testing/access";
 import {
   getTikTokPublishStatus,
   publishTikTokVideo,
@@ -53,6 +54,7 @@ export async function publishTikTokVideoNow(formData: FormData) {
     "ADMIN",
     "EDITOR",
   ]);
+  await assertInternalTestPublishingDisabled(membership.workspace_id);
 
   const file = formData.get("video");
   const caption = String(formData.get("caption") ?? "").trim();

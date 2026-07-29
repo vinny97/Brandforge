@@ -2,6 +2,11 @@ import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { creditCost, type CreditAction } from "@/lib/billing/credit-costs";
 import { PLAN_CONFIG, type PlanKey } from "@/lib/billing/plans";
+import {
+  isInternalTestWorkspace,
+  reserveSimulatedCredits,
+  settleSimulatedCredits,
+} from "@/lib/internal-testing/billing";
 
 export class InsufficientCreditsError extends Error {
   constructor() {
@@ -11,6 +16,7 @@ export class InsufficientCreditsError extends Error {
 }
 
 export async function ensureWorkspaceBilling(workspaceId: string) {
+  if (await isInternalTestWorkspace(workspaceId)) return;
   const { error } = await createSupabaseAdminClient().rpc(
     "initialize_workspace_billing",
     { p_workspace_id: workspaceId },
@@ -19,6 +25,18 @@ export async function ensureWorkspaceBilling(workspaceId: string) {
 }
 
 export async function getWorkspaceCreditBalance(workspaceId: string) {
+  if (await isInternalTestWorkspace(workspaceId)) {
+    const now = new Date();
+    return {
+      workspace_id: workspaceId,
+      monthly_credits_remaining: 0,
+      purchased_credits_remaining: 0,
+      monthly_credits_allowance: 0,
+      billing_period_start: now.toISOString(),
+      billing_period_end: now.toISOString(),
+      internal_test: true,
+    };
+  }
   await ensureWorkspaceBilling(workspaceId);
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
@@ -60,6 +78,9 @@ export async function reserveCredits(input: {
   contentItemId?: string | null;
   metadata?: Record<string, unknown>;
 }) {
+  if (await isInternalTestWorkspace(input.workspaceId)) {
+    return reserveSimulatedCredits(input);
+  }
   await ensureWorkspaceBilling(input.workspaceId);
   const { data, error } = await createSupabaseAdminClient().rpc(
     "reserve_workspace_credits",
@@ -82,6 +103,7 @@ export async function reserveCredits(input: {
 }
 
 export async function finalizeCredits(idempotencyKey: string) {
+  if (await settleSimulatedCredits(idempotencyKey, "FINALIZED")) return;
   const { error } = await createSupabaseAdminClient().rpc(
     "finalize_credit_reservation",
     { p_idempotency_key: idempotencyKey },
@@ -93,6 +115,7 @@ export async function reverseCredits(
   idempotencyKey: string,
   reason = "Generation failed",
 ) {
+  if (await settleSimulatedCredits(idempotencyKey, "REVERSED", reason)) return;
   const { error } = await createSupabaseAdminClient().rpc(
     "reverse_credit_reservation",
     { p_idempotency_key: idempotencyKey, p_reason: reason },

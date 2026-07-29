@@ -26,3 +26,15 @@ export function isUnifiedCampaignsDomainEnabled() {
 export function isTemplateImagePipelineV1Enabled() {
   return process.env.FEATURE_TEMPLATE_IMAGE_PIPELINE_V1 === "true";
 }
+
+export function isAdminTestingCentreEnabled() {
+  return process.env.FEATURE_ADMIN_TESTING_CENTRE === "true";
+}
+
+export function isInternalTestWorkspacesEnabled() {
+  return process.env.FEATURE_INTERNAL_TEST_WORKSPACES === "true";
+}
+
+export function isCreativeTestComparisonEnabled() {
+  return process.env.FEATURE_CREATIVE_TEST_COMPARISON === "true";
+}

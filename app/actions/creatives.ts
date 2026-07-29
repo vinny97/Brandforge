@@ -15,11 +15,12 @@ import {
   reserveCredits,
   reverseCredits,
 } from "@/lib/billing/credits";
-import { creativeModeCreditAction } from "@/lib/billing/credit-costs";
+import { creditCost, creativeModeCreditAction } from "@/lib/billing/credit-costs";
 import { isOpportunityEngineV1Enabled } from "@/lib/config/features";
 import { outputDimensions, type OutputFormat } from "@/lib/domain/types";
 import { getCreativeImageProvider } from "@/lib/brandforge/provider-registry";
 import { generateAiSupportingVisual } from "@/lib/assets/ai-supporting-visual-service";
+import { requireInternalTestWorkspaceAccess } from "@/lib/internal-testing/access";
 import type { AiSupportingVisualRequest } from "@/lib/assets/ai-supporting-visual-policy";
 
 type QueuedGenerationInput = {
@@ -107,6 +108,7 @@ export async function createCreative(formData: FormData) {
   });
   if (!parsed.success) throw new Error("Please complete the creative brief.");
   const admin = createSupabaseAdminClient();
+  const internalTestSessionId = String(formData.get("internalTestSessionId") ?? "").trim();
   const opportunityId = isOpportunityEngineV1Enabled()
     ? String(formData.get("opportunityId") || "")
     : "";
@@ -121,6 +123,24 @@ export async function createCreative(formData: FormData) {
     "ADMIN",
     "EDITOR",
   ]);
+  if (internalTestSessionId) {
+    const testWorkspace = await admin
+      .from("internal_test_sessions")
+      .select("internal_test_workspace_id,workspace_id,brand_id,status")
+      .eq("id", internalTestSessionId)
+      .maybeSingle();
+    if (
+      !testWorkspace.data ||
+      testWorkspace.data.workspace_id !== brand.workspace_id ||
+      testWorkspace.data.brand_id !== brand.id ||
+      testWorkspace.data.status !== "ACTIVE"
+    ) throw new Error("INTERNAL_TEST_RECORD_NOT_FOUND");
+    await requireInternalTestWorkspaceAccess(
+      user.id,
+      testWorkspace.data.internal_test_workspace_id,
+      { write: true },
+    );
+  }
   const { data: opportunity, error: opportunityError } = opportunityId
     ? await admin
         .from("opportunities")
@@ -172,6 +192,23 @@ export async function createCreative(formData: FormData) {
     .select("id")
     .single();
   if (error) throw error;
+  if (internalTestSessionId) {
+    const { data: latestAttempt } = await admin
+      .from("internal_test_attempts")
+      .select("attempt_number")
+      .eq("internal_test_session_id", internalTestSessionId)
+      .order("attempt_number", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const initialAction = creativeModeCreditAction("INITIAL");
+    const { error: attemptError } = await admin.from("internal_test_attempts").insert({
+      internal_test_session_id: internalTestSessionId,
+      attempt_number: (latestAttempt?.attempt_number ?? 0) + 1,
+      project_id: project.id,
+      simulated_credit_estimate: initialAction ? creditCost(initialAction) : 0,
+    });
+    if (attemptError) throw attemptError;
+  }
   try {
     await enqueueCreativeGeneration({
       projectId: project.id,

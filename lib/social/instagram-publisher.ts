@@ -8,6 +8,7 @@ import {
   publishInstagramMediaContainer,
 } from "@/lib/social/composio";
 import { relationOne } from "@/lib/supabase/relations";
+import { assertInternalTestPublishingDisabled } from "@/lib/internal-testing/access";
 
 function messageFromError(error: unknown) {
   return error instanceof Error
@@ -42,6 +43,7 @@ export async function publishSocialPost(postId: string) {
     .eq("id", postId)
     .single();
   if (error || !post) throw error ?? new Error("Post not found.");
+  await assertInternalTestPublishingDisabled(post.workspace_id);
   if (post.status === "PUBLISHED") return post;
   if (!["APPROVED", "SCHEDULED", "FAILED", "PUBLISHING"].includes(post.status))
     throw new Error("Approve this post before publishing it.");

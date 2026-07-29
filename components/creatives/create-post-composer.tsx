@@ -32,6 +32,7 @@ type CreatePostComposerProps = {
   defaultAudience: string;
   defaultDirection: string;
   opportunityId?: string;
+  internalTestSessionId?: string;
   assets: Asset[];
   products: Product[];
 };
@@ -65,6 +66,7 @@ export function CreatePostComposer({
   defaultAudience,
   defaultDirection,
   opportunityId,
+  internalTestSessionId,
   assets,
   products,
 }: CreatePostComposerProps) {
@@ -99,6 +101,7 @@ export function CreatePostComposer({
         <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
         <input type="hidden" name="outputFormat" value={activeFormat.outputFormat} />
         {opportunityId && <input type="hidden" name="opportunityId" value={opportunityId} />}
+        {internalTestSessionId && <input type="hidden" name="internalTestSessionId" value={internalTestSessionId} />}
 
         <section className="overflow-hidden rounded-3xl border border-[#ddd7e0] bg-white shadow-[0_14px_45px_rgba(43,29,54,.07)]">
           <textarea

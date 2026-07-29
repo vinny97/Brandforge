@@ -8,6 +8,10 @@ import { requireUser } from "@/lib/auth/require-user";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
+import {
+  getInternalTestWorkspaceForWorkspace,
+  requireInternalTestWorkspaceAccess,
+} from "@/lib/internal-testing/access";
 
 const allowedMimeTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 
@@ -21,6 +25,8 @@ async function ownedAsset(assetId: string, brandId: string, userId: string) {
     .single();
   if (error) throw error;
   await requireWorkspaceAccess(userId, data.workspace_id, ["OWNER", "ADMIN", "EDITOR"]);
+  const testWorkspace = await getInternalTestWorkspaceForWorkspace(data.workspace_id);
+  if (testWorkspace) await requireInternalTestWorkspaceAccess(userId, testWorkspace.id, { write: true });
   return data;
 }
 
@@ -63,6 +69,8 @@ export async function uploadBrandAsset(formData: FormData) {
     .single();
   if (brandError) throw brandError;
   await requireWorkspaceAccess(user.id, brand.workspace_id, ["OWNER", "ADMIN", "EDITOR"]);
+  const testWorkspace = await getInternalTestWorkspaceForWorkspace(brand.workspace_id);
+  if (testWorkspace) await requireInternalTestWorkspaceAccess(user.id, testWorkspace.id, { write: true });
   const bytes = Buffer.from(await file.arrayBuffer());
   const metadata = await sharp(bytes).metadata();
   if (!metadata.width || !metadata.height) throw new Error("The image dimensions could not be read.");

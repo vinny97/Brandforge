@@ -427,7 +427,6 @@ export async function runCreativeGeneration(input: {
             previousTemplateId
               ? [previousTemplateId]
               : undefined,
-          selectionSeed: project.id,
         }).template;
       if (!selectedTemplate)
         throw new Error(
@@ -785,6 +784,27 @@ export async function runCreativeGeneration(input: {
         generationJobId: job.id,
         result: templateQa,
       });
+    const { data: testAttempt } = await admin
+      .from("internal_test_attempts")
+      .select("id,simulated_credit_estimate")
+      .eq("project_id", project.id)
+      .maybeSingle();
+    if (testAttempt) {
+      await admin
+        .from("internal_test_attempts")
+        .update({
+          creative_version_id: createdVersion.id,
+          asset_id: sourceAssetId,
+          output_asset_id: finalAssetId,
+          template_id: brief.templateFamily,
+          generation_job_id: job.id,
+          renderer_version: templateRenderMetadata ? "template-image-pipeline-v1" : "legacy",
+          render_metadata: templateRenderMetadata ?? {},
+          qa_result: templateQa ?? {},
+          simulated_credit_final: testAttempt.simulated_credit_estimate,
+        })
+        .eq("id", testAttempt.id);
+    }
 
     if (input.campaignExecutionSlotId) {
       await ensureCampaignSocialPostForVersion({
@@ -862,6 +882,16 @@ export async function runCreativeGeneration(input: {
       .from("creative_projects")
       .update({ status: "FAILED" })
       .eq("id", project.id);
+    await admin
+      .from("internal_test_attempts")
+      .update({
+        generation_job_id: job.id,
+        fallback_path: "GENERATION_FAILED",
+        qa_result: {
+          errorCode: error instanceof Error ? error.name : "UNKNOWN",
+        },
+      })
+      .eq("project_id", project.id);
     if (project.campaign_id)
       await admin
         .from("campaign_items")
