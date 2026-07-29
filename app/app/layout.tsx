@@ -10,6 +10,7 @@ import {
   ensureWorkspaceBilling,
   getWorkspaceCreditBalance,
 } from "@/lib/billing/credits";
+import { isInternalTestAdmin } from "@/lib/internal-testing/access";
 
 export default async function AuthenticatedLayout({
   children,
@@ -17,6 +18,7 @@ export default async function AuthenticatedLayout({
   children: React.ReactNode;
 }) {
   const user = await requireUser();
+  const internalTestAdmin = await isInternalTestAdmin(user.id);
   const membership = await getCurrentWorkspace(user.id);
   if (membership) await ensureWorkspaceBilling(membership.workspace_id);
   if (membership && isStripeBillingEnabled()) {
@@ -75,6 +77,7 @@ export default async function AuthenticatedLayout({
             creditBalance.purchased_credits_remaining
           : undefined
       }
+      isInternalTestAdmin={internalTestAdmin}
     >
       {children}
     </AppShell>

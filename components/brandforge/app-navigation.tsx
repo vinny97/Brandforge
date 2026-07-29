@@ -41,14 +41,16 @@ function isActive(pathname: string, href: string) {
 
 export function AppNavigation({
   mobile = false,
+  isInternalTestAdmin = false,
 }: {
   mobile?: boolean;
+  isInternalTestAdmin?: boolean;
 }) {
   const pathname = usePathname();
   if (mobile)
     return (
       <nav className="flex gap-1 overflow-x-auto" aria-label="Application">
-        {appNavigation.slice(0, 5).map((item) => (
+        {[...appNavigation.slice(0, 5), ...(isInternalTestAdmin ? [{ href: "/app/testing", label: "Testing", icon: "testing", section: "main" as const }] : [])].map((item) => (
           <Link
             key={item.href}
             href={item.href}
@@ -68,10 +70,10 @@ export function AppNavigation({
             {section === "main" ? "Workspace" : "Business"}
           </p>
           <div className="grid gap-1">
-            {appNavigation
+            {[...appNavigation, ...(isInternalTestAdmin ? [{ href: "/app/testing", label: "Testing Centre", icon: "testing", section: "business" as const }] : [])]
               .filter((item) => item.section === section)
               .map((item) => {
-                const Icon = icons[item.icon];
+                const Icon = icons[item.icon as keyof typeof icons];
                 const active = isActive(pathname, item.href);
                 return (
                   <Link

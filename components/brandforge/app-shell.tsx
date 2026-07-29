@@ -16,6 +16,7 @@ export function AppShell({
   hasConfirmedBrand,
   credits,
   notifications,
+  isInternalTestAdmin = false,
   children,
 }: {
   userEmail?: string;
@@ -23,6 +24,7 @@ export function AppShell({
   hasConfirmedBrand: boolean;
   credits?: number;
   notifications?: HeaderNotification[];
+  isInternalTestAdmin?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -33,7 +35,7 @@ export function AppShell({
             <BrandMark href="/app" />
           </div>
           <div className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
-            <AppNavigation />
+            <AppNavigation isInternalTestAdmin={isInternalTestAdmin} />
           </div>
           <div className="shrink-0 bg-[#fbfaf6] pt-3">
             {typeof credits === "number" && (
@@ -111,7 +113,7 @@ export function AppShell({
             </Link>
           </header>
           <div className="border-b border-[#dedcd5] bg-white px-3 py-2 lg:hidden">
-            <AppNavigation mobile />
+            <AppNavigation mobile isInternalTestAdmin={isInternalTestAdmin} />
           </div>
           <main className="w-full p-4 sm:p-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-6">
             {children}

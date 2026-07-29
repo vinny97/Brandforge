@@ -16,13 +16,19 @@ export class InternalTestAccessError extends DomainError {
 }
 
 export async function requireInternalTestAdmin(userId: string) {
+  if (!(await isInternalTestAdmin(userId)))
+    throw new InternalTestAccessError("ADMIN_REQUIRED");
+  return { user_id: userId };
+}
+
+export async function isInternalTestAdmin(userId: string) {
   const { data, error } = await createSupabaseAdminClient()
     .from("internal_test_admins")
     .select("user_id")
     .eq("user_id", userId)
     .maybeSingle();
-  if (error || !data) throw new InternalTestAccessError("ADMIN_REQUIRED");
-  return data;
+  if (error) throw error;
+  return Boolean(data);
 }
 
 export async function requireInternalTestWorkspaceAccess(

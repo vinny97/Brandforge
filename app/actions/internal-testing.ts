@@ -87,8 +87,8 @@ export async function createInternalTestWorkspace(formData: FormData) {
     await database.from("workspaces").delete().eq("id", workspaceId);
     throw error;
   }
-  revalidatePath("/internal/testing");
-  redirect(`/internal/testing/${testWorkspaceId}`);
+  revalidatePath("/app/testing");
+  redirect(`/app/onboarding?brandId=${brandId}&step=${websiteUrl ? "analyse" : "review"}`);
 }
 
 export async function archiveInternalTestWorkspace(internalTestWorkspaceId: string) {
@@ -99,8 +99,8 @@ export async function archiveInternalTestWorkspace(internalTestWorkspaceId: stri
     .update({ status: "ARCHIVED", archived_at: new Date().toISOString() })
     .eq("id", internalTestWorkspaceId);
   if (error) throw error;
-  revalidatePath("/internal/testing");
-  revalidatePath(`/internal/testing/${internalTestWorkspaceId}`);
+  revalidatePath("/app/testing");
+  revalidatePath(`/app/testing/${internalTestWorkspaceId}`);
 }
 
 export async function createInternalTestSession(
@@ -122,7 +122,7 @@ export async function createInternalTestSession(
     created_by: user.id,
   }).select("id").single();
   if (error) throw error;
-  redirect(`/internal/testing/${internalTestWorkspaceId}/create?sessionId=${data.id}`);
+  redirect(`/app/testing/${internalTestWorkspaceId}/create?sessionId=${data.id}`);
 }
 
 export async function updateInternalAttemptReview(
@@ -150,5 +150,5 @@ export async function updateInternalAttemptReview(
     internal_notes: String(formData.get("notes") ?? "").trim().slice(0, 2_000) || null,
   }).eq("id", attemptId);
   if (updateError) throw updateError;
-  revalidatePath("/internal/testing");
+  revalidatePath("/app/testing");
 }
