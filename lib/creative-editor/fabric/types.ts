@@ -16,6 +16,12 @@ export type FabricAssetPreview = {
   height: number;
 };
 
+export type EditorAssetOption = FabricAssetPreview & {
+  id: string;
+  label: string;
+  source: "UPLOAD" | "WEBSITE_IMPORT" | "AI_GENERATED";
+};
+
 export type FabricAssetResolver = (
   assetId: string,
 ) => Promise<FabricAssetPreview>;
@@ -32,7 +38,15 @@ export type FabricFontResolver = (
 
 export type FabricObjectHandle = {
   set: (properties: Record<string, unknown>) => FabricObjectHandle;
+  setCoords?: () => unknown;
   visible?: boolean;
+  left?: number;
+  top?: number;
+  width?: number;
+  height?: number;
+  scaleX?: number;
+  scaleY?: number;
+  angle?: number;
   documentLayerId?: string;
   semanticRole?: string;
   friendlyName?: string;
@@ -67,6 +81,7 @@ export type FabricObjectDescriptor =
       fill: string;
       backgroundFill?: string;
       opacity: number;
+      interaction: FabricObjectInteraction;
     }
   | {
       kind: "IMAGE";
@@ -82,6 +97,7 @@ export type FabricObjectDescriptor =
       focalPoint: { x: number; y: number };
       clipShape: "RECTANGLE" | "ROUNDED_RECTANGLE" | "ELLIPSE";
       opacity: number;
+      interaction: FabricObjectInteraction;
     }
   | {
       kind: "SHAPE";
@@ -98,6 +114,7 @@ export type FabricObjectDescriptor =
       cornerRadius: number;
       renderVariant: "SOLID" | "PEDESTAL_DECORATION";
       opacity: number;
+      interaction: FabricObjectInteraction;
     }
   | {
       kind: "GROUP";
@@ -109,7 +126,14 @@ export type FabricObjectDescriptor =
       rotation: number;
       childLayerIds: string[];
       opacity: number;
+      interaction: FabricObjectInteraction;
     };
+
+export type FabricObjectInteraction = {
+  movable: boolean;
+  resizable: boolean;
+  rotatable: boolean;
+};
 
 export type FabricDocumentDescriptor = {
   schemaVersion: 1;
@@ -126,6 +150,7 @@ export type FabricAdapterResult = {
 };
 
 export type ReadonlyCreativeEditorPayload = {
+  workspaceId: string;
   project: {
     id: string;
     title: string;
@@ -134,4 +159,5 @@ export type ReadonlyCreativeEditorPayload = {
   };
   document: EditableCreativeDocumentV1;
   assetPreviews: Record<string, FabricAssetPreview>;
+  assetOptions: EditorAssetOption[];
 };

@@ -48,6 +48,20 @@ function contained(
   );
 }
 
+function effectiveLayerSafeBounds(
+  value: ResolvedCreativeLayoutV1 | EditableCreativeDocumentV1,
+  layer: EditableCreativeLayerV1,
+) {
+  const safeBounds = layer.constraints.safeBounds;
+  if (
+    safeBounds &&
+    (layer.constraints.movable || layer.constraints.resizable) &&
+    value.template.rendererKey === "pedestal_product"
+  )
+    return value.policy.safeArea;
+  return safeBounds;
+}
+
 function assertProtectedLayer(layer: EditableCreativeLayerV1) {
   if (!layer.constraints.permanentlyLocked) return;
   if (
@@ -84,10 +98,8 @@ function assertLayerSet(
     elementKeys.add(layer.binding.templateElementKey);
     if (!contained(layer.geometry, canvas))
       throw new Error(`Layer ${layer.id} exceeds the canvas bounds.`);
-    if (
-      layer.constraints.safeBounds &&
-      !contained(layer.geometry, layer.constraints.safeBounds)
-    )
+    const safeBounds = effectiveLayerSafeBounds(value, layer);
+    if (safeBounds && !contained(layer.geometry, safeBounds))
       throw new Error(`Layer ${layer.id} exceeds its safe bounds.`);
     assertProtectedLayer(layer);
     if (layer.type === "TEXT") {
@@ -102,9 +114,7 @@ function assertLayerSet(
         layer.text.measuredHeight > layer.geometry.height
       )
         throw new Error(`Text layer ${layer.id} does not fit its bounds.`);
-      if (
-        !layer.constraints.allowedFontTokens?.includes(layer.text.fontToken)
-      )
+      if (!layer.constraints.allowedFontTokens?.includes(layer.text.fontToken))
         throw new Error(`Text layer ${layer.id} uses an invalid font token.`);
       for (const token of [
         layer.text.colourToken,
@@ -114,7 +124,9 @@ function assertLayerSet(
           !(token in value.brandTokens.colours) ||
           !layer.constraints.allowedColourTokens?.includes(token)
         )
-          throw new Error(`Text layer ${layer.id} uses an invalid colour token.`);
+          throw new Error(
+            `Text layer ${layer.id} uses an invalid colour token.`,
+          );
       }
     }
     if (layer.type === "SHAPE") {
@@ -123,7 +135,9 @@ function assertLayerSet(
         layer.shape.strokeColourToken,
       ].filter((item): item is string => Boolean(item)))
         if (!(token in value.brandTokens.colours))
-          throw new Error(`Shape layer ${layer.id} uses an invalid colour token.`);
+          throw new Error(
+            `Shape layer ${layer.id} uses an invalid colour token.`,
+          );
     }
   }
   for (const required of PEDESTAL_REQUIRED_ELEMENTS)
@@ -230,9 +244,13 @@ export function validateDocumentBrandSnapshot(input: {
     "fixed.white": "#FFFFFF",
   };
   if (JSON.stringify(document.brandTokens.colours) !== JSON.stringify(expected))
-    throw new Error("Document colour tokens do not match the server brand snapshot.");
+    throw new Error(
+      "Document colour tokens do not match the server brand snapshot.",
+    );
   if (document.brandTokens.name !== input.brand.name)
-    throw new Error("Document brand name does not match the server brand snapshot.");
+    throw new Error(
+      "Document brand name does not match the server brand snapshot.",
+    );
   return document;
 }
 
@@ -247,7 +265,9 @@ export function validateEditableDocumentAssets(input: {
     document.workspaceId !== input.workspaceId ||
     document.brandId !== input.brandId
   )
-    throw new Error("Editable document tenant does not match the server context.");
+    throw new Error(
+      "Editable document tenant does not match the server context.",
+    );
   const assets = new Map(input.assets.map((asset) => [asset.id, asset]));
   for (const assetId of document.sourceAssetIds) {
     const asset = assets.get(assetId);

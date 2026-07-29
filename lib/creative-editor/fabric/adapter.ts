@@ -43,6 +43,11 @@ export function documentToFabricDescriptor(
         visible: layer.visible,
         locked: layer.locked,
         rotation: layer.geometry.rotation,
+        interaction: {
+          movable: layer.constraints.movable,
+          resizable: layer.constraints.resizable,
+          rotatable: layer.constraints.rotatable,
+        },
         opacity:
           layer.type === "IMAGE"
             ? layer.image.opacity
@@ -121,6 +126,7 @@ export async function createFabricCanvasFromDocument(
   input: EditableCreativeDocumentV1,
   assetResolver: FabricAssetResolver,
   fontResolver: FabricFontResolver,
+  options: { directManipulation?: boolean } = {},
 ): Promise<FabricAdapterResult> {
   const descriptor = documentToFabricDescriptor(input);
   const objectByLayerId = new Map<
@@ -145,6 +151,7 @@ export async function createFabricCanvasFromDocument(
       descriptor: descriptorObject,
       assetResolver,
       fontResolver,
+      directManipulation: options.directManipulation === true,
     });
     canvas.add(object);
     objectByLayerId.set(descriptorObject.metadata.documentLayerId, object);

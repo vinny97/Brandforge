@@ -20,6 +20,8 @@ export function EditorToolbar({
   onZoomIn,
   onFit,
   onReset,
+  directManipulation,
+  dirty,
 }: {
   projectId: string;
   title: string;
@@ -29,6 +31,8 @@ export function EditorToolbar({
   onZoomIn: () => void;
   onFit: () => void;
   onReset: () => void;
+  directManipulation: boolean;
+  dirty: boolean;
 }) {
   return (
     <header className="flex min-h-16 items-center gap-3 border-b border-[#dedbd3] bg-white px-3 sm:px-4">
@@ -45,11 +49,18 @@ export function EditorToolbar({
             {title}
           </h1>
           <span className="hidden rounded-full bg-[#eef7ef] px-2 py-1 text-[10px] font-bold uppercase tracking-[.08em] text-[#347341] sm:inline">
-            Read-only
+            {directManipulation
+              ? dirty
+                ? "Edited preview"
+                : "Editable"
+              : "Read-only"}
           </span>
         </div>
         <p className="text-[11px] text-[#817e76]">
-          Version {versionNumber} · Structured preview
+          Version {versionNumber} ·{" "}
+          {directManipulation
+            ? "Changes stay in this session"
+            : "Structured preview"}
         </p>
       </div>
       <div

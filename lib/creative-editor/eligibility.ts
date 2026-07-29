@@ -57,6 +57,7 @@ export function unsupportedEditorEligibility(
 export function evaluateCreativeEditorEligibility(input: {
   document?: EditableCreativeDocumentV1 | null;
   referencedAssetIds?: Iterable<string>;
+  directManipulation?: boolean;
 }): CreativeEditorEligibility {
   const document = input.document;
   if (!document) return unsupportedEditorEligibility("EDITOR_DOCUMENT_MISSING");
@@ -92,9 +93,31 @@ export function evaluateCreativeEditorEligibility(input: {
     eligible: true,
     mode: "STRUCTURED",
     capabilities: {
-      // E2 is intentionally inspection-only. Later phase flags can widen this
-      // result without allowing client input to do so.
-      ...noCapabilities,
+      moveLayers: Boolean(
+        input.directManipulation &&
+        document.layers.some((layer) => layer.constraints.movable),
+      ),
+      editText: Boolean(
+        input.directManipulation &&
+        document.layers.some(
+          (layer) =>
+            layer.type === "TEXT" && !layer.constraints.permanentlyLocked,
+        ),
+      ),
+      replaceImages: Boolean(
+        input.directManipulation &&
+        document.layers.some(
+          (layer) => layer.type === "IMAGE" && layer.constraints.replaceable,
+        ),
+      ),
+      cropImages: Boolean(
+        input.directManipulation &&
+        document.layers.some(
+          (layer) => layer.type === "IMAGE" && layer.constraints.replaceable,
+        ),
+      ),
+      aiChat: false,
+      localizedImageEdit: false,
     },
   };
 }

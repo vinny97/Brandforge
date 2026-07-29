@@ -38,7 +38,9 @@ type FabricRuntime = {
 function applyReadonlyProperties(
   object: EditorFabricObject,
   descriptor: FabricObjectDescriptor,
+  directManipulation: boolean,
 ) {
+  const editable = directManipulation && !descriptor.locked;
   object.set({
     left: descriptor.bounds.x,
     top: descriptor.bounds.y,
@@ -47,13 +49,20 @@ function applyReadonlyProperties(
     visible: descriptor.visible,
     selectable: true,
     evented: true,
-    hasControls: false,
+    hasControls: editable && descriptor.interaction.resizable,
     hasBorders: true,
-    lockMovementX: true,
-    lockMovementY: true,
-    lockRotation: true,
-    lockScalingX: true,
-    lockScalingY: true,
+    lockMovementX: !editable || !descriptor.interaction.movable,
+    lockMovementY: !editable || !descriptor.interaction.movable,
+    lockRotation: !editable || !descriptor.interaction.rotatable,
+    lockScalingX: !editable || !descriptor.interaction.resizable,
+    lockScalingY: !editable || !descriptor.interaction.resizable,
+    lockScalingFlip: true,
+    transparentCorners: false,
+    cornerColor: "#ff5c35",
+    cornerStrokeColor: "#ffffff",
+    borderColor: "#ff5c35",
+    cornerSize: 11,
+    touchCornerSize: 28,
     hoverCursor: "pointer",
     moveCursor: "pointer",
     objectCaching: false,
@@ -99,9 +108,9 @@ export async function createReadonlyFabricObject(input: {
   descriptor: FabricObjectDescriptor;
   assetResolver: FabricAssetResolver;
   fontResolver: FabricFontResolver;
+  directManipulation?: boolean;
 }): Promise<FabricObjectHandle> {
-  const fabric =
-    (await loadFabricBrowserRuntime()) as unknown as FabricRuntime;
+  const fabric = (await loadFabricBrowserRuntime()) as unknown as FabricRuntime;
   const descriptor = input.descriptor;
   if (descriptor.kind === "TEXT") {
     const font = await input.fontResolver(
@@ -149,7 +158,11 @@ export async function createReadonlyFabricObject(input: {
       subTargetCheck: false,
       interactive: false,
     });
-    return applyReadonlyProperties(group, descriptor);
+    return applyReadonlyProperties(
+      group,
+      descriptor,
+      input.directManipulation === true,
+    );
   }
   if (descriptor.kind === "IMAGE") {
     const preview = await input.assetResolver(descriptor.assetId);
@@ -203,7 +216,11 @@ export async function createReadonlyFabricObject(input: {
       interactive: false,
     });
     group.clipPath = clipPathFor(fabric, descriptor);
-    return applyReadonlyProperties(group, descriptor);
+    return applyReadonlyProperties(
+      group,
+      descriptor,
+      input.directManipulation === true,
+    );
   }
   if (descriptor.kind === "SHAPE") {
     if (descriptor.renderVariant === "PEDESTAL_DECORATION") {
@@ -245,7 +262,11 @@ export async function createReadonlyFabricObject(input: {
         subTargetCheck: false,
         interactive: false,
       });
-      return applyReadonlyProperties(group, descriptor);
+      return applyReadonlyProperties(
+        group,
+        descriptor,
+        input.directManipulation === true,
+      );
     }
     const common = {
       width: descriptor.bounds.width,
@@ -273,7 +294,11 @@ export async function createReadonlyFabricObject(input: {
               rx: descriptor.cornerRadius,
               ry: descriptor.cornerRadius,
             });
-    return applyReadonlyProperties(shape, descriptor);
+    return applyReadonlyProperties(
+      shape,
+      descriptor,
+      input.directManipulation === true,
+    );
   }
   const groupBoundary = new fabric.Rect({
     width: descriptor.bounds.width,
@@ -283,5 +308,9 @@ export async function createReadonlyFabricObject(input: {
     originX: "left",
     originY: "top",
   });
-  return applyReadonlyProperties(groupBoundary, descriptor);
+  return applyReadonlyProperties(
+    groupBoundary,
+    descriptor,
+    input.directManipulation === true,
+  );
 }

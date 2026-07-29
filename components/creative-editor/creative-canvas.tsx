@@ -23,6 +23,10 @@ import type {
   FabricObjectHandle,
   FabricFontResolution,
 } from "@/lib/creative-editor/fabric/types";
+import {
+  calculateSnappedPosition,
+  type SnapGuide,
+} from "@/lib/creative-editor/snapping";
 
 type ViewportTransform = [number, number, number, number, number, number];
 type FabricCanvasEvent = {
@@ -66,12 +70,23 @@ export type CreativeCanvasHandle = {
   selectLayer: (layerId: string) => void;
 };
 
+export type DirectCanvasTransform = {
+  layerId: string;
+  kind: "MOVE" | "RESIZE" | "ROTATE";
+  bounds: { x: number; y: number; width: number; height: number };
+  rotation: number;
+  source: "DIRECT_CANVAS" | "KEYBOARD";
+};
+
 type Props = {
   document: EditableCreativeDocumentV1;
   assetPreviews: Record<string, FabricAssetPreview>;
   selectedLayerId: string | null;
   onSelectedLayerChange: (layerId: string | null) => void;
   onZoomChange: (zoom: number) => void;
+  directManipulation: boolean;
+  onDirectTransform: (transform: DirectCanvasTransform) => boolean;
+  onRequestTextEdit: (layerId: string) => void;
 };
 
 type CanvasRuntime = {
@@ -90,6 +105,9 @@ export const CreativeCanvas = forwardRef<CreativeCanvasHandle, Props>(
       selectedLayerId,
       onSelectedLayerChange,
       onZoomChange,
+      directManipulation,
+      onDirectTransform,
+      onRequestTextEdit,
     },
     ref,
   ) {
@@ -97,6 +115,7 @@ export const CreativeCanvas = forwardRef<CreativeCanvasHandle, Props>(
     const containerRef = useRef<HTMLDivElement>(null);
     const runtimeRef = useRef<CanvasRuntime | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
+    const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
 
     function applyZoom(nextZoom: number) {
       const canvas = runtimeRef.current?.canvas;
@@ -173,9 +192,10 @@ export const CreativeCanvas = forwardRef<CreativeCanvasHandle, Props>(
           });
           canvas.upperCanvasEl.setAttribute(
             "aria-label",
-            `${creativeDocument.brandTokens.name} creative preview. Read-only canvas.`,
+            `${creativeDocument.brandTokens.name} creative editor canvas.${directManipulation ? "" : " Read-only preview."}`,
           );
           canvas.upperCanvasEl.setAttribute("role", "img");
+          canvas.upperCanvasEl.tabIndex = 0;
           canvas.upperCanvasEl.style.touchAction = "none";
 
           const resolveAsset = async (assetId: string) => {
@@ -206,6 +226,7 @@ export const CreativeCanvas = forwardRef<CreativeCanvasHandle, Props>(
             creativeDocument,
             resolveAsset,
             resolveFont,
+            { directManipulation },
           );
           if (cancelled) {
             adapter.dispose();
@@ -256,6 +277,80 @@ export const CreativeCanvas = forwardRef<CreativeCanvasHandle, Props>(
             onSelectedLayerChange(object?.documentLayerId ?? null);
           });
           canvas.on("selection:cleared", () => onSelectedLayerChange(null));
+          canvas.on("mouse:dblclick", ({ target }) => {
+            if (!directManipulation || !target?.documentLayerId) return;
+            const layer = creativeDocument.layers.find(
+              (candidate) => candidate.id === target.documentLayerId,
+            );
+            if (
+              layer?.type === "TEXT" &&
+              !layer.locked &&
+              !layer.constraints.permanentlyLocked
+            )
+              onRequestTextEdit(layer.id);
+          });
+          canvas.on("object:moving", ({ e, target }) => {
+            if (
+              !directManipulation ||
+              !target?.documentLayerId ||
+              typeof target.left !== "number" ||
+              typeof target.top !== "number"
+            )
+              return;
+            const layer = creativeDocument.layers.find(
+              (candidate) => candidate.id === target.documentLayerId,
+            );
+            if (!layer) return;
+            const snapped = calculateSnappedPosition({
+              document: creativeDocument,
+              layer,
+              requested: { x: target.left, y: target.top },
+              bypass: (e as PointerEvent).altKey,
+            });
+            target.set(snapped.position);
+            target.setCoords?.();
+            setSnapGuides(snapped.guides);
+          });
+          canvas.on("object:modified", ({ target }) => {
+            if (!directManipulation || !target?.documentLayerId) return;
+            const layer = creativeDocument.layers.find(
+              (candidate) => candidate.id === target.documentLayerId,
+            );
+            if (!layer) return;
+            const scaleX = target.scaleX ?? 1;
+            const scaleY = target.scaleY ?? 1;
+            const bounds = {
+              x: target.left ?? layer.geometry.x,
+              y: target.top ?? layer.geometry.y,
+              width: layer.geometry.width * scaleX,
+              height: layer.geometry.height * scaleY,
+            };
+            const kind =
+              Math.abs(scaleX - 1) > 0.001 || Math.abs(scaleY - 1) > 0.001
+                ? "RESIZE"
+                : Math.abs((target.angle ?? 0) - layer.geometry.rotation) >
+                    0.001
+                  ? "ROTATE"
+                  : "MOVE";
+            const accepted = onDirectTransform({
+              layerId: layer.id,
+              kind,
+              bounds,
+              rotation: target.angle ?? layer.geometry.rotation,
+              source: "DIRECT_CANVAS",
+            });
+            if (!accepted)
+              target.set({
+                left: layer.geometry.x,
+                top: layer.geometry.y,
+                scaleX: 1,
+                scaleY: 1,
+                angle: layer.geometry.rotation,
+              });
+            target.setCoords?.();
+            setSnapGuides([]);
+            canvas.requestRenderAll();
+          });
 
           let pan:
             | {
@@ -291,6 +386,7 @@ export const CreativeCanvas = forwardRef<CreativeCanvasHandle, Props>(
           canvas.on("mouse:up", () => {
             canvas.defaultCursor = "default";
             pan = undefined;
+            setSnapGuides([]);
           });
           canvas.on("mouse:wheel", ({ e }) => {
             const wheel = e as WheelEvent;
@@ -393,6 +489,68 @@ export const CreativeCanvas = forwardRef<CreativeCanvasHandle, Props>(
               pointerUp,
             );
           };
+
+          const keyDown = (event: KeyboardEvent) => {
+            const active = canvas.getActiveObject();
+            const layer = creativeDocument.layers.find(
+              (candidate) => candidate.id === active?.documentLayerId,
+            );
+            if (
+              directManipulation &&
+              event.key === "Enter" &&
+              layer?.type === "TEXT" &&
+              !layer.locked
+            ) {
+              event.preventDefault();
+              onRequestTextEdit(layer.id);
+              return;
+            }
+            if (
+              !directManipulation ||
+              !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
+                event.key,
+              )
+            )
+              return;
+            if (!layer?.constraints.movable || layer.locked) return;
+            event.preventDefault();
+            const step = event.shiftKey ? 10 : 1;
+            const requested = {
+              x:
+                layer.geometry.x +
+                (event.key === "ArrowLeft"
+                  ? -step
+                  : event.key === "ArrowRight"
+                    ? step
+                    : 0),
+              y:
+                layer.geometry.y +
+                (event.key === "ArrowUp"
+                  ? -step
+                  : event.key === "ArrowDown"
+                    ? step
+                    : 0),
+            };
+            const snapped = calculateSnappedPosition({
+              document: creativeDocument,
+              layer,
+              requested,
+              bypass: event.altKey,
+            });
+            onDirectTransform({
+              layerId: layer.id,
+              kind: "MOVE",
+              bounds: { ...layer.geometry, ...snapped.position },
+              rotation: layer.geometry.rotation,
+              source: "KEYBOARD",
+            });
+          };
+          canvas.upperCanvasEl.addEventListener("keydown", keyDown);
+          const removePointers = removePointerListeners;
+          removePointerListeners = () => {
+            removePointers();
+            canvas.upperCanvasEl.removeEventListener("keydown", keyDown);
+          };
         } catch {
           if (!cancelled)
             setLoadError(
@@ -410,7 +568,15 @@ export const CreativeCanvas = forwardRef<CreativeCanvasHandle, Props>(
         runtimeRef.current = null;
         if (canvas) void canvas.dispose();
       };
-    }, [assetPreviews, creativeDocument, onSelectedLayerChange, onZoomChange]);
+    }, [
+      assetPreviews,
+      creativeDocument,
+      directManipulation,
+      onDirectTransform,
+      onRequestTextEdit,
+      onSelectedLayerChange,
+      onZoomChange,
+    ]);
 
     useEffect(() => {
       const runtime = runtimeRef.current;
@@ -433,6 +599,27 @@ export const CreativeCanvas = forwardRef<CreativeCanvasHandle, Props>(
         className="relative size-full min-h-[440px] overflow-hidden bg-[#deddd8] [background-image:radial-gradient(#c3c1ba_1px,transparent_1px)] [background-size:18px_18px] max-lg:min-h-[calc(100dvh-15rem)]"
       >
         <canvas ref={canvasElementRef} />
+        {snapGuides.map((guide, index) => {
+          const transform = runtimeRef.current?.canvas.viewportTransform ?? [
+            1, 0, 0, 1, 0, 0,
+          ];
+          const position =
+            guide.position *
+              (guide.orientation === "VERTICAL" ? transform[0] : transform[3]) +
+            (guide.orientation === "VERTICAL" ? transform[4] : transform[5]);
+          return (
+            <span
+              key={`${guide.orientation}-${guide.position}-${index}`}
+              aria-hidden="true"
+              className="pointer-events-none absolute z-20 bg-[#ff5c35]"
+              style={
+                guide.orientation === "VERTICAL"
+                  ? { left: position, top: 0, bottom: 0, width: 1 }
+                  : { top: position, left: 0, right: 0, height: 1 }
+              }
+            />
+          );
+        })}
         {loadError ? (
           <div
             role="alert"

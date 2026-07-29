@@ -1,6 +1,7 @@
 import "server-only";
 
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
+import { isCreativeEditorDirectManipulationEnabled } from "@/lib/config/features";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 
@@ -144,18 +145,44 @@ export async function loadCreativeEditor(input: {
       fallbackPath,
     };
 
-  const { data: assets, error: assetError } = document.sourceAssetIds.length
-    ? await database
-        .from("assets")
-        .select(
-          "id,workspace_id,brand_id,storage_path,mime_type,width,height,file_size_bytes,approval_status,eligibility_status,do_not_use",
-        )
-        .in("id", document.sourceAssetIds)
-        .eq("workspace_id", project.workspace_id)
-        .eq("brand_id", project.brand_id)
-    : { data: [], error: null };
-  if (assetError) throw assetError;
-  const safeAssets = (assets ?? []).filter(
+  const directManipulation = isCreativeEditorDirectManipulationEnabled();
+  const [sourceAssetResult, selectableAssetResult] = await Promise.all([
+    document.sourceAssetIds.length
+      ? database
+          .from("assets")
+          .select(
+            "id,workspace_id,brand_id,storage_path,mime_type,width,height,file_size_bytes,approval_status,eligibility_status,do_not_use,source,label,subject_tags",
+          )
+          .in("id", document.sourceAssetIds)
+          .eq("workspace_id", project.workspace_id)
+          .eq("brand_id", project.brand_id)
+      : Promise.resolve({ data: [], error: null }),
+    directManipulation
+      ? database
+          .from("assets")
+          .select(
+            "id,workspace_id,brand_id,storage_path,mime_type,width,height,file_size_bytes,approval_status,eligibility_status,do_not_use,source,label,subject_tags",
+          )
+          .eq("workspace_id", project.workspace_id)
+          .eq("brand_id", project.brand_id)
+          .eq("approval_status", "APPROVED")
+          .eq("eligibility_status", "READY_TO_USE")
+          .eq("do_not_use", false)
+          .in("mime_type", [...SAFE_IMAGE_MIME_TYPES])
+          .in("source", ["UPLOAD", "WEBSITE_IMPORT", "AI_GENERATED"])
+          .order("created_at", { ascending: false })
+          .limit(50)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (sourceAssetResult.error) throw sourceAssetResult.error;
+  if (selectableAssetResult.error) throw selectableAssetResult.error;
+  const uniqueAssets = new Map(
+    [
+      ...(sourceAssetResult.data ?? []),
+      ...(selectableAssetResult.data ?? []),
+    ].map((asset) => [asset.id, asset]),
+  );
+  const safeAssets = [...uniqueAssets.values()].filter(
     (asset) =>
       SAFE_IMAGE_MIME_TYPES.has(asset.mime_type) &&
       typeof asset.width === "number" &&
@@ -190,6 +217,7 @@ export async function loadCreativeEditor(input: {
   const eligibility = evaluateCreativeEditorEligibility({
     document,
     referencedAssetIds: safeAssets.map((asset) => asset.id),
+    directManipulation,
   });
   if (!eligibility.eligible)
     return { available: false, eligibility, fallbackPath };
@@ -212,6 +240,7 @@ export async function loadCreativeEditor(input: {
     available: true,
     eligibility: { ...eligibility, eligible: true },
     payload: {
+      workspaceId: project.workspace_id,
       project: {
         id: project.id,
         title: project.title,
@@ -220,6 +249,27 @@ export async function loadCreativeEditor(input: {
       },
       document,
       assetPreviews: Object.fromEntries(previews),
+      assetOptions: directManipulation
+        ? safeAssets.map((asset) => ({
+            id: asset.id,
+            url: Object.fromEntries(previews)[asset.id]!.url,
+            width: asset.width!,
+            height: asset.height!,
+            label:
+              asset.label ||
+              (asset.subject_tags?.length
+                ? asset.subject_tags.join(", ")
+                : asset.source === "UPLOAD"
+                  ? "Approved upload"
+                  : asset.source === "WEBSITE_IMPORT"
+                    ? "Website image"
+                    : "Generated image"),
+            source: asset.source as
+              | "UPLOAD"
+              | "WEBSITE_IMPORT"
+              | "AI_GENERATED",
+          }))
+        : [],
     },
   };
 }

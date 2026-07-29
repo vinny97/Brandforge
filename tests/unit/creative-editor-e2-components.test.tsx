@@ -2,16 +2,25 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EditorFallback } from "@/components/creative-editor/editor-fallback";
+import { EditorMediaTray } from "@/components/creative-editor/editor-media-tray";
 import { EditorSidebar } from "@/components/creative-editor/editor-sidebar";
 import { EditorToolbar } from "@/components/creative-editor/editor-toolbar";
 import { LayerPanel } from "@/components/creative-editor/layer-panel";
 import { MobileEditorTabs } from "@/components/creative-editor/mobile-editor-tabs";
 import type { EditableCreativeLayerV1 } from "@/lib/creative-editor/contracts";
+import type { EditableCreativeDocumentV1 } from "@/lib/creative-editor/contracts";
 import { unsupportedEditorEligibility } from "@/lib/creative-editor/eligibility";
+import type { EditorAssetOption } from "@/lib/creative-editor/fabric/types";
 
 const IDS = {
   project: "30000000-0000-4000-8000-000000000004",
@@ -108,7 +117,29 @@ describe("E2 read-only editor components", () => {
   it("shows textual selected-layer details and a disabled chat placeholder", () => {
     const source = sourceLayers;
     const headline = source.find((layer) => layer.semanticRole === "HEADLINE")!;
-    render(<EditorSidebar layer={headline} />);
+    render(
+      <EditorSidebar
+        document={{} as EditableCreativeDocumentV1}
+        layer={headline}
+        directManipulation={false}
+        editingLayerId={null}
+        assets={[]}
+        projectId={IDS.project}
+        onMove={vi.fn()}
+        onResize={vi.fn()}
+        onRotate={vi.fn()}
+        onText={vi.fn(async () => false)}
+        onFont={vi.fn(async () => false)}
+        onColour={vi.fn()}
+        onReplaceImage={vi.fn()}
+        onCrop={vi.fn()}
+        onVisibility={vi.fn()}
+        onLock={vi.fn()}
+        onOrder={vi.fn()}
+        onReset={vi.fn()}
+        onAssetUploaded={vi.fn()}
+      />,
+    );
     expect(screen.getByRole("heading", { name: "Headline" })).toBeVisible();
     expect(screen.getByText("Simple structure")).toBeVisible();
     expect(
@@ -124,6 +155,8 @@ describe("E2 read-only editor components", () => {
         title="Preview"
         versionNumber={2}
         zoom={0.5}
+        directManipulation={false}
+        dirty={false}
         onZoomOut={zoomOut}
         onZoomIn={vi.fn()}
         onFit={vi.fn()}
@@ -166,5 +199,97 @@ describe("E2 read-only editor components", () => {
     expect(
       screen.getByRole("link", { name: /Return to project/i }),
     ).toHaveAttribute("href", `/app/projects/${IDS.project}`);
+  });
+});
+
+describe("E3 direct editor controls", () => {
+  it("emits structured text, position and lock intents", async () => {
+    const headline = sourceLayers[0];
+    const onMove = vi.fn();
+    const onText = vi.fn(async () => true);
+    const onLock = vi.fn();
+    render(
+      <EditorSidebar
+        document={
+          {
+            format: { width: 1080, height: 1350 },
+            brandTokens: {
+              fonts: { "system-arial": "Arial" },
+              colours: { "brand.foreground": "#fff8f0" },
+            },
+          } as unknown as EditableCreativeDocumentV1
+        }
+        layer={headline}
+        directManipulation
+        editingLayerId={headline.id}
+        assets={[]}
+        projectId={IDS.project}
+        onMove={onMove}
+        onResize={vi.fn()}
+        onRotate={vi.fn()}
+        onText={onText}
+        onFont={vi.fn(async () => true)}
+        onColour={vi.fn()}
+        onReplaceImage={vi.fn()}
+        onCrop={vi.fn()}
+        onVisibility={vi.fn()}
+        onLock={onLock}
+        onOrder={vi.fn()}
+        onReset={vi.fn()}
+        onAssetUploaded={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("X"), { target: { value: "96" } });
+    expect(onMove).toHaveBeenCalledWith({ x: 96, y: 100 });
+
+    fireEvent.change(screen.getByLabelText("Text"), {
+      target: { value: "A better headline" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply text" }));
+    await waitFor(() => expect(onText).toHaveBeenCalledWith("A better headline"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Lock" }));
+    expect(onLock).toHaveBeenCalledWith(true);
+  });
+
+  it("filters approved replacement assets and selects one", () => {
+    const assets: EditorAssetOption[] = [
+      {
+        id: "upload-asset",
+        label: "Uploaded packshot",
+        source: "UPLOAD",
+        url: "https://example.test/upload.png",
+        width: 800,
+        height: 800,
+      },
+      {
+        id: "website-asset",
+        label: "Website packshot",
+        source: "WEBSITE_IMPORT",
+        url: "https://example.test/website.png",
+        width: 800,
+        height: 800,
+      },
+    ];
+    const onSelect = vi.fn();
+    render(
+      <EditorMediaTray
+        projectId={IDS.project}
+        assets={assets}
+        selectedAssetId="upload-asset"
+        onSelect={onSelect}
+        onUploaded={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Website" }));
+    expect(
+      screen.queryByRole("button", { name: "Use Uploaded packshot" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use Website packshot" }),
+    );
+    expect(onSelect).toHaveBeenCalledWith(assets[1]);
   });
 });
