@@ -170,13 +170,12 @@ export class FirecrawlBusinessResearchProvider
   }
 
   async runDeepScan(
-    _request: BusinessResearchRequest,
+    request: BusinessResearchRequest,
   ): Promise<BusinessResearchResult> {
-    throw new BusinessResearchError(
-      "BUSINESS_SCAN_STATE_UNKNOWN",
-      "Firecrawl DEEP_SCAN is not enabled until O8.",
-      false,
-    );
+    assertBusinessResearchRequest(request);
+    if (request.scanType !== "DEEP_SCAN")
+      throw new BusinessResearchError("BUSINESS_SCAN_STATE_UNKNOWN", "Invalid DEEP_SCAN request.", false);
+    return this.scan(request, false);
   }
 
   private async scan(

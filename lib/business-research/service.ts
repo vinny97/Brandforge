@@ -192,7 +192,9 @@ export class BusinessResearchService {
     const existing = await this.database.from("business_research_runs").select("id,status").eq("idempotency_key", key).maybeSingle();
     if (existing.error) throw existing.error;
     if (existing.data) return { runId: existing.data.id, reused: true };
-    const provider = getBusinessResearchProvider("LEGACY_ANALYZER");
+    const provider = getBusinessResearchProvider();
+    if (provider.name === "FIRECRAWL" && !(await getInternalTestWorkspaceForWorkspace(input.workspaceId)))
+      throw new Error("Firecrawl DEEP_SCAN is limited to internal test workspaces during O8.");
     const { data: run, error } = await this.database.from("business_research_runs").insert({
       workspace_id: input.workspaceId,
       brand_id: input.brandId,

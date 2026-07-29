@@ -10,6 +10,7 @@ import {
   setCurrentWorkspace,
 } from "@/lib/auth/workspace-access";
 import { isPostRegistrationOnboardingEnabled } from "@/lib/config/features";
+import { isFastDeepBusinessScanEnabled } from "@/lib/config/features";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { brandProfileInputSchema } from "@/lib/domain/schemas";
@@ -29,6 +30,7 @@ import {
 } from "@/lib/websites/profile-heuristics";
 import { validateBusinessDescription } from "@/lib/business-research/synthesis";
 import { safeOnboardingReturnPath } from "@/lib/onboarding/state";
+import { BusinessResearchService } from "@/lib/business-research/service";
 
 function slugify(value: string) {
   return (
@@ -768,6 +770,21 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     })
     .eq("workspace_id", brand.workspace_id);
   if (onboardingError) throw onboardingError;
+  if (websiteUrl && isFastDeepBusinessScanEnabled()) {
+    try {
+      await new BusinessResearchService(admin).startDeepScan({
+        workspaceId: brand.workspace_id,
+        brandId,
+        userId: user.id,
+        requestedUrl: websiteUrl,
+      });
+    } catch (error) {
+      console.warn("Background enrichment could not be queued", {
+        brandId,
+        code: error instanceof Error ? error.name : "BUSINESS_DEEP_SCAN_QUEUE_FAILED",
+      });
+    }
+  }
   revalidatePath("/app");
   const destination = returnTo === "/app" ? "/app?welcome=ready&prepared=1" : returnTo;
   redirect(`/app/subscribe?returnTo=${encodeURIComponent(destination)}`);
