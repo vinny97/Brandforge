@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normaliseWebsiteUrl } from "@/lib/brandforge/url-safety";
 import { getBusinessResearchProvider } from "./provider-registry";
-import type { BusinessResearchResult } from "./contracts";
+import type { BusinessResearchResult, BusinessResearchProviderName } from "./contracts";
 
 function idempotencyKey(input: { workspaceId: string; brandId: string; canonicalUrl: string; scanType: string; forceVersion?: string }) {
   return createHash("sha256")
@@ -31,9 +31,10 @@ export class BusinessResearchService {
     userId: string;
     requestedUrl: string;
     forceVersion?: string;
+    providerOverride?: BusinessResearchProviderName;
   }) {
     const canonicalUrl = normaliseWebsiteUrl(input.requestedUrl);
-    const key = idempotencyKey({ ...input, canonicalUrl, scanType: "FAST_SCAN" });
+    const key = idempotencyKey({ ...input, canonicalUrl, scanType: "FAST_SCAN", forceVersion: `${input.forceVersion ?? ""}:${input.providerOverride ?? "default"}` });
     const existing = await this.database
       .from("business_research_runs")
       .select("id,status")
@@ -41,7 +42,7 @@ export class BusinessResearchService {
       .maybeSingle();
     if (existing.error) throw existing.error;
     if (existing.data) return { runId: existing.data.id, status: existing.data.status, reused: true };
-    const provider = getBusinessResearchProvider();
+    const provider = getBusinessResearchProvider(input.providerOverride);
     const { data: run, error: runError } = await this.database
       .from("business_research_runs")
       .insert({
@@ -81,7 +82,7 @@ export class BusinessResearchService {
     if (error) throw error;
     await this.database.from("business_research_runs").update({ status: "RUNNING", started_at: new Date().toISOString() }).eq("id", runId);
     try {
-      const result = await getBusinessResearchProvider().runFastScan({
+      const result = await getBusinessResearchProvider(run.provider as BusinessResearchProviderName).runFastScan({
         workspaceId: run.workspace_id,
         brandId: run.brand_id,
         requestedUrl: run.requested_url,
@@ -172,7 +173,7 @@ export class BusinessResearchService {
     if (error) throw error;
     await this.database.from("business_research_runs").update({ status: "RUNNING", started_at: new Date().toISOString() }).eq("id", runId);
     try {
-      const result = await getBusinessResearchProvider().runDeepScan({
+      const result = await getBusinessResearchProvider(run.provider as BusinessResearchProviderName).runDeepScan({
         workspaceId: run.workspace_id,
         brandId: run.brand_id,
         requestedUrl: run.requested_url,
