@@ -51,6 +51,79 @@ describe("asset selection policy", () => {
     ]);
   });
 
+  it("ranks relevant media above a preferred but unrelated asset", () => {
+    const result = selectAssetsForRequest(
+      [
+        asset({
+          id: "preferred-exterior",
+          is_preferred: true,
+          subject_tags: ["exterior", "premises"],
+          metadata: { source_url: "https://restaurant.example/about" },
+        }),
+        asset({
+          id: "dessert",
+          subject_tags: ["chocolate", "dessert"],
+          metadata: { source_url: "https://restaurant.example/menu/chocolate-dessert" },
+        }),
+      ],
+      {
+        ...input,
+        requiredImageCount: 1,
+        relevanceTags: ["Promote our new chocolate dessert"],
+        requestedPostType: "PRODUCT_SHOWCASE",
+        requireRelevantAsset: true,
+      },
+    );
+
+    expect(result.assets.map((item) => item.id)).toEqual(["dessert"]);
+    expect(result.selectionReasonCodes).toContain("RELEVANCE_MATCH");
+    expect(result.excluded).toContainEqual({
+      assetId: "preferred-exterior",
+      reasonCode: "ASSET_NOT_RELEVANT",
+    });
+  });
+
+  it("uses typography when no approved image is relevant to the brief", () => {
+    const result = selectAssetsForRequest(
+      [asset({ id: "exterior", subject_tags: ["exterior"] })],
+      {
+        ...input,
+        requiredImageCount: 1,
+        relevanceTags: ["chocolate dessert"],
+        requireRelevantAsset: true,
+      },
+    );
+
+    expect(result).toMatchObject({
+      assets: [],
+      fallback: "TYPOGRAPHY",
+      selectionReasonCodes: ["TYPOGRAPHY_FALLBACK"],
+    });
+    expect(result.excluded).toContainEqual({
+      assetId: "exterior",
+      reasonCode: "ASSET_NOT_RELEVANT",
+    });
+  });
+
+  it("avoids a recently used asset when an equally relevant alternative exists", () => {
+    const result = selectAssetsForRequest(
+      [
+        asset({ id: "recent", subject_tags: ["chocolate", "dessert"] }),
+        asset({ id: "fresh", subject_tags: ["chocolate", "dessert"] }),
+      ],
+      {
+        ...input,
+        requiredImageCount: 1,
+        relevanceTags: ["chocolate dessert"],
+        requireRelevantAsset: true,
+        recentAssetIds: ["recent"],
+      },
+    );
+
+    expect(result.assets.map((item) => item.id)).toEqual(["fresh"]);
+    expect(result.selectionReasonCodes).toContain("RECENT_USAGE_AVOIDED");
+  });
+
   it("hard-excludes do-not-use, pending, rejected, review-only, unsuitable and undersized assets", () => {
     const result = rankEligibleAssets(
       [

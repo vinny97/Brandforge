@@ -4,6 +4,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   selectAssetsForRequest,
   type AssetPolicyRecord,
+  type AssetSelectionDecisionCode,
   type AssetSelectionReasonCode,
   type AssetSourceType,
 } from "./asset-policy";
@@ -16,12 +17,17 @@ export type AssetSelectionRequest = {
   preferredAspectRatios?: string[];
   allowedSourceTypes?: AssetSourceType[];
   requiredTags?: string[];
+  relevanceTags?: string[];
+  requestedPostType?: string;
+  requireRelevantAsset?: boolean;
+  recentAssetIds?: string[];
 };
 
 export type AssetSelectionResult = {
   assets: AssetPolicyRecord[];
   fallback: "NONE" | "TYPOGRAPHY";
   reasonCodes: AssetSelectionReasonCode[];
+  selectionReasonCodes: AssetSelectionDecisionCode[];
   excluded: Array<{ assetId: string; reasonCode: AssetSelectionReasonCode }>;
 };
 
@@ -48,12 +54,13 @@ export class AssetSelectionService {
         assets: [],
         fallback: "TYPOGRAPHY",
         reasonCodes: ["ASSET_CROSS_TENANT"],
+        selectionReasonCodes: ["TYPOGRAPHY_FALLBACK"],
         excluded: [],
       };
 
     const { data, error } = await database
       .from("assets")
-      .select("id,workspace_id,brand_id,source,type,mime_type,width,height,approval_status,eligibility_status,is_preferred,do_not_use,subject_tags,source_fingerprint,created_at")
+      .select("id,workspace_id,brand_id,source,type,mime_type,width,height,approval_status,eligibility_status,is_preferred,do_not_use,subject_tags,source_fingerprint,created_at,metadata")
       .eq("workspace_id", input.workspaceId)
       .eq("brand_id", input.brandId);
     if (error) throw error;
@@ -63,6 +70,10 @@ export class AssetSelectionService {
       preferredAspectRatios: input.preferredAspectRatios ?? [],
       allowedSourceTypes: input.allowedSourceTypes ?? defaultSourceTypes,
       requiredTags: input.requiredTags,
+      relevanceTags: input.relevanceTags,
+      requestedPostType: input.requestedPostType,
+      requireRelevantAsset: input.requireRelevantAsset,
+      recentAssetIds: input.recentAssetIds,
       requiredImageCount: input.requiredImageCount,
     });
     return result;

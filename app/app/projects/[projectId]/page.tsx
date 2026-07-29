@@ -10,17 +10,36 @@ import { requestAiVideo } from "@/app/actions/ai-video";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { templateRegistry } from "@/lib/rendering/renderer";
+import { internalTemplateDefinitions } from "@/lib/templates/internal-template-definitions";
+import {
+  qualifiedDefinitions,
+  qualifyTemplateDefinitions,
+} from "@/lib/templates/qualification";
 import { BrandMotionPreview } from "@/components/remotion/brand-motion-preview";
 import { GenerationRefresh } from "@/components/brandforge/generation-refresh";
 import { relationOne } from "@/lib/supabase/relations";
 import { ProjectInspector } from "@/components/projects/project-inspector";
+
+function templateIdFromRenderRecipe(metadata: unknown) {
+  if (!metadata || typeof metadata !== "object") return null;
+  const recipe = (metadata as { renderRecipe?: unknown }).renderRecipe;
+  if (!recipe || typeof recipe !== "object") return null;
+  const template = (recipe as { template?: unknown }).template;
+  if (!template || typeof template !== "object") return null;
+  const id = (template as { id?: unknown }).id;
+  return typeof id === "string" ? id : null;
+}
 
 export default async function ProjectPage({
   params,
   searchParams,
 }: {
   params: Promise<{ projectId: string }>;
-  searchParams: Promise<{ post?: string; video?: string }>;
+  searchParams: Promise<{
+    post?: string;
+    video?: string;
+    supportingVisual?: string;
+  }>;
 }) {
   const user = await requireUser();
   const { projectId } = await params;
@@ -47,42 +66,66 @@ export default async function ProjectPage({
     })),
   );
   const current = signedVersions[0];
-  const [{ data: post }, { data: settings }, { data: generationJob }, { data: aiVideoJobs }] =
-    await Promise.all([
-      admin
-        .from("social_posts")
-        .select("*")
-        .eq("project_id", project.id)
-        .not("status", "eq", "CANCELLED")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      admin
-        .from("workspace_settings")
-        .select("timezone,approval_required")
-        .eq("workspace_id", project.workspace_id)
-        .maybeSingle(),
-      admin
-        .from("generation_jobs")
-        .select("status,user_error_message")
-        .eq("project_id", project.id)
-        .order("updated_at", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      admin
-        .from("ai_video_jobs")
-        .select("id,status,quality_tier,product_type,safe_failure_code,created_at,assets!ai_video_jobs_output_asset_id_fkey(storage_path)")
-        .eq("project_id", project.id)
-        .order("created_at", { ascending: false })
-        .limit(3),
-    ]);
+  const [
+    { data: post },
+    { data: settings },
+    { data: generationJob },
+    { data: aiVideoJobs },
+    { data: selectableAssets },
+  ] = await Promise.all([
+    admin
+      .from("social_posts")
+      .select("*")
+      .eq("project_id", project.id)
+      .not("status", "eq", "CANCELLED")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    admin
+      .from("workspace_settings")
+      .select("timezone,approval_required")
+      .eq("workspace_id", project.workspace_id)
+      .maybeSingle(),
+    admin
+      .from("generation_jobs")
+      .select("status,user_error_message")
+      .eq("project_id", project.id)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    admin
+      .from("ai_video_jobs")
+      .select(
+        "id,status,quality_tier,product_type,safe_failure_code,created_at,assets!ai_video_jobs_output_asset_id_fkey(storage_path)",
+      )
+      .eq("project_id", project.id)
+      .order("created_at", { ascending: false })
+      .limit(3),
+    admin
+      .from("assets")
+      .select("id,source,type,subject_tags,created_at")
+      .eq("workspace_id", project.workspace_id)
+      .eq("brand_id", project.brand_id)
+      .eq("approval_status", "APPROVED")
+      .eq("eligibility_status", "READY_TO_USE")
+      .eq("do_not_use", false)
+      .in("source", ["UPLOAD", "WEBSITE_IMPORT"])
+      .order("created_at", { ascending: false })
+      .limit(50),
+  ]);
   const timezone = settings?.timezone ?? "Europe/London";
+  const editableTemplates = qualifiedDefinitions(
+    internalTemplateDefinitions,
+    qualifyTemplateDefinitions(internalTemplateDefinitions),
+  );
   const pageState = await searchParams;
   const signedAiVideos = await Promise.all(
     (aiVideoJobs ?? []).map(async (job) => ({
       ...job,
       videoUrl: relationOne(job.assets)?.storage_path
-        ? await storage.createSignedUrl({ path: relationOne(job.assets)!.storage_path })
+        ? await storage.createSignedUrl({
+            path: relationOne(job.assets)!.storage_path,
+          })
         : null,
     })),
   );
@@ -183,7 +226,7 @@ export default async function ProjectPage({
             callToAction: current.call_to_action,
             caption: current.caption,
             hashtags: current.hashtags || [],
-            templateKey: current.template_key,
+            templateId: templateIdFromRenderRecipe(current.generation_metadata),
           }}
           post={
             post
@@ -199,12 +242,22 @@ export default async function ProjectPage({
                 }
               : null
           }
-          templateOptions={Object.entries(templateRegistry).map(
-            ([key, template]) => ({ key, label: template.label }),
-          )}
+          templateOptions={editableTemplates.map((template) => ({
+            key: template.id,
+            label: template.name,
+          }))}
+          assetOptions={(selectableAssets ?? []).map((asset) => ({
+            id: asset.id,
+            label: asset.subject_tags?.length
+              ? asset.subject_tags.join(", ")
+              : asset.source === "UPLOAD"
+                ? "Customer upload"
+                : "Approved website asset",
+          }))}
           timezone={timezone}
           approvalRequired={settings?.approval_required !== false}
           scheduledNotice={pageState.post === "scheduled"}
+          supportingVisualNotice={pageState.supportingVisual === "queued"}
         />
       </div>
       <section className="mt-10">

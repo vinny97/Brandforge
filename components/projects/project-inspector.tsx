@@ -11,7 +11,12 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 
-import { regenerateCreative, saveCreativeEdit } from "@/app/actions/creatives";
+import {
+  generateProjectSupportingVisual,
+  regenerateCreative,
+  rerenderCreativeColours,
+  saveCreativeEdit,
+} from "@/app/actions/creatives";
 import {
   approvePost,
   publishPostNow,
@@ -38,7 +43,7 @@ type CurrentVersion = {
   callToAction: string;
   caption: string;
   hashtags: string[];
-  templateKey: string;
+  templateId: string | null;
 };
 
 type ProjectPost = {
@@ -57,17 +62,21 @@ export function ProjectInspector({
   current,
   post,
   templateOptions,
+  assetOptions,
   timezone,
   approvalRequired,
   scheduledNotice,
+  supportingVisualNotice,
 }: {
   projectId: string;
   current: CurrentVersion;
   post: ProjectPost | null;
   templateOptions: Array<{ key: string; label: string }>;
+  assetOptions: Array<{ id: string; label: string }>;
   timezone: string;
   approvalRequired: boolean;
   scheduledNotice: boolean;
+  supportingVisualNotice: boolean;
 }) {
   const [tab, setTab] = useState<InspectorTab>("copy");
   const [regenerateOpen, setRegenerateOpen] = useState(false);
@@ -177,11 +186,7 @@ export function ProjectInspector({
             action={saveCreativeEdit.bind(null, projectId)}
             className="grid gap-5"
           >
-            <input
-              type="hidden"
-              name="templateKey"
-              value={current.templateKey}
-            />
+            <input type="hidden" name="editIntent" value="COPY" />
             <FormField label="Headline" htmlFor="headline">
               <Input
                 id="headline"
@@ -230,52 +235,139 @@ export function ProjectInspector({
         )}
 
         {tab === "design" && (
-          <form
-            action={saveCreativeEdit.bind(null, projectId)}
-            className="grid gap-5"
-          >
-            <input type="hidden" name="headline" value={current.headline} />
-            <input
-              type="hidden"
-              name="supportingCopy"
-              value={current.supportingCopy}
-            />
-            <input
-              type="hidden"
-              name="callToAction"
-              value={current.callToAction}
-            />
-            <input type="hidden" name="caption" value={current.caption} />
-            <input
-              type="hidden"
-              name="hashtags"
-              value={current.hashtags.join(" ")}
-            />
-            <div className="rounded-2xl bg-[#f7f6f2] p-4 text-sm leading-6 text-[#66635c]">
-              <SlidersHorizontal size={16} className="mb-2" /> Template changes
-              create a new version. Your existing scheduled post stays
-              untouched.
-            </div>
-            <FormField label="Template" htmlFor="templateKey">
-              <select
-                id="templateKey"
-                name="templateKey"
-                className="h-12 w-full rounded-xl border border-[#d9d7d0] bg-white px-4"
-                defaultValue={current.templateKey}
+          <>
+            {supportingVisualNotice && (
+              <p
+                role="status"
+                className="mb-4 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]"
               >
-                {templateOptions.map((template) => (
-                  <option key={template.key} value={template.key}>
-                    {template.label}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-            <div className="project-inspector-save">
-              <Button type="submit" className="w-full">
-                <Save size={17} /> Save design version
+                Supporting visual created and sent for approval. It will be
+                available here after approval.
+              </p>
+            )}
+            <form
+              action={saveCreativeEdit.bind(null, projectId)}
+              className="grid gap-5"
+            >
+              <input type="hidden" name="editIntent" value="DESIGN" />
+              <input type="hidden" name="headline" value={current.headline} />
+              <input
+                type="hidden"
+                name="supportingCopy"
+                value={current.supportingCopy}
+              />
+              <input
+                type="hidden"
+                name="callToAction"
+                value={current.callToAction}
+              />
+              <input type="hidden" name="caption" value={current.caption} />
+              <input
+                type="hidden"
+                name="hashtags"
+                value={current.hashtags.join(" ")}
+              />
+              <div className="rounded-2xl bg-[#f7f6f2] p-4 text-sm leading-6 text-[#66635c]">
+                <SlidersHorizontal size={16} className="mb-2" /> Template
+                changes create a new version. Your existing scheduled post stays
+                untouched.
+              </div>
+              <FormField label="Template" htmlFor="templateId">
+                <select
+                  id="templateId"
+                  name="templateId"
+                  className="h-12 w-full rounded-xl border border-[#d9d7d0] bg-white px-4"
+                  defaultValue={current.templateId ?? undefined}
+                >
+                  {templateOptions.map((template) => (
+                    <option key={template.key} value={template.key}>
+                      {template.label}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              <FormField label="Image" htmlFor="sourceAssetId">
+                <select
+                  id="sourceAssetId"
+                  name="sourceAssetId"
+                  className="h-12 w-full rounded-xl border border-[#d9d7d0] bg-white px-4"
+                  defaultValue=""
+                >
+                  <option value="">Keep the current image</option>
+                  {assetOptions.map((asset) => (
+                    <option key={asset.id} value={asset.id}>
+                      {asset.label}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              <div className="project-inspector-save">
+                <Button type="submit" className="w-full">
+                  <Save size={17} /> Save design version
+                </Button>
+              </div>
+            </form>
+            <form
+              action={rerenderCreativeColours.bind(null, projectId)}
+              className="mt-3"
+            >
+              <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                className="w-full"
+              >
+                <RefreshCw size={15} /> Refresh with current brand colours
               </Button>
-            </div>
-          </form>
+            </form>
+            <form
+              action={generateProjectSupportingVisual.bind(null, projectId)}
+              className="mt-5 grid gap-3 rounded-2xl border border-[#e4e1d9] bg-[#fbfaf7] p-4"
+            >
+              <div>
+                <p className="text-sm font-semibold text-[#25241f]">
+                  Need an illustrative supporting visual?
+                </p>
+                <p className="mt-1 text-xs leading-5 text-[#77736b]">
+                  This is never presented as your real product, people,
+                  premises, customer, or result. It will need approval before
+                  use.
+                </p>
+              </div>
+              <select
+                name="category"
+                aria-label="Supporting visual category"
+                defaultValue="ABSTRACT_EDITORIAL"
+                className="h-11 rounded-xl border border-[#d9d7d0] bg-white px-3 text-sm"
+              >
+                <option value="ABSTRACT_EDITORIAL">Abstract editorial</option>
+                <option value="SEASONAL_ILLUSTRATION">
+                  Seasonal illustration
+                </option>
+                <option value="SYMBOLIC_CONCEPT">Symbolic concept</option>
+                <option value="TEXTURE">Texture</option>
+              </select>
+              <Textarea
+                name="promptIntent"
+                aria-label="Supporting visual concept"
+                maxLength={400}
+                placeholder="Describe a safe supporting concept, such as warm seasonal atmosphere."
+              />
+              <label className="flex items-start gap-2 text-xs leading-5 text-[#5f5c55]">
+                <input name="userConfirmed" type="checkbox" className="mt-1" />I
+                understand this is an illustrative supporting visual, not a
+                depiction of this business or its customers.
+              </label>
+              <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                className="w-full"
+              >
+                Generate supporting visual
+              </Button>
+            </form>
+          </>
         )}
 
         {tab === "publish" && (

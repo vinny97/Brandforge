@@ -18,10 +18,20 @@ import {
   isBrandKnowledgeV2Enabled,
   isTemplateImagePipelineV1Enabled,
 } from "@/lib/config/features";
-import { selectAssetsForRequest, type AssetPolicyRecord } from "@/lib/assets/asset-policy";
+import {
+  selectAssetsForRequest,
+  type AssetPolicyRecord,
+} from "@/lib/assets/asset-policy";
 import { internalTemplateDefinitions } from "@/lib/templates/internal-template-definitions";
-import { qualifiedDefinitions, qualifyTemplateDefinitions } from "@/lib/templates/qualification";
+import {
+  qualifiedDefinitions,
+  qualifyTemplateDefinitions,
+} from "@/lib/templates/qualification";
 import { selectTemplate } from "@/lib/templates/selection";
+import {
+  supportsFormat,
+  type CreativeTemplateDefinition,
+} from "@/lib/templates/contract";
 import { fitCopyToTemplate } from "@/lib/templates/copy-contract";
 import { SharpSvgTemplateRendererV2 } from "@/lib/templates/sharp-svg-renderer-v2";
 import {
@@ -81,6 +91,46 @@ function boundedCopy(value: string, maximum: number) {
   return `${value.slice(0, boundary > 0 ? boundary : maximum - 1).trimEnd()}…`;
 }
 
+function creativeRelevanceTags(
+  project: {
+    objective: string;
+    offer: string | null;
+    audience_override: string | null;
+    additional_instructions: string | null;
+  },
+  brief: GeneratedCreativeBrief,
+) {
+  return [
+    project.objective,
+    project.offer,
+    project.audience_override,
+    project.additional_instructions,
+    brief.imageSubject,
+    brief.visualConcept,
+  ].filter((value): value is string => Boolean(value?.trim()));
+}
+
+function templateIdFromRecipe(metadata: unknown) {
+  if (!metadata || typeof metadata !== "object") return null;
+  const recipe = (metadata as { renderRecipe?: unknown }).renderRecipe;
+  if (!recipe || typeof recipe !== "object") return null;
+  const template = (recipe as { template?: unknown }).template;
+  if (!template || typeof template !== "object") return null;
+  const id = (template as { id?: unknown }).id;
+  return typeof id === "string" ? id : null;
+}
+
+function supportsTemplateAssetCount(
+  template: CreativeTemplateDefinition,
+  assetCount: number,
+) {
+  if (assetCount === 0) return template.requirements.supportsNoImage;
+  return (
+    assetCount >= template.requirements.minImages &&
+    assetCount <= template.requirements.maxImages
+  );
+}
+
 export async function runCreativeGeneration(input: {
   projectId: string;
   userId: string;
@@ -88,6 +138,9 @@ export async function runCreativeGeneration(input: {
   idempotencyKey?: string;
   existingJobId?: string;
   editedBrief?: GeneratedCreativeBrief;
+  editIntent?: "COPY" | "DESIGN" | "COLOURS";
+  requestedTemplateId?: string;
+  requestedSourceAssetId?: string;
   restoreVersionId?: string;
   campaignExecutionSlotId?: string;
 }) {
@@ -213,42 +266,185 @@ export async function runCreativeGeneration(input: {
       height: number;
     };
     let templateRenderMetadata: Record<string, unknown> | undefined;
-    let templateQa:
-      | Awaited<ReturnType<typeof runTemplateRenderQa>>
-      | undefined;
+    let renderRecipeContext: Record<string, unknown> = {};
+    let templateQa: Awaited<ReturnType<typeof runTemplateRenderQa>> | undefined;
     const templatePipelineEnabled = isTemplateImagePipelineV1Enabled();
     if (templatePipelineEnabled) {
-      const { data: assetData, error: assetsError } = await admin
-        .from("assets")
-        .select("id,workspace_id,brand_id,source,type,mime_type,width,height,approval_status,eligibility_status,is_preferred,do_not_use,subject_tags,source_fingerprint,created_at,storage_path")
-        .eq("workspace_id", project.workspace_id)
-        .eq("brand_id", brand.id);
+      const [
+        { data: assetData, error: assetsError },
+        { data: brandProjects, error: brandProjectsError },
+      ] = await Promise.all([
+        admin
+          .from("assets")
+          .select(
+            "id,workspace_id,brand_id,source,type,mime_type,width,height,approval_status,eligibility_status,is_preferred,do_not_use,subject_tags,source_fingerprint,created_at,metadata,storage_path",
+          )
+          .eq("workspace_id", project.workspace_id)
+          .eq("brand_id", brand.id),
+        admin
+          .from("creative_projects")
+          .select("id")
+          .eq("workspace_id", project.workspace_id)
+          .eq("brand_id", brand.id),
+      ]);
       if (assetsError) throw assetsError;
-      const assetResult = selectAssetsForRequest(
+      if (brandProjectsError) throw brandProjectsError;
+      const brandProjectIds = (brandProjects ?? []).map((item) => item.id);
+      const { data: recentVersions, error: recentVersionsError } =
+        brandProjectIds.length
+          ? await admin
+              .from("creative_versions")
+              .select("source_image_asset_id")
+              .in("project_id", brandProjectIds)
+              .not("source_image_asset_id", "is", null)
+              .order("created_at", { ascending: false })
+              .limit(12)
+          : { data: [], error: null };
+      if (recentVersionsError) throw recentVersionsError;
+      const relevanceTags = creativeRelevanceTags(project, brief);
+      let assetResult = selectAssetsForRequest(
         (assetData ?? []) as AssetPolicyRecord[],
         {
           minimumWidth: 600,
           minimumHeight: 600,
           preferredAspectRatios: ["1:1", "4:5", "9:16"],
-          allowedSourceTypes: ["CUSTOMER_UPLOAD", "WEBSITE", "BRAND_LIBRARY", "PRODUCT", "SCREENSHOT"],
+          allowedSourceTypes: [
+            "CUSTOMER_UPLOAD",
+            "WEBSITE",
+            "BRAND_LIBRARY",
+            "PRODUCT",
+            "SCREENSHOT",
+          ],
           requiredImageCount: 1,
+          relevanceTags,
+          requestedPostType: templateCategoryForObjective(project.objective),
+          requireRelevantAsset: true,
+          recentAssetIds: (recentVersions ?? [])
+            .map((version) => version.source_image_asset_id)
+            .filter((assetId): assetId is string => Boolean(assetId)),
         },
       );
-      const selectedAssets = assetResult.assets;
+      let selectedAssets = assetResult.assets;
       sourceAssetId = selectedAssets[0]?.id ?? null;
+      const requestedSourceAsset = input.requestedSourceAssetId
+        ? (assetData ?? []).find(
+            (asset) => asset.id === input.requestedSourceAssetId,
+          )
+        : null;
+      if (input.requestedSourceAssetId && !requestedSourceAsset)
+        throw new Error("The selected image is not available for this brand.");
+      if (requestedSourceAsset) {
+        const requestedAssetCheck = selectAssetsForRequest(
+          [requestedSourceAsset as AssetPolicyRecord],
+          {
+            minimumWidth: 600,
+            minimumHeight: 600,
+            preferredAspectRatios: ["1:1", "4:5", "9:16"],
+            allowedSourceTypes: [
+              "CUSTOMER_UPLOAD",
+              "WEBSITE",
+              "BRAND_LIBRARY",
+              "PRODUCT",
+              "SCREENSHOT",
+            ],
+            requiredImageCount: 1,
+          },
+        );
+        if (!requestedAssetCheck.assets.length)
+          throw new Error(
+            "That image must be approved and ready to use before it can be used in a post.",
+          );
+        selectedAssets = requestedAssetCheck.assets;
+        sourceAssetId = requestedSourceAsset.id;
+        assetResult = {
+          ...requestedAssetCheck,
+          selectionReasonCodes: ["USER_SELECTED_ASSET"],
+        };
+      }
+      const preserveExistingVisual =
+        !requestedSourceAsset &&
+        (input.mode === "REGENERATE_COPY" ||
+          (input.mode === "EDIT" &&
+            (input.editIntent === "COPY" ||
+              input.editIntent === "DESIGN" ||
+              input.editIntent === "COLOURS")));
+      const previousAsset =
+        preserveExistingVisual && previous?.source_image_asset_id
+          ? (assetData ?? []).find(
+              (asset) => asset.id === previous.source_image_asset_id,
+            )
+          : null;
+      if (
+        previousAsset &&
+        previousAsset.approval_status === "APPROVED" &&
+        previousAsset.eligibility_status === "READY_TO_USE" &&
+        !previousAsset.do_not_use &&
+        previousAsset.storage_path
+      ) {
+        selectedAssets = [previousAsset as AssetPolicyRecord];
+        sourceAssetId = previousAsset.id;
+        assetResult = {
+          ...assetResult,
+          assets: selectedAssets,
+          fallback: "NONE",
+          selectionReasonCodes: ["PRESERVED_FROM_PREVIOUS_VERSION"],
+        };
+      }
       const templates = qualifiedDefinitions(
         internalTemplateDefinitions,
         qualifyTemplateDefinitions(internalTemplateDefinitions),
       );
-      const selectedTemplate = selectTemplate(templates, {
-        category: templateCategoryForObjective(project.objective),
-        assetCount: selectedAssets.length,
-        tone: "EDITORIAL",
-        format: project.output_format,
-        platform: "INSTAGRAM",
-      }).template;
+      const previousTemplateId = templateIdFromRecipe(
+        previous?.generation_metadata,
+      );
+      const requestedTemplateId =
+        input.mode === "EDIT" && input.editIntent === "DESIGN"
+          ? input.requestedTemplateId
+          : preserveExistingVisual
+            ? previousTemplateId
+            : null;
+      const requestedTemplate = requestedTemplateId
+        ? templates.find(
+            (template) =>
+              template.id === requestedTemplateId &&
+              supportsFormat(template, project.output_format, "INSTAGRAM") &&
+              supportsTemplateAssetCount(template, selectedAssets.length),
+          )
+        : null;
+      const selectedTemplate =
+        requestedTemplate ??
+        selectTemplate(templates, {
+          category: templateCategoryForObjective(project.objective),
+          assetCount: selectedAssets.length,
+          tone: "EDITORIAL",
+          format: project.output_format,
+          platform: "INSTAGRAM",
+          recentTemplateIds:
+            input.mode === "EDIT" &&
+            input.editIntent === "DESIGN" &&
+            previousTemplateId
+              ? [previousTemplateId]
+              : undefined,
+          selectionSeed: project.id,
+        }).template;
       if (!selectedTemplate)
-        throw new Error("No qualified template supports this approved asset and output format.");
+        throw new Error(
+          "No qualified template supports this approved asset and output format.",
+        );
+      renderRecipeContext = {
+        assetSelection: {
+          selectedAssetId: sourceAssetId,
+          fallback: assetResult.fallback,
+          exclusionReasonCodes: assetResult.reasonCodes,
+          selectionReasonCodes: assetResult.selectionReasonCodes,
+          relevanceTags,
+          requestedPostType: templateCategoryForObjective(project.objective),
+        },
+        template: {
+          id: selectedTemplate.id,
+          version: selectedTemplate.version,
+        },
+      };
       const fittedCopy = await fitCopyToTemplate({
         template: selectedTemplate,
         copy: {
@@ -257,16 +453,27 @@ export async function runCreativeGeneration(input: {
           cta: brief.callToAction,
         },
         rewrite: async (request) => ({
-          headline: boundedCopy(brief.headline, request.constraints.headline.maxCharacters),
+          headline: boundedCopy(
+            brief.headline,
+            request.constraints.headline.maxCharacters,
+          ),
           supportingText: brief.supportingCopy
-            ? boundedCopy(brief.supportingCopy, request.constraints.supportingText.maxCharacters)
+            ? boundedCopy(
+                brief.supportingCopy,
+                request.constraints.supportingText.maxCharacters,
+              )
             : undefined,
-          cta: boundedCopy(brief.callToAction, request.constraints.cta.maxCharacters),
+          cta: boundedCopy(
+            brief.callToAction,
+            request.constraints.cta.maxCharacters,
+          ),
           factReferences: [],
         }),
       });
       if (!fittedCopy.success)
-        throw new Error("The generated copy could not be fitted to the selected template.");
+        throw new Error(
+          "The generated copy could not be fitted to the selected template.",
+        );
       let logo: Buffer | undefined;
       if (brand.logo_asset_id) {
         const { data: logoAsset } = await admin
@@ -275,13 +482,16 @@ export async function runCreativeGeneration(input: {
           .eq("id", brand.logo_asset_id)
           .eq("workspace_id", project.workspace_id)
           .maybeSingle();
-        if (logoAsset?.storage_path) logo = await fetchAsset(logoAsset.storage_path);
+        if (logoAsset?.storage_path)
+          logo = await fetchAsset(logoAsset.storage_path);
       }
       const selectedAssetRecord = (assetData ?? []).find(
         (asset) => asset.id === sourceAssetId,
       );
       if (sourceAssetId && !selectedAssetRecord?.storage_path)
-        throw new Error("The selected approved asset is unavailable in private storage.");
+        throw new Error(
+          "The selected approved asset is unavailable in private storage.",
+        );
       const imageBytes = selectedAssetRecord?.storage_path
         ? [await fetchAsset(selectedAssetRecord.storage_path)]
         : undefined;
@@ -333,14 +543,17 @@ export async function runCreativeGeneration(input: {
             result: templateQa,
           });
         } catch (qaPersistError) {
-          console.error("BrandForge could not persist failed template render QA", {
-            projectId: project.id,
-            jobId: job.id,
-            message:
-              qaPersistError instanceof Error
-                ? qaPersistError.message
-                : "Unknown persistence error",
-          });
+          console.error(
+            "BrandForge could not persist failed template render QA",
+            {
+              projectId: project.id,
+              jobId: job.id,
+              message:
+                qaPersistError instanceof Error
+                  ? qaPersistError.message
+                  : "Unknown persistence error",
+            },
+          );
         }
         throw new TemplateRenderQaError(templateQa);
       }
@@ -401,6 +614,14 @@ export async function runCreativeGeneration(input: {
       });
       if (error) throw error;
       sourceImage = generated.bytes;
+      renderRecipeContext = {
+        assetSelection: {
+          selectedAssetId: sourceAssetId,
+          fallback: "NONE",
+          selectionReasonCodes: ["AI_GENERATED_LEGACY"],
+        },
+        template: { id: brief.templateFamily, version: 1 },
+      };
     }
 
     if (!templatePipelineEnabled) {
@@ -416,7 +637,8 @@ export async function runCreativeGeneration(input: {
           .eq("id", brand.logo_asset_id)
           .eq("workspace_id", project.workspace_id)
           .maybeSingle();
-        if (logoAsset?.storage_path) logo = await fetchAsset(logoAsset.storage_path);
+        if (logoAsset?.storage_path)
+          logo = await fetchAsset(logoAsset.storage_path);
       }
       rendered = await new TemplateStaticCreativeRenderer().render({
         brand,
@@ -432,6 +654,50 @@ export async function runCreativeGeneration(input: {
         },
       });
     }
+    const renderRecipe = {
+      schemaVersion: "render-recipe-v1",
+      creativeBrief: brief,
+      copy: {
+        headline: brief.headline,
+        supportingCopy: brief.supportingCopy,
+        callToAction: brief.callToAction,
+        caption: brief.caption,
+        hashtags: brief.hashtags,
+      },
+      brandTokens: {
+        name: brand.name,
+        primaryColour: brand.primary_colour,
+        accentColour: brand.accent_colour,
+        backgroundColour: brand.dark_background_colour,
+        foregroundColour: brand.light_background_colour,
+      },
+      crop: templateRenderMetadata?.focalPosition ?? { position: "center" },
+      renderer: {
+        version:
+          templateRenderMetadata?.rendererVersion ??
+          "legacy-static-renderer-v1",
+        ...(templateRenderMetadata ? { metadata: templateRenderMetadata } : {}),
+      },
+      output: {
+        format: project.output_format,
+        width: rendered.width,
+        height: rendered.height,
+        mimeType: rendered.mimeType,
+      },
+      qa: templateQa
+        ? {
+            passed: templateQa.passed,
+            score: templateQa.score,
+            issues: templateQa.issues,
+          }
+        : null,
+      edit: {
+        mode: input.mode,
+        intent: input.editIntent ?? null,
+        parentVersionId: previous?.id ?? null,
+      },
+      ...renderRecipeContext,
+    };
     const finalAssetId = randomUUID();
     const storage = new SupabaseAssetStorage();
     const finalStored = await storage.upload({
@@ -457,7 +723,10 @@ export async function runCreativeGeneration(input: {
       file_size_bytes: rendered.bytes.byteLength,
       metadata: {
         templateKey: brief.templateFamily,
-        ...(templateRenderMetadata ? { templateRender: templateRenderMetadata } : {}),
+        ...(templateRenderMetadata
+          ? { templateRender: templateRenderMetadata }
+          : {}),
+        renderRecipe,
       },
     });
     if (assetError) throw assetError;
@@ -470,6 +739,7 @@ export async function runCreativeGeneration(input: {
         project_id: project.id,
         version_number: versionNumber,
         change_type: input.mode,
+        parent_version_id: previous?.id ?? null,
         headline: brief.headline,
         supporting_copy: brief.supportingCopy,
         call_to_action: brief.callToAction,
@@ -481,16 +751,23 @@ export async function runCreativeGeneration(input: {
           logoVisible: true,
           textAlignment: "left",
           focalPosition: "center",
+          renderRecipe,
         },
         source_image_asset_id: sourceAssetId,
+        source_asset_ids: sourceAssetId ? [sourceAssetId] : [],
         final_asset_id: finalAssetId,
+        output_asset_ids: [finalAssetId],
+        recipe_key: `${project.id}:${effectiveIdempotencyKey}`,
         generation_provider: imageProvider,
         text_model: getServerEnvironment().OPENAI_TEXT_MODEL,
         image_model: imageModel,
         image_prompt: brief.imagePrompt,
         generation_metadata: {
           idempotencyKey: effectiveIdempotencyKey,
-          ...(templateRenderMetadata ? { templateRender: templateRenderMetadata } : {}),
+          ...(templateRenderMetadata
+            ? { templateRender: templateRenderMetadata }
+            : {}),
+          renderRecipe,
         },
         created_by_user_id: input.userId,
       })

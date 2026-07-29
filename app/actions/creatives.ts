@@ -17,6 +17,10 @@ import {
 } from "@/lib/billing/credits";
 import { creativeModeCreditAction } from "@/lib/billing/credit-costs";
 import { isOpportunityEngineV1Enabled } from "@/lib/config/features";
+import { outputDimensions, type OutputFormat } from "@/lib/domain/types";
+import { getCreativeImageProvider } from "@/lib/brandforge/provider-registry";
+import { generateAiSupportingVisual } from "@/lib/assets/ai-supporting-visual-service";
+import type { AiSupportingVisualRequest } from "@/lib/assets/ai-supporting-visual-policy";
 
 type QueuedGenerationInput = {
   mode:
@@ -27,6 +31,9 @@ type QueuedGenerationInput = {
     | "REGENERATE_ALL"
     | "RESTORE";
   editedBrief?: unknown;
+  editIntent?: "COPY" | "DESIGN" | "COLOURS";
+  requestedTemplateId?: string;
+  requestedSourceAssetId?: string;
   restoreVersionId?: string;
 };
 
@@ -216,8 +223,17 @@ export async function saveCreativeEdit(projectId: string, formData: FormData) {
     .limit(1)
     .single();
   if (error) throw error;
+  const previousBrief = generatedCreativeBriefSchema.parse(
+    previous.creative_brief,
+  );
+  const editIntent =
+    formData.get("editIntent") === "DESIGN" ? "DESIGN" : "COPY";
+  const requestedTemplateId = String(formData.get("templateId") ?? "").trim();
+  const requestedSourceAssetId = String(
+    formData.get("sourceAssetId") ?? "",
+  ).trim();
   const brief = generatedCreativeBriefSchema.parse({
-    ...previous.creative_brief,
+    ...previousBrief,
     headline: formData.get("headline"),
     supportingCopy: formData.get("supportingCopy") || null,
     callToAction: formData.get("callToAction"),
@@ -226,16 +242,110 @@ export async function saveCreativeEdit(projectId: string, formData: FormData) {
       .split(/[\s,]+/)
       .filter(Boolean)
       .map((tag) => (tag.startsWith("#") ? tag : `#${tag}`)),
-    templateFamily: formData.get("templateKey"),
+    templateFamily: previousBrief.templateFamily,
   });
   await enqueueCreativeGeneration({
     projectId,
     workspaceId: project.workspace_id,
     userId: user.id,
     idempotencyKey: `${projectId}:EDIT:${randomUUID()}`,
-    payload: { mode: "EDIT", editedBrief: brief },
+    payload: {
+      mode: "EDIT",
+      editedBrief: brief,
+      editIntent,
+      ...(editIntent === "DESIGN" && requestedTemplateId
+        ? { requestedTemplateId }
+        : {}),
+      ...(editIntent === "DESIGN" && requestedSourceAssetId
+        ? { requestedSourceAssetId }
+        : {}),
+    },
   });
   revalidatePath(`/app/projects/${projectId}`);
+}
+
+export async function rerenderCreativeColours(projectId: string) {
+  const user = await requireUser();
+  const admin = createSupabaseAdminClient();
+  const project = await projectForGeneration(projectId, user.id);
+  const { data: previous, error } = await admin
+    .from("creative_versions")
+    .select("creative_brief")
+    .eq("project_id", projectId)
+    .order("version_number", { ascending: false })
+    .limit(1)
+    .single();
+  if (error) throw error;
+  await enqueueCreativeGeneration({
+    projectId,
+    workspaceId: project.workspace_id,
+    userId: user.id,
+    idempotencyKey: `${projectId}:COLOURS:${randomUUID()}`,
+    payload: {
+      mode: "EDIT",
+      editedBrief: generatedCreativeBriefSchema.parse(previous.creative_brief),
+      editIntent: "COLOURS",
+    },
+  });
+  revalidatePath(`/app/projects/${projectId}`);
+}
+
+export async function generateProjectSupportingVisual(
+  projectId: string,
+  formData: FormData,
+) {
+  const user = await requireUser();
+  const admin = createSupabaseAdminClient();
+  const project = await projectForGeneration(projectId, user.id);
+  const { data: projectDetails, error } = await admin
+    .from("creative_projects")
+    .select("brand_id, output_format")
+    .eq("id", projectId)
+    .eq("workspace_id", project.workspace_id)
+    .single();
+  if (error) throw error;
+  const dimensions =
+    outputDimensions[projectDetails.output_format as OutputFormat];
+  if (!dimensions)
+    throw new Error(
+      "This post format is not supported for a supporting visual.",
+    );
+  const idempotencyKey = `${projectId}:SUPPORTING_VISUAL:${randomUUID()}`;
+  const imageProvider = getCreativeImageProvider();
+  await generateAiSupportingVisual({
+    workspaceId: project.workspace_id,
+    brandId: projectDetails.brand_id,
+    projectId,
+    userId: user.id,
+    idempotencyKey,
+    category: String(
+      formData.get("category") ?? "",
+    ) as AiSupportingVisualRequest["category"],
+    promptIntent: String(formData.get("promptIntent") ?? ""),
+    userConfirmed: formData.get("userConfirmed") === "on",
+    width: dimensions.width,
+    height: dimensions.height,
+    provider: {
+      async generate(input) {
+        const result = await imageProvider.generateImage({
+          prompt: input.prompt,
+          width: input.width,
+          height: input.height,
+          quality: "standard",
+          idempotencyKey: input.idempotencyKey,
+        });
+        return {
+          ...result.data,
+          width: result.data.width ?? input.width,
+          height: result.data.height ?? input.height,
+          provider: result.provider,
+          model: result.model,
+        };
+      },
+    },
+  });
+  revalidatePath(`/app/projects/${projectId}`);
+  redirect(`/app/projects/${projectId}?supportingVisual=queued`);
 }
 
 export async function regenerateCreative(
