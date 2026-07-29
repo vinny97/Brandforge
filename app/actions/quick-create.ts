@@ -1,0 +1,122 @@
+"use server";
+
+import { z } from "zod";
+
+import { requireUser } from "@/lib/auth/require-user";
+import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
+import { AssetSelectionService } from "@/lib/assets/asset-selection-service";
+import { sourceTypeForAsset } from "@/lib/assets/asset-policy";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import type {
+  QuickCreateMediaAsset,
+  QuickCreateMediaSource,
+} from "@/components/quick-create/quick-create-types";
+
+const mediaRequestSchema = z.object({
+  workspaceId: z.string().uuid(),
+  prompt: z.string().max(500).default(""),
+  format: z
+    .enum(["AUTO", "IMAGE", "CAROUSEL", "REEL", "UPLOAD_VIDEO"])
+    .default("AUTO"),
+});
+
+export async function loadQuickCreateMedia(input: {
+  workspaceId: string;
+  prompt?: string;
+  format?: "AUTO" | "IMAGE" | "CAROUSEL" | "REEL" | "UPLOAD_VIDEO";
+}) {
+  const parsed = mediaRequestSchema.parse(input);
+  const user = await requireUser();
+  const membership = await getCurrentWorkspace(user.id);
+  if (!membership || membership.workspace_id !== parsed.workspaceId)
+    throw new Error("This workspace is no longer available.");
+
+  const database = createSupabaseAdminClient();
+  const { data: brand, error: brandError } = await database
+    .from("brands")
+    .select("id")
+    .eq("workspace_id", parsed.workspaceId)
+    .in("onboarding_status", ["REVIEW_REQUIRED", "COMPLETE"])
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (brandError) throw brandError;
+  if (!brand) return { assets: [], recommendedAssetIds: [] };
+
+  const service = new AssetSelectionService();
+  const requestedFormat =
+    parsed.format === "AUTO" ? "INSTAGRAM_PORTRAIT" : parsed.format;
+  const [recommended, library] = await Promise.all([
+    service.select({
+      workspaceId: parsed.workspaceId,
+      brandId: brand.id,
+      requestedFormat,
+      requiredImageCount: 8,
+      preferredAspectRatios: ["1:1", "4:5", "9:16"],
+      relevanceTags: parsed.prompt ? [parsed.prompt] : undefined,
+      requireRelevantAsset: false,
+    }),
+    service.select({
+      workspaceId: parsed.workspaceId,
+      brandId: brand.id,
+      requestedFormat,
+      requiredImageCount: 50,
+      preferredAspectRatios: [],
+    }),
+  ]);
+  const ids = library.assets.map((asset) => asset.id);
+  if (!ids.length) return { assets: [], recommendedAssetIds: [] };
+
+  const { data: rows, error } = await database
+    .from("assets")
+    .select(
+      "id,source,type,subject_tags,width,height,is_preferred,storage_bucket,storage_path",
+    )
+    .eq("workspace_id", parsed.workspaceId)
+    .eq("brand_id", brand.id)
+    .in("id", ids);
+  if (error) throw error;
+  const rowById = new Map((rows ?? []).map((row) => [row.id, row]));
+  const assets = (
+    await Promise.all(
+      ids.map(async (id): Promise<QuickCreateMediaAsset | null> => {
+        const row = rowById.get(id);
+        if (
+          !row?.storage_bucket ||
+          !row.storage_path ||
+          !row.width ||
+          !row.height
+        )
+          return null;
+        const { data } = await database.storage
+          .from(row.storage_bucket)
+          .createSignedUrl(row.storage_path, 900);
+        if (!data?.signedUrl) return null;
+        const policySource = sourceTypeForAsset({
+          source: row.source,
+          type: row.type,
+        }) as QuickCreateMediaSource;
+        return {
+          id: row.id,
+          label:
+            row.subject_tags?.[0] ??
+            (policySource === "CUSTOMER_UPLOAD"
+              ? "Uploaded image"
+              : policySource === "WEBSITE"
+                ? "Website image"
+                : "Brand image"),
+          url: data.signedUrl,
+          source: policySource,
+          width: row.width,
+          height: row.height,
+          isPreferred: row.is_preferred,
+        };
+      }),
+    )
+  ).filter((asset): asset is QuickCreateMediaAsset => Boolean(asset));
+
+  return {
+    assets,
+    recommendedAssetIds: recommended.assets.map((asset) => asset.id),
+  };
+}

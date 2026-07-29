@@ -19,7 +19,12 @@ const serverEnvironmentSchema = z.object({
   RUNWAYML_API_SECRET: z.string().min(20).optional(),
   RUNWAY_VIDEO_MODEL: z.literal("gen4_turbo").default("gen4_turbo"),
   RUNWAY_PREMIUM_VIDEO_MODEL: z.literal("gen4.5").default("gen4.5"),
-  RUNWAY_VIDEO_DURATION_SECONDS: z.coerce.number().int().min(2).max(10).default(5),
+  RUNWAY_VIDEO_DURATION_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(2)
+    .max(10)
+    .default(5),
   RUNWAY_VIDEO_RATIO: z.literal("720:1280").default("720:1280"),
   RUNWAY_MAX_CLIPS_PER_REEL: z.coerce.number().int().min(1).max(2).default(2),
   RUNWAY_JOB_CONCURRENCY: z.coerce.number().int().min(1).max(2).default(1),
@@ -135,12 +140,10 @@ const serverEnvironmentSchema = z.object({
   FEATURE_OPPORTUNITY_ENGINE_V1: z.enum(["true", "false"]).default("false"),
   FEATURE_UNIFIED_CAMPAIGNS_DOMAIN: z.enum(["true", "false"]).default("false"),
   FEATURE_RIVERFLOW_PROVIDER: z.enum(["true", "false"]).default("false"),
-  FEATURE_RIVERFLOW_ADMIN_TESTING: z
-    .enum(["true", "false"])
-    .default("false"),
-  FEATURE_RIVERFLOW_V25_OPTIONS: z
-    .enum(["true", "false"])
-    .default("false"),
+  FEATURE_RIVERFLOW_ADMIN_TESTING: z.enum(["true", "false"]).default("false"),
+  FEATURE_RIVERFLOW_V25_OPTIONS: z.enum(["true", "false"]).default("false"),
+  FEATURE_QUICK_CREATE_MODAL: z.enum(["true", "false"]).default("false"),
+  FEATURE_QUICK_CREATE_INLINE_MEDIA: z.enum(["true", "false"]).default("false"),
   INTERNAL_ADMIN_EMAILS: z.string().default(""),
   ENCRYPTION_KEY: z.string().min(32).optional(),
 });

@@ -1,0 +1,88 @@
+export const quickCreateSources = [
+  "HEADER",
+  "HOME",
+  "CALENDAR",
+  "POSTS",
+  "IDEAS",
+  "CAMPAIGN",
+  "OPPORTUNITY",
+] as const;
+
+export type QuickCreateSource = (typeof quickCreateSources)[number];
+
+export const quickCreateStates = [
+  "CLOSED",
+  "DESCRIBE",
+  "PLANNING",
+  "PLAN_READY",
+  "GENERATING",
+  "RESULT_READY",
+  "ERROR",
+  "CONFIRM_CLOSE",
+] as const;
+
+export type QuickCreateState = (typeof quickCreateStates)[number];
+
+export const quickCreateFormats = [
+  "AUTO",
+  "IMAGE",
+  "CAROUSEL",
+  "REEL",
+  "UPLOAD_VIDEO",
+] as const;
+
+export type QuickCreateFormat = (typeof quickCreateFormats)[number];
+
+export type QuickCreateLaunchContext = {
+  workspaceId: string;
+  source: QuickCreateSource;
+  initialPrompt?: string;
+  platform?: string;
+  campaignId?: string;
+  campaignItemId?: string;
+  ideaId?: string;
+  opportunityId?: string;
+  suggestedDate?: string;
+  selectedAssetIds?: string[];
+  productOrServiceId?: string;
+};
+
+export type QuickCreateMediaSource =
+  | "CUSTOMER_UPLOAD"
+  | "WEBSITE"
+  | "BRAND_LIBRARY"
+  | "PRODUCT"
+  | "SCREENSHOT";
+
+export type QuickCreateMediaAsset = {
+  id: string;
+  label: string;
+  url: string;
+  source: QuickCreateMediaSource;
+  width: number;
+  height: number;
+  isPreferred: boolean;
+};
+
+export type QuickCreateSession = {
+  id: string;
+  workspaceId: string;
+  source: QuickCreateSource;
+  state: QuickCreateState;
+  prompt: string;
+  platform: string;
+  format: QuickCreateFormat;
+  campaignId?: string;
+  campaignItemId?: string;
+  ideaId?: string;
+  opportunityId?: string;
+  suggestedDate?: string;
+  productOrServiceId?: string;
+  selectedAssetIds: string[];
+  assets: QuickCreateMediaAsset[];
+  recommendedAssetIds: string[];
+  mediaStatus: "IDLE" | "LOADING" | "READY" | "ERROR";
+  mediaError?: string;
+  mediaTrayOpen: boolean;
+  dirty: boolean;
+};

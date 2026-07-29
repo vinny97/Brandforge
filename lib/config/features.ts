@@ -38,3 +38,16 @@ export function isInternalTestWorkspacesEnabled() {
 export function isCreativeTestComparisonEnabled() {
   return process.env.FEATURE_CREATIVE_TEST_COMPARISON === "true";
 }
+
+/** Enables the global Quick Create shell while preserving the legacy route. */
+export function isQuickCreateModalEnabled() {
+  return process.env.FEATURE_QUICK_CREATE_MODAL === "true";
+}
+
+/** Enables approved-media browsing and upload inside Quick Create. */
+export function isQuickCreateInlineMediaEnabled() {
+  return (
+    isQuickCreateModalEnabled() &&
+    process.env.FEATURE_QUICK_CREATE_INLINE_MEDIA === "true"
+  );
+}

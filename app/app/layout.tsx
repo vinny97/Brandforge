@@ -18,6 +18,10 @@ import {
   isInternalTestAdmin,
 } from "@/lib/internal-testing/access";
 import { getSimulatedCreditBalance } from "@/lib/internal-testing/billing";
+import {
+  isQuickCreateInlineMediaEnabled,
+  isQuickCreateModalEnabled,
+} from "@/lib/config/features";
 
 export default async function AuthenticatedLayout({
   children,
@@ -131,6 +135,8 @@ export default async function AuthenticatedLayout({
           };
         })}
       isCurrentWorkspaceInternalTest={Boolean(currentTestWorkspace)}
+      quickCreateEnabled={isQuickCreateModalEnabled()}
+      quickCreateInlineMediaEnabled={isQuickCreateInlineMediaEnabled()}
     >
       {children}
     </AppShell>
