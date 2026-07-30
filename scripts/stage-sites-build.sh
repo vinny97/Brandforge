@@ -12,6 +12,7 @@ rsync -a --delete --delete-excluded \
   .open-next/ dist/server/
 cp .open-next/worker.js dist/server/index.js
 rsync -a --delete .open-next/assets/ dist/assets/
+node scripts/patch-sites-handler.mjs
 
 if find dist -type l -print -quit | grep -q .; then
   echo "Sites staging must not contain symbolic links." >&2
