@@ -10,7 +10,7 @@ const source = await readFile(handlerPath, "utf8");
 if (!source.includes(marker)) {
   const requireShim = [
     'import { createRequire as __brandforgeCreateRequire } from "node:module";',
-    "const __brandforgeRequire = __brandforgeCreateRequire(import.meta.url);",
+    'const __brandforgeRequire = __brandforgeCreateRequire("/worker/index.js");',
     "globalThis.require ??= __brandforgeRequire;",
     "",
   ].join("\n");
