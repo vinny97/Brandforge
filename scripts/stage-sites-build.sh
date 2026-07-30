@@ -7,6 +7,7 @@ mkdir -p dist/server dist/assets
 # Worker would push the server above Cloudflare's uncompressed size limit.
 rsync -a --delete --delete-excluded \
   --exclude 'assets/' \
+  --exclude 'server-functions/default/node_modules/' \
   --exclude 'sharp-*' \
   .open-next/ dist/server/
 cp .open-next/worker.js dist/server/index.js
