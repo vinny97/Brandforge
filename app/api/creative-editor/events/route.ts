@@ -24,14 +24,44 @@ export async function POST(request: Request) {
     "EDITOR",
   ]);
   if (parsed.data.projectId) {
-    const { data, error } = await createSupabaseAdminClient()
+    const database = createSupabaseAdminClient();
+    const { data: project, error } = await database
       .from("creative_projects")
-      .select("id")
+      .select("id,brand_id")
       .eq("id", parsed.data.projectId)
       .eq("workspace_id", parsed.data.workspaceId)
       .maybeSingle();
     if (error) throw error;
-    if (!data)
+    if (
+      !project ||
+      (parsed.data.brandId && project.brand_id !== parsed.data.brandId)
+    )
+      return NextResponse.json(
+        { error: "EDITOR_NOT_AUTHORIZED" },
+        { status: 404 },
+      );
+    const [documentResult, versionResult] = await Promise.all([
+      parsed.data.documentId
+        ? database
+            .from("editable_creative_documents")
+            .select("id")
+            .eq("id", parsed.data.documentId)
+            .eq("workspace_id", parsed.data.workspaceId)
+            .eq("project_id", parsed.data.projectId)
+            .maybeSingle()
+        : Promise.resolve({ data: { id: "not-requested" }, error: null }),
+      parsed.data.creativeVersionId
+        ? database
+            .from("creative_versions")
+            .select("id")
+            .eq("id", parsed.data.creativeVersionId)
+            .eq("project_id", parsed.data.projectId)
+            .maybeSingle()
+        : Promise.resolve({ data: { id: "not-requested" }, error: null }),
+    ]);
+    if (documentResult.error) throw documentResult.error;
+    if (versionResult.error) throw versionResult.error;
+    if (!documentResult.data || !versionResult.data)
       return NextResponse.json(
         { error: "EDITOR_NOT_AUTHORIZED" },
         { status: 404 },

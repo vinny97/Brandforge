@@ -54,7 +54,17 @@ export const creativeEditorEventSchema = z
     creativeVersionId: z.string().uuid().optional(),
     metadata: metadataSchema.default({}),
   })
-  .strict();
+  .strict()
+  .superRefine((event, context) => {
+    if (
+      (event.documentId || event.creativeVersionId || event.brandId) &&
+      !event.projectId
+    )
+      context.addIssue({
+        code: "custom",
+        message: "Project identity is required for related editor records.",
+      });
+  });
 
 export async function recordCreativeEditorEvent(
   input: z.input<typeof creativeEditorEventSchema>,

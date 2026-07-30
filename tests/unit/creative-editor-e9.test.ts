@@ -26,6 +26,14 @@ describe("E9 editor testing and rollout controls", () => {
         metadata: { prompt: "private instruction" },
       }).success,
     ).toBe(false);
+    expect(
+      creativeEditorEventSchema.safeParse({
+        eventType: "creative_editor_opened",
+        workspaceId: "90000000-0000-4000-8000-000000000001",
+        documentId: "90000000-0000-4000-8000-000000000002",
+        metadata: {},
+      }).success,
+    ).toBe(false);
   });
 
   it("creates durable internal test runs and explicit qualification states", () => {
@@ -40,6 +48,14 @@ describe("E9 editor testing and rollout controls", () => {
     expect(migration).toContain("NOT_STARTED");
     expect(migration).toContain("creative_editor_test_runs");
     expect(migration).toContain("creative_editor_events");
+    const hardening = readFileSync(
+      path.join(
+        process.cwd(),
+        "supabase/migrations/202607300018_creative_editor_tenant_hardening.sql",
+      ),
+      "utf8",
+    );
+    expect(hardening).toContain("creative_editor_test_run_version_mismatch");
   });
 
   it("keeps testing and qualification restricted to internal workspaces", () => {
