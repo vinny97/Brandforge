@@ -245,3 +245,145 @@ export async function updateInternalAttemptReview(
     `/app/testing/${session.internal_test_workspace_id}/riverflow`,
   );
 }
+
+export async function startCreativeEditorTestRun(
+  internalTestWorkspaceId: string,
+  formData: FormData,
+) {
+  const user = await requireUser();
+  const testWorkspace = await requireInternalTestWorkspaceAccess(
+    user.id,
+    internalTestWorkspaceId,
+    { write: true },
+  );
+  if (testWorkspace.status !== "ACTIVE")
+    throw new Error("INTERNAL_TEST_WORKSPACE_ARCHIVED");
+  const projectId = String(formData.get("projectId") ?? "");
+  const database = createSupabaseAdminClient();
+  const { data: project, error } = await database
+    .from("creative_projects")
+    .select("id,current_version_id,creative_type,output_format")
+    .eq("id", projectId)
+    .eq("workspace_id", testWorkspace.workspace_id)
+    .maybeSingle();
+  if (error) throw error;
+  if (!project) throw new Error("EDITOR_TEST_PROJECT_NOT_FOUND");
+  const { data: version, error: versionError } = project.current_version_id
+    ? await database
+        .from("creative_versions")
+        .select("id,generation_metadata")
+        .eq("id", project.current_version_id)
+        .eq("project_id", project.id)
+        .maybeSingle()
+    : { data: null, error: null };
+  if (versionError) throw versionError;
+  const metadata = version?.generation_metadata as {
+    renderRecipe?: { template?: { id?: string } };
+  } | null;
+  const { data: run, error: runError } = await database
+    .from("creative_editor_test_runs")
+    .insert({
+      internal_test_workspace_id: internalTestWorkspaceId,
+      workspace_id: testWorkspace.workspace_id,
+      brand_id: testWorkspace.brand_id,
+      project_id: project.id,
+      creative_version_id: version?.id ?? null,
+      template_id: metadata?.renderRecipe?.template?.id ?? null,
+      output_format: project.output_format,
+      creative_type: project.creative_type,
+      diagnostics: { launch: "ADMIN_TESTING_CENTRE" },
+      created_by: user.id,
+    })
+    .select("id")
+    .single();
+  if (runError) throw runError;
+  redirect(
+    `/app/projects/${project.id}/editor?${new URLSearchParams({
+      source: "PROJECT",
+      ...(version?.id ? { version: version.id } : {}),
+      returnTo: `/app/testing/${internalTestWorkspaceId}/editor?run=${run.id}`,
+    }).toString()}`,
+  );
+}
+
+export async function completeCreativeEditorTestRun(
+  internalTestWorkspaceId: string,
+  runId: string,
+  formData: FormData,
+) {
+  const user = await requireUser();
+  await requireInternalTestWorkspaceAccess(user.id, internalTestWorkspaceId, {
+    write: true,
+  });
+  const outcome = String(formData.get("outcome") ?? "");
+  if (
+    !(["PREFERRED", "USABLE", "NEEDS_WORK", "UNUSABLE"] as string[]).includes(
+      outcome,
+    )
+  )
+    throw new Error("EDITOR_TEST_OUTCOME_INVALID");
+  const { error } = await createSupabaseAdminClient()
+    .from("creative_editor_test_runs")
+    .update({
+      status: "COMPLETE",
+      outcome,
+      notes:
+        String(formData.get("notes") ?? "")
+          .trim()
+          .slice(0, 2_000) || null,
+      completed_at: new Date().toISOString(),
+    })
+    .eq("id", runId)
+    .eq("internal_test_workspace_id", internalTestWorkspaceId);
+  if (error) throw error;
+  revalidatePath(`/app/testing/${internalTestWorkspaceId}/editor`);
+}
+
+export async function updateCreativeEditorTemplateQualification(
+  testWorkspaceId: string,
+  formData: FormData,
+) {
+  const user = await requireUser();
+  await requireInternalTestWorkspaceAccess(user.id, testWorkspaceId, {
+    write: true,
+  });
+  const templateId = String(formData.get("templateId") ?? "").trim();
+  const templateVersion = Number(formData.get("templateVersion"));
+  const status = String(formData.get("status") ?? "");
+  const formats = formData
+    .getAll("formats")
+    .map((value) => String(value))
+    .filter((value) =>
+      ["INSTAGRAM_SQUARE", "INSTAGRAM_PORTRAIT", "STORY"].includes(value),
+    );
+  if (
+    !/^[a-z0-9_-]{2,120}$/.test(templateId) ||
+    !Number.isInteger(templateVersion)
+  )
+    throw new Error("EDITOR_QUALIFICATION_INVALID_TEMPLATE");
+  if (
+    !(
+      ["NOT_STARTED", "IN_PROGRESS", "QUALIFIED", "REJECTED"] as string[]
+    ).includes(status)
+  )
+    throw new Error("EDITOR_QUALIFICATION_INVALID_STATUS");
+  if (status === "QUALIFIED" && !formats.length)
+    throw new Error("EDITOR_QUALIFICATION_FORMAT_REQUIRED");
+  const { error } = await createSupabaseAdminClient()
+    .from("creative_editor_template_qualifications")
+    .upsert({
+      template_id: templateId,
+      template_version: templateVersion,
+      status,
+      document_schema_version: 1,
+      qualified_formats: formats,
+      notes:
+        String(formData.get("notes") ?? "")
+          .trim()
+          .slice(0, 1_000) || null,
+      qualified_by: status === "QUALIFIED" ? user.id : null,
+      qualified_at: status === "QUALIFIED" ? new Date().toISOString() : null,
+    });
+  if (error) throw error;
+  revalidatePath(`/app/testing/${testWorkspaceId}/editor`);
+}

@@ -142,6 +142,36 @@ export function CreativeEditorShell({
     versionNumber: number;
     previewUrl: string | null;
   } | null>(null);
+  const trackEditorEvent = useCallback(
+    (
+      eventType:
+        | "creative_editor_opened"
+        | "creative_editor_closed"
+        | "creative_layer_selected"
+        | "creative_save_started"
+        | "creative_version_saved"
+        | "creative_render_failed"
+        | "creative_version_selected_for_post",
+      metadata: Record<string, string | number> = {},
+    ) => {
+      void fetch("/api/creative-editor/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventType,
+          workspaceId: payload.workspaceId,
+          projectId: payload.project.id,
+          documentId: documentRef.current.id,
+          creativeVersionId: payload.project.versionId,
+          metadata: {
+            templateId: documentRef.current.template.id,
+            ...metadata,
+          },
+        }),
+      }).catch(() => undefined);
+    },
+    [payload.project.id, payload.project.versionId, payload.workspaceId],
+  );
   const directManipulation =
     eligibility.capabilities.moveLayers ||
     eligibility.capabilities.editText ||
@@ -153,6 +183,16 @@ export function CreativeEditorShell({
       null,
     [workingDocument.layers, selectedLayerId],
   );
+  useEffect(() => {
+    trackEditorEvent("creative_editor_opened");
+    return () => trackEditorEvent("creative_editor_closed");
+  }, [trackEditorEvent]);
+  useEffect(() => {
+    if (selectedLayer)
+      trackEditorEvent("creative_layer_selected", {
+        layerRole: selectedLayer.semanticRole,
+      });
+  }, [selectedLayer, trackEditorEvent]);
   const selectLayer = useCallback((layerId: string) => {
     setSelectedLayerId(layerId);
     canvasRef.current?.selectLayer(layerId);
@@ -883,6 +923,7 @@ export function CreativeEditorShell({
       return;
     setSaveBusy(true);
     setError(null);
+    trackEditorEvent("creative_save_started");
     try {
       const response = await fetch("/api/creative-editor/save", {
         method: "POST",
@@ -926,6 +967,7 @@ export function CreativeEditorShell({
         versionNumber: result.versionNumber,
         previewUrl: result.previewUrl ?? null,
       });
+      trackEditorEvent("creative_version_saved", { qaStatus: "PASSED" });
       setVersionHistory((current) => [
         {
           id: result.creativeVersionId!,
@@ -941,6 +983,9 @@ export function CreativeEditorShell({
         ...current.filter((version) => version.id !== result.creativeVersionId),
       ]);
     } catch (saveError) {
+      trackEditorEvent("creative_render_failed", {
+        failureCode: saveError instanceof Error ? saveError.name : "UNKNOWN",
+      });
       setError(
         saveError instanceof Error
           ? saveError.message
@@ -986,6 +1031,8 @@ export function CreativeEditorShell({
       setSavedVersion((current) =>
         current?.id === versionId ? null : current,
       );
+      if (launchContext?.postId)
+        trackEditorEvent("creative_version_selected_for_post");
     } catch (versionError) {
       setError(
         versionError instanceof Error
