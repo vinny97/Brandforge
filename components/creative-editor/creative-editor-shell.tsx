@@ -50,6 +50,7 @@ import { EditorSidebar } from "./editor-sidebar";
 import { EditorToolbar } from "./editor-toolbar";
 import { EditorVersionHistory } from "./editor-version-history";
 import { LayerPanel } from "./layer-panel";
+import { LocalizedMaskEditor } from "./localized-mask-editor";
 import { MobileEditorTabs, type MobileEditorTab } from "./mobile-editor-tabs";
 
 function operationId() {
@@ -1105,6 +1106,37 @@ export function CreativeEditorShell({
     }
   }
 
+  async function estimateLocalizedEdit(input: {
+    instruction: string;
+    mask: File;
+  }) {
+    if (!selectedLayer || selectedLayer.type !== "IMAGE") return;
+    const form = new FormData();
+    form.set("projectId", payload.project.id);
+    form.set("documentId", documentRef.current.id);
+    form.set("expectedRevision", String(revisionRef.current));
+    form.set("layerId", selectedLayer.id);
+    form.set("sourceAssetId", selectedLayer.image.assetId);
+    form.set("instruction", input.instruction);
+    form.set("modelAlias", "localized-openai-gpt-image-1");
+    form.set("highFidelity", "true");
+    form.set("mask", input.mask);
+    const response = await fetch(
+      "/api/creative-editor/localized-edit/estimate",
+      {
+        method: "POST",
+        body: form,
+      },
+    );
+    const result = (await response.json()) as { message?: string };
+    if (!response.ok)
+      throw new Error(result.message ?? "The selected edit area is not valid.");
+    setError(
+      result.message ??
+        "Localized image editing is currently in benchmark validation.",
+    );
+  }
+
   const editorInfoPanel = (
     <div className="space-y-4">
       <EditorSidebar
@@ -1130,6 +1162,15 @@ export function CreativeEditorShell({
         onResetDesign={resetDesign}
         onAssetUploaded={addUploadedAsset}
       />
+      {payload.localizedImageEditEnabled &&
+      selectedLayer?.type === "IMAGE" &&
+      assetPreviews[selectedLayer.image.assetId] ? (
+        <LocalizedMaskEditor
+          source={assetPreviews[selectedLayer.image.assetId]!}
+          enabled={saveState === "SAVED" && pendingBatches.length === 0}
+          onSubmit={estimateLocalizedEdit}
+        />
+      ) : null}
       {payload.versionHistoryEnabled ? (
         <EditorVersionHistory
           versions={versionHistory}

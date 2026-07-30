@@ -15,6 +15,7 @@ export const CREDIT_COSTS = {
   AI_VIDEO_STANDARD_REEL: 20,
   AI_VIDEO_BETTER_CLIP: 20,
   AI_VIDEO_BETTER_REEL: 35,
+  LOCALIZED_IMAGE_EDIT: 2,
 } as const;
 
 export type CreditAction = keyof typeof CREDIT_COSTS;

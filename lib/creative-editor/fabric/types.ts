@@ -156,6 +156,7 @@ export type ReadonlyCreativeEditorPayload = {
   saveEnabled: boolean;
   versionHistoryEnabled: boolean;
   aiChatEnabled: boolean;
+  localizedImageEditEnabled: boolean;
   project: {
     id: string;
     title: string;

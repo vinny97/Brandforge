@@ -5,6 +5,7 @@ import {
   isCreativeEditorAutosaveEnabled,
   isCreativeEditorAiChatEnabled,
   isCreativeEditorDirectManipulationEnabled,
+  isCreativeEditorLocalizedImageEditEnabled,
   isCreativeEditorSaveEnabled,
   isCreativeEditorVersionHistoryEnabled,
 } from "@/lib/config/features";
@@ -160,6 +161,8 @@ export async function loadCreativeEditor(input: {
   const saveEnabled = autosave && isCreativeEditorSaveEnabled();
   const versionHistoryEnabled = isCreativeEditorVersionHistoryEnabled();
   const aiChatEnabled = directManipulation && isCreativeEditorAiChatEnabled();
+  const localizedImageEditEnabled =
+    directManipulation && isCreativeEditorLocalizedImageEditEnabled();
   const document = autosave
     ? await loadOrCreateWorkingDocument({
         savedDocument,
@@ -384,6 +387,7 @@ export async function loadCreativeEditor(input: {
       saveEnabled,
       versionHistoryEnabled,
       aiChatEnabled,
+      localizedImageEditEnabled,
       project: {
         id: project.id,
         title: project.title,
