@@ -28,7 +28,7 @@ import { FormField } from "@/components/ui/form-field";
 import { WebsiteAnalysisProgress } from "@/components/onboarding/website-analysis-progress";
 import { FastScanProgress } from "@/components/onboarding/fast-scan-progress";
 import { CoreBusinessReview } from "@/components/onboarding/core-business-review";
-import { isFastDeepBusinessScanEnabled, isOnboardingVisualScanEnabled, isPostRegistrationOnboardingEnabled } from "@/lib/config/features";
+import { isFastDeepBusinessScanEnabled, isFirecrawlBusinessScanEnabled, isOnboardingVisualScanEnabled, isPostRegistrationOnboardingEnabled } from "@/lib/config/features";
 import { OnboardingSubmitButton } from "@/components/onboarding/onboarding-submit-button";
 import {
   StarterContentProgress,
@@ -332,7 +332,7 @@ export default async function OnboardingPage({
         />
       )}
 
-      {step === "scan" && brand && params.runId && isPostRegistrationOnboardingEnabled() && isFastDeepBusinessScanEnabled() && isOnboardingVisualScanEnabled() && (
+      {step === "scan" && brand && params.runId && isPostRegistrationOnboardingEnabled() && (isFirecrawlBusinessScanEnabled() || (isFastDeepBusinessScanEnabled() && isOnboardingVisualScanEnabled())) && (
         <FastScanProgress runId={params.runId} brandId={String(brand.id)} />
       )}
 

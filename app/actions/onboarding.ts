@@ -9,8 +9,11 @@ import {
   requireWorkspaceAccess,
   setCurrentWorkspace,
 } from "@/lib/auth/workspace-access";
-import { isPostRegistrationOnboardingEnabled } from "@/lib/config/features";
-import { isFastDeepBusinessScanEnabled } from "@/lib/config/features";
+import {
+  isFastDeepBusinessScanEnabled,
+  isFirecrawlBusinessScanEnabled,
+  isPostRegistrationOnboardingEnabled,
+} from "@/lib/config/features";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { brandProfileInputSchema } from "@/lib/domain/schemas";
@@ -221,6 +224,17 @@ export async function createWorkspaceAndBrand(formData: FormData) {
     }
   }
   await setCurrentWorkspace(workspace.id);
+  if (onboardingEnabled && websiteUrl && isFirecrawlBusinessScanEnabled()) {
+    const scan = await new BusinessResearchService(admin).startFastScan({
+      workspaceId: workspace.id,
+      brandId: brand.id,
+      userId: user.id,
+      requestedUrl: websiteUrl,
+    });
+    redirect(
+      `/app/onboarding?brandId=${brand.id}&step=scan&runId=${scan.runId}${returnTo !== "/app" ? `&returnTo=${encodeURIComponent(returnTo)}` : ""}`,
+    );
+  }
   const nextPath = `/app/onboarding?brandId=${brand.id}&step=${websiteUrl ? "analyse" : "review"}${returnTo !== "/app" ? `&returnTo=${encodeURIComponent(returnTo)}` : ""}`;
   redirect(nextPath);
 }
@@ -770,7 +784,7 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     })
     .eq("workspace_id", brand.workspace_id);
   if (onboardingError) throw onboardingError;
-  if (websiteUrl && isFastDeepBusinessScanEnabled()) {
+  if (websiteUrl && (isFastDeepBusinessScanEnabled() || isFirecrawlBusinessScanEnabled())) {
     try {
       await new BusinessResearchService(admin).startDeepScan({
         workspaceId: brand.workspace_id,

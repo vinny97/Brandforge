@@ -3,7 +3,6 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normaliseWebsiteUrl } from "@/lib/brandforge/url-safety";
-import { getInternalTestWorkspaceForWorkspace } from "@/lib/internal-testing/access";
 import { getBusinessResearchProvider } from "./provider-registry";
 import { storeBusinessResearchAssets } from "./private-assets";
 import {
@@ -76,8 +75,6 @@ export class BusinessResearchService {
     if (existing.error) throw existing.error;
     if (existing.data) return { runId: existing.data.id, status: existing.data.status, reused: true };
     const provider = getBusinessResearchProvider(input.providerOverride);
-    if (provider.name === "FIRECRAWL" && !(await getInternalTestWorkspaceForWorkspace(input.workspaceId)))
-      throw new Error("Firecrawl FAST_SCAN is limited to internal test workspaces during O3.");
     const { data: run, error: runError } = await this.database
       .from("business_research_runs")
       .insert({
@@ -193,8 +190,6 @@ export class BusinessResearchService {
     if (existing.error) throw existing.error;
     if (existing.data) return { runId: existing.data.id, reused: true };
     const provider = getBusinessResearchProvider();
-    if (provider.name === "FIRECRAWL" && !(await getInternalTestWorkspaceForWorkspace(input.workspaceId)))
-      throw new Error("Firecrawl DEEP_SCAN is limited to internal test workspaces during O8.");
     const { data: run, error } = await this.database.from("business_research_runs").insert({
       workspace_id: input.workspaceId,
       brand_id: input.brandId,
