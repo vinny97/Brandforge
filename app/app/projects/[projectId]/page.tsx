@@ -19,6 +19,7 @@ import { BrandMotionPreview } from "@/components/remotion/brand-motion-preview";
 import { GenerationRefresh } from "@/components/brandforge/generation-refresh";
 import { relationOne } from "@/lib/supabase/relations";
 import { ProjectInspector } from "@/components/projects/project-inspector";
+import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
 
 function templateIdFromRenderRecipe(metadata: unknown) {
   if (!metadata || typeof metadata !== "object") return null;
@@ -200,13 +201,26 @@ export default async function ProjectPage({
             · Version {current.version_number}
           </p>
         </div>
-        <a
-          href={`/app/projects/${project.id}/download`}
-          className="inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
-        >
-          <Download size={17} />
-          Download PNG
-        </a>
+        <div className="flex gap-2">
+          <a
+            href={createCreativeEditorLaunchHref({
+              source: "PROJECT",
+              projectId: project.id,
+              creativeVersionId: current.id,
+              returnPath: `/app/projects/${project.id}`,
+            })}
+            className="inline-flex h-11 items-center gap-2 rounded-full border border-[#d7d3ca] bg-white px-5 text-sm font-semibold"
+          >
+            Edit design
+          </a>
+          <a
+            href={`/app/projects/${project.id}/download`}
+            className="inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
+          >
+            <Download size={17} />
+            Download PNG
+          </a>
+        </div>
       </div>
       <div className="project-editor-workspace">
         <Card className="project-editor-canvas overflow-hidden bg-[#e9e7df] p-4 sm:p-8">

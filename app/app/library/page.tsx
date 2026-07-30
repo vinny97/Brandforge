@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { GenerationRefresh } from "@/components/brandforge/generation-refresh";
 import { CampaignContext } from "@/components/campaigns/campaign-context";
 import { QuickCreateTrigger } from "@/components/quick-create/quick-create-trigger";
+import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
 
 const filters: Array<{
   label: string;
@@ -220,6 +221,21 @@ export default async function LibraryPage({
                 </p>
               )}
               <div className="mt-5 flex flex-wrap gap-2 border-t border-[#e5e2da] pt-4">
+                <Link
+                  href={createCreativeEditorLaunchHref({
+                    source:
+                      post.status === "NEEDS_APPROVAL" ? "APPROVAL" : "LIBRARY",
+                    projectId: post.project_id,
+                    creativeVersionId: post.version_id,
+                    ...(post.status === "NEEDS_APPROVAL"
+                      ? { postId: post.id }
+                      : {}),
+                    returnPath: "/app/library",
+                  })}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#d9d7d0] px-3 text-xs font-semibold"
+                >
+                  Edit design
+                </Link>
                 {post.imageUrl && post.status === "NEEDS_APPROVAL" && (
                   <>
                     <form action={approvePost.bind(null, post.id)}>

@@ -8,6 +8,7 @@ import { listWorkspacePosts } from "@/lib/content/post-query";
 import { formatDateKey, monthGrid } from "@/lib/content/scheduling";
 import { CampaignContext } from "@/components/campaigns/campaign-context";
 import { QuickCreateTrigger } from "@/components/quick-create/quick-create-trigger";
+import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
 
 const calendarStatus = {
   DRAFT: "bg-[#9b968e]",
@@ -144,7 +145,13 @@ export default async function CalendarPage({
                   {dayPosts.slice(0, 3).map((post) => (
                     <Link
                       key={post.id}
-                      href={`/app/projects/${post.project_id}`}
+                      href={createCreativeEditorLaunchHref({
+                        source: "CALENDAR",
+                        projectId: post.project_id,
+                        creativeVersionId: post.version_id,
+                        postId: post.id,
+                        returnPath: `/app/calendar?month=${String(year)}-${String(monthIndex + 1).padStart(2, "0")}`,
+                      })}
                       aria-label={`${post.status.replaceAll("_", " ")}: ${post.title}${post.campaignName ? ` from campaign ${post.campaignName}` : ""}`}
                       className="group flex min-w-0 items-center gap-1.5 overflow-hidden rounded-lg border border-[#e2ded6] bg-[#f7f6f2] p-1 hover:border-[#c9c4ba]"
                     >

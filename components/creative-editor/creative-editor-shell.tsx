@@ -9,6 +9,7 @@ import {
   type EditableCreativeLayerV1,
 } from "@/lib/creative-editor/contracts";
 import type { CreativeEditorEligibility } from "@/lib/creative-editor/eligibility";
+import type { CreativeEditorLaunchContext } from "@/lib/creative-editor/launch-context";
 import type {
   EditorAssetOption,
   ReadonlyCreativeEditorPayload,
@@ -102,9 +103,11 @@ function visualDocument(document: EditableCreativeDocumentV1) {
 export function CreativeEditorShell({
   payload,
   eligibility,
+  launchContext,
 }: {
   payload: ReadonlyCreativeEditorPayload;
   eligibility: CreativeEditorEligibility;
+  launchContext?: CreativeEditorLaunchContext;
 }) {
   const canvasRef = useRef<CreativeCanvasHandle>(null);
   const documentRef = useRef(payload.document);
@@ -949,6 +952,12 @@ export function CreativeEditorShell({
   }
 
   async function selectSavedVersion(versionId: string) {
+    const confirmApprovalInvalidation = launchContext?.postId
+      ? window.confirm(
+          "Use this new version for the post? If it was approved, approval will be cleared but its schedule will stay in place.",
+        )
+      : false;
+    if (launchContext?.postId && !confirmApprovalInvalidation) return;
     setBusyVersionId(versionId);
     setError(null);
     try {
@@ -958,7 +967,9 @@ export function CreativeEditorShell({
         body: JSON.stringify({
           projectId: payload.project.id,
           versionId,
-          action: "MAKE_CURRENT",
+          action: launchContext?.postId ? "REPLACE_POST" : "MAKE_CURRENT",
+          postId: launchContext?.postId,
+          confirmApprovalInvalidation,
         }),
       });
       const result = (await response.json()) as { message?: string };
@@ -1240,6 +1251,24 @@ export function CreativeEditorShell({
             selectedLayerId={selectedLayerId}
             onSelect={selectLayer}
           />
+          {launchContext ? (
+            <div className="flex items-center justify-between border-b border-[#dedbd3] bg-[#fcfbf8] px-4 py-2 text-xs text-[#625f58]">
+              <span>
+                Editing from{" "}
+                {launchContext.source.replaceAll("_", " ").toLowerCase()}.
+                {launchContext.postId
+                  ? " The post remains on its current version until you explicitly use a saved version."
+                  : ""}
+              </span>
+              <button
+                type="button"
+                className="font-semibold text-[#35322c]"
+                onClick={() => window.location.assign(launchContext.returnPath)}
+              >
+                Return
+              </button>
+            </div>
+          ) : null}
         </aside>
         <main
           className="relative min-h-0 overflow-hidden"
@@ -1304,7 +1333,9 @@ export function CreativeEditorShell({
                   Version {savedVersion.versionNumber} is ready
                 </p>
                 <p className="text-xs">
-                  Your original remains unchanged until you choose this version.
+                  {launchContext?.postId
+                    ? `Scheduled post still uses Version ${payload.project.versionNumber}. Select Use this version to update the draft.`
+                    : "Your original remains unchanged until you choose this version."}
                 </p>
               </div>
               <Button

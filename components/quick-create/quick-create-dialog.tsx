@@ -31,6 +31,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
+import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
 import { QuickCreateMediaTray } from "./quick-create-media-tray";
 import type { QuickCreateAction } from "./quick-create-reducer";
 import type {
@@ -604,7 +605,12 @@ export function QuickCreateDialog({
                   )}
                   <div className="mt-5 flex flex-wrap gap-2 border-t border-[#eee8ea] pt-5">
                     <a
-                      href={`/app/projects/${session.result.projectId}`}
+                      href={createCreativeEditorLaunchHref({
+                        source: "QUICK_CREATE",
+                        projectId: session.result.projectId,
+                        creativeVersionId: session.result.creativeVersionId,
+                        returnPath: "/app/create",
+                      })}
                       className="inline-flex h-10 items-center gap-2 rounded-full border border-[#d9d2d8] px-4 text-sm font-semibold"
                     >
                       Edit design <ExternalLink size={14} />

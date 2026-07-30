@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { CampaignPreview } from "@/components/campaigns/campaign-creation-form";
 import type { CampaignPreviewItem } from "@/lib/campaigns/seven-day-preview";
 import { QuickCreateTrigger } from "@/components/quick-create/quick-create-trigger";
+import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
 
 export default async function CampaignPage({
   params,
@@ -185,10 +186,15 @@ export default async function CampaignPage({
               </div>
               {item.project_id ? (
                 <Link
-                  href={`/app/projects/${item.project_id}`}
+                  href={createCreativeEditorLaunchHref({
+                    source: "CAMPAIGN",
+                    projectId: item.project_id,
+                    campaignItemId: item.id,
+                    returnPath: `/app/campaigns/${campaign.id}`,
+                  })}
                   className="text-sm font-semibold"
                 >
-                  Open creative →
+                  Edit design →
                 </Link>
               ) : (
                 <QuickCreateTrigger
