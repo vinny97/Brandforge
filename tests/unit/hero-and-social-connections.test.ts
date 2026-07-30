@@ -7,17 +7,23 @@ function source(path: string) {
 
 describe("autopilot marketing hero", () => {
   it("presents Autopilot as the marketing engine", () => {
-    const page = source("../../app/page.tsx");
+    const page = source("../../components/marketing/landing-staging-page.tsx");
 
-    expect(page).toContain("Your full content week.");
-    expect(page).toContain("AUTOPILOT KEEPS IT MOVING");
-    expect(page).toContain("Four channels. One content engine.");
+    expect(page).toContain("Save <em>5–8 hours</em> every week.");
+    expect(page).toContain("One brand. Five channels. A week ready at once.");
+    expect(page).toContain("Approve or go autopilot");
   });
 
-  it("shows all four connected social destinations", () => {
-    const page = source("../../app/page.tsx");
+  it("shows all five connected social destinations", () => {
+    const page = source("../../components/marketing/landing-staging-page.tsx");
 
-    for (const icon of ["SiInstagram", "SiTiktok", "SiX", "SiYoutube"]) {
+    for (const icon of [
+      "SiFacebook",
+      "SiInstagram",
+      "SiTiktok",
+      "SiX",
+      "SiYoutube",
+    ]) {
       expect(page).toContain(icon);
     }
   });

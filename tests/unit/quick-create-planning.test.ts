@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const service = readFileSync("lib/quick-create/planning-service.ts", "utf8");
 const migration = readFileSync(
-  "supabase/migrations/202607290005_quick_create_proposals.sql",
+  "supabase/migrations/202607290012_quick_create_proposals.sql",
   "utf8",
 );
 const action = readFileSync("app/actions/quick-create.ts", "utf8");

@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  startTransition,
-  useActionState,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { startTransition, useActionState, useRef, useState } from "react";
 import {
   createSevenDayCampaignPreview,
   regenerateCampaignPreviewItem,
@@ -422,10 +416,9 @@ export function CampaignPreview({
       <div className="grid gap-4">
         {items.map((item) => (
           <PreviewItem
-            key={item.id ?? item.sequenceNumber}
+            key={`${item.id ?? item.sequenceNumber}:${item.topic}:${item.hook}:${item.copy}:${item.reason}`}
             item={item}
             timezone={preview.timezone}
-            campaignId={preview.campaignId}
             onSave={async (draft) => {
               const result = await updateCampaignPreviewItem({
                 campaignId: preview.campaignId,
@@ -512,14 +505,12 @@ export function CampaignPreview({
 function PreviewItem({
   item,
   timezone,
-  campaignId: _campaignId,
   onSave,
   onRegenerate,
   onRemove,
 }: {
   item: CampaignPreviewItem;
   timezone: string;
-  campaignId: string;
   onSave: (item: CampaignPreviewItem) => Promise<void>;
   onRegenerate: () => Promise<void>;
   onRemove: () => Promise<void>;
@@ -527,8 +518,6 @@ function PreviewItem({
   const [draft, setDraft] = useState(item);
   const [pending, setPending] = useState(false);
   const label = item.provider === "TWITTER" ? "X" : item.provider;
-
-  useEffect(() => setDraft(item), [item]);
 
   const act = (operation: () => Promise<void>) => {
     setPending(true);

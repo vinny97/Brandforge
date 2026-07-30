@@ -9,13 +9,16 @@ describe("value-first onboarding", () => {
   it("hands verified brand profiles to the five-step Autopilot plan", () => {
     const onboarding = source("../../app/app/onboarding/page.tsx");
     const setup = source("../../app/app/autopilot/setup/page.tsx");
+    const activation = source(
+      "../../components/autopilot/activate-autopilot-form.tsx",
+    );
     const action = source("../../app/actions/onboarding.ts");
 
     expect(onboarding).toContain("Brand profile ready");
     expect(action).toContain("/app/autopilot?brand=");
     expect(setup).toContain("Step {step} of 5");
     expect(setup).toContain("Review your Weekly Plan");
-    expect(setup).toContain("Start Autopilot");
+    expect(activation).toContain("Start Autopilot");
   });
 
   it("persists a draft and returns OAuth users to platform selection", () => {
