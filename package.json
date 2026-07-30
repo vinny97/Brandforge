@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "build:sites": "opennextjs-cloudflare build",
+    "build:sites": "opennextjs-cloudflare build && bash scripts/stage-sites-build.sh",
     "start": "node scripts/start-brandforge.mjs",
     "start:web": "next start",
     "start:worker": "node --conditions=react-server --import tsx workers/brandforge-worker.ts",
