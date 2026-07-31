@@ -10,6 +10,7 @@ import {
 } from "@/lib/internal-testing/access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
+import type { BrandAssetLibraryCategory } from "@/lib/assets/library-categories";
 
 const allowedMimeTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 const maximumFileSize = 12 * 1024 * 1024;
@@ -19,6 +20,7 @@ export async function uploadBrandAssetForUser(input: {
   userId: string;
   brandId: string;
   file: File;
+  category?: BrandAssetLibraryCategory;
 }) {
   if (!input.file.size) throw new Error("Choose an image to upload.");
   if (
@@ -72,7 +74,7 @@ export async function uploadBrandAssetForUser(input: {
     id: assetId,
     workspace_id: brand.workspace_id,
     brand_id: brand.id,
-    type: "REFERENCE_IMAGE",
+    type: input.category === "PRODUCTS" ? "PRODUCT_IMAGE" : "REFERENCE_IMAGE",
     source: "UPLOAD",
     storage_bucket: stored.bucket,
     storage_path: stored.path,
@@ -82,7 +84,12 @@ export async function uploadBrandAssetForUser(input: {
     file_size_bytes: bytes.byteLength,
     approval_status: "APPROVED",
     eligibility_status: "READY_TO_USE",
-    metadata: { sourceProvenance: "CUSTOMER_UPLOAD" },
+    subject_tags: input.category ? [input.category.toLowerCase()] : [],
+    metadata: {
+      sourceProvenance: "CUSTOMER_UPLOAD",
+      originalName: input.file.name.slice(0, 180),
+      ...(input.category ? { libraryCategory: input.category } : {}),
+    },
   });
   if (error) {
     await storage.delete({ path: stored.path }).catch(() => undefined);

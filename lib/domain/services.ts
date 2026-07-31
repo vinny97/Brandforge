@@ -50,6 +50,8 @@ export type WebsiteAnalysisResult = {
   logoUrl?: string;
   prominentColours: string[];
   fonts: string[];
+  headingFont?: string;
+  bodyFont?: string;
   callsToAction: string[];
   contentHash: string;
   pages: Array<{
@@ -107,7 +109,11 @@ export interface StaticCreativeRenderer {
     brand: Brand;
     brief: GeneratedCreativeBrief;
     sourceImage: Buffer;
-    outputFormat: "INSTAGRAM_SQUARE" | "INSTAGRAM_PORTRAIT" | "INSTAGRAM_STORY" | "FACEBOOK_LANDSCAPE";
+    outputFormat:
+      | "INSTAGRAM_SQUARE"
+      | "INSTAGRAM_PORTRAIT"
+      | "INSTAGRAM_STORY"
+      | "FACEBOOK_LANDSCAPE";
     logo?: Buffer;
     options?: {
       templateKey?: string;

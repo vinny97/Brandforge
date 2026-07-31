@@ -8,6 +8,10 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/form-field";
 import { Button } from "@/components/ui/button";
+import { BrandImageLibrary } from "@/components/brand/brand-image-library";
+import { BrandSocialProfiles } from "@/components/brand/brand-social-profiles";
+import { BrandTypography } from "@/components/brand/brand-typography";
+import { getBrandLibraryData } from "@/lib/brand-library/data";
 
 export default async function BrandDetailPage({
   params,
@@ -23,14 +27,44 @@ export default async function BrandDetailPage({
     .single();
   if (error || !brand) notFound();
   await requireWorkspaceAccess(user.id, brand.workspace_id);
+  const library = await getBrandLibraryData({
+    workspaceId: brand.workspace_id,
+    brandId: brand.id,
+  });
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-6xl pb-12">
       <p className="eyebrow mb-3">Brand profile</p>
       <h1 className="text-4xl font-semibold tracking-[-.05em]">{brand.name}</h1>
       <p className="mt-2 text-[#6c6962]">
         Updates shape new work only. Existing creative versions stay unchanged.
       </p>
-      <Card className="mt-8 p-6 sm:p-9">
+
+      <div className="mt-8">
+        <BrandImageLibrary brandId={brand.id} assets={library.assets} />
+      </div>
+
+      <div className="mt-6 grid gap-5 lg:grid-cols-2">
+        <BrandSocialProfiles
+          brandId={brand.id}
+          connectedProfiles={library.connectedProfiles}
+          scannedProfiles={library.scannedProfiles}
+          manualProfiles={library.manualProfiles}
+        />
+        <BrandTypography
+          brandId={brand.id}
+          headingFont={brand.heading_font}
+          bodyFont={brand.body_font}
+          websiteUrl={brand.website_url}
+        />
+      </div>
+
+      <Card className="mx-auto mt-8 max-w-4xl p-6 sm:p-9">
+        <div className="mb-7">
+          <p className="eyebrow mb-2">Brand details</p>
+          <h2 className="text-2xl font-semibold tracking-[-.04em]">
+            Business and creative direction
+          </h2>
+        </div>
         <form action={saveBrandProfile} className="grid gap-6">
           <input type="hidden" name="brandId" value={brand.id} />
           <div className="grid gap-5 sm:grid-cols-2">

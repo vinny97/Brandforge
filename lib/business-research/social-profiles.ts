@@ -21,23 +21,30 @@ export function isPublicBusinessProfileUrl(value: string) {
     if (host === "instagram.com")
       return Boolean(
         firstSegment &&
-          segments.length === 1 &&
-          !excludedPathSegments.has(firstSegment),
+        segments.length === 1 &&
+        !excludedPathSegments.has(firstSegment),
       );
     if (host === "tiktok.com")
       return Boolean(segments.length === 1 && segments[0]?.startsWith("@"));
     if (host === "youtube.com")
       return Boolean(
         (segments.length === 1 && segments[0]?.startsWith("@")) ||
-          (segments.length === 2 && ["channel", "c", "user"].includes(firstSegment ?? "")),
+        (segments.length === 2 &&
+          ["channel", "c", "user"].includes(firstSegment ?? "")),
       );
     if (host === "linkedin.com")
       return Boolean(segments.length === 2 && firstSegment === "company");
     if (host === "facebook.com")
       return Boolean(
         firstSegment &&
-          segments.length === 1 &&
-          !excludedPathSegments.has(firstSegment),
+        segments.length === 1 &&
+        !excludedPathSegments.has(firstSegment),
+      );
+    if (host === "x.com" || host === "twitter.com")
+      return Boolean(
+        firstSegment &&
+        segments.length === 1 &&
+        !excludedPathSegments.has(firstSegment),
       );
     return host === "google.com" && url.pathname.startsWith("/maps/");
   } catch {

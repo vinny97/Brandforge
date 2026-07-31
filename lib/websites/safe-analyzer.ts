@@ -13,6 +13,7 @@ import {
   extractProminentColours,
   selectCallsToAction,
 } from "@/lib/websites/profile-heuristics";
+import { detectWebsiteTypography } from "@/lib/websites/font-detection";
 
 const MAX_RESPONSE_BYTES = Number(
   process.env.WEBSITE_MAX_RESPONSE_BYTES ?? 5_000_000,
@@ -268,6 +269,8 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
     const socialLinks: string[] = [];
     const colours: string[] = [];
     const fonts: string[] = [];
+    let headingFont: string | undefined;
+    let bodyFont: string | undefined;
     const callsToAction: string[] = [];
     const logoCandidates: string[] = [];
     const warnings: string[] = [];
@@ -323,9 +326,9 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
             }
           }),
         );
+        const styleBlocks = [$("style").text(), ...externalStyles];
         const rawStyles = [
-          $("style").text(),
-          ...externalStyles,
+          ...styleBlocks,
           ...$("[style]")
             .map((_, element) => $(element).attr("style") ?? "")
             .get(),
@@ -382,21 +385,34 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
         socialLinks.push(...pageSocialLinks);
 
         colours.push(...extractProminentColours(rawStyles));
-        fonts.push(
-          ...[...rawStyles.matchAll(/font-family\s*:\s*([^;}]+)/gi)].flatMap(
-            (match) =>
-              match[1]
-                .split(",")
-                .map((font) => font.replace(/["']/g, "").trim())
-                .filter(
-                  (font) =>
-                    font &&
-                    !["inherit", "sans-serif", "serif", "system-ui"].includes(
-                      font.toLowerCase(),
-                    ),
-                ),
-          ),
-        );
+        const linkedFontFamilies = $(
+          "link[href*='fonts.googleapis.com'],link[href*='fonts.bunny.net']",
+        )
+          .map((_, element) => {
+            try {
+              const href = new URL($(element).attr("href") ?? "", finalUrl);
+              return href.searchParams
+                .getAll("family")
+                .map((family) => family.split(":")[0].replace(/\+/g, " "));
+            } catch {
+              return [];
+            }
+          })
+          .get()
+          .flat();
+        const typography = detectWebsiteTypography({
+          styleBlocks,
+          headingInlineStyles: $("h1[style],h2[style],h3[style]")
+            .map((_, element) => $(element).attr("style") ?? "")
+            .get(),
+          bodyInlineStyles: $("body[style],main[style],p[style]")
+            .map((_, element) => $(element).attr("style") ?? "")
+            .get(),
+          linkedFontFamilies,
+        });
+        fonts.push(...typography.fonts);
+        headingFont ??= typography.headingFont;
+        bodyFont ??= typography.bodyFont;
         callsToAction.push(
           ...selectCallsToAction(
             $("main a,main button,header a,header button")
@@ -474,6 +490,8 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
             socialLinks: pageSocialLinks,
             colours: unique(colours).slice(0, 16),
             images: pageImages,
+            headingFont: typography.headingFont,
+            bodyFont: typography.bodyFont,
           },
         });
 
@@ -527,6 +545,8 @@ export class SafeHtmlWebsiteAnalyzer implements WebsiteAnalyzer {
       logoUrl: unique(logoCandidates)[0],
       prominentColours: unique(colours).slice(0, 16),
       fonts: unique(fonts).slice(0, 12),
+      headingFont,
+      bodyFont,
       callsToAction: unique(callsToAction).slice(0, 30),
       contentHash: createHash("sha256")
         .update(

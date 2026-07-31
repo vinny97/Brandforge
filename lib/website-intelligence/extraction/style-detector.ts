@@ -31,6 +31,9 @@ export class BrandStyleDetectorService {
       visualStyle,
       typography,
       fonts: website.fonts.slice(0, 8),
+      headingFont: website.headingFont ?? website.fonts[0] ?? null,
+      bodyFont:
+        website.bodyFont ?? website.fonts[1] ?? website.fonts[0] ?? null,
     };
   }
 }

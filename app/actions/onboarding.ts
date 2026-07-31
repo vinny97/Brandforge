@@ -124,8 +124,8 @@ function fallbackBrandProfile(
       colours: result.prominentColours
         .filter((colour) => /^#[0-9a-f]{6}$/i.test(colour))
         .slice(0, 8),
-      headingFont: result.fonts[0] || null,
-      bodyFont: result.fonts[1] || result.fonts[0] || null,
+      headingFont: result.headingFont || result.fonts[0] || null,
+      bodyFont: result.bodyFont || result.fonts[1] || result.fonts[0] || null,
       style: "Based on the current website presentation.",
       logoUrls: result.logoUrl ? [result.logoUrl] : [],
     },
@@ -404,9 +404,17 @@ export async function analyseBrandWebsite(brandId: string, formData: FormData) {
         long_description: profile.longDescription,
         value_proposition: profile.valueProposition,
         brand_voice_summary: profile.voice.summary,
-        heading_font: profile.visual.headingFont || result.fonts[0] || null,
+        heading_font:
+          profile.visual.headingFont ||
+          result.headingFont ||
+          result.fonts[0] ||
+          null,
         body_font:
-          profile.visual.bodyFont || result.fonts[1] || result.fonts[0] || null,
+          profile.visual.bodyFont ||
+          result.bodyFont ||
+          result.fonts[1] ||
+          result.fonts[0] ||
+          null,
         analysis_status: "NEEDS_CONFIRMATION",
         last_analysed_at: new Date().toISOString(),
       })

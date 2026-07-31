@@ -10,6 +10,10 @@ import {
   getInternalTestWorkspaceForWorkspace,
   requireInternalTestWorkspaceAccess,
 } from "@/lib/internal-testing/access";
+import {
+  isBrandAssetLibraryCategory,
+  type BrandAssetLibraryCategory,
+} from "@/lib/assets/library-categories";
 
 async function ownedAsset(assetId: string, brandId: string, userId: string) {
   const database = createSupabaseAdminClient();
@@ -64,6 +68,34 @@ export async function uploadBrandAsset(formData: FormData) {
   const brandId = String(formData.get("brandId") ?? "");
   const file = formData.get("file");
   if (!(file instanceof File)) throw new Error("Choose an image to upload.");
-  await uploadBrandAssetForUser({ userId: user.id, brandId, file });
+  const rawCategory = String(formData.get("category") ?? "");
+  const category = isBrandAssetLibraryCategory(rawCategory)
+    ? rawCategory
+    : undefined;
+  await uploadBrandAssetForUser({ userId: user.id, brandId, file, category });
   revalidatePath("/app/brand/assets");
+  revalidatePath(`/app/brands/${brandId}`);
+}
+
+export async function uploadBrandAssets(formData: FormData) {
+  const user = await requireUser();
+  const brandId = String(formData.get("brandId") ?? "");
+  const rawCategory = String(formData.get("category") ?? "");
+  if (!isBrandAssetLibraryCategory(rawCategory))
+    throw new Error("Choose where these images belong.");
+  const category: BrandAssetLibraryCategory = rawCategory;
+  const files = formData
+    .getAll("files")
+    .filter((file): file is File => file instanceof File && file.size > 0)
+    .slice(0, 10);
+  if (!files.length) throw new Error("Choose at least one image to upload.");
+  for (const file of files)
+    await uploadBrandAssetForUser({
+      userId: user.id,
+      brandId,
+      file,
+      category,
+    });
+  revalidatePath("/app/brand/assets");
+  revalidatePath(`/app/brands/${brandId}`);
 }
