@@ -124,7 +124,7 @@ const channelOptions = [
 
 function stepIndex(step: string) {
   if (step === "workspace") return 0;
-  if (step === "analyse") return 1;
+  if (step === "analyse" || step === "scan") return 1;
   if (step === "review") return 2;
   if (step === "generate") return 3;
   if (step === "channels") return 4;
