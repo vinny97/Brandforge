@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 
+import { toastError } from "@/lib/notifications/toast";
+
 export default function OnboardingError({
   error,
   reset,
@@ -10,7 +12,7 @@ export default function OnboardingError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error("Onboarding page error", error);
+    toastError(error, "onboarding-load");
   }, [error]);
 
   return (

@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Bot, Check, Send, Undo2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { getUserErrorMessage } from "@/lib/errors/get-user-error-message";
+import { toastError } from "@/lib/notifications/toast";
 import type { CreativeEditorConversationTurn } from "@/lib/creative-editor/chat-contracts";
 
 export type EditorChatResponse = {
@@ -91,15 +93,13 @@ export function EditorChatPanel({
         },
       ]);
     } catch (error) {
+      toastError(error, "creative-editor-chat");
       setMessages((current) => [
         ...current,
         {
           id: crypto.randomUUID(),
           role: "ASSISTANT",
-          content:
-            error instanceof Error
-              ? error.message
-              : "I could not safely apply that change.",
+          content: getUserErrorMessage(error),
         },
       ]);
     }

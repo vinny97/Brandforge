@@ -50,6 +50,7 @@
     "remotion": "4.0.496",
     "server-only": "^0.0.1",
     "sharp": "0.35.3",
+    "sonner": "^2.0.7",
     "stripe": "^22.3.2",
     "tailwind-merge": "^3.6.0",
     "tsx": "^4.20.6",

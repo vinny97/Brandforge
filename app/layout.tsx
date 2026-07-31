@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { DM_Sans } from "next/font/google";
 import "./globals.css";
+import { AppToaster } from "@/components/ui/toaster";
 import { productConfig } from "@/lib/config/product";
 
 const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans" });
@@ -69,7 +70,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={dmSans.variable}>{children}</body>
+      <body className={dmSans.variable}>
+        {children}
+        <AppToaster />
+      </body>
     </html>
   );
 }

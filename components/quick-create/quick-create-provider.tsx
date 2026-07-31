@@ -31,6 +31,8 @@ import type {
   QuickCreateMediaAsset,
 } from "./quick-create-types";
 import type { QuickCreateStructuredRevision } from "@/lib/quick-create/revision-command";
+import { getUserErrorMessage } from "@/lib/errors/get-user-error-message";
+import { toast, toastError } from "@/lib/notifications/toast";
 
 type QuickCreateRevision =
   | QuickCreateStructuredRevision
@@ -115,12 +117,10 @@ export function QuickCreateProvider({
           recommendedAssetIds: media.recommendedAssetIds,
         });
       } catch (error) {
+        toastError(error, "quick-create-media");
         dispatch({
           type: "MEDIA_FAILED",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Your media could not be loaded.",
+          message: getUserErrorMessage(error),
         });
       }
     },
@@ -231,22 +231,35 @@ export function QuickCreateProvider({
         media_overridden: !selectedRecommendation,
       });
     try {
-      const proposal = await planQuickCreate({
-        workspaceId: session.workspaceId,
-        source: session.source,
-        prompt: session.prompt,
-        platform: session.platform,
-        format: session.format,
-        selectedAssetIds: session.selectedAssetIds,
-        context: {
-          campaignId: session.campaignId,
-          campaignItemId: session.campaignItemId,
-          ideaId: session.ideaId,
-          opportunityId: session.opportunityId,
-          suggestedDate: session.suggestedDate,
-          productOrServiceId: session.productOrServiceId,
-        },
-      });
+      const proposal = await toast
+        .promise(
+          planQuickCreate({
+            workspaceId: session.workspaceId,
+            source: session.source,
+            prompt: session.prompt,
+            platform: session.platform,
+            format: session.format,
+            selectedAssetIds: session.selectedAssetIds,
+            context: {
+              campaignId: session.campaignId,
+              campaignItemId: session.campaignItemId,
+              ideaId: session.ideaId,
+              opportunityId: session.opportunityId,
+              suggestedDate: session.suggestedDate,
+              productOrServiceId: session.productOrServiceId,
+            },
+          }),
+          {
+            id: "quick-create-plan",
+            loading: "Planning your post…",
+            success: "Your post plan is ready.",
+            error: (error) => {
+              console.error("BrandForge quick-create planning failed", error);
+              return getUserErrorMessage(error);
+            },
+          },
+        )
+        .unwrap();
       dispatch({ type: "PLAN_SUCCEEDED", proposal });
     } catch (error) {
       track("QUICK_CREATE_PLAN_FAILED", {
@@ -254,10 +267,7 @@ export function QuickCreateProvider({
       });
       dispatch({
         type: "PLAN_FAILED",
-        message:
-          error instanceof Error
-            ? error.message
-            : "BrandForge could not plan this post. Try again.",
+        message: getUserErrorMessage(error),
       });
     }
   }, [machine.session, proposalEnabled, track]);
@@ -267,7 +277,17 @@ export function QuickCreateProvider({
     if (!proposalId || !resultsEnabled) return;
     dispatch({ type: "GENERATION_REQUESTED" });
     try {
-      const confirmed = await confirmQuickCreateGeneration(proposalId);
+      const confirmed = await toast
+        .promise(confirmQuickCreateGeneration(proposalId), {
+          id: "quick-create-generation",
+          loading: "Starting your creative…",
+          success: "Your creative is being generated.",
+          error: (error) => {
+            console.error("BrandForge quick-create generation failed", error);
+            return getUserErrorMessage(error);
+          },
+        })
+        .unwrap();
       pollingFailuresRef.current = 0;
       dispatch({
         type: "GENERATION_CONFIRMED",
@@ -280,10 +300,7 @@ export function QuickCreateProvider({
       });
       dispatch({
         type: "GENERATION_FAILED",
-        message:
-          error instanceof Error
-            ? error.message
-            : "BrandForge could not start this creative.",
+        message: getUserErrorMessage(error),
       });
     }
   }, [machine.session?.proposal?.id, resultsEnabled, track]);
@@ -323,14 +340,16 @@ export function QuickCreateProvider({
             });
           }
           dispatch({ type: "GENERATION_READY", result: status.result });
+          toast.success("Your post is ready.", { id: "quick-create-ready" });
         } else if (status.status === "FAILED") {
           track("QUICK_CREATE_GENERATION_FAILED", {
             phase: "WORKER",
           });
           dispatch({
             type: "GENERATION_FAILED",
-            message: status.message,
+            message: getUserErrorMessage(status.message),
           });
+          toastError(status.message, "quick-create-generation");
         } else dispatch({ type: "GENERATION_STAGE", stage: status.stage });
       } catch (error) {
         pollingFailuresRef.current += 1;
@@ -340,11 +359,9 @@ export function QuickCreateProvider({
           });
           dispatch({
             type: "GENERATION_FAILED",
-            message:
-              error instanceof Error
-                ? error.message
-                : "BrandForge lost contact with this generation. It may still be running in the background.",
+            message: getUserErrorMessage(error),
           });
+          toastError(error, "quick-create-generation");
         }
       } finally {
         running = false;
@@ -380,7 +397,17 @@ export function QuickCreateProvider({
     const projectId = machine.session?.result?.projectId;
     if (!projectId) return;
     try {
-      await saveQuickCreateDraft(projectId);
+      await toast
+        .promise(saveQuickCreateDraft(projectId), {
+          id: "quick-create-save-draft",
+          loading: "Saving your draft…",
+          success: "Draft saved.",
+          error: (error) => {
+            console.error("BrandForge quick-create draft save failed", error);
+            return getUserErrorMessage(error);
+          },
+        })
+        .unwrap();
       track("QUICK_CREATE_CLOSED", {
         state: "RESULT_READY",
         outcome: "SAVED",
@@ -391,10 +418,7 @@ export function QuickCreateProvider({
     } catch (error) {
       dispatch({
         type: "RESULT_ACTION_FAILED",
-        message:
-          error instanceof Error
-            ? error.message
-            : "BrandForge could not save this draft.",
+        message: getUserErrorMessage(error),
       });
     }
   }, [machine.session?.result?.projectId, restoreFocus, track]);
@@ -404,10 +428,17 @@ export function QuickCreateProvider({
       const projectId = machine.session?.result?.projectId;
       if (!projectId) return;
       try {
-        const scheduled = await scheduleQuickCreateResult({
-          projectId,
-          scheduledFor,
-        });
+        const scheduled = await toast
+          .promise(scheduleQuickCreateResult({ projectId, scheduledFor }), {
+            id: "quick-create-schedule",
+            loading: "Scheduling your post…",
+            success: "Post scheduled.",
+            error: (error) => {
+              console.error("BrandForge quick-create scheduling failed", error);
+              return getUserErrorMessage(error);
+            },
+          })
+          .unwrap();
         dispatch({
           type: "SCHEDULE_SUCCEEDED",
           scheduledFor: scheduled.scheduledFor,
@@ -416,10 +447,7 @@ export function QuickCreateProvider({
       } catch (error) {
         dispatch({
           type: "RESULT_ACTION_FAILED",
-          message:
-            error instanceof Error
-              ? error.message
-              : "BrandForge could not schedule this post.",
+          message: getUserErrorMessage(error),
         });
       }
     },
@@ -445,17 +473,32 @@ export function QuickCreateProvider({
               : "Applying your change";
       dispatch({ type: "REVISION_REQUESTED", stage });
       try {
-        const queued = await reviseQuickCreateResult({
-          proposalId: session.proposal.id,
-          projectId: session.result.projectId,
-          revision:
-            revision.kind === "FOLLOW_UP"
-              ? {
-                  ...revision,
-                  candidateAssetIds: session.assets.map((asset) => asset.id),
-                }
-              : revision,
-        });
+        const queued = await toast
+          .promise(
+            reviseQuickCreateResult({
+              proposalId: session.proposal.id,
+              projectId: session.result.projectId,
+              revision:
+                revision.kind === "FOLLOW_UP"
+                  ? {
+                      ...revision,
+                      candidateAssetIds: session.assets.map(
+                        (asset) => asset.id,
+                      ),
+                    }
+                  : revision,
+            }),
+            {
+              id: "quick-create-revision",
+              loading: "Updating your post…",
+              success: "Your update is being generated.",
+              error: (error) => {
+                console.error("BrandForge quick-create revision failed", error);
+                return getUserErrorMessage(error);
+              },
+            },
+          )
+          .unwrap();
         pollingFailuresRef.current = 0;
         dispatch({
           type: "GENERATION_CONFIRMED",
@@ -465,10 +508,7 @@ export function QuickCreateProvider({
       } catch (error) {
         dispatch({
           type: "REVISION_FAILED",
-          message:
-            error instanceof Error
-              ? error.message
-              : "BrandForge could not apply that change.",
+          message: getUserErrorMessage(error),
         });
       }
     },

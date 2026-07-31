@@ -3,6 +3,8 @@
 import { useRef, useState } from "react";
 import { Check, ImagePlus, LoaderCircle, Upload } from "lucide-react";
 
+import { getUserErrorMessage } from "@/lib/errors/get-user-error-message";
+import { toast } from "@/lib/notifications/toast";
 import type { EditorAssetOption } from "@/lib/creative-editor/fabric/types";
 
 type Tab = "ALL" | "UPLOAD" | "WEBSITE_IMPORT" | "AI_GENERATED";
@@ -35,24 +37,36 @@ export function EditorMediaTray({
     body.set("projectId", projectId);
     body.set("file", file);
     try {
-      const response = await fetch("/api/creative-editor/assets", {
-        method: "POST",
-        body,
-      });
-      const result = (await response.json()) as {
-        asset?: EditorAssetOption;
-        error?: string;
-      };
-      if (!response.ok || !result.asset)
-        throw new Error(result.error ?? "Upload failed.");
-      onUploaded(result.asset);
-      onSelect(result.asset);
+      const result = await toast
+        .promise(
+          (async () => {
+            const response = await fetch("/api/creative-editor/assets", {
+              method: "POST",
+              body,
+            });
+            const result = (await response.json()) as {
+              asset?: EditorAssetOption;
+              error?: string;
+            };
+            if (!response.ok || !result.asset)
+              throw new Error(result.error ?? "Upload failed.");
+            return result.asset;
+          })(),
+          {
+            id: "creative-editor-upload",
+            loading: "Uploading your image…",
+            success: "Image uploaded.",
+            error: (error) => {
+              console.error("BrandForge creative-editor upload failed", error);
+              return getUserErrorMessage(error);
+            },
+          },
+        )
+        .unwrap();
+      onUploaded(result);
+      onSelect(result);
     } catch (uploadError) {
-      setError(
-        uploadError instanceof Error
-          ? uploadError.message
-          : "Upload failed. Try again.",
-      );
+      setError(getUserErrorMessage(uploadError));
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
