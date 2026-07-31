@@ -34,6 +34,16 @@ const dashboardStates = new Set<WorkspaceOnboardingState>([
   "COMPLETE",
 ]);
 
+const onboardingSteps = new Set([
+  "workspace",
+  "analyse",
+  "scan",
+  "review",
+  "generate",
+  "channels",
+  "mode",
+]);
+
 export function onboardingAllowsDashboard(status: WorkspaceOnboardingState) {
   return dashboardStates.has(status);
 }
@@ -46,9 +56,37 @@ export function safeOnboardingReturnPath(value: string | null | undefined) {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-function onboardingUrl(brandId: string | null, requestedPath?: string) {
+function defaultStepForOnboarding(status: WorkspaceOnboardingState) {
+  if (
+    status === "FAST_SCAN_QUEUED" ||
+    status === "FAST_SCAN_RUNNING" ||
+    status === "REVIEW_REQUIRED" ||
+    status === "FAILED_RECOVERABLE"
+  ) {
+    return "review";
+  }
+  return "workspace";
+}
+
+function isCurrentOnboardingPath(
+  requestedPath: string,
+  brandId: string | null,
+) {
+  const url = new URL(requestedPath, "https://brandforge.local");
+  if (url.pathname !== "/app/onboarding") return false;
+  if (brandId && url.searchParams.get("brandId") !== brandId) return false;
+  const step = url.searchParams.get("step");
+  return Boolean(step && onboardingSteps.has(step));
+}
+
+function onboardingUrl(
+  brandId: string | null,
+  requestedPath?: string,
+  step = "workspace",
+) {
   const params = new URLSearchParams();
   if (brandId) params.set("brandId", brandId);
+  if (step !== "workspace") params.set("step", step);
   const returnTo = safeOnboardingReturnPath(requestedPath);
   if (returnTo !== "/app" && !returnTo.startsWith("/app/onboarding"))
     params.set("returnTo", returnTo);
@@ -66,9 +104,16 @@ export function onboardingRouteFor(input: {
   if (!input.featureEnabled || input.membershipRole !== "OWNER") return null;
   if (!input.onboarding || input.onboarding.owner_user_id !== input.userId)
     return onboardingUrl(null, input.requestedPath);
+  const requestedPath = safeOnboardingReturnPath(input.requestedPath);
+  if (isCurrentOnboardingPath(requestedPath, input.onboarding.brand_id))
+    return null;
   return onboardingAllowsDashboard(input.onboarding.status)
     ? null
-    : onboardingUrl(input.onboarding.brand_id, input.requestedPath);
+    : onboardingUrl(
+        input.onboarding.brand_id,
+        requestedPath,
+        defaultStepForOnboarding(input.onboarding.status),
+      );
 }
 
 export function resolvePostAuthDestination(input: {

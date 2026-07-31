@@ -61,10 +61,34 @@ describe("workspace onboarding state", () => {
         featureEnabled: true,
         membershipRole: "OWNER",
         userId: "owner-1",
-        onboarding,
+        onboarding: { ...onboarding, status: "REVIEW_REQUIRED" },
+        requestedPath: "/app/onboarding?brandId=brand-1&step=review",
+      }),
+    ).toBeNull();
+  });
+
+  it("sends returning owners to their current onboarding step", () => {
+    expect(
+      onboardingRouteFor({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: { ...onboarding, status: "REVIEW_REQUIRED" },
         requestedPath: "/app/onboarding?brandId=brand-1",
       }),
-    ).toBe("/app/onboarding?brandId=brand-1");
+    ).toBe("/app/onboarding?brandId=brand-1&step=review");
+  });
+
+  it("keeps a valid in-progress onboarding route intact", () => {
+    expect(
+      onboardingRouteFor({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: { ...onboarding, status: "FAST_SCAN_RUNNING" },
+        requestedPath: "/app/onboarding?brandId=brand-1&step=scan&runId=run-1",
+      }),
+    ).toBeNull();
   });
 
   it("accepts only safe in-app return destinations", () => {
