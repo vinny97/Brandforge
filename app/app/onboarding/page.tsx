@@ -40,6 +40,7 @@ import {
 } from "@/lib/content/post-query";
 import { GenerationRefresh } from "@/components/brandforge/generation-refresh";
 import { publicProfileFields } from "@/lib/onboarding/public-profiles";
+import { deterministicBusinessDescription } from "@/lib/business-research/synthesis";
 
 export const metadata: Metadata = { title: "Set up BrandForge" };
 
@@ -176,6 +177,12 @@ export default async function OnboardingPage({
     account_name: string | null;
   }> = [];
   let starterPosts: WorkspacePost[] = [];
+  let reviewOfferings: Array<{
+    name: string;
+    type: string;
+    description: string | null;
+  }> = [];
+  let suggestedBusinessDescription: string | null = null;
 
   if (params.brandId) {
     const result = await admin
@@ -190,6 +197,41 @@ export default async function OnboardingPage({
       "EDITOR",
     ]);
     brand = result.data;
+
+    if (step === "review" && isPostRegistrationOnboardingEnabled()) {
+      const [offeringsResult, homepageSourceResult] = await Promise.all([
+        admin
+          .from("products_services")
+          .select("name,type,description")
+          .eq("brand_id", result.data.id)
+          .eq("is_active", true)
+          .order("created_at")
+          .limit(20),
+        admin
+          .from("brand_sources")
+          .select("source_title")
+          .eq("brand_id", result.data.id)
+          .eq("source_url", result.data.website_url)
+          .limit(1)
+          .maybeSingle(),
+      ]);
+      if (offeringsResult.error) throw offeringsResult.error;
+      if (homepageSourceResult.error) throw homepageSourceResult.error;
+      reviewOfferings = offeringsResult.data ?? [];
+      if (!String(result.data.short_description ?? "").trim()) {
+        suggestedBusinessDescription = deterministicBusinessDescription({
+          name: String(result.data.name ?? ""),
+          category: String(result.data.industry ?? ""),
+          products: reviewOfferings
+            .filter((offering) => offering.type === "PRODUCT")
+            .map((offering) => offering.name),
+          services: reviewOfferings
+            .filter((offering) => offering.type === "SERVICE")
+            .map((offering) => offering.name),
+          sourceTitle: homepageSourceResult.data?.source_title,
+        });
+      }
+    }
 
     if (step === "channels") {
       const connectionResult = await admin
@@ -354,7 +396,8 @@ export default async function OnboardingPage({
       {step === "review" && brand && (
         isPostRegistrationOnboardingEnabled() ? <CoreBusinessReview
           brand={brand}
-          offerings={(await admin.from("products_services").select("name,type,description").eq("brand_id", brand.id).eq("is_active", true).order("created_at").limit(20)).data ?? []}
+          offerings={reviewOfferings}
+          suggestedDescription={suggestedBusinessDescription}
           returnTo={params.returnTo}
         /> :
         <div className="mx-auto max-w-3xl">

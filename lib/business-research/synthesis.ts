@@ -34,15 +34,51 @@ export function deterministicBusinessDescription(input: {
   products: string[];
   services: string[];
   location?: string | null;
+  sourceTitle?: string | null;
 }) {
   const offerings = [...input.products, ...input.services]
     .map((item) => item.replace(/\s+/g, " ").trim())
     .filter(Boolean)
     .slice(0, 4);
-  if (!offerings.length) return null;
+  if (!offerings.length) {
+    const descriptor = sourceTitleDescriptor(input.name, input.sourceTitle);
+    if (!descriptor || !input.category?.trim()) return null;
+    const [focus, ...locationParts] = descriptor.split(/\s+in\s+/i);
+    const focusText = focus.toLowerCase();
+    const locationText = locationParts.length
+      ? ` in ${locationParts.join(" in ")}`
+      : "";
+    return `${input.name} is a ${input.category.trim().toLowerCase()} focused on ${focusText}${locationText}.`
+      .replace(/\s+/g, " ")
+      .slice(0, 500);
+  }
   const kind = input.category?.trim() ? ` is a ${input.category.trim()} business` : "";
   const location = input.location?.trim() ? ` in ${input.location.trim()}` : "";
   return `${input.name}${kind}${location} offering ${offerings.join(", ")}.`
     .replace(/\s+/g, " ")
     .slice(0, 500);
+}
+
+function sourceTitleDescriptor(name: string, sourceTitle?: string | null) {
+  const title = sourceTitle?.replace(/\s+/g, " ").trim();
+  if (!title) return null;
+  const normalizedName = name.trim().toLowerCase();
+  const parts = title
+    .split(/\s*[|–—]\s*/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const candidate =
+    parts.find((part) => !part.toLowerCase().includes(normalizedName)) ??
+    title.replace(new RegExp(`^${escapeRegExp(name)}\\s*[:|–—-]?\\s*`, "i"), "");
+  if (
+    candidate.length < 8 ||
+    candidate.length > 180 ||
+    /^(?:home|homepage|official (?:site|website)|welcome)$/i.test(candidate)
+  )
+    return null;
+  return candidate.replace(/[.!?]+$/, "");
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

@@ -29,4 +29,24 @@ describe("business description synthesis", () => {
     expect(description).toContain("offering Waffles, Crepes, Milkshakes");
     expect(validateBusinessDescription({ description, hasOfferingEvidence: true }).valid).toBe(true);
   });
+
+  it("uses the canonical homepage title when explicit offerings are unavailable", () => {
+    const description = deterministicBusinessDescription({
+      name: "Blacklock",
+      category: "Restaurant",
+      products: [],
+      services: [],
+      sourceTitle:
+        "Blacklock | Steak and Chophouse in London, Manchester and Birmingham",
+    });
+    expect(description).toBe(
+      "Blacklock is a restaurant focused on steak and chophouse in London, Manchester and Birmingham.",
+    );
+    expect(
+      validateBusinessDescription({
+        description,
+        hasOfferingEvidence: true,
+      }).valid,
+    ).toBe(true);
+  });
 });

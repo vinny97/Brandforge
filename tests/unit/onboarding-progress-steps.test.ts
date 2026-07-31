@@ -19,5 +19,15 @@ describe("onboarding progress steps", () => {
     );
     expect(reviewSource).not.toContain("Sources and visual candidates");
     expect(reviewSource).not.toContain("confirmedAssetIds");
+    expect(reviewSource).toContain("suggestedDescription");
+  });
+
+  it("waits for profile synthesis before unlocking Review", () => {
+    const progressSource = readFileSync(
+      resolve(process.cwd(), "components/onboarding/fast-scan-progress.tsx"),
+      "utf8",
+    );
+    expect(progressSource).toContain("scanComplete && scan?.profile_ready");
+    expect(progressSource).toContain("We’re finishing your business profile.");
   });
 });

@@ -27,11 +27,20 @@ export class BusinessProfileSynthesisService {
     if (sourcesError) throw sourcesError;
     if (onboardingError) throw onboardingError;
     const extracted = extractBusinessFacts(sources ?? []);
+    const homepageSource =
+      (sources ?? []).find(
+        (source) => source.source_url === run.canonical_url,
+      ) ?? (sources ?? [])[0];
     const summary = (run.result_summary ?? {}) as Record<string, unknown>;
     const offerings = Array.isArray(summary.offerings) ? summary.offerings as Array<{ name?: unknown; type?: unknown }> : [];
     const products = [...new Set([...offerings.filter((item) => item.type === "PRODUCT").map((item) => String(item.name ?? "")).filter(Boolean), ...extracted.products])];
     const services = [...new Set([...offerings.filter((item) => item.type === "SERVICE").map((item) => String(item.name ?? "")).filter(Boolean), ...extracted.services])];
-    const hasOfferingEvidence = Boolean(products.length || services.length || brand.industry);
+    const hasOfferingEvidence = Boolean(
+      products.length ||
+        services.length ||
+        brand.industry ||
+        homepageSource?.source_title,
+    );
     let proposed: string | null = null;
     try {
       const generated = await getCreativeIntelligenceProvider().generateBrandProfile({
@@ -56,9 +65,10 @@ export class BusinessProfileSynthesisService {
         products,
         services,
         location: extracted.location,
+        sourceTitle: homepageSource?.source_title,
       });
     const validation = validateBusinessDescription({ description: proposed, hasOfferingEvidence });
-    const source = (sources ?? [])[0];
+    const source = homepageSource;
     const evidenceRows = [{
       workspace_id: run.workspace_id,
       brand_id: run.brand_id,

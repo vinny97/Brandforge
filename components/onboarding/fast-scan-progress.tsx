@@ -11,6 +11,8 @@ type Scan = {
   pages_processed: number;
   result_summary: Record<string, unknown>;
   failure_code: string | null;
+  profile_ready: boolean;
+  profile_synthesis_status: string | null;
   assets: Array<{ candidate_url: string; preview_url: string | null; candidate_type: string; confidence: string }>;
 };
 
@@ -30,13 +32,21 @@ export function FastScanProgress({ runId, brandId }: { runId: string; brandId: s
       if (!response.ok || !active) return;
       const next = await response.json() as Scan;
       if (active) setScan(next);
-      if (next.status === "QUEUED" || next.status === "RUNNING") window.setTimeout(poll, 1_500);
+      if (
+        next.status === "QUEUED" ||
+        next.status === "RUNNING" ||
+        (next.status === "COMPLETED" &&
+          !next.profile_ready &&
+          next.profile_synthesis_status !== "FAILED")
+      )
+        window.setTimeout(poll, 1_500);
     };
     void poll();
     return () => { active = false; };
   }, [runId]);
-  const complete = scan?.status === "COMPLETED";
-  const failed = scan?.status === "FAILED";
+  const scanComplete = scan?.status === "COMPLETED";
+  const complete = Boolean(scanComplete && scan?.profile_ready);
+  const failed = scan?.status === "FAILED" || (scanComplete && scan?.profile_synthesis_status === "FAILED");
   const logo = scan?.assets.find((asset) => asset.candidate_type === "LOGO");
   const screenshot = scan?.assets.find((asset) => asset.candidate_type === "SCREENSHOT");
   const preview = (asset: Scan["assets"][number] | undefined) => asset?.preview_url ?? null;
@@ -44,12 +54,12 @@ export function FastScanProgress({ runId, brandId }: { runId: string; brandId: s
     <Card className="p-6 sm:p-8">
       <p className="eyebrow mb-2">Business scan</p>
       <h1 className="text-3xl font-semibold tracking-[-.05em]" aria-live="polite">
-        {failed ? "We couldn’t finish that scan." : complete ? "Your business profile is ready to review." : "We’re preparing your business profile."}
+        {failed ? "We couldn’t finish that scan." : complete ? "Your business profile is ready to review." : scanComplete ? "We’re finishing your business profile." : "We’re preparing your business profile."}
       </h1>
       <p className="mt-3 text-sm leading-6 text-[#6c6962]">{failed ? "You can continue manually, then add sources or try again later." : "We only show discoveries after the scan has actually found them."}</p>
       <ol className="mt-7 grid gap-3" aria-live="polite">
         {stages.map(([label, Icon], index) => {
-          const found = complete || (scan?.status === "RUNNING" && index === 0);
+          const found = Boolean(scanComplete || (scan?.status === "RUNNING" && index === 0));
           return <li key={label} className="flex items-center gap-3 rounded-xl border border-[#e5e1d9] bg-white p-4"><span className={`grid size-9 place-items-center rounded-full ${found ? "bg-[#eaf7ee] text-[#2f7046]" : "bg-[#f3f0e9] text-[#78736b]"}`}>{found ? <Check size={17} /> : scan?.status === "RUNNING" && index === 0 ? <LoaderCircle className="animate-spin" size={17} /> : <Icon size={17} />}</span><span className="text-sm font-semibold">{label}</span></li>;
         })}
       </ol>
