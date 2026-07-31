@@ -6,12 +6,14 @@ import {
 } from "@/app/actions/brand-library";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ConnectedAccountAvatar } from "@/components/social/connected-account-avatar";
 
 type ConnectedProfile = {
   id: string;
   provider: string;
   status: string;
   account_name: string | null;
+  metadata: unknown;
   profileUrl?: string;
 };
 
@@ -74,6 +76,12 @@ export function BrandSocialProfiles({
         {connectedProfiles.map((profile) => {
           const content = (
             <>
+              <ConnectedAccountAvatar
+                accountName={profile.account_name}
+                metadata={profile.metadata}
+                fallback={<Link2 size={17} />}
+                className="grid size-10 shrink-0 place-items-center rounded-full bg-[#eee8ff] text-[#7145b7]"
+              />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold capitalize">
                   {profile.provider.toLowerCase().replace("twitter", "X")}

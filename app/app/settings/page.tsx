@@ -7,6 +7,7 @@ import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { ConnectedAccountAvatar } from "@/components/social/connected-account-avatar";
 
 function DisconnectButton({
   workspaceId,
@@ -30,6 +31,24 @@ function DisconnectButton({
   );
 }
 
+function RefreshProfileButton({
+  workspaceId,
+  connectionId,
+}: {
+  workspaceId: string;
+  connectionId: string;
+}) {
+  return (
+    <form action="/app/settings/connections/refresh-profile" method="post">
+      <input type="hidden" name="workspaceId" value={workspaceId} />
+      <input type="hidden" name="connectionId" value={connectionId} />
+      <Button type="submit" variant="outline">
+        Refresh profile
+      </Button>
+    </form>
+  );
+}
+
 export default async function SettingsPage({
   searchParams,
 }: {
@@ -42,6 +61,7 @@ export default async function SettingsPage({
     facebook?: string;
     disconnected?: string;
     disconnect?: string;
+    profile?: string;
   }>;
 }) {
   const user = await requireUser();
@@ -50,7 +70,9 @@ export default async function SettingsPage({
   const { data: socialConnections } = membership
     ? await createSupabaseAdminClient()
         .from("social_connections")
-        .select("id, provider, status, account_name, last_verified_at")
+        .select(
+          "id, provider, status, account_name, metadata, last_verified_at",
+        )
         .eq("workspace_id", membership.workspace_id)
         .in("provider", [
           "INSTAGRAM",
@@ -98,6 +120,22 @@ export default async function SettingsPage({
           className="mt-5 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]"
         >
           We could not disconnect that account. Please try again.
+        </p>
+      )}
+      {params.profile === "updated" && (
+        <p
+          role="status"
+          className="mt-5 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]"
+        >
+          Connected account profile updated.
+        </p>
+      )}
+      {params.profile === "failed" && (
+        <p
+          role="alert"
+          className="mt-5 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]"
+        >
+          We could not refresh that account profile. Please try again.
         </p>
       )}
 
@@ -240,26 +278,39 @@ export default async function SettingsPage({
         </p>
       )}
       {params.facebook === "failed" && (
-        <p role="alert" className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]">
+        <p
+          role="alert"
+          className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]"
+        >
           Facebook could not be verified. Please try connecting the Page again.
         </p>
       )}
       {params.facebook === "configuration" && (
-        <p role="alert" className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]">
-          Facebook needs its Composio auth configuration before accounts can be connected.
+        <p
+          role="alert"
+          className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9f3219]"
+        >
+          Facebook needs its Composio auth configuration before accounts can be
+          connected.
         </p>
       )}
       {params.facebook === "active" && (
-        <p role="status" className="mt-4 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]">
+        <p
+          role="status"
+          className="mt-4 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]"
+        >
           Facebook is connected and verified.
         </p>
       )}
       <Card className="mt-5 p-6">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
-            <span className="grid size-12 place-items-center rounded-2xl bg-[#f3e8ff] text-[#7e22ce]">
-              <Camera />
-            </span>
+            <ConnectedAccountAvatar
+              accountName={activeInstagram?.account_name}
+              metadata={activeInstagram?.metadata}
+              fallback={<Camera />}
+              className="grid size-12 place-items-center rounded-2xl bg-[#f3e8ff] text-[#7e22ce]"
+            />
             <div>
               <h3 className="font-semibold">Instagram</h3>
               <p className="mt-1 text-sm text-[#77736b]">
@@ -274,6 +325,10 @@ export default async function SettingsPage({
               <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
                 Connected
               </span>
+              <RefreshProfileButton
+                workspaceId={membership!.workspace_id}
+                connectionId={activeInstagram.id}
+              />
               <DisconnectButton
                 workspaceId={membership!.workspace_id}
                 connectionId={activeInstagram.id}
@@ -292,18 +347,22 @@ export default async function SettingsPage({
           <LockKeyhole className="mt-0.5 shrink-0" size={15} />
           <p>
             OAuth is hosted by Composio. BrandForge stores the connection
-            identifier and account status only, not Meta access or refresh
-            tokens. The MVP publishes content only; it does not read or manage
-            Instagram comments or direct messages.
+            identifier, public profile name and profile image, and account
+            status—never Meta access or refresh tokens. The MVP publishes
+            content only; it does not read or manage Instagram comments or
+            direct messages.
           </p>
         </div>
       </Card>
       <Card className="mt-5 p-6">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
-            <span className="grid size-12 place-items-center rounded-2xl bg-[#1877f2] text-white">
-              <SiFacebook />
-            </span>
+            <ConnectedAccountAvatar
+              accountName={activeFacebook?.account_name}
+              metadata={activeFacebook?.metadata}
+              fallback={<SiFacebook />}
+              className="grid size-12 place-items-center rounded-2xl bg-[#1877f2] text-white"
+            />
             <div>
               <h3 className="font-semibold">Facebook</h3>
               <p className="mt-1 text-sm text-[#77736b]">
@@ -315,26 +374,41 @@ export default async function SettingsPage({
           </div>
           {activeFacebook ? (
             <div className="flex items-center gap-3">
-              <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">Connected</span>
-              <DisconnectButton workspaceId={membership!.workspace_id} connectionId={activeFacebook.id} />
+              <span className="rounded-full bg-[#e8f5e9] px-4 py-2 text-sm font-semibold text-[#2e7d32]">
+                Connected
+              </span>
+              <DisconnectButton
+                workspaceId={membership!.workspace_id}
+                connectionId={activeFacebook.id}
+              />
             </div>
           ) : (
-            <form action="/app/settings/connections/facebook/start" method="post">
+            <form
+              action="/app/settings/connections/facebook/start"
+              method="post"
+            >
               <Button type="submit">Connect Facebook</Button>
             </form>
           )}
         </div>
         <div className="mt-5 flex items-start gap-3 border-t border-[#e5e2da] pt-5 text-xs leading-5 text-[#77736b]">
           <LockKeyhole className="mt-0.5 shrink-0" size={15} />
-          <p>Facebook authorization is hosted by Composio. BrandForge stores the connection identifier and status only; automatic publishing remains unavailable until its publish integration is enabled.</p>
+          <p>
+            Facebook authorization is hosted by Composio. BrandForge stores the
+            connection identifier and status only; automatic publishing remains
+            unavailable until its publish integration is enabled.
+          </p>
         </div>
       </Card>
       <Card className="mt-5 p-6">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
-            <span className="grid size-12 place-items-center rounded-2xl bg-[#0a66c2] text-white">
-              <FaLinkedinIn />
-            </span>
+            <ConnectedAccountAvatar
+              accountName={activeLinkedIn?.account_name}
+              metadata={activeLinkedIn?.metadata}
+              fallback={<FaLinkedinIn />}
+              className="grid size-12 place-items-center rounded-2xl bg-[#0a66c2] text-white"
+            />
             <div>
               <h3 className="font-semibold">LinkedIn</h3>
               <p className="mt-1 text-sm text-[#77736b]">
@@ -374,9 +448,12 @@ export default async function SettingsPage({
       <Card className="mt-5 p-6">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
-            <span className="grid size-12 place-items-center rounded-2xl bg-[#181816] text-white">
-              <Music2 />
-            </span>
+            <ConnectedAccountAvatar
+              accountName={activeTikTok?.account_name}
+              metadata={activeTikTok?.metadata}
+              fallback={<Music2 />}
+              className="grid size-12 place-items-center rounded-2xl bg-[#181816] text-white"
+            />
             <div>
               <h3 className="font-semibold">TikTok</h3>
               <p className="mt-1 text-sm text-[#77736b]">
@@ -397,6 +474,10 @@ export default async function SettingsPage({
               >
                 Publish video
               </Link>
+              <RefreshProfileButton
+                workspaceId={membership!.workspace_id}
+                connectionId={activeTikTok.id}
+              />
               <DisconnectButton
                 workspaceId={membership!.workspace_id}
                 connectionId={activeTikTok.id}
@@ -411,19 +492,22 @@ export default async function SettingsPage({
         <div className="mt-5 flex items-start gap-3 border-t border-[#e5e2da] pt-5 text-xs leading-5 text-[#77736b]">
           <LockKeyhole className="mt-0.5 shrink-0" size={15} />
           <p>
-            TikTok authorization is hosted by Composio. BrandForge stores only
-            the connection identifier and status. Sandbox accounts are for
-            testing; public customer connections will use the TikTok production
-            app.
+            TikTok authorization is hosted by Composio. BrandForge stores the
+            connection identifier, public profile name and profile image, and
+            status. Sandbox accounts are for testing; public customer
+            connections will use the TikTok production app.
           </p>
         </div>
       </Card>
       <Card className="mt-5 p-6">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
-            <span className="grid size-12 place-items-center rounded-2xl bg-[#181816] text-white">
-              <SiX />
-            </span>
+            <ConnectedAccountAvatar
+              accountName={activeTwitter?.account_name}
+              metadata={activeTwitter?.metadata}
+              fallback={<SiX />}
+              className="grid size-12 place-items-center rounded-2xl bg-[#181816] text-white"
+            />
             <div>
               <h3 className="font-semibold">X / Twitter</h3>
               <p className="mt-1 text-sm text-[#77736b]">
@@ -464,9 +548,12 @@ export default async function SettingsPage({
       <Card className="mt-5 p-6">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
-            <span className="grid size-12 place-items-center rounded-2xl bg-[#ff0033] text-white">
-              <SiYoutube />
-            </span>
+            <ConnectedAccountAvatar
+              accountName={activeYouTube?.account_name}
+              metadata={activeYouTube?.metadata}
+              fallback={<SiYoutube />}
+              className="grid size-12 place-items-center rounded-2xl bg-[#ff0033] text-white"
+            />
             <div>
               <h3 className="font-semibold">YouTube</h3>
               <p className="mt-1 text-sm text-[#77736b]">

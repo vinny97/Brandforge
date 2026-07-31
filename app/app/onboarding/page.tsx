@@ -55,6 +55,7 @@ import {
   deterministicBusinessDescription,
   meaningfulOfferingCandidates,
 } from "@/lib/business-research/synthesis";
+import { ConnectedAccountAvatar } from "@/components/social/connected-account-avatar";
 
 export const metadata: Metadata = { title: "Set up BrandForge" };
 
@@ -189,6 +190,7 @@ export default async function OnboardingPage({
     provider: string;
     status: string;
     account_name: string | null;
+    metadata: unknown;
   }> = [];
   let starterPosts: WorkspacePost[] = [];
   let reviewOfferings: Array<{
@@ -263,7 +265,7 @@ export default async function OnboardingPage({
     if (step === "channels") {
       const connectionResult = await admin
         .from("social_connections")
-        .select("provider,status,account_name")
+        .select("provider,status,account_name,metadata")
         .eq("workspace_id", result.data.workspace_id)
         .in("provider", [
           "INSTAGRAM",
@@ -680,9 +682,12 @@ export default async function OnboardingPage({
                     className="flex flex-col gap-4 rounded-2xl border border-[#e4e0e7] bg-white p-5 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="flex items-center gap-4">
-                      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#f5f2f7] text-[#332e38]">
-                        <Icon size={21} />
-                      </span>
+                      <ConnectedAccountAvatar
+                        accountName={active?.account_name}
+                        metadata={active?.metadata}
+                        fallback={<Icon size={21} />}
+                        className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#f5f2f7] text-[#332e38]"
+                      />
                       <div>
                         <p className="font-semibold">{label}</p>
                         <p className="mt-1 text-xs text-[#777382]">{detail}</p>

@@ -14,6 +14,9 @@ type ComposioSocialProvider =
   | "youtube"
   | "linkedin"
   | "facebook";
+type SocialConnectionVerification = Awaited<
+  ReturnType<SocialConnectionService["verifyTikTokConnection"]>
+>;
 
 export type DisconnectableSocialProvider = ComposioSocialProvider;
 
@@ -133,7 +136,12 @@ export async function getInstagramMediaPermalink(input: {
 }
 
 /** Publishes one image post to the connected Facebook Page through Composio. */
-export async function publishFacebookPhoto(input: { connectedAccountId: string; pageId: string; imageUrl: string; caption: string }) {
+export async function publishFacebookPhoto(input: {
+  connectedAccountId: string;
+  pageId: string;
+  imageUrl: string;
+  caption: string;
+}) {
   const { client } = createComposioClient("facebook");
   const response = await client.tools.proxyExecute({
     connectedAccountId: input.connectedAccountId,
@@ -142,8 +150,13 @@ export async function publishFacebookPhoto(input: { connectedAccountId: string; 
     body: { url: input.imageUrl, caption: input.caption },
   });
   const data = proxyData(response);
-  if (typeof data.id !== "string") throw new Error("Facebook did not return a published post identifier.");
-  return { id: data.id, permalink: typeof data.permalink_url === "string" ? data.permalink_url : undefined };
+  if (typeof data.id !== "string")
+    throw new Error("Facebook did not return a published post identifier.");
+  return {
+    id: data.id,
+    permalink:
+      typeof data.permalink_url === "string" ? data.permalink_url : undefined,
+  };
 }
 
 function nestedRecord(value: unknown): Record<string, unknown> {
@@ -250,7 +263,7 @@ async function createBasicConnectionLink(
 async function verifyBasicConnection(
   provider: Exclude<ComposioSocialProvider, "instagram">,
   connectedAccountId: string,
-) {
+): Promise<SocialConnectionVerification> {
   const { client } = createComposioClient(provider);
   const account = await client.connectedAccounts.get(connectedAccountId);
   if (account.toolkit.slug !== provider) {
@@ -264,25 +277,67 @@ async function verifyBasicConnection(
   };
 }
 
-function extractInstagramIdentity(result: unknown) {
-  const response = result as {
-    data?: Record<string, unknown> & { data?: Record<string, unknown> };
-  };
-  const data = (response.data?.data ?? response.data ?? {}) as Record<
-    string,
-    unknown
-  >;
+function stringFrom(value: Record<string, unknown>, keys: string[]) {
+  for (const key of keys) {
+    if (typeof value[key] === "string" && value[key].trim())
+      return value[key].trim();
+  }
+  return undefined;
+}
+
+function externalImageUrl(value: unknown) {
+  if (typeof value !== "string") return undefined;
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol)
+      ? url.toString()
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function extractProfileIdentity(result: unknown) {
+  const response = nestedRecord(result);
+  const data =
+    response.user && typeof response.user === "object"
+      ? { ...response, ...(response.user as Record<string, unknown>) }
+      : response;
+  const profileImageUrl = externalImageUrl(
+    stringFrom(data, [
+      "avatar_large_url",
+      "avatar_url_100",
+      "avatar_url",
+      "profile_picture_url",
+      "profilePictureUrl",
+      "profile_image_url",
+      "profileImageUrl",
+    ]),
+  );
   return {
-    accountExternalId: typeof data.id === "string" ? data.id : undefined,
-    accountName:
-      typeof data.username === "string"
-        ? data.username
-        : typeof data.name === "string"
-          ? data.name
-          : undefined,
+    accountExternalId: stringFrom(data, ["open_id", "openId", "id"]),
+    accountName: stringFrom(data, [
+      "username",
+      "unique_id",
+      "uniqueId",
+      "display_name",
+      "displayName",
+      "name",
+    ]),
+    metadata: profileImageUrl ? { profileImageUrl } : {},
+  };
+}
+
+function extractInstagramIdentity(result: unknown) {
+  const data = nestedRecord(result);
+  const identity = extractProfileIdentity(result);
+  return {
+    accountExternalId: identity.accountExternalId,
+    accountName: identity.accountName,
     metadata: {
       accountType:
         typeof data.account_type === "string" ? data.account_type : undefined,
+      ...identity.metadata,
     },
   };
 }
@@ -337,8 +392,42 @@ export class ComposioSocialConnectionService implements SocialConnectionService 
   async verifyTikTokConnection(input: {
     workspaceId: string;
     connectedAccountId: string;
-  }) {
-    return verifyBasicConnection("tiktok", input.connectedAccountId);
+  }): Promise<SocialConnectionVerification> {
+    const verified = await verifyBasicConnection(
+      "tiktok",
+      input.connectedAccountId,
+    );
+    if (verified.status !== "ACTIVE") return verified;
+
+    try {
+      const { client } = createComposioClient("tiktok");
+      const result = await client.tools.execute("TIKTOK_GET_USER_STATS", {
+        userId: toComposioUserId(input.workspaceId),
+        connectedAccountId: input.connectedAccountId,
+        version: TIKTOK_TOOL_VERSION,
+        arguments: {
+          fields:
+            "open_id,display_name,username,avatar_url,avatar_url_100,avatar_large_url",
+        },
+      });
+      const identity = extractProfileIdentity(result);
+      return {
+        ...verified,
+        ...identity,
+        metadata: {
+          ...verified.metadata,
+          ...identity.metadata,
+        },
+      };
+    } catch (error) {
+      // A missing optional profile scope must not invalidate a working
+      // publishing connection.
+      console.warn("TikTok profile identity could not be retrieved", {
+        connectedAccountId: input.connectedAccountId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return verified;
+    }
   }
 
   createTwitterConnectionLink(input: {

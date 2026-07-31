@@ -1,19 +1,57 @@
 import Link from "next/link";
 import { CheckCircle2, ChevronLeft, Zap } from "lucide-react";
 import { FaLinkedinIn } from "react-icons/fa6";
-import { SiFacebook, SiInstagram, SiTiktok, SiX, SiYoutube } from "react-icons/si";
+import {
+  SiFacebook,
+  SiInstagram,
+  SiTiktok,
+  SiX,
+  SiYoutube,
+} from "react-icons/si";
 import { requireUser } from "@/lib/auth/require-user";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { providerLabels, type AutopilotProvider } from "@/lib/autopilot/plans";
-import { activateAutopilotPlan, savePlanBusiness, savePlanCadence, savePlanPlatforms, savePlanPublishing } from "@/app/actions/autopilot";
+import {
+  activateAutopilotPlan,
+  savePlanBusiness,
+  savePlanCadence,
+  savePlanPlatforms,
+  savePlanPublishing,
+} from "@/app/actions/autopilot";
 import { Card } from "@/components/ui/card";
 import { OnboardingSubmitButton } from "@/components/onboarding/onboarding-submit-button";
 import { ActivateAutopilotForm } from "@/components/autopilot/activate-autopilot-form";
+import { ConnectedAccountAvatar } from "@/components/social/connected-account-avatar";
 
-const businessTypes = ["SaaS", "Agency", "Ecommerce", "Local Business", "Creator", "Consultant", "Restaurant", "Gym", "Real Estate", "Healthcare", "Other"];
-const goals = ["Get more customers", "Drive website traffic", "Build trust", "Educate customers", "Launch products", "Generate leads", "Increase bookings", "Grow social following"];
-const channels: Array<{ provider: AutopilotProvider; slug: string; Icon: typeof SiInstagram }> = [
+const businessTypes = [
+  "SaaS",
+  "Agency",
+  "Ecommerce",
+  "Local Business",
+  "Creator",
+  "Consultant",
+  "Restaurant",
+  "Gym",
+  "Real Estate",
+  "Healthcare",
+  "Other",
+];
+const goals = [
+  "Get more customers",
+  "Drive website traffic",
+  "Build trust",
+  "Educate customers",
+  "Launch products",
+  "Generate leads",
+  "Increase bookings",
+  "Grow social following",
+];
+const channels: Array<{
+  provider: AutopilotProvider;
+  slug: string;
+  Icon: typeof SiInstagram;
+}> = [
   { provider: "INSTAGRAM", slug: "instagram", Icon: SiInstagram },
   { provider: "TIKTOK", slug: "tiktok", Icon: SiTiktok },
   { provider: "LINKEDIN", slug: "linkedin", Icon: FaLinkedinIn },
@@ -26,30 +64,433 @@ function stepNumber(value: string | undefined) {
   return Math.min(5, Math.max(1, Number(value ?? 1) || 1));
 }
 
-export default async function AutopilotSetupPage({ searchParams }: { searchParams: Promise<{ plan?: string; step?: string }> }) {
+export default async function AutopilotSetupPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ plan?: string; step?: string }>;
+}) {
   const user = await requireUser();
   const params = await searchParams;
-  if (!params.plan) return <div className="mx-auto max-w-2xl py-12 text-center"><h1 className="text-3xl font-semibold">Choose a brand to start Autopilot.</h1><Link href="/app/autopilot" className="mt-5 inline-flex font-semibold text-[#75479a]">Back to Autopilot</Link></div>;
+  if (!params.plan)
+    return (
+      <div className="mx-auto max-w-2xl py-12 text-center">
+        <h1 className="text-3xl font-semibold">
+          Choose a brand to start Autopilot.
+        </h1>
+        <Link
+          href="/app/autopilot"
+          className="mt-5 inline-flex font-semibold text-[#75479a]"
+        >
+          Back to Autopilot
+        </Link>
+      </div>
+    );
   const admin = createSupabaseAdminClient();
-  const { data: plan, error } = await admin.from("autopilot_plans").select("*,brands(id,name)").eq("id", params.plan).single();
+  const { data: plan, error } = await admin
+    .from("autopilot_plans")
+    .select("*,brands(id,name)")
+    .eq("id", params.plan)
+    .single();
   if (error) throw error;
-  await requireWorkspaceAccess(user.id, plan.workspace_id, ["OWNER", "ADMIN", "EDITOR"]);
-  if (plan.state === "ACTIVE") return <div className="mx-auto max-w-2xl py-12 text-center"><h1 className="text-3xl font-semibold">Autopilot is already running.</h1><Link href={`/app/autopilot?plan=${plan.id}`} className="mt-5 inline-flex font-semibold text-[#75479a]">Open Autopilot</Link></div>;
-  const step = stepNumber(params.step);
-  const [{ data: connections }, { data: selectedPlatforms }] = await Promise.all([
-    admin.from("social_connections").select("id,provider,status,account_name").eq("workspace_id", plan.workspace_id).in("provider", channels.map((channel) => channel.provider)).order("updated_at", { ascending: false }),
-    admin.from("autopilot_plan_platforms").select("provider").eq("plan_id", plan.id),
+  await requireWorkspaceAccess(user.id, plan.workspace_id, [
+    "OWNER",
+    "ADMIN",
+    "EDITOR",
   ]);
-  const selected = new Set((selectedPlatforms ?? []).map((item) => item.provider));
+  if (plan.state === "ACTIVE")
+    return (
+      <div className="mx-auto max-w-2xl py-12 text-center">
+        <h1 className="text-3xl font-semibold">
+          Autopilot is already running.
+        </h1>
+        <Link
+          href={`/app/autopilot?plan=${plan.id}`}
+          className="mt-5 inline-flex font-semibold text-[#75479a]"
+        >
+          Open Autopilot
+        </Link>
+      </div>
+    );
+  const step = stepNumber(params.step);
+  const [{ data: connections }, { data: selectedPlatforms }] =
+    await Promise.all([
+      admin
+        .from("social_connections")
+        .select("id,provider,status,account_name,metadata")
+        .eq("workspace_id", plan.workspace_id)
+        .in(
+          "provider",
+          channels.map((channel) => channel.provider),
+        )
+        .order("updated_at", { ascending: false }),
+      admin
+        .from("autopilot_plan_platforms")
+        .select("provider")
+        .eq("plan_id", plan.id),
+    ]);
+  const selected = new Set(
+    (selectedPlatforms ?? []).map((item) => item.provider),
+  );
   const brand = plan.brands as { id: string; name: string } | null;
-  const backHref = step === 1 ? `/app/autopilot?brand=${brand?.id ?? ""}` : `/app/autopilot/setup?plan=${plan.id}&step=${step - 1}`;
-  return <div className="mx-auto max-w-3xl pb-12">
-    <div className="mb-10 flex items-center justify-between gap-4"><Link href={backHref} className="inline-flex items-center gap-1 text-sm font-semibold text-[#777382]"><ChevronLeft size={16} /> Back</Link><p className="text-sm font-bold text-[#75479a]">Step {step} of 5</p></div>
-    <div className="mb-9 grid grid-cols-5 gap-2" aria-label="Autopilot setup progress">{Array.from({ length: 5 }, (_, index) => <span key={index} className={`h-1.5 rounded-full ${index < step ? "bg-[#ff5c35]" : "bg-[#dedbe4]"}`} />)}</div>
-    {step === 1 && <section className="text-center"><span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#fff0eb] text-[#ff5c35]"><Zap /></span><p className="mt-5 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">Let&apos;s build your Weekly Plan</p><h1 className="mt-2 text-4xl font-semibold tracking-[-.055em]">Tell us about {brand?.name ?? "your business"}.</h1><p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">This helps BrandForge choose useful content without making you learn a marketing system.</p><Card className="mt-8 p-6 text-left sm:p-8"><form action={savePlanBusiness.bind(null, plan.id)} className="grid gap-7"><fieldset><legend className="text-lg font-semibold">What type of business are you?</legend><div className="mt-4 grid gap-3 sm:grid-cols-2">{businessTypes.map((option) => <label key={option} className="cursor-pointer rounded-xl border border-[#ded9e1] px-4 py-3 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4]"><input className="mr-3 accent-[#ff5c35]" type="radio" name="businessType" value={option} defaultChecked={plan.business_type === option} />{option}</label>)}</div></fieldset><fieldset><legend className="text-lg font-semibold">What are your main goals?</legend><div className="mt-4 grid gap-3 sm:grid-cols-2">{goals.map((goal) => <label key={goal} className="cursor-pointer rounded-xl border border-[#ded9e1] px-4 py-3 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4]"><input className="mr-3 accent-[#ff5c35]" type="checkbox" name="goals" value={goal} defaultChecked={(plan.goals ?? []).includes(goal)} />{goal}</label>)}</div></fieldset><OnboardingSubmitButton label="Continue" pendingLabel="Saving your plan…" /></form></Card></section>}
-    {step === 2 && <section className="text-center"><h1 className="text-4xl font-semibold tracking-[-.055em]">How active do you want to be?</h1><p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">BrandForge will keep the plan full at the pace you choose.</p><Card className="mt-8 p-6 text-left sm:p-8"><form action={savePlanCadence.bind(null, plan.id)} className="grid gap-3">{[[3,"Light","Recommended for most businesses"],[5,"Growth","Stay consistently visible"],[7,"Daily","Maximum visibility"]].map(([value,title,detail]) => <label key={String(value)} className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#ded9e1] p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4]"><span><strong className="block text-lg">{title}</strong><span className="mt-1 block text-sm text-[#6c6962]">{detail}</span></span><span className="text-right"><input className="accent-[#ff5c35]" type="radio" name="postsPerWeek" value={String(value)} defaultChecked={plan.posts_per_week === value} /><span className="ml-2 text-sm font-semibold">{value} posts/week</span></span></label>)}<label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#ded9e1] p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4]"><span><strong className="block text-lg">Custom</strong><span className="mt-1 block text-sm text-[#6c6962]">Choose the pace that fits your business.</span></span><select name="postsPerWeek" defaultValue={![3,5,7].includes(plan.posts_per_week) ? String(plan.posts_per_week) : ""} className="h-10 rounded-lg border border-[#d9d4df] bg-white px-3"><option value="">Choose</option>{[1,2,3,4,5,6,7].map((count) => <option key={count} value={count}>{count} posts/week</option>)}</select></label><OnboardingSubmitButton label="Choose platforms" pendingLabel="Saving your plan…" /></form></Card></section>}
-    {step === 3 && <section className="text-center"><h1 className="text-4xl font-semibold tracking-[-.055em]">Choose your platforms.</h1><p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">Connect accounts here, then select where BrandForge should adapt every content opportunity.</p><Card className="mt-8 p-6 text-left sm:p-8"><form action={savePlanPlatforms.bind(null, plan.id)} className="grid gap-3">{channels.map(({ provider, slug, Icon }) => { const connection = (connections ?? []).find((item) => item.provider === provider && item.status === "ACTIVE"); return <div key={provider} className="flex flex-col gap-4 rounded-2xl border border-[#e4e0e7] p-5 sm:flex-row sm:items-center sm:justify-between"><label className="flex cursor-pointer items-center gap-4"><input className="accent-[#ff5c35]" type="checkbox" name="providers" value={provider} defaultChecked={selected.has(provider)} disabled={!connection} /><span className="grid size-10 place-items-center rounded-xl bg-[#f5f2f7]"><Icon size={20} /></span><span><strong className="block">{providerLabels[provider]}</strong><span className="mt-1 block text-xs text-[#777382]">{connection ? connection.account_name ? `@${connection.account_name.replace(/^@/, "")}` : "Connected" : "Connect to include this platform"}</span></span></label>{connection ? <span className="inline-flex items-center gap-1 self-start rounded-full bg-[#eaf7ee] px-3 py-1.5 text-xs font-bold text-[#2f7046]"><CheckCircle2 size={14} /> Connected</span> : <button type="submit" formAction={`/app/settings/connections/${slug}/start?returnTo=autopilot&planId=${encodeURIComponent(plan.id)}&workspaceId=${encodeURIComponent(plan.workspace_id)}`} formMethod="post" className="h-10 rounded-full border border-[#d9d4df] px-4 text-sm font-semibold">Connect</button>}</div>})}<p className="mt-2 text-xs text-[#777382]">At least one selected account must be connected. You can add more later.</p><OnboardingSubmitButton label="Continue" pendingLabel="Saving your platforms…" /></form></Card></section>}
-    {step === 4 && <section className="text-center"><h1 className="text-4xl font-semibold tracking-[-.055em]">How would you like BrandForge to publish?</h1><p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">You can change this later. Automatic publishing runs only where a publisher integration is available.</p><Card className="mt-8 p-6 text-left sm:p-8"><form action={savePlanPublishing.bind(null, plan.id)} className="grid gap-4"><label className="cursor-pointer rounded-2xl border border-[#ded9e1] p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4]"><input className="mr-3 accent-[#ff5c35]" type="radio" name="approvalRequired" value="true" defaultChecked={plan.approval_required} /><strong>Review every post</strong><span className="mt-2 block text-sm text-[#6c6962]">We&apos;ll create everything. You approve before publishing.</span></label><label className="cursor-pointer rounded-2xl border border-[#ded9e1] p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4]"><input className="mr-3 accent-[#ff5c35]" type="radio" name="approvalRequired" value="false" defaultChecked={!plan.approval_required} /><strong>Publish automatically</strong><span className="mt-2 block text-sm text-[#6c6962]">BrandForge creates and publishes content where direct publishing is available.</span></label><OnboardingSubmitButton label="Review Weekly Plan" pendingLabel="Saving your choice…" /></form></Card></section>}
-    {step === 5 && <section className="text-center"><span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#f1e7f8] text-[#75479a]"><CheckCircle2 /></span><h1 className="mt-5 text-4xl font-semibold tracking-[-.055em]">Review your Weekly Plan</h1><Card className="mt-8 p-6 text-left sm:p-8"><dl className="grid gap-5 text-sm"><div><dt className="text-[#777382]">Business</dt><dd className="mt-1 text-lg font-semibold">{plan.business_type}</dd></div><div><dt className="text-[#777382]">Goals</dt><dd className="mt-1 font-semibold">{(plan.goals ?? []).join(", ")}</dd></div><div><dt className="text-[#777382]">Posting</dt><dd className="mt-1 font-semibold">{plan.posts_per_week} posts/week</dd></div><div><dt className="text-[#777382]">Platforms</dt><dd className="mt-1 font-semibold">{[...selected].map((provider) => providerLabels[provider as AutopilotProvider]).join(", ") || "Choose platforms"}</dd></div><div><dt className="text-[#777382]">Approval</dt><dd className="mt-1 font-semibold">{plan.approval_required ? "Required" : "Automatic where available"}</dd></div></dl><ActivateAutopilotForm action={activateAutopilotPlan.bind(null, plan.id)} platforms={[...selected].map((provider) => providerLabels[provider as AutopilotProvider])} /></Card></section>}
-  </div>;
+  const backHref =
+    step === 1
+      ? `/app/autopilot?brand=${brand?.id ?? ""}`
+      : `/app/autopilot/setup?plan=${plan.id}&step=${step - 1}`;
+  return (
+    <div className="mx-auto max-w-3xl pb-12">
+      <div className="mb-10 flex items-center justify-between gap-4">
+        <Link
+          href={backHref}
+          className="inline-flex items-center gap-1 text-sm font-semibold text-[#777382]"
+        >
+          <ChevronLeft size={16} /> Back
+        </Link>
+        <p className="text-sm font-bold text-[#75479a]">Step {step} of 5</p>
+      </div>
+      <div
+        className="mb-9 grid grid-cols-5 gap-2"
+        aria-label="Autopilot setup progress"
+      >
+        {Array.from({ length: 5 }, (_, index) => (
+          <span
+            key={index}
+            className={`h-1.5 rounded-full ${index < step ? "bg-[#ff5c35]" : "bg-[#dedbe4]"}`}
+          />
+        ))}
+      </div>
+      {step === 1 && (
+        <section className="text-center">
+          <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#fff0eb] text-[#ff5c35]">
+            <Zap />
+          </span>
+          <p className="mt-5 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
+            Let&apos;s build your Weekly Plan
+          </p>
+          <h1 className="mt-2 text-4xl font-semibold tracking-[-.055em]">
+            Tell us about {brand?.name ?? "your business"}.
+          </h1>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
+            This helps BrandForge choose useful content without making you learn
+            a marketing system.
+          </p>
+          <Card className="mt-8 p-6 text-left sm:p-8">
+            <form
+              action={savePlanBusiness.bind(null, plan.id)}
+              className="grid gap-7"
+            >
+              <fieldset>
+                <legend className="text-lg font-semibold">
+                  What type of business are you?
+                </legend>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {businessTypes.map((option) => (
+                    <label
+                      key={option}
+                      className="cursor-pointer rounded-xl border border-[#ded9e1] px-4 py-3 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4]"
+                    >
+                      <input
+                        className="mr-3 accent-[#ff5c35]"
+                        type="radio"
+                        name="businessType"
+                        value={option}
+                        defaultChecked={plan.business_type === option}
+                      />
+                      {option}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend className="text-lg font-semibold">
+                  What are your main goals?
+                </legend>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {goals.map((goal) => (
+                    <label
+                      key={goal}
+                      className="cursor-pointer rounded-xl border border-[#ded9e1] px-4 py-3 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4]"
+                    >
+                      <input
+                        className="mr-3 accent-[#ff5c35]"
+                        type="checkbox"
+                        name="goals"
+                        value={goal}
+                        defaultChecked={(plan.goals ?? []).includes(goal)}
+                      />
+                      {goal}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <OnboardingSubmitButton
+                label="Continue"
+                pendingLabel="Saving your plan…"
+              />
+            </form>
+          </Card>
+        </section>
+      )}
+      {step === 2 && (
+        <section className="text-center">
+          <h1 className="text-4xl font-semibold tracking-[-.055em]">
+            How active do you want to be?
+          </h1>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
+            BrandForge will keep the plan full at the pace you choose.
+          </p>
+          <Card className="mt-8 p-6 text-left sm:p-8">
+            <form
+              action={savePlanCadence.bind(null, plan.id)}
+              className="grid gap-3"
+            >
+              {[
+                [3, "Light", "Recommended for most businesses"],
+                [5, "Growth", "Stay consistently visible"],
+                [7, "Daily", "Maximum visibility"],
+              ].map(([value, title, detail]) => (
+                <label
+                  key={String(value)}
+                  className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#ded9e1] p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4]"
+                >
+                  <span>
+                    <strong className="block text-lg">{title}</strong>
+                    <span className="mt-1 block text-sm text-[#6c6962]">
+                      {detail}
+                    </span>
+                  </span>
+                  <span className="text-right">
+                    <input
+                      className="accent-[#ff5c35]"
+                      type="radio"
+                      name="postsPerWeek"
+                      value={String(value)}
+                      defaultChecked={plan.posts_per_week === value}
+                    />
+                    <span className="ml-2 text-sm font-semibold">
+                      {value} posts/week
+                    </span>
+                  </span>
+                </label>
+              ))}
+              <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#ded9e1] p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4]">
+                <span>
+                  <strong className="block text-lg">Custom</strong>
+                  <span className="mt-1 block text-sm text-[#6c6962]">
+                    Choose the pace that fits your business.
+                  </span>
+                </span>
+                <select
+                  name="postsPerWeek"
+                  defaultValue={
+                    ![3, 5, 7].includes(plan.posts_per_week)
+                      ? String(plan.posts_per_week)
+                      : ""
+                  }
+                  className="h-10 rounded-lg border border-[#d9d4df] bg-white px-3"
+                >
+                  <option value="">Choose</option>
+                  {[1, 2, 3, 4, 5, 6, 7].map((count) => (
+                    <option key={count} value={count}>
+                      {count} posts/week
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <OnboardingSubmitButton
+                label="Choose platforms"
+                pendingLabel="Saving your plan…"
+              />
+            </form>
+          </Card>
+        </section>
+      )}
+      {step === 3 && (
+        <section className="text-center">
+          <h1 className="text-4xl font-semibold tracking-[-.055em]">
+            Choose your platforms.
+          </h1>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
+            Connect accounts here, then select where BrandForge should adapt
+            every content opportunity.
+          </p>
+          <Card className="mt-8 p-6 text-left sm:p-8">
+            <form
+              action={savePlanPlatforms.bind(null, plan.id)}
+              className="grid gap-3"
+            >
+              {channels.map(({ provider, slug, Icon }) => {
+                const connection = (connections ?? []).find(
+                  (item) =>
+                    item.provider === provider && item.status === "ACTIVE",
+                );
+                return (
+                  <div
+                    key={provider}
+                    className="flex flex-col gap-4 rounded-2xl border border-[#e4e0e7] p-5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <label className="flex cursor-pointer items-center gap-4">
+                      <input
+                        className="accent-[#ff5c35]"
+                        type="checkbox"
+                        name="providers"
+                        value={provider}
+                        defaultChecked={selected.has(provider)}
+                        disabled={!connection}
+                      />
+                      <ConnectedAccountAvatar
+                        accountName={connection?.account_name}
+                        metadata={connection?.metadata}
+                        fallback={<Icon size={20} />}
+                        className="grid size-10 place-items-center rounded-xl bg-[#f5f2f7]"
+                      />
+                      <span>
+                        <strong className="block">
+                          {providerLabels[provider]}
+                        </strong>
+                        <span className="mt-1 block text-xs text-[#777382]">
+                          {connection
+                            ? connection.account_name
+                              ? `@${connection.account_name.replace(/^@/, "")}`
+                              : "Connected"
+                            : "Connect to include this platform"}
+                        </span>
+                      </span>
+                    </label>
+                    {connection ? (
+                      <span className="inline-flex items-center gap-1 self-start rounded-full bg-[#eaf7ee] px-3 py-1.5 text-xs font-bold text-[#2f7046]">
+                        <CheckCircle2 size={14} /> Connected
+                      </span>
+                    ) : (
+                      <button
+                        type="submit"
+                        formAction={`/app/settings/connections/${slug}/start?returnTo=autopilot&planId=${encodeURIComponent(plan.id)}&workspaceId=${encodeURIComponent(plan.workspace_id)}`}
+                        formMethod="post"
+                        className="h-10 rounded-full border border-[#d9d4df] px-4 text-sm font-semibold"
+                      >
+                        Connect
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              <p className="mt-2 text-xs text-[#777382]">
+                At least one selected account must be connected. You can add
+                more later.
+              </p>
+              <OnboardingSubmitButton
+                label="Continue"
+                pendingLabel="Saving your platforms…"
+              />
+            </form>
+          </Card>
+        </section>
+      )}
+      {step === 4 && (
+        <section className="text-center">
+          <h1 className="text-4xl font-semibold tracking-[-.055em]">
+            How would you like BrandForge to publish?
+          </h1>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
+            You can change this later. Automatic publishing runs only where a
+            publisher integration is available.
+          </p>
+          <Card className="mt-8 p-6 text-left sm:p-8">
+            <form
+              action={savePlanPublishing.bind(null, plan.id)}
+              className="grid gap-4"
+            >
+              <label className="cursor-pointer rounded-2xl border border-[#ded9e1] p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4]">
+                <input
+                  className="mr-3 accent-[#ff5c35]"
+                  type="radio"
+                  name="approvalRequired"
+                  value="true"
+                  defaultChecked={plan.approval_required}
+                />
+                <strong>Review every post</strong>
+                <span className="mt-2 block text-sm text-[#6c6962]">
+                  We&apos;ll create everything. You approve before publishing.
+                </span>
+              </label>
+              <label className="cursor-pointer rounded-2xl border border-[#ded9e1] p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4]">
+                <input
+                  className="mr-3 accent-[#ff5c35]"
+                  type="radio"
+                  name="approvalRequired"
+                  value="false"
+                  defaultChecked={!plan.approval_required}
+                />
+                <strong>Publish automatically</strong>
+                <span className="mt-2 block text-sm text-[#6c6962]">
+                  BrandForge creates and publishes content where direct
+                  publishing is available.
+                </span>
+              </label>
+              <OnboardingSubmitButton
+                label="Review Weekly Plan"
+                pendingLabel="Saving your choice…"
+              />
+            </form>
+          </Card>
+        </section>
+      )}
+      {step === 5 && (
+        <section className="text-center">
+          <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#f1e7f8] text-[#75479a]">
+            <CheckCircle2 />
+          </span>
+          <h1 className="mt-5 text-4xl font-semibold tracking-[-.055em]">
+            Review your Weekly Plan
+          </h1>
+          <Card className="mt-8 p-6 text-left sm:p-8">
+            <dl className="grid gap-5 text-sm">
+              <div>
+                <dt className="text-[#777382]">Business</dt>
+                <dd className="mt-1 text-lg font-semibold">
+                  {plan.business_type}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#777382]">Goals</dt>
+                <dd className="mt-1 font-semibold">
+                  {(plan.goals ?? []).join(", ")}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#777382]">Posting</dt>
+                <dd className="mt-1 font-semibold">
+                  {plan.posts_per_week} posts/week
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#777382]">Platforms</dt>
+                <dd className="mt-1 font-semibold">
+                  {[...selected]
+                    .map(
+                      (provider) =>
+                        providerLabels[provider as AutopilotProvider],
+                    )
+                    .join(", ") || "Choose platforms"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#777382]">Approval</dt>
+                <dd className="mt-1 font-semibold">
+                  {plan.approval_required
+                    ? "Required"
+                    : "Automatic where available"}
+                </dd>
+              </div>
+            </dl>
+            <ActivateAutopilotForm
+              action={activateAutopilotPlan.bind(null, plan.id)}
+              platforms={[...selected].map(
+                (provider) => providerLabels[provider as AutopilotProvider],
+              )}
+            />
+          </Card>
+        </section>
+      )}
+    </div>
+  );
 }

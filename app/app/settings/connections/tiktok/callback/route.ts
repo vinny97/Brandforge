@@ -11,14 +11,15 @@ export async function GET(request: NextRequest) {
   const onboardingReturn =
     request.nextUrl.searchParams.get("returnTo") === "onboarding";
   const onboardingBrandId = request.nextUrl.searchParams.get("brandId");
-  const autopilotReturn = request.nextUrl.searchParams.get("returnTo") === "autopilot";
+  const autopilotReturn =
+    request.nextUrl.searchParams.get("returnTo") === "autopilot";
   const autopilotPlanId = request.nextUrl.searchParams.get("planId");
   const resultPath = (status: string) =>
     autopilotReturn && autopilotPlanId
       ? `/app/autopilot/setup?plan=${encodeURIComponent(autopilotPlanId)}&step=3&tiktok=${encodeURIComponent(status)}`
       : onboardingReturn && onboardingBrandId
-      ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=channels&tiktok=${encodeURIComponent(status)}`
-      : `/app/settings?tiktok=${encodeURIComponent(status)}`;
+        ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=channels&tiktok=${encodeURIComponent(status)}`
+        : `/app/settings?tiktok=${encodeURIComponent(status)}`;
   const state = request.nextUrl.searchParams.get("state");
   if (!state || state.length > 100)
     return NextResponse.redirect(
@@ -65,8 +66,10 @@ export async function GET(request: NextRequest) {
       .from("social_connections")
       .update({
         status: verified.status,
-        account_external_id: null,
-        account_name: null,
+        account_external_id:
+          verified.status === "ACTIVE" ? verified.accountExternalId : null,
+        account_name:
+          verified.status === "ACTIVE" ? verified.accountName : null,
         metadata: verified.status === "ACTIVE" ? verified.metadata : {},
         last_verified_at: new Date().toISOString(),
       })
