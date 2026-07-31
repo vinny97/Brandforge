@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { normaliseWebsiteUrl } from "@/lib/brandforge/url-safety";
 import { getBusinessResearchProvider } from "./provider-registry";
 import { storeBusinessResearchAssets } from "./private-assets";
+import { publicBusinessProfileUrls } from "./social-profiles";
 import {
   assertBusinessResearchRequest,
   businessResearchPageBudgets,
@@ -281,10 +282,14 @@ export class BusinessResearchService {
       const { error } = await this.database.from("brand_sources").upsert(sourceRows, { onConflict: "brand_id,source_type,content_hash" });
       if (error) throw error;
     }
-    const sources = [
-      { source_type: "WEBSITE", source_url: result.canonicalUrl, platform: null },
-      ...result.socialUrls.map((source_url) => ({ source_type: "PUBLIC_SOCIAL", source_url, platform: socialPlatform(source_url) })),
-    ];
+  const sources = [
+    { source_type: "WEBSITE", source_url: result.canonicalUrl, platform: null },
+    ...publicBusinessProfileUrls(result.socialUrls).map((source_url) => ({
+      source_type: "PUBLIC_SOCIAL",
+      source_url,
+      platform: socialPlatform(source_url),
+    })),
+  ];
     const { error: sourceError } = await this.database.from("business_source_records").upsert(
       sources.map((source) => ({ ...source, workspace_id: run.workspace_id, brand_id: run.brand_id, discovered_by_run_id: run.id })),
       { onConflict: "brand_id,source_url" },

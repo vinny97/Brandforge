@@ -354,8 +354,6 @@ export default async function OnboardingPage({
       {step === "review" && brand && (
         isPostRegistrationOnboardingEnabled() ? <CoreBusinessReview
           brand={brand}
-          sources={(await admin.from("business_source_records").select("id,source_url,platform,status").eq("brand_id", brand.id).order("created_at")).data ?? []}
-          assets={(await admin.from("business_research_assets").select("id,candidate_url,candidate_type,approval_status").eq("brand_id", brand.id).eq("approval_status", "PENDING").order("created_at").limit(10)).data ?? []}
           offerings={(await admin.from("products_services").select("name,type,description").eq("brand_id", brand.id).eq("is_active", true).order("created_at").limit(20)).data ?? []}
           returnTo={params.returnTo}
         /> :
