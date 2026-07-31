@@ -6,6 +6,10 @@ const page = readFileSync(
   resolve(process.cwd(), "app/app/brand/assets/page.tsx"),
   "utf8",
 );
+const library = readFileSync(
+  resolve(process.cwd(), "components/brand/brand-image-library.tsx"),
+  "utf8",
+);
 const actions = readFileSync(
   resolve(process.cwd(), "app/actions/asset-management.ts"),
   "utf8",
@@ -17,11 +21,12 @@ const uploadService = readFileSync(
 
 describe("customer media management", () => {
   it("exposes provenance, readiness and mobile-responsive media controls", () => {
-    expect(page).toContain("Ready to use");
-    expect(page).toContain("Needs review");
-    expect(page).toContain("Do not use");
-    expect(page).toContain("Customer upload");
-    expect(page).toContain("sm:grid-cols-2 lg:grid-cols-3");
+    expect(page).toContain("BrandImageLibrary");
+    expect(library).toContain("Ready to use");
+    expect(library).toContain("Needs review");
+    expect(library).toContain("Do not use");
+    expect(library).toContain("Customer upload");
+    expect(library).toContain("sm:flex-row");
   });
 
   it("keeps do-not-use authoritative and validates server-side uploads", () => {

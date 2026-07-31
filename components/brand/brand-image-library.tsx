@@ -53,6 +53,18 @@ export function BrandImageLibrary({
         </div>
       </div>
 
+      <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-[#6c6962]">
+        <span className="rounded-full bg-[#edf5eb] px-3 py-1 text-[#4d6948]">
+          Ready to use
+        </span>
+        <span className="rounded-full bg-[#fff5df] px-3 py-1 text-[#8a641d]">
+          Needs review
+        </span>
+        <span className="rounded-full bg-[#f6ece9] px-3 py-1 text-[#8a4b40]">
+          Do not use
+        </span>
+      </div>
+
       <div className="mt-6 grid gap-4">
         {brandAssetLibraryCategories.map((category) => {
           const categoryAssets = assets.filter(
@@ -143,7 +155,7 @@ export function BrandImageLibrary({
                       <div className="p-2.5">
                         <p className="truncate text-[11px] font-medium text-[#77736b]">
                           {asset.source === "UPLOAD"
-                            ? "Uploaded by you"
+                            ? "Customer upload"
                             : "Found on your website"}
                           {asset.width && asset.height
                             ? ` · ${asset.width} × ${asset.height}`
