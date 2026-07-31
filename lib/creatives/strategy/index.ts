@@ -6,3 +6,4 @@ export * from "./validate-strategy";
 export * from "./generate-strategy";
 export * from "./persistence";
 export * from "./asset-summary";
+export * from "./variety-policy";
