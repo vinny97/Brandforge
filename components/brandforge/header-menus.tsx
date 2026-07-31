@@ -24,7 +24,7 @@ export function NotificationsMenu({
   const unreadCount = notifications.filter((item) => !item.readAt).length;
 
   return (
-    <details className="group relative">
+    <details className="group relative z-[60]">
       <summary
         className="relative grid size-10 cursor-pointer list-none place-items-center rounded-full bg-[#f6f5f8] text-[#35313e] transition hover:bg-[#eceaf0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6d3b8e] [&::-webkit-details-marker]:hidden"
         aria-label={
@@ -38,7 +38,7 @@ export function NotificationsMenu({
           </span>
         )}
       </summary>
-      <div className="absolute right-0 z-50 mt-3 w-[360px] overflow-hidden rounded-2xl border border-[#e7e4eb] bg-white shadow-[0_24px_70px_rgba(25,19,50,.18)]">
+      <div className="absolute right-0 z-[70] mt-3 w-[360px] overflow-hidden rounded-2xl border border-[#e7e4eb] bg-white shadow-[0_24px_70px_rgba(25,19,50,.18)]">
         <div className="flex items-center justify-between border-b border-[#efedf3] px-4 py-3">
           <div>
             <p className="font-semibold text-[#25222b]">Notifications</p>
@@ -130,7 +130,7 @@ export function AccountMenu({
   const label = displayName?.trim() || userEmail?.split("@")[0] || "Account";
 
   return (
-    <details className="group relative">
+    <details className="group relative z-[60]">
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full py-1 pl-1 pr-2 text-sm font-semibold text-[#35313e] transition hover:bg-[#f6f5f8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6d3b8e] [&::-webkit-details-marker]:hidden">
         <span className="grid size-9 place-items-center rounded-full bg-[#ece0ff] text-sm font-bold text-[#5c347a]">
           {label.slice(0, 1).toUpperCase()}
@@ -138,7 +138,7 @@ export function AccountMenu({
         <span className="max-w-28 truncate">{label}</span>
         <ChevronDown size={14} className="transition group-open:rotate-180" />
       </summary>
-      <div className="absolute right-0 z-50 mt-3 w-64 rounded-2xl border border-[#e7e4eb] bg-white p-2 shadow-[0_24px_70px_rgba(25,19,50,.18)]">
+      <div className="absolute right-0 z-[70] mt-3 w-64 rounded-2xl border border-[#e7e4eb] bg-white p-2 shadow-[0_24px_70px_rgba(25,19,50,.18)]">
         <div className="border-b border-[#efedf3] px-3 py-2.5">
           <p className="truncate text-sm font-semibold text-[#29252f]">
             {label}

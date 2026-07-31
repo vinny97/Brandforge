@@ -137,7 +137,7 @@ export function AppShell({
             </div>
           </aside>
           <div className="min-w-0 bg-[#faf9f5] lg:flex lg:h-screen lg:min-h-0 lg:flex-col">
-            <header className="hidden h-[72px] shrink-0 items-center justify-between border-b border-[#e4e1d9] bg-[#fbfaf6]/90 px-6 backdrop-blur lg:flex">
+            <header className="relative z-50 hidden h-[72px] shrink-0 items-center justify-between overflow-visible border-b border-[#e4e1d9] bg-[#fbfaf6]/90 px-6 backdrop-blur lg:flex">
               <div className="flex w-full max-w-xl items-center gap-3 rounded-full bg-[#f1f0eb] px-4 py-3 text-sm text-[#77736b]">
                 <Search size={18} />
                 <span className="flex-1">Search workspace</span>
@@ -218,7 +218,7 @@ export function AppShell({
             <div className="border-b border-[#dedcd5] bg-white px-3 py-2 lg:hidden">
               <AppNavigation mobile isInternalTestAdmin={isInternalTestAdmin} />
             </div>
-            <main className="w-full p-4 sm:p-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-6">
+            <main className="relative z-0 w-full p-4 sm:p-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-6">
               {children}
             </main>
           </div>
