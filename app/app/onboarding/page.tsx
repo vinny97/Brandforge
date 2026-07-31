@@ -10,7 +10,13 @@ import {
   Zap,
 } from "lucide-react";
 import { FaLinkedinIn } from "react-icons/fa6";
-import { SiFacebook, SiInstagram, SiTiktok, SiX, SiYoutube } from "react-icons/si";
+import {
+  SiFacebook,
+  SiInstagram,
+  SiTiktok,
+  SiX,
+  SiYoutube,
+} from "react-icons/si";
 import { requireUser } from "@/lib/auth/require-user";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -28,7 +34,12 @@ import { FormField } from "@/components/ui/form-field";
 import { WebsiteAnalysisProgress } from "@/components/onboarding/website-analysis-progress";
 import { FastScanProgress } from "@/components/onboarding/fast-scan-progress";
 import { CoreBusinessReview } from "@/components/onboarding/core-business-review";
-import { isFastDeepBusinessScanEnabled, isFirecrawlBusinessScanEnabled, isOnboardingVisualScanEnabled, isPostRegistrationOnboardingEnabled } from "@/lib/config/features";
+import {
+  isFastDeepBusinessScanEnabled,
+  isFirecrawlBusinessScanEnabled,
+  isOnboardingVisualScanEnabled,
+  isPostRegistrationOnboardingEnabled,
+} from "@/lib/config/features";
 import { OnboardingSubmitButton } from "@/components/onboarding/onboarding-submit-button";
 import {
   StarterContentProgress,
@@ -349,19 +360,50 @@ export default async function OnboardingPage({
                 />
               </FormField>
               <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="Business category (optional)" htmlFor="businessCategory"><Input id="businessCategory" name="businessCategory" placeholder="Restaurant, SaaS, local service…" /></FormField>
-                <FormField label="Location (optional)" htmlFor="location"><Input id="location" name="location" placeholder="Manchester, UK" /></FormField>
+                <FormField
+                  label="Business category (optional)"
+                  htmlFor="businessCategory"
+                >
+                  <Input
+                    id="businessCategory"
+                    name="businessCategory"
+                    placeholder="Restaurant, SaaS, local service…"
+                  />
+                </FormField>
+                <FormField label="Location (optional)" htmlFor="location">
+                  <Input
+                    id="location"
+                    name="location"
+                    placeholder="Manchester, UK"
+                  />
+                </FormField>
               </div>
               <details className="rounded-xl bg-[#f7f5f0] p-4">
-                <summary className="cursor-pointer text-sm font-semibold">Add public profiles (optional)</summary>
-                <p className="mt-2 text-xs leading-5 text-[#777382]">Just add your handle — we’ll build the profile link for you.</p>
+                <summary className="cursor-pointer text-sm font-semibold">
+                  Add public profiles (optional)
+                </summary>
+                <p className="mt-2 text-xs leading-5 text-[#777382]">
+                  Just add your handle — we’ll build the profile link for you.
+                </p>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   {publicProfileFields.map((profile) => (
                     <label key={profile.field} className="grid gap-1.5">
-                      <span className="text-xs font-semibold text-[#5f5b55]">{profile.label}</span>
+                      <span className="text-xs font-semibold text-[#5f5b55]">
+                        {profile.label}
+                      </span>
                       <div className="flex h-12 overflow-hidden rounded-xl border border-[#d9d7d0] bg-white focus-within:border-[#171716] focus-within:ring-2 focus-within:ring-[#171716]/10">
-                        <span className="flex shrink-0 items-center border-r border-[#e5e2da] bg-[#f7f5f0] px-3 text-xs text-[#77736b]">{profile.prefix}</span>
-                        <Input id={profile.field} name={profile.field} type="text" autoCapitalize="none" autoCorrect="off" className="h-full min-w-0 rounded-none border-0 px-3 shadow-none focus:ring-0" placeholder={profile.placeholder} />
+                        <span className="flex shrink-0 items-center border-r border-[#e5e2da] bg-[#f7f5f0] px-3 text-xs text-[#77736b]">
+                          {profile.prefix}
+                        </span>
+                        <Input
+                          id={profile.field}
+                          name={profile.field}
+                          type="text"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          className="h-full min-w-0 rounded-none border-0 px-3 shadow-none focus:ring-0"
+                          placeholder={profile.placeholder}
+                        />
                       </div>
                     </label>
                   ))}
@@ -389,181 +431,194 @@ export default async function OnboardingPage({
         />
       )}
 
-      {step === "scan" && brand && params.runId && isPostRegistrationOnboardingEnabled() && (isFirecrawlBusinessScanEnabled() || (isFastDeepBusinessScanEnabled() && isOnboardingVisualScanEnabled())) && (
-        <FastScanProgress runId={params.runId} brandId={String(brand.id)} />
-      )}
+      {step === "scan" &&
+        brand &&
+        params.runId &&
+        isPostRegistrationOnboardingEnabled() &&
+        (isFirecrawlBusinessScanEnabled() ||
+          (isFastDeepBusinessScanEnabled() &&
+            isOnboardingVisualScanEnabled())) && (
+          <FastScanProgress
+            runId={params.runId}
+            brandId={String(brand.id)}
+            returnTo={params.returnTo}
+          />
+        )}
 
-      {step === "review" && brand && (
-        isPostRegistrationOnboardingEnabled() ? <CoreBusinessReview
-          brand={brand}
-          offerings={reviewOfferings}
-          suggestedDescription={suggestedBusinessDescription}
-          errorMessage={params.profile === "invalid" ? params.reason : null}
-          returnTo={params.returnTo}
-        /> :
-        <div className="mx-auto max-w-3xl">
-          <div className="text-center">
-            <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#eaf7ee] text-[#2f7046]">
-              <Check size={25} />
-            </span>
-            <p className="mt-5 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
-              Brand profile ready
-            </p>
-            <h1 className="mt-2 text-4xl font-semibold tracking-[-.05em]">
-              Does this sound like your business?
-            </h1>
-            <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
-              Make any quick corrections. The deeper brand details remain saved
-              in Brand settings for later.
-            </p>
-          </div>
-
-          <Card className="mt-8 p-6 sm:p-8">
-            {params.analysis === "partial" && (
-              <p className="mb-6 rounded-xl bg-[#fff8e7] px-4 py-3 text-sm font-medium text-[#8a6417]">
-                We found useful website details, but a few fields still need
-                your confirmation.
+      {step === "review" &&
+        brand &&
+        (isPostRegistrationOnboardingEnabled() ? (
+          <CoreBusinessReview
+            brand={brand}
+            offerings={reviewOfferings}
+            suggestedDescription={suggestedBusinessDescription}
+            errorMessage={params.profile === "invalid" ? params.reason : null}
+            returnTo={params.returnTo}
+          />
+        ) : (
+          <div className="mx-auto max-w-3xl">
+            <div className="text-center">
+              <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#eaf7ee] text-[#2f7046]">
+                <Check size={25} />
+              </span>
+              <p className="mt-5 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
+                Brand profile ready
               </p>
-            )}
-            {params.profile === "invalid" && (
-              <p
-                role="alert"
-                className="mb-6 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
-              >
-                {params.reason || "Review the highlighted brand details."}
+              <h1 className="mt-2 text-4xl font-semibold tracking-[-.05em]">
+                Does this sound like your business?
+              </h1>
+              <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
+                Make any quick corrections. The deeper brand details remain
+                saved in Brand settings for later.
               </p>
-            )}
-            <form action={saveBrandProfile} className="grid gap-6">
-              <input type="hidden" name="brandId" value={String(brand.id)} />
-              <input
-                type="hidden"
-                name="websiteUrl"
-                value={String(brand.website_url || "")}
-              />
-              <input
-                type="hidden"
-                name="industry"
-                value={String(brand.industry || "")}
-              />
-              <input
-                type="hidden"
-                name="detailedDescription"
-                value={String(brand.detailed_description || "")}
-              />
-              <input
-                type="hidden"
-                name="defaultCallToAction"
-                value={String(brand.default_call_to_action || "Learn more")}
-              />
-              <input
-                type="hidden"
-                name="brandGuidelines"
-                value={String(brand.brand_guidelines || "")}
-              />
-              <input type="hidden" name="requiredPhrases" value="" />
-              <input type="hidden" name="prohibitedWords" value="" />
+            </div>
 
-              <div className="grid gap-5 sm:grid-cols-2">
-                <FormField label="Business name" htmlFor="name">
-                  <Input
-                    id="name"
-                    name="name"
+            <Card className="mt-8 p-6 sm:p-8">
+              {params.analysis === "partial" && (
+                <p className="mb-6 rounded-xl bg-[#fff8e7] px-4 py-3 text-sm font-medium text-[#8a6417]">
+                  We found useful website details, but a few fields still need
+                  your confirmation.
+                </p>
+              )}
+              {params.profile === "invalid" && (
+                <p
+                  role="alert"
+                  className="mb-6 rounded-xl bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
+                >
+                  {params.reason || "Review the highlighted brand details."}
+                </p>
+              )}
+              <form action={saveBrandProfile} className="grid gap-6">
+                <input type="hidden" name="brandId" value={String(brand.id)} />
+                <input
+                  type="hidden"
+                  name="websiteUrl"
+                  value={String(brand.website_url || "")}
+                />
+                <input
+                  type="hidden"
+                  name="industry"
+                  value={String(brand.industry || "")}
+                />
+                <input
+                  type="hidden"
+                  name="detailedDescription"
+                  value={String(brand.detailed_description || "")}
+                />
+                <input
+                  type="hidden"
+                  name="defaultCallToAction"
+                  value={String(brand.default_call_to_action || "Learn more")}
+                />
+                <input
+                  type="hidden"
+                  name="brandGuidelines"
+                  value={String(brand.brand_guidelines || "")}
+                />
+                <input type="hidden" name="requiredPhrases" value="" />
+                <input type="hidden" name="prohibitedWords" value="" />
+
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <FormField label="Business name" htmlFor="name">
+                    <Input
+                      id="name"
+                      name="name"
+                      required
+                      defaultValue={String(brand.name || "")}
+                    />
+                  </FormField>
+                  <FormField label="Brand voice" htmlFor="brandVoice">
+                    <select
+                      id="brandVoice"
+                      name="brandVoice"
+                      required
+                      defaultValue={String(brand.brand_voice || "Friendly")}
+                      className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
+                    >
+                      {voices.map((voice) => (
+                        <option key={voice}>{voice}</option>
+                      ))}
+                    </select>
+                  </FormField>
+                </div>
+
+                <FormField
+                  label="What the business does"
+                  htmlFor="shortDescription"
+                >
+                  <Textarea
+                    id="shortDescription"
+                    name="shortDescription"
                     required
-                    defaultValue={String(brand.name || "")}
+                    maxLength={240}
+                    defaultValue={String(brand.short_description || "")}
                   />
                 </FormField>
-                <FormField label="Brand voice" htmlFor="brandVoice">
-                  <select
-                    id="brandVoice"
-                    name="brandVoice"
+
+                <FormField label="Ideal customers" htmlFor="targetAudience">
+                  <Textarea
+                    id="targetAudience"
+                    name="targetAudience"
                     required
-                    defaultValue={String(brand.brand_voice || "Friendly")}
-                    className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
-                  >
-                    {voices.map((voice) => (
-                      <option key={voice}>{voice}</option>
-                    ))}
-                  </select>
+                    maxLength={600}
+                    defaultValue={String(brand.target_audience || "")}
+                  />
                 </FormField>
-              </div>
 
-              <FormField
-                label="What the business does"
-                htmlFor="shortDescription"
-              >
-                <Textarea
-                  id="shortDescription"
-                  name="shortDescription"
-                  required
-                  maxLength={240}
-                  defaultValue={String(brand.short_description || "")}
-                />
-              </FormField>
-
-              <FormField label="Ideal customers" htmlFor="targetAudience">
-                <Textarea
-                  id="targetAudience"
-                  name="targetAudience"
-                  required
-                  maxLength={600}
-                  defaultValue={String(brand.target_audience || "")}
-                />
-              </FormField>
-
-              <div className="grid gap-5 sm:grid-cols-[1fr_auto]">
-                <FormField label="Visual direction" htmlFor="visualStyle">
-                  <select
-                    id="visualStyle"
-                    name="visualStyle"
-                    required
-                    defaultValue={String(
-                      brand.visual_style || "Clean and minimal",
-                    )}
-                    className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
-                  >
-                    {styles.map((style) => (
-                      <option key={style}>{style}</option>
-                    ))}
-                  </select>
-                </FormField>
-                <div>
-                  <p className="mb-2 text-sm font-semibold">Brand colours</p>
-                  <div className="flex gap-2">
-                    {[
-                      [
-                        "primaryColour",
-                        String(brand.primary_colour || "#6F4E37"),
-                      ],
-                      [
-                        "secondaryColour",
-                        String(brand.secondary_colour || "#F4E7D3"),
-                      ],
-                      [
-                        "accentColour",
-                        String(brand.accent_colour || "#FF5C35"),
-                      ],
-                    ].map(([name, value]) => (
-                      <input
-                        key={name}
-                        aria-label={name}
-                        className="h-12 w-14 rounded-xl border border-[#d9d7d0] bg-white p-1"
-                        type="color"
-                        name={name}
-                        defaultValue={value}
-                      />
-                    ))}
+                <div className="grid gap-5 sm:grid-cols-[1fr_auto]">
+                  <FormField label="Visual direction" htmlFor="visualStyle">
+                    <select
+                      id="visualStyle"
+                      name="visualStyle"
+                      required
+                      defaultValue={String(
+                        brand.visual_style || "Clean and minimal",
+                      )}
+                      className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
+                    >
+                      {styles.map((style) => (
+                        <option key={style}>{style}</option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <div>
+                    <p className="mb-2 text-sm font-semibold">Brand colours</p>
+                    <div className="flex gap-2">
+                      {[
+                        [
+                          "primaryColour",
+                          String(brand.primary_colour || "#6F4E37"),
+                        ],
+                        [
+                          "secondaryColour",
+                          String(brand.secondary_colour || "#F4E7D3"),
+                        ],
+                        [
+                          "accentColour",
+                          String(brand.accent_colour || "#FF5C35"),
+                        ],
+                      ].map(([name, value]) => (
+                        <input
+                          key={name}
+                          aria-label={name}
+                          className="h-12 w-14 rounded-xl border border-[#d9d7d0] bg-white p-1"
+                          type="color"
+                          name={name}
+                          defaultValue={value}
+                        />
+                      ))}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <OnboardingSubmitButton
-                label="Create my first posts"
-                pendingLabel="Saving your brand…"
-              />
-            </form>
-          </Card>
-        </div>
-      )}
+                <OnboardingSubmitButton
+                  label="Create my first posts"
+                  pendingLabel="Saving your brand…"
+                />
+              </form>
+            </Card>
+          </div>
+        ))}
 
       {step === "generate" && brand && (
         <StarterContentProgress

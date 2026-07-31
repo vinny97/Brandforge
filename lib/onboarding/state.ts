@@ -124,9 +124,16 @@ export function resolvePostAuthDestination(input: {
   requestedPath?: string;
 }) {
   const requestedPath = safeOnboardingReturnPath(input.requestedPath);
-  return (
-    onboardingRouteFor({ ...input, requestedPath }) ?? requestedPath
-  );
+  const onboardingRoute = onboardingRouteFor({ ...input, requestedPath });
+  if (onboardingRoute) return onboardingRoute;
+  if (input.onboarding && onboardingAllowsDashboard(input.onboarding.status)) {
+    const requestedUrl = new URL(requestedPath, "https://brandforge.local");
+    if (requestedUrl.pathname === "/app/onboarding")
+      return safeOnboardingReturnPath(
+        requestedUrl.searchParams.get("returnTo"),
+      );
+  }
+  return requestedPath;
 }
 
 export async function getWorkspaceOnboarding(

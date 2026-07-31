@@ -106,10 +106,31 @@ describe("workspace onboarding state", () => {
         featureEnabled: true,
         membershipRole: "OWNER",
         userId: "owner-1",
-        onboarding: { ...onboarding, status: "CORE_COMPLETE", core_completed_at: "2026-07-29T12:00:00Z" },
+        onboarding: {
+          ...onboarding,
+          status: "CORE_COMPLETE",
+          core_completed_at: "2026-07-29T12:00:00Z",
+        },
         requestedPath: "/app/settings/billing?plan=PRO",
       }),
     ).toBe("/app/settings/billing?plan=PRO");
+  });
+
+  it("leaves a stale onboarding URL for its subscription destination once complete", () => {
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: {
+          ...onboarding,
+          status: "COMPLETE",
+          core_completed_at: "2026-07-31T13:29:39Z",
+        },
+        requestedPath:
+          "/app/onboarding?brandId=brand-1&returnTo=%2Fapp%2Fsubscribe%3FreturnTo%3D%252Fapp%253Fwelcome%253Dready",
+      }),
+    ).toBe("/app/subscribe?returnTo=%2Fapp%3Fwelcome%3Dready");
   });
 
   it("keeps normal routes available to active non-owner members", () => {
