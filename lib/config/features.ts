@@ -134,14 +134,14 @@ export function isCreativeEditorAdminTestingEnabled() {
 
 /** Enables the global Quick Create shell while preserving the legacy route. */
 export function isQuickCreateModalEnabled() {
-  return process.env.FEATURE_QUICK_CREATE_MODAL === "true";
+  return process.env.FEATURE_QUICK_CREATE_MODAL !== "false";
 }
 
 /** Enables approved-media browsing and upload inside Quick Create. */
 export function isQuickCreateInlineMediaEnabled() {
   return (
     isQuickCreateModalEnabled() &&
-    process.env.FEATURE_QUICK_CREATE_INLINE_MEDIA === "true"
+    process.env.FEATURE_QUICK_CREATE_INLINE_MEDIA !== "false"
   );
 }
 
@@ -149,7 +149,7 @@ export function isQuickCreateInlineMediaEnabled() {
 export function isQuickCreateProposalEnabled() {
   return (
     isQuickCreateModalEnabled() &&
-    process.env.FEATURE_QUICK_CREATE_PROPOSAL === "true"
+    process.env.FEATURE_QUICK_CREATE_PROPOSAL !== "false"
   );
 }
 
@@ -157,7 +157,7 @@ export function isQuickCreateProposalEnabled() {
 export function isQuickCreateResultsEnabled() {
   return (
     isQuickCreateProposalEnabled() &&
-    process.env.FEATURE_QUICK_CREATE_RESULTS === "true"
+    process.env.FEATURE_QUICK_CREATE_RESULTS !== "false"
   );
 }
 
@@ -165,6 +165,6 @@ export function isQuickCreateResultsEnabled() {
 export function isQuickCreateFollowUpEnabled() {
   return (
     isQuickCreateResultsEnabled() &&
-    process.env.FEATURE_QUICK_CREATE_FOLLOW_UP === "true"
+    process.env.FEATURE_QUICK_CREATE_FOLLOW_UP !== "false"
   );
 }

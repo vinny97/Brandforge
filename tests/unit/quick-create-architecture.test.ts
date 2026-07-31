@@ -53,10 +53,10 @@ describe("Quick Create Q1/Q2 architecture", () => {
     expect(mediaTray).toContain("Retry upload");
   });
 
-  it("keeps both rollout flags disabled by default", () => {
-    expect(exampleEnvironment).toContain("FEATURE_QUICK_CREATE_MODAL=false");
+  it("enables the customer rollout by default while retaining feature switches", () => {
+    expect(exampleEnvironment).toContain("FEATURE_QUICK_CREATE_MODAL=true");
     expect(exampleEnvironment).toContain(
-      "FEATURE_QUICK_CREATE_INLINE_MEDIA=false",
+      "FEATURE_QUICK_CREATE_INLINE_MEDIA=true",
     );
   });
 });

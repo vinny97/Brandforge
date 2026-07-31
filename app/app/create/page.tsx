@@ -7,6 +7,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createCreative } from "@/app/actions/creatives";
 import { Card } from "@/components/ui/card";
 import { CreatePostComposer } from "@/components/creatives/create-post-composer";
+import { QuickCreateRouteLauncher } from "@/components/quick-create/quick-create-route-launcher";
 import { isOpportunityEngineV1Enabled } from "@/lib/config/features";
 
 const objectives = [
@@ -118,21 +119,38 @@ export default async function CreatePage({
         .join("; ")}`
     : "";
 
+  const launchSource = selectedIdea
+    ? "IDEAS"
+    : selectedOpportunity
+      ? "OPPORTUNITY"
+      : "HEADER";
+
   return (
-    <CreatePostComposer
-      action={createCreative}
-      idempotencyKey={randomUUID()}
-      brands={brands.map((brand) => ({ id: brand.id, name: brand.name }))}
-      primaryBrandId={primary.id}
-      objectives={objectives}
-      defaultObjective={defaultObjective}
-      initialPrompt={initialPrompt}
-      defaultAudience={opportunityMetadata?.audience ?? ""}
-      defaultDirection={defaultDirection}
-      opportunityId={selectedOpportunity?.id}
-      assets={assets}
-      products={products ?? []}
-    />
+    <>
+      <QuickCreateRouteLauncher
+        context={{
+          workspaceId: membership.workspace_id,
+          source: launchSource,
+          initialPrompt,
+          ideaId: selectedIdea?.id,
+          opportunityId: selectedOpportunity?.id,
+        }}
+      />
+      <CreatePostComposer
+        action={createCreative}
+        idempotencyKey={randomUUID()}
+        brands={brands.map((brand) => ({ id: brand.id, name: brand.name }))}
+        primaryBrandId={primary.id}
+        objectives={objectives}
+        defaultObjective={defaultObjective}
+        initialPrompt={initialPrompt}
+        defaultAudience={opportunityMetadata?.audience ?? ""}
+        defaultDirection={defaultDirection}
+        opportunityId={selectedOpportunity?.id}
+        assets={assets}
+        products={products ?? []}
+      />
+    </>
   );
 }
 

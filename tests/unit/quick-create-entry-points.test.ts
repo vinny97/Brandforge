@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const trigger = read("components/quick-create/quick-create-trigger.tsx");
+const legacyRoute = read("app/app/create/page.tsx");
+const routeLauncher = read(
+  "components/quick-create/quick-create-route-launcher.tsx",
+);
 const shell = read("components/brandforge/app-shell.tsx");
 const calendar = read("app/app/calendar/page.tsx");
 const posts = read("app/app/library/page.tsx");
@@ -19,6 +23,12 @@ describe("Quick Create Q6 entry-point migration", () => {
     expect(trigger).toContain("if (!quickCreate.enabled)");
     expect(trigger).toContain("<Link href={fallbackHref}");
     expect(trigger).toContain('fallbackHref = "/app/create"');
+  });
+
+  it("opens Quick Create automatically for legacy create links", () => {
+    expect(legacyRoute).toContain("<QuickCreateRouteLauncher");
+    expect(routeLauncher).toContain("quickCreate.openQuickCreate(context)");
+    expect(routeLauncher).toContain("if (!quickCreate.enabled");
   });
 
   it.each([

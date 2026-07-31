@@ -61,6 +61,16 @@ services:
         value: "false"
       - key: FEATURE_OPPORTUNITY_ENGINE_V1
         value: "false"
+      - key: FEATURE_QUICK_CREATE_MODAL
+        value: "true"
+      - key: FEATURE_QUICK_CREATE_INLINE_MEDIA
+        value: "true"
+      - key: FEATURE_QUICK_CREATE_PROPOSAL
+        value: "true"
+      - key: FEATURE_QUICK_CREATE_RESULTS
+        value: "true"
+      - key: FEATURE_QUICK_CREATE_FOLLOW_UP
+        value: "true"
       - key: OPEN_METEO_API_KEY
         sync: false
       - key: OPEN_METEO_BASE_URL
