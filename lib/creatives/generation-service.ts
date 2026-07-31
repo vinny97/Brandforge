@@ -16,8 +16,15 @@ import { ensureCampaignSocialPostForVersion } from "@/lib/campaigns/post-service
 import { BrandService } from "@/lib/brand-knowledge/brand-service";
 import {
   isBrandKnowledgeV2Enabled,
+  isCreativeStrategyPipelineEnabled,
   isTemplateImagePipelineV1Enabled,
 } from "@/lib/config/features";
+import {
+  generateCreativeStrategy,
+  persistCreativeStrategy,
+  summariseAvailableAssets,
+  type CreativeFormat,
+} from "@/lib/creatives/strategy";
 import {
   selectAssetsForRequest,
   type AssetPolicyRecord,
@@ -133,6 +140,92 @@ function supportsTemplateAssetCount(
     assetCount >= template.requirements.minImages &&
     assetCount <= template.requirements.maxImages
   );
+}
+
+async function generateShadowCreativeStrategy(input: {
+  project: {
+    id: string;
+    workspace_id: string;
+    brand_id: string;
+    campaign_id: string | null;
+    objective: string;
+    offer: string | null;
+    audience_override: string | null;
+    additional_instructions: string | null;
+    output_format:
+      | "INSTAGRAM_SQUARE"
+      | "INSTAGRAM_PORTRAIT"
+      | "INSTAGRAM_STORY"
+      | "FACEBOOK_LANDSCAPE";
+  };
+  brand: {
+    name: string;
+    industry: string | null;
+    short_description: string | null;
+    visual_style: string | null;
+  };
+}) {
+  const admin = createSupabaseAdminClient();
+  const [
+    { data: assets, error: assetsError },
+    { data: recent, error: recentError },
+  ] = await Promise.all([
+    admin
+      .from("assets")
+      .select(
+        "id,type,width,height,subject_tags,approval_status,eligibility_status,do_not_use,metadata",
+      )
+      .eq("workspace_id", input.project.workspace_id)
+      .eq("brand_id", input.project.brand_id),
+    admin
+      .from("creative_strategies")
+      .select("creative_format")
+      .eq("workspace_id", input.project.workspace_id)
+      .eq("brand_id", input.project.brand_id)
+      .order("created_at", { ascending: false })
+      .limit(12),
+  ]);
+  if (assetsError) throw assetsError;
+  if (recentError) throw recentError;
+  const strategy = await generateCreativeStrategy({
+    workspaceId: input.project.workspace_id,
+    brandId: input.project.brand_id,
+    projectId: input.project.id,
+    campaignId: input.project.campaign_id,
+    platform: "INSTAGRAM",
+    outputFormat: input.project.output_format,
+    objective: input.project.objective,
+    audience:
+      input.project.audience_override ?? "The brand's intended audience",
+    offer: input.project.offer ?? undefined,
+    instructions: input.project.additional_instructions ?? undefined,
+    brand: {
+      name: input.brand.name,
+      industry: input.brand.industry,
+      description: input.brand.short_description,
+      visualStyle: input.brand.visual_style,
+    },
+    availableAssets: summariseAvailableAssets(assets ?? []),
+    recentFormats: (recent ?? [])
+      .map((item) => item.creative_format)
+      .filter((value): value is CreativeFormat => typeof value === "string"),
+    aiVisualPolicy: {
+      mode:
+        process.env.AI_IMAGE_SUPPORTING_VISUALS_ENABLED === "true"
+          ? "supporting_visuals_only"
+          : "disabled",
+      supportingVisualsEnabled:
+        process.env.AI_IMAGE_SUPPORTING_VISUALS_ENABLED === "true",
+      autopilotAllowed: process.env.AI_IMAGE_AUTOPILOT_ALLOWED === "true",
+    },
+  });
+  return persistCreativeStrategy({
+    workspaceId: input.project.workspace_id,
+    brandId: input.project.brand_id,
+    projectId: input.project.id,
+    campaignId: input.project.campaign_id,
+    strategy,
+  });
 }
 
 export async function runCreativeGeneration(input: {
@@ -265,6 +358,23 @@ export async function runCreativeGeneration(input: {
         audience: project.audience_override ?? undefined,
         additionalInstructions: project.additional_instructions ?? undefined,
       });
+
+    // PR 1 intentionally does not affect source selection or rendering. It
+    // captures the strategy alongside the existing output for safe comparison.
+    if (isCreativeStrategyPipelineEnabled()) {
+      try {
+        await generateShadowCreativeStrategy({ project, brand });
+      } catch (strategyError) {
+        console.error("Creative strategy shadow generation failed", {
+          projectId: project.id,
+          jobId: job.id,
+          message:
+            strategyError instanceof Error
+              ? strategyError.message
+              : "Unknown strategy error",
+        });
+      }
+    }
 
     let sourceAssetId: string | null;
     let sourceImage!: Buffer;

@@ -67,6 +67,14 @@ export function isTemplateImagePipelineV1Enabled() {
   return process.env.FEATURE_TEMPLATE_IMAGE_PIPELINE_V1 === "true";
 }
 
+/**
+ * Runs the persisted format-and-evidence strategy in shadow mode. Rendering is
+ * intentionally unchanged until the production source resolver is enabled.
+ */
+export function isCreativeStrategyPipelineEnabled() {
+  return process.env.CREATIVE_STRATEGY_PIPELINE_ENABLED === "true";
+}
+
 export function isAdminTestingCentreEnabled() {
   return process.env.FEATURE_ADMIN_TESTING_CENTRE === "true";
 }
