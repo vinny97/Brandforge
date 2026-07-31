@@ -9,6 +9,7 @@ export async function persistCreativeStrategy(input: {
   projectId: string;
   campaignId?: string | null;
   strategy: CreativeStrategy;
+  status?: "SHADOW_GENERATED" | "GENERATED";
 }): Promise<PersistedCreativeStrategy> {
   const { data, error } = await createSupabaseAdminClient()
     .from("creative_strategies")
@@ -26,7 +27,7 @@ export async function persistCreativeStrategy(input: {
         visual_concept: input.strategy.visualConcept,
         strategy_json: input.strategy,
         confidence: input.strategy.confidence,
-        status: "SHADOW_GENERATED",
+        status: input.status ?? "SHADOW_GENERATED",
       },
       { onConflict: "project_id,version" },
     )

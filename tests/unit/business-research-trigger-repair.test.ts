@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const migration = readFileSync(
   new URL(
-    "../../supabase/migrations/202607310001_fix_business_research_tenant_triggers.sql",
+    "../../supabase/migrations/202607310006_fix_business_research_tenant_triggers.sql",
     import.meta.url,
   ),
   "utf8",

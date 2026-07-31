@@ -41,6 +41,7 @@ export async function ensureSocialPostForVersion(input: {
   caption: string;
   hashtags: string[];
   userId: string;
+  forceApproval?: boolean;
 }) {
   const admin = createSupabaseAdminClient();
   const { data: reusable, error: existingError } = await admin
@@ -67,7 +68,11 @@ export async function ensureSocialPostForVersion(input: {
         hashtags: input.hashtags,
         failure_reason:
           reusable.status === "FAILED" ? null : reusable.failure_reason,
-        status: reusable.status === "FAILED" ? "DRAFT" : reusable.status,
+        status: input.forceApproval
+          ? "NEEDS_APPROVAL"
+          : reusable.status === "FAILED"
+            ? "DRAFT"
+            : reusable.status,
         metadata: reusable.status === "FAILED" ? {} : reusable.metadata,
       })
       .eq("id", reusable.id)
@@ -79,12 +84,14 @@ export async function ensureSocialPostForVersion(input: {
 
   const settings = await getOrCreateWorkspaceSettings(input.workspaceId);
   let scheduledFor: string | null = null;
-  let status = settings.autopilot_enabled
-    ? settings.approval_required
-      ? "NEEDS_APPROVAL"
-      : "SCHEDULED"
-    : "DRAFT";
-  if (settings.autopilot_enabled) {
+  let status = input.forceApproval
+    ? "NEEDS_APPROVAL"
+    : settings.autopilot_enabled
+      ? settings.approval_required
+        ? "NEEDS_APPROVAL"
+        : "SCHEDULED"
+      : "DRAFT";
+  if (settings.autopilot_enabled && !input.forceApproval) {
     const { data: occupied } = await admin
       .from("social_posts")
       .select("scheduled_for")

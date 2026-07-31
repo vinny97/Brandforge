@@ -62,6 +62,7 @@ export async function ensureCampaignSocialPostForVersion(input: {
   caption: string;
   hashtags: string[];
   userId: string;
+  forceApproval?: boolean;
 }) {
   const admin = createSupabaseAdminClient();
   const { data: slotData, error: slotError } = await admin
@@ -93,7 +94,8 @@ export async function ensureCampaignSocialPostForVersion(input: {
       id: channel.connection_id ?? undefined,
       status,
       publisherAvailable:
-        ["INSTAGRAM", "FACEBOOK"].includes(channel.provider) && status === "ACTIVE",
+        ["INSTAGRAM", "FACEBOOK"].includes(channel.provider) &&
+        status === "ACTIVE",
     },
   });
   if (capability.state === "BLOCKED") {
@@ -103,7 +105,9 @@ export async function ensureCampaignSocialPostForVersion(input: {
       .eq("id", slot.id);
     throw new Error(capability.message);
   }
-  const statusForPost = postStatusFor(capability.effectiveMode);
+  const statusForPost = input.forceApproval
+    ? "NEEDS_APPROVAL"
+    : postStatusFor(capability.effectiveMode);
   const idempotencyKey = `campaign-post:${slot.id}`;
   const { data: existing, error: existingError } = await admin
     .from("social_posts")
@@ -168,7 +172,9 @@ export async function ensureCampaignSocialPostForVersion(input: {
     .update({
       creative_version_id: input.versionId,
       social_post_id: socialPost.data.id,
-      status: slotStatusFor(capability.effectiveMode),
+      status: input.forceApproval
+        ? "NEEDS_APPROVAL"
+        : slotStatusFor(capability.effectiveMode),
       effective_publishing_mode: capability.effectiveMode,
       blocked_reason: null,
       failure_code: null,

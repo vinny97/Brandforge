@@ -10,6 +10,7 @@ type FamilyInput = {
   supportsNoImage?: boolean;
   requiredFields?: Array<"headline" | "supportingText" | "cta">;
   supportedCreativeFormats?: CreativeFormat[];
+  allowAiGenerated?: boolean;
 };
 
 function definition(input: FamilyInput): CreativeTemplateDefinition {
@@ -39,7 +40,9 @@ function definition(input: FamilyInput): CreativeTemplateDefinition {
         (input.supportsNoImage ? ["typography"] : ["asset_led"]),
       minAssets: input.minImages ?? (input.supportsNoImage ? 0 : 1),
       maxAssets: input.maxImages ?? 1,
-      supportsScreenshot: false,
+      supportsScreenshot: (input.supportedCreativeFormats ?? []).some(
+        (format) => ["product_screenshot", "website_capture"].includes(format),
+      ),
       supportsAnnotations: false,
       supportsAiSupportingVisual: (
         input.supportedCreativeFormats ?? []
@@ -64,7 +67,7 @@ function definition(input: FamilyInput): CreativeTemplateDefinition {
       preferredAspectRatios: ["1:1", "4:5", "9:16"],
       minimumWidth: 600,
       minimumHeight: 600,
-      allowAiGenerated: false,
+      allowAiGenerated: input.allowAiGenerated ?? false,
     },
     layout: {
       width: 1080,
@@ -83,21 +86,38 @@ export const internalTemplateDefinitions: CreativeTemplateDefinition[] = [
     id: "editorial-split",
     name: "Editorial split",
     category: "PRODUCT_SHOWCASE",
+    supportedCreativeFormats: [
+      "asset_led",
+      "product_screenshot",
+      "website_capture",
+      "ai_supporting_visual",
+    ],
+    allowAiGenerated: true,
   }),
   definition({
     id: "bold-frame",
     name: "Bold frame",
     category: "CALL_TO_ACTION",
+    supportedCreativeFormats: ["asset_led", "ai_supporting_visual"],
+    allowAiGenerated: true,
   }),
   definition({
     id: "quiet-luxury",
     name: "Quiet luxury",
     category: "SERVICE_SHOWCASE",
+    supportedCreativeFormats: ["asset_led", "website_capture"],
   }),
   definition({
     id: "product-stage",
     name: "Product stage",
     category: "FEATURE_SPOTLIGHT",
+    supportedCreativeFormats: [
+      "asset_led",
+      "product_screenshot",
+      "website_capture",
+      "ai_supporting_visual",
+    ],
+    allowAiGenerated: true,
   }),
   definition({
     id: "soft-gradient",
@@ -135,6 +155,12 @@ export const internalTemplateDefinitions: CreativeTemplateDefinition[] = [
     id: "photo-window",
     name: "Photo window",
     category: "NEW_PRODUCT",
+    supportedCreativeFormats: [
+      "asset_led",
+      "website_capture",
+      "ai_supporting_visual",
+    ],
+    allowAiGenerated: true,
   }),
   definition({
     id: "minimal-offer",

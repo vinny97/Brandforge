@@ -25,6 +25,12 @@ services:
         value: gpt-image-2
       - key: OPENAI_QA_MODEL
         value: gpt-4.1-mini
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: RIVERFLOW_STANDARD_MODEL
+        value: sourceful/riverflow-v2.5-fast
+      - key: FEATURE_RIVERFLOW_PROVIDER
+        value: "true"
       - key: AI_MOCK_MODE
         value: "false"
       - key: COMPOSIO_PROJECT_ID

@@ -4,7 +4,8 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getServerEnvironment } from "@/lib/config/env";
 import { BrandNotReadyError } from "@/lib/domain/errors";
 import { generatedCreativeBriefSchema } from "@/lib/domain/schemas";
-import type { GeneratedCreativeBrief } from "@/lib/domain/types";
+import type { GeneratedCreativeBrief, OutputFormat } from "@/lib/domain/types";
+import { outputDimensions } from "@/lib/domain/types";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createCreativeProviders } from "@/lib/ai/providers";
 import { TemplateStaticCreativeRenderer } from "@/lib/rendering/renderer";
@@ -16,15 +17,26 @@ import { ensureCampaignSocialPostForVersion } from "@/lib/campaigns/post-service
 import { BrandService } from "@/lib/brand-knowledge/brand-service";
 import {
   isBrandKnowledgeV2Enabled,
-  isCreativeStrategyPipelineEnabled,
   isTemplateImagePipelineV1Enabled,
 } from "@/lib/config/features";
 import {
   generateCreativeStrategy,
   persistCreativeStrategy,
   summariseAvailableAssets,
+  evidenceRequirementForStrategy,
+  type AvailableAssetSummary,
   type CreativeFormat,
+  type CreativeStrategy,
 } from "@/lib/creatives/strategy";
+import { renderStructuredVisual } from "@/lib/creatives/structured";
+import {
+  generateProductionImage,
+  validateProductionImageProviderConfig,
+} from "@/lib/ai-image/providers/production-router";
+import {
+  createOpenAiProductionAdapter,
+  createRiverflowProductionAdapter,
+} from "@/lib/ai-image/providers/production-adapters";
 import {
   selectAssetsForRequest,
   type AssetPolicyRecord,
@@ -100,6 +112,21 @@ function boundedCopy(value: string, maximum: number) {
   return `${value.slice(0, boundary > 0 ? boundary : maximum - 1).trimEnd()}…`;
 }
 
+function copyInstructionsForStrategy(strategy: CreativeStrategy) {
+  return [
+    `Content goal: ${strategy.contentGoal}.`,
+    `Creative format: ${strategy.creativeFormat}.`,
+    `Content pillar: ${strategy.contentPillar}.`,
+    `Visual concept: ${strategy.visualConcept}.`,
+    `Format reasoning: ${strategy.formatReasoning}.`,
+    ...strategy.requiredEvidence.map(
+      (evidence) => `Required evidence: ${evidence.description}.`,
+    ),
+    ...strategy.aiGeneration.restrictions,
+    "Do not invent facts, testimonials, metrics, UI states, or product claims.",
+  ].join(" ");
+}
+
 function creativeRelevanceTags(
   project: {
     title: string;
@@ -142,7 +169,114 @@ function supportsTemplateAssetCount(
   );
 }
 
-async function generateShadowCreativeStrategy(input: {
+function assetsForCreativeStrategy(
+  assets: AssetPolicyRecord[],
+  strategy?: CreativeStrategy,
+) {
+  if (!strategy) return assets;
+  if (strategy.creativeFormat === "product_screenshot")
+    return assets.filter(
+      (asset) =>
+        asset.type === "SCREENSHOT" ||
+        String(asset.metadata?.assetType ?? "").toLowerCase() ===
+          "app_screenshot",
+    );
+  if (strategy.creativeFormat === "website_capture")
+    return assets.filter(
+      (asset) =>
+        asset.source === "WEBSITE_IMPORT" || asset.type === "WEBSITE_CAPTURE",
+    );
+  if (strategy.creativeFormat === "asset_led")
+    return assets.filter(
+      (asset) =>
+        asset.type !== "SCREENSHOT" && asset.type !== "WEBSITE_CAPTURE",
+    );
+  return assets;
+}
+
+type ProductionCreativeSettings = {
+  creative_strategy_enabled: boolean;
+  ai_visual_mode:
+    | "disabled"
+    | "supporting_visuals_only"
+    | "allowed_with_review"
+    | "autopilot_allowed";
+  ai_image_primary_provider: string | null;
+  ai_image_fallback_provider: string | null;
+  legacy_creative_pipeline_enabled: boolean;
+};
+
+const PRODUCTION_CREATIVE_FORMATS = new Set<CreativeFormat>([
+  "asset_led",
+  "product_screenshot",
+  "website_capture",
+  "comparison",
+  "checklist",
+  "process",
+  "quote_proof",
+  "ai_supporting_visual",
+  "typography",
+]);
+
+function hasRequiredStrategySource(
+  format: CreativeFormat,
+  assets: AvailableAssetSummary,
+) {
+  if (format === "asset_led") return assets.totalApprovedAssets > 0;
+  const searchable = assets.strongCandidates
+    .map((asset) => `${asset.type} ${asset.description}`.toLowerCase())
+    .join(" ");
+  if (format === "product_screenshot")
+    return /screenshot|interface|dashboard|app/.test(searchable);
+  if (format === "website_capture")
+    return /website|capture|webpage/.test(searchable);
+  return true;
+}
+
+function resolveProductionStrategy(
+  strategy: CreativeStrategy,
+  assets: AvailableAssetSummary,
+) {
+  if (
+    PRODUCTION_CREATIVE_FORMATS.has(strategy.creativeFormat) &&
+    hasRequiredStrategySource(strategy.creativeFormat, assets)
+  )
+    return strategy;
+  const creativeFormat =
+    strategy.fallbackFormats.find(
+      (format) =>
+        PRODUCTION_CREATIVE_FORMATS.has(format) &&
+        hasRequiredStrategySource(format, assets) &&
+        (format !== "ai_supporting_visual" || strategy.aiGeneration.allowed),
+    ) ?? "typography";
+  const requiresAsset = [
+    "asset_led",
+    "product_screenshot",
+    "website_capture",
+  ].includes(creativeFormat);
+  return {
+    ...strategy,
+    creativeFormat,
+    formatReasoning: `${strategy.formatReasoning} Production fallback selected because the preferred format is not yet renderable.`,
+    aiGeneration:
+      creativeFormat === "ai_supporting_visual"
+        ? strategy.aiGeneration
+        : {
+            allowed: false,
+            role: "none" as const,
+            restrictions: strategy.aiGeneration.restrictions,
+          },
+    layoutRequirements: {
+      ...strategy.layoutRequirements,
+      assetCountMin: requiresAsset ? 1 : 0,
+      assetCountMax: requiresAsset ? 1 : 0,
+      requiresAnnotations: false,
+      preferredSlideCount: null,
+    },
+  } satisfies CreativeStrategy;
+}
+
+async function generateAndPersistCreativeStrategy(input: {
   project: {
     id: string;
     workspace_id: string;
@@ -164,6 +298,7 @@ async function generateShadowCreativeStrategy(input: {
     short_description: string | null;
     visual_style: string | null;
   };
+  settings: ProductionCreativeSettings;
 }) {
   const admin = createSupabaseAdminClient();
   const [
@@ -187,7 +322,8 @@ async function generateShadowCreativeStrategy(input: {
   ]);
   if (assetsError) throw assetsError;
   if (recentError) throw recentError;
-  const strategy = await generateCreativeStrategy({
+  const availableAssets = summariseAvailableAssets(assets ?? []);
+  const generatedStrategy = await generateCreativeStrategy({
     workspaceId: input.project.workspace_id,
     brandId: input.project.brand_id,
     projectId: input.project.id,
@@ -205,27 +341,64 @@ async function generateShadowCreativeStrategy(input: {
       description: input.brand.short_description,
       visualStyle: input.brand.visual_style,
     },
-    availableAssets: summariseAvailableAssets(assets ?? []),
+    availableAssets,
     recentFormats: (recent ?? [])
       .map((item) => item.creative_format)
       .filter((value): value is CreativeFormat => typeof value === "string"),
     aiVisualPolicy: {
-      mode:
-        process.env.AI_IMAGE_SUPPORTING_VISUALS_ENABLED === "true"
-          ? "supporting_visuals_only"
-          : "disabled",
-      supportingVisualsEnabled:
-        process.env.AI_IMAGE_SUPPORTING_VISUALS_ENABLED === "true",
-      autopilotAllowed: process.env.AI_IMAGE_AUTOPILOT_ALLOWED === "true",
+      mode: input.settings.ai_visual_mode,
+      supportingVisualsEnabled: input.settings.ai_visual_mode !== "disabled",
+      autopilotAllowed: input.settings.ai_visual_mode === "autopilot_allowed",
     },
   });
+  const strategy = resolveProductionStrategy(
+    generatedStrategy,
+    availableAssets,
+  );
   return persistCreativeStrategy({
     workspaceId: input.project.workspace_id,
     brandId: input.project.brand_id,
     projectId: input.project.id,
     campaignId: input.project.campaign_id,
     strategy,
+    status: "GENERATED",
   });
+}
+
+function structuredVisualFromBrief(
+  strategy: CreativeStrategy,
+  brief: GeneratedCreativeBrief,
+) {
+  const points = (brief.supportingCopy ?? brief.caption)
+    .split(/[.!?\n]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, 5);
+  while (points.length < 2) points.push(brief.callToAction);
+  if (strategy.creativeFormat === "comparison")
+    return {
+      type: "comparison" as const,
+      headline: boundedCopy(brief.headline, 96),
+      left: { label: "Without a plan", points: [points[0]!] },
+      right: { label: "With a clear plan", points: [points[1]!] },
+      cta: boundedCopy(brief.callToAction, 42),
+    };
+  if (strategy.creativeFormat === "process")
+    return {
+      type: "process" as const,
+      headline: boundedCopy(brief.headline, 96),
+      steps: points.slice(0, 3).map((body, index) => ({
+        title: `Step ${index + 1}`,
+        body: boundedCopy(body, 100),
+      })),
+      cta: boundedCopy(brief.callToAction, 42),
+    };
+  return {
+    type: "checklist" as const,
+    headline: boundedCopy(brief.headline, 96),
+    items: points.map((point) => boundedCopy(point, 110)),
+    cta: boundedCopy(brief.callToAction, 42),
+  };
 }
 
 export async function runCreativeGeneration(input: {
@@ -267,6 +440,15 @@ export async function runCreativeGeneration(input: {
   const brandKnowledge = isBrandKnowledgeV2Enabled()
     ? await new BrandService(admin).getBrandKnowledge(brand.id)
     : undefined;
+  const { data: creativeSettings, error: creativeSettingsError } = await admin
+    .from("workspace_settings")
+    .select(
+      "creative_strategy_enabled,ai_visual_mode,ai_image_primary_provider,ai_image_fallback_provider,legacy_creative_pipeline_enabled",
+    )
+    .eq("workspace_id", project.workspace_id)
+    .single();
+  if (creativeSettingsError) throw creativeSettingsError;
+  const productionSettings = creativeSettings as ProductionCreativeSettings;
 
   const eventType =
     input.mode === "REGENERATE_COPY"
@@ -325,6 +507,18 @@ export async function runCreativeGeneration(input: {
       .update({ status: "PLANNING" })
       .eq("id", project.id);
 
+    const persistedStrategy = productionSettings.creative_strategy_enabled
+      ? await generateAndPersistCreativeStrategy({
+          project,
+          brand,
+          settings: productionSettings,
+        })
+      : null;
+    const creativeStrategy = persistedStrategy?.strategy;
+    const strategyCopyInstructions = creativeStrategy
+      ? copyInstructionsForStrategy(creativeStrategy)
+      : undefined;
+
     let brief: GeneratedCreativeBrief;
     if (
       (input.mode === "EDIT" || input.mode === "INITIAL") &&
@@ -347,7 +541,9 @@ export async function runCreativeGeneration(input: {
         brand,
         brandKnowledge,
         previous: generatedCreativeBriefSchema.parse(previous.creative_brief),
-        instructions: input.editInstructions,
+        instructions: [input.editInstructions, strategyCopyInstructions]
+          .filter(Boolean)
+          .join("\n"),
       });
     else
       brief = await providers.intelligence.generateCreativeBrief({
@@ -356,25 +552,13 @@ export async function runCreativeGeneration(input: {
         objective: project.objective,
         offer: project.offer ?? project.title,
         audience: project.audience_override ?? undefined,
-        additionalInstructions: project.additional_instructions ?? undefined,
+        additionalInstructions: [
+          project.additional_instructions,
+          strategyCopyInstructions,
+        ]
+          .filter(Boolean)
+          .join("\n"),
       });
-
-    // PR 1 intentionally does not affect source selection or rendering. It
-    // captures the strategy alongside the existing output for safe comparison.
-    if (isCreativeStrategyPipelineEnabled()) {
-      try {
-        await generateShadowCreativeStrategy({ project, brand });
-      } catch (strategyError) {
-        console.error("Creative strategy shadow generation failed", {
-          projectId: project.id,
-          jobId: job.id,
-          message:
-            strategyError instanceof Error
-              ? strategyError.message
-              : "Unknown strategy error",
-        });
-      }
-    }
 
     let sourceAssetId: string | null;
     let sourceImage!: Buffer;
@@ -387,8 +571,240 @@ export async function runCreativeGeneration(input: {
     let templateRenderMetadata: Record<string, unknown> | undefined;
     let renderRecipeContext: Record<string, unknown> = {};
     let templateQa: Awaited<ReturnType<typeof runTemplateRenderQa>> | undefined;
-    const templatePipelineEnabled = isTemplateImagePipelineV1Enabled();
-    if (templatePipelineEnabled) {
+    const templatePipelineEnabled =
+      isTemplateImagePipelineV1Enabled() || Boolean(creativeStrategy);
+    if (
+      creativeStrategy &&
+      ["comparison", "checklist", "process"].includes(
+        creativeStrategy.creativeFormat,
+      )
+    ) {
+      sourceAssetId = null;
+      const structured = await renderStructuredVisual({
+        visual: structuredVisualFromBrief(creativeStrategy, brief),
+        brand: {
+          primaryColour: brand.primary_colour,
+          accentColour: brand.accent_colour,
+          backgroundColour: brand.dark_background_colour,
+          foregroundColour: brand.light_background_colour,
+        },
+        format: project.output_format,
+      });
+      rendered = structured;
+      imageProvider = "structured-visual-v1";
+      imageModel = creativeStrategy.creativeFormat;
+      templateRenderMetadata = {
+        rendererVersion: "structured-visual-v1",
+        creativeFormat: creativeStrategy.creativeFormat,
+        strategyId: persistedStrategy.id,
+      };
+      renderRecipeContext = {
+        strategyId: persistedStrategy.id,
+        creativeFormat: creativeStrategy.creativeFormat,
+        sourceSelection: { type: "structured_visual" },
+      };
+    } else if (creativeStrategy?.creativeFormat === "ai_supporting_visual") {
+      await admin
+        .from("creative_projects")
+        .update({ status: "GENERATING_IMAGE" })
+        .eq("id", project.id);
+      const dimensions =
+        outputDimensions[project.output_format as OutputFormat];
+      const environment = process.env;
+      const primaryProvider =
+        productionSettings.ai_image_primary_provider === "openai"
+          ? createOpenAiProductionAdapter()
+          : createRiverflowProductionAdapter();
+      const fallbackProvider =
+        productionSettings.ai_image_fallback_provider === "openai"
+          ? createOpenAiProductionAdapter()
+          : productionSettings.ai_image_fallback_provider === "riverflow"
+            ? createRiverflowProductionAdapter()
+            : undefined;
+      validateProductionImageProviderConfig({
+        primary: primaryProvider.name,
+        fallback: fallbackProvider?.name,
+        riverflowModel: environment.RIVERFLOW_STANDARD_MODEL,
+        openRouterApiKey: environment.OPENROUTER_API_KEY,
+        openAiApiKey: environment.OPENAI_API_KEY,
+      });
+      const generated = await generateProductionImage({
+        request: {
+          workspaceId: project.workspace_id,
+          brandId: brand.id,
+          prompt: brief.imagePrompt,
+          restrictions: creativeStrategy.aiGeneration.restrictions,
+          width: dimensions.width,
+          height: dimensions.height,
+          aspectRatio: `${dimensions.width}:${dimensions.height}`,
+          purpose:
+            creativeStrategy.aiGeneration.role === "none"
+              ? "supporting_scene"
+              : creativeStrategy.aiGeneration.role,
+          idempotencyKey: `${effectiveIdempotencyKey}:supporting-visual`,
+        },
+        primary: primaryProvider,
+        fallback: fallbackProvider,
+      });
+      imageProvider = generated.provider;
+      imageModel = generated.providerModel;
+      sourceAssetId = randomUUID();
+      const storage = new SupabaseAssetStorage();
+      const stored = await storage.upload({
+        workspaceId: project.workspace_id,
+        projectId: project.id,
+        assetId: sourceAssetId,
+        kind: "generated",
+        bytes: generated.imageBuffer,
+        mimeType: generated.mimeType,
+        fileName: ".png",
+      });
+      const { error: generatedAssetError } = await admin.from("assets").insert({
+        id: sourceAssetId,
+        workspace_id: project.workspace_id,
+        brand_id: brand.id,
+        type: "GENERATED_IMAGE",
+        source: "AI_GENERATED",
+        storage_bucket: stored.bucket,
+        storage_path: stored.path,
+        mime_type: generated.mimeType,
+        width: generated.width,
+        height: generated.height,
+        file_size_bytes: generated.imageBuffer.byteLength,
+        metadata: {
+          provider: generated.provider,
+          model: generated.providerModel,
+          strategyId: persistedStrategy!.id,
+          latencyMs: generated.latencyMs,
+          ...generated.metadata,
+        },
+      });
+      if (generatedAssetError) throw generatedAssetError;
+      const templates = qualifiedDefinitions(
+        internalTemplateDefinitions,
+        qualifyTemplateDefinitions(internalTemplateDefinitions),
+      );
+      const selectedTemplate = selectTemplate(templates, {
+        category: templateCategoryForObjective(project.objective),
+        assetCount: 1,
+        tone: "EDITORIAL",
+        format: project.output_format,
+        platform: "INSTAGRAM",
+        creativeFormat: creativeStrategy.creativeFormat,
+      }).template;
+      if (!selectedTemplate)
+        throw new Error(
+          "No qualified template supports AI supporting visuals for this output format.",
+        );
+      const fittedCopy = await fitCopyToTemplate({
+        template: selectedTemplate,
+        copy: {
+          headline: brief.headline,
+          supportingText: brief.supportingCopy ?? undefined,
+          cta: brief.callToAction,
+        },
+        rewrite: async (request) => ({
+          headline: boundedCopy(
+            brief.headline,
+            request.constraints.headline.maxCharacters,
+          ),
+          supportingText: brief.supportingCopy
+            ? boundedCopy(
+                brief.supportingCopy,
+                request.constraints.supportingText.maxCharacters,
+              )
+            : undefined,
+          cta: boundedCopy(
+            brief.callToAction,
+            request.constraints.cta.maxCharacters,
+          ),
+          factReferences: [],
+        }),
+      });
+      if (!fittedCopy.success)
+        throw new Error(
+          "The generated copy could not be fitted to the AI supporting visual template.",
+        );
+      let logo: Buffer | undefined;
+      if (brand.logo_asset_id) {
+        const { data: logoAsset } = await admin
+          .from("assets")
+          .select("storage_path")
+          .eq("id", brand.logo_asset_id)
+          .eq("workspace_id", project.workspace_id)
+          .maybeSingle();
+        if (logoAsset?.storage_path)
+          logo = await fetchAsset(logoAsset.storage_path);
+      }
+      await admin
+        .from("creative_projects")
+        .update({ status: "RENDERING" })
+        .eq("id", project.id);
+      const v2 = await new SharpSvgTemplateRendererV2().render({
+        template: selectedTemplate,
+        copy: fittedCopy.copy,
+        format: project.output_format,
+        platform: "INSTAGRAM",
+        brand: {
+          name: brand.name,
+          primaryColour: brand.primary_colour,
+          accentColour: brand.accent_colour,
+          backgroundColour: brand.dark_background_colour,
+          foregroundColour: brand.light_background_colour,
+        },
+        approvedImages: [generated.imageBuffer],
+        ...(logo ? { logo } : {}),
+      });
+      templateQa = await runTemplateRenderQa({
+        rendered: v2,
+        template: selectedTemplate,
+        brand: {
+          name: brand.name,
+          primaryColour: brand.primary_colour,
+          accentColour: brand.accent_colour,
+          backgroundColour: brand.dark_background_colour,
+          foregroundColour: brand.light_background_colour,
+        },
+        workspaceId: project.workspace_id,
+        brandId: brand.id,
+      });
+      if (!templateQa.passed) {
+        try {
+          await persistTemplateRenderQaResult({
+            workspaceId: project.workspace_id,
+            brandId: brand.id,
+            projectId: project.id,
+            generationJobId: job.id,
+            result: templateQa,
+          });
+        } catch (qaPersistError) {
+          console.error(
+            "BrandForge could not persist failed AI visual render QA",
+            {
+              projectId: project.id,
+              jobId: job.id,
+              message:
+                qaPersistError instanceof Error
+                  ? qaPersistError.message
+                  : "Unknown persistence error",
+            },
+          );
+        }
+        const renderQaError = new TemplateRenderQaError(templateQa);
+        throw renderQaError;
+      }
+      rendered = v2;
+      templateRenderMetadata = v2.metadata;
+      renderRecipeContext = {
+        strategyId: persistedStrategy!.id,
+        creativeFormat: creativeStrategy.creativeFormat,
+        sourceSelection: { type: "ai_supporting_visual" },
+        template: {
+          id: selectedTemplate.id,
+          version: selectedTemplate.version,
+        },
+      };
+    } else if (templatePipelineEnabled) {
       const [
         { data: assetData, error: assetsError },
         { data: brandProjects, error: brandProjectsError },
@@ -421,28 +837,29 @@ export async function runCreativeGeneration(input: {
           : { data: [], error: null };
       if (recentVersionsError) throw recentVersionsError;
       const relevanceTags = creativeRelevanceTags(project, brief);
-      let assetResult = selectAssetsForRequest(
+      const strategyAssetData = assetsForCreativeStrategy(
         (assetData ?? []) as AssetPolicyRecord[],
-        {
-          minimumWidth: 600,
-          minimumHeight: 600,
-          preferredAspectRatios: ["1:1", "4:5", "9:16"],
-          allowedSourceTypes: [
-            "CUSTOMER_UPLOAD",
-            "WEBSITE",
-            "BRAND_LIBRARY",
-            "PRODUCT",
-            "SCREENSHOT",
-          ],
-          requiredImageCount: 1,
-          relevanceTags,
-          requestedPostType: templateCategoryForObjective(project.objective),
-          requireRelevantAsset: true,
-          recentAssetIds: (recentVersions ?? [])
-            .map((version) => version.source_image_asset_id)
-            .filter((assetId): assetId is string => Boolean(assetId)),
-        },
+        creativeStrategy,
       );
+      let assetResult = selectAssetsForRequest(strategyAssetData, {
+        minimumWidth: 600,
+        minimumHeight: 600,
+        preferredAspectRatios: ["1:1", "4:5", "9:16"],
+        allowedSourceTypes: [
+          "CUSTOMER_UPLOAD",
+          "WEBSITE",
+          "BRAND_LIBRARY",
+          "PRODUCT",
+          "SCREENSHOT",
+        ],
+        requiredImageCount: 1,
+        relevanceTags,
+        requestedPostType: templateCategoryForObjective(project.objective),
+        requireRelevantAsset: true,
+        recentAssetIds: (recentVersions ?? [])
+          .map((version) => version.source_image_asset_id)
+          .filter((assetId): assetId is string => Boolean(assetId)),
+      });
       let selectedAssets = assetResult.assets;
       sourceAssetId = selectedAssets[0]?.id ?? null;
       const requestedSourceAsset = input.requestedSourceAssetId
@@ -452,6 +869,14 @@ export async function runCreativeGeneration(input: {
         : null;
       if (input.requestedSourceAssetId && !requestedSourceAsset)
         throw new Error("The selected image is not available for this brand.");
+      if (
+        requestedSourceAsset &&
+        creativeStrategy &&
+        !strategyAssetData.some((asset) => asset.id === requestedSourceAsset.id)
+      )
+        throw new Error(
+          "The selected image does not support this creative strategy.",
+        );
       if (requestedSourceAsset) {
         const requestedAssetCheck = selectAssetsForRequest(
           [requestedSourceAsset as AssetPolicyRecord],
@@ -539,6 +964,7 @@ export async function runCreativeGeneration(input: {
           tone: "EDITORIAL",
           format: project.output_format,
           platform: "INSTAGRAM",
+          creativeFormat: creativeStrategy?.creativeFormat,
           recentTemplateIds:
             input.mode === "EDIT" &&
             input.editIntent === "DESIGN" &&
@@ -927,6 +1353,12 @@ export async function runCreativeGeneration(input: {
     }
 
     if (input.campaignExecutionSlotId) {
+      const forceCreativeApproval = Boolean(
+        creativeStrategy &&
+        (evidenceRequirementForStrategy(creativeStrategy) !== "none" ||
+          (["riverflow", "openai"].includes(imageProvider) &&
+            productionSettings.ai_visual_mode !== "autopilot_allowed")),
+      );
       await ensureCampaignSocialPostForVersion({
         slotId: input.campaignExecutionSlotId,
         projectId: project.id,
@@ -934,6 +1366,7 @@ export async function runCreativeGeneration(input: {
         caption: brief.caption,
         hashtags: brief.hashtags,
         userId: input.userId,
+        forceApproval: forceCreativeApproval,
       });
     } else {
       await ensureSocialPostForVersion({
@@ -943,6 +1376,12 @@ export async function runCreativeGeneration(input: {
         caption: brief.caption,
         hashtags: brief.hashtags,
         userId: input.userId,
+        forceApproval: Boolean(
+          creativeStrategy &&
+          (evidenceRequirementForStrategy(creativeStrategy) !== "none" ||
+            (["riverflow", "openai"].includes(imageProvider) &&
+              productionSettings.ai_visual_mode !== "autopilot_allowed")),
+        ),
       });
     }
 
