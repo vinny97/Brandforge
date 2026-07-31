@@ -325,9 +325,9 @@ const pulseboardLaunchWeek = [
 
 const faqs = [
   {
-    question: "Can I use BrandForge for free?",
+    question: "Is there a free trial?",
     answer:
-      "Yes. The Free plan includes 10 generation credits every month and does not require a payment card. Upgrade only when you need more content or features.",
+      "Yes. Choose Starter or Growth after setup, add a payment card securely through Stripe, and get three days to try BrandForge before the first charge.",
   },
   {
     question: "Will the content feel like my business?",
@@ -347,7 +347,7 @@ const faqs = [
   {
     question: "Can I cancel a paid plan?",
     answer:
-      "Yes. Cancel from your billing page at any time. Paid features continue until the end of your billing period, then your workspace moves to Free.",
+      "Yes. Cancel from your billing page at any time. Cancel during the trial and you will not be charged.",
   },
   {
     question: "Is this replacing a designer or social media manager?",
@@ -412,7 +412,7 @@ export function LandingStagingPage() {
           <div className={styles.navActions}>
             <Link href="/login">Sign in</Link>
             <Link className={styles.primaryButtonSmall} href="/signup">
-              Start free <ArrowRight size={16} aria-hidden="true" />
+              Start 3-day trial <ArrowRight size={16} aria-hidden="true" />
             </Link>
           </div>
           <button
@@ -439,7 +439,7 @@ export function LandingStagingPage() {
             <a href="#story" onClick={() => setMenuOpen(false)}>
               Our story
             </a>
-            <Link href="/signup">Start creating free</Link>
+            <Link href="/signup">Start 3-day trial</Link>
           </div>
         )}
       </header>
@@ -473,7 +473,7 @@ export function LandingStagingPage() {
           </p>
           <div className={styles.heroActions}>
             <Link className={styles.primaryButton} href="/signup">
-              Create my first week free
+              Start my 3-day trial
               <ArrowRight size={18} aria-hidden="true" />
             </Link>
             <a className={styles.secondaryButton} href="#video">
@@ -483,9 +483,9 @@ export function LandingStagingPage() {
           </div>
           <div className={styles.reassurance}>
             <span>
-              <Check size={15} /> 10 free credits monthly
+              <Check size={15} /> 3-day trial
             </span>
-            <span>No card required</span>
+            <span>Card required to start</span>
             <span>Approve before publishing</span>
           </div>
         </div>
@@ -595,9 +595,9 @@ export function LandingStagingPage() {
           </div>
           <div className={styles.sectionCta}>
             <Link className={styles.primaryButton} href="/signup">
-              Start creating free <ArrowRight size={18} />
+              Start 3-day trial <ArrowRight size={18} />
             </Link>
-            <small>10 free credits every month. No card required.</small>
+            <small>Card required. Cancel before day 3 to avoid charges.</small>
           </div>
         </div>
       </section>
@@ -748,7 +748,7 @@ export function LandingStagingPage() {
           </div>
           <div className={styles.sectionCta}>
             <Link className={styles.primaryButton} href="/signup">
-              Start my free workspace <ArrowRight size={18} />
+              Start my 3-day trial <ArrowRight size={18} />
             </Link>
           </div>
         </div>
@@ -758,7 +758,7 @@ export function LandingStagingPage() {
         <div className={styles.shell}>
           <div className={styles.centredHeading}>
             <p className={styles.kicker}>SIMPLE PRICING</p>
-            <h2>Start free. Upgrade when consistency starts paying back.</h2>
+            <h2>Start with a 3-day trial. Keep consistency moving.</h2>
             <p>
               No agency retainer and no complicated seat maths. Choose the
               capacity your business needs.
@@ -814,15 +814,15 @@ export function LandingStagingPage() {
                     ))}
                   </ul>
                   <Link href="/signup">
-                    Start free <ArrowRight size={17} />
+                    Start 3-day trial <ArrowRight size={17} />
                   </Link>
                 </article>
               );
             })}
           </div>
           <p className={styles.freePlan}>
-            Just exploring? Start on Free with 10 credits every month and no
-            payment card. <Link href="/pricing">Compare every plan</Link>
+            Choose Starter or Growth, add your card securely, and try
+            BrandForge for three days. <Link href="/pricing">Compare every plan</Link>
           </p>
         </div>
       </section>
@@ -924,13 +924,13 @@ export function LandingStagingPage() {
               Give the business your time. Let BrandForge handle the blank page.
             </h2>
             <p>
-              Create your first content for free. Keep every edit, approval and
+              Start your three-day trial. Keep every edit, approval and
               publish decision in your hands.
             </p>
             <Link className={styles.lightButton} href="/signup">
               Create my first week <ArrowRight size={18} />
             </Link>
-            <small>10 free credits monthly. No card required.</small>
+            <small>Card required. Cancel before day 3 to avoid charges.</small>
           </div>
         </div>
       </section>
@@ -955,7 +955,7 @@ export function LandingStagingPage() {
           </div>
           <div>
             <strong>Account</strong>
-            <Link href="/signup">Start free</Link>
+            <Link href="/signup">Start 3-day trial</Link>
             <Link href="/login">Sign in</Link>
             <Link href="/terms">Terms</Link>
           </div>

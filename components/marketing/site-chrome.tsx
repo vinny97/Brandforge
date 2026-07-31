@@ -3,7 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { BrandMark } from "@/components/brandforge/brand-mark";
 
 export function TrialCta({
-  children = "Start 7-day trial",
+  children = "Start 3-day trial",
   compact = false,
 }: {
   children?: React.ReactNode;
@@ -65,7 +65,7 @@ export function MarketingFooter() {
           </div>
           <div>
             <strong>Account</strong>
-            <Link href="/signup">Start 7-day trial</Link>
+            <Link href="/signup">Start 3-day trial</Link>
             <Link href="/login">Sign in</Link>
           </div>
         </div>

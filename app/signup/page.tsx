@@ -44,7 +44,7 @@ export default async function SignupPage({
               TikTok content
             </span>
             <span className="flex items-center gap-2">
-              <Check className="text-[#ff5c35]" size={15} /> 7-day trial after
+              <Check className="text-[#ff5c35]" size={15} /> 3-day trial after
               your business setup
             </span>
           </div>

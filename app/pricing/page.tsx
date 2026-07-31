@@ -8,7 +8,7 @@ import { PricingPlans } from "@/components/marketing/pricing-plans";
 export const metadata: Metadata = {
   title: "Pricing",
   description:
-    "Choose BrandForge Starter or Growth and begin with a 7-day trial.",
+    "Choose BrandForge Starter or Growth and begin with a 3-day trial.",
 };
 
 export default function PricingPage() {
@@ -20,7 +20,7 @@ export default function PricingPage() {
           <p className="marketing-kicker">SIMPLE, FLEXIBLE PRICING</p>
           <h1>Content momentum, without the agency overhead.</h1>
           <p>
-            Two powerful plans, each with a 7-day trial. Add your payment
+            Two powerful plans, each with a 3-day trial. Add your payment
             details after setup; you will not be charged until the trial ends.
           </p>
           <PricingPlans />

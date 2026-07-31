@@ -1,6 +1,6 @@
 export const ACCESSIBLE_BILLING_STATUSES = ["trialing", "active"] as const;
 
-export const BILLING_TRIAL_DAYS = 7;
+export const BILLING_TRIAL_DAYS = 3;
 
 export function billingStatusAllowsAccess(status?: string | null) {
   return ACCESSIBLE_BILLING_STATUSES.includes(

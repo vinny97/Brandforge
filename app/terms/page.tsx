@@ -20,7 +20,7 @@ export default function TermsPage() {
       <section className="bf-content-body">
         <div className="marketing-shell bf-prose">
           <p>
-            These terms govern access to BrandForge, including the Free plan,
+            These terms govern access to BrandForge, including three-day trials,
             paid subscriptions, credit purchases, generated content and
             connected social publishing.
           </p>
@@ -30,20 +30,21 @@ export default function TermsPage() {
             details secure and use BrandForge only for businesses and social
             accounts you are authorised to manage.
           </p>
-          <h2>Free plan and generation credits</h2>
+          <h2>Trials and generation credits</h2>
           <p>
-            The Free plan does not require a payment card and includes a monthly
-            generation allowance. Monthly credits reset and do not roll over.
-            Purchased top-up credits do not expire and are used only after
-            monthly credits are exhausted.
+            Starter and Growth trials require a payment method through Stripe.
+            You will not be charged during the three-day trial; cancel before it
+            ends to avoid the first subscription charge. Monthly credits reset
+            and do not roll over. Purchased top-up credits do not expire and are
+            used only after monthly credits are exhausted.
           </p>
           <h2>Paid subscriptions and cancellation</h2>
           <p>
-            Starter and Growth subscriptions renew monthly until cancelled. You
-            can cancel at any time from your account. Cancellation takes effect
-            at the end of the current paid billing period unless the checkout
-            terms state otherwise. Purchased credits remain available after a
-            subscription ends.
+            Starter and Growth subscriptions begin when a trial ends and renew
+            monthly until cancelled. You can cancel at any time from your
+            account. Cancellation takes effect at the end of the current paid
+            billing period unless the checkout terms state otherwise. Purchased
+            credits remain available after a subscription ends.
           </p>
           <h2>Credit purchases and usage</h2>
           <p>
