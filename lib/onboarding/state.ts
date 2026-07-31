@@ -30,6 +30,7 @@ export type WorkspaceOnboardingRecord = {
 
 const dashboardStates = new Set<WorkspaceOnboardingState>([
   "CORE_COMPLETE",
+  "DEEP_SCAN_QUEUED",
   "DEEP_SCAN_RUNNING",
   "COMPLETE",
 ]);
@@ -71,11 +72,13 @@ function defaultStepForOnboarding(status: WorkspaceOnboardingState) {
 function isCurrentOnboardingPath(
   requestedPath: string,
   brandId: string | null,
+  defaultStep: string,
 ) {
   const url = new URL(requestedPath, "https://brandforge.local");
   if (url.pathname !== "/app/onboarding") return false;
   if (brandId && url.searchParams.get("brandId") !== brandId) return false;
   const step = url.searchParams.get("step");
+  if (!step) return defaultStep === "workspace";
   return Boolean(step && onboardingSteps.has(step));
 }
 
@@ -105,14 +108,21 @@ export function onboardingRouteFor(input: {
   if (!input.onboarding || input.onboarding.owner_user_id !== input.userId)
     return onboardingUrl(null, input.requestedPath);
   const requestedPath = safeOnboardingReturnPath(input.requestedPath);
-  if (isCurrentOnboardingPath(requestedPath, input.onboarding.brand_id))
+  const defaultStep = defaultStepForOnboarding(input.onboarding.status);
+  if (
+    isCurrentOnboardingPath(
+      requestedPath,
+      input.onboarding.brand_id,
+      defaultStep,
+    )
+  )
     return null;
   return onboardingAllowsDashboard(input.onboarding.status)
     ? null
     : onboardingUrl(
         input.onboarding.brand_id,
         requestedPath,
-        defaultStepForOnboarding(input.onboarding.status),
+        defaultStep,
       );
 }
 

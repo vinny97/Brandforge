@@ -19,6 +19,7 @@ describe("workspace onboarding state", () => {
   it("allows the dashboard only after core onboarding", () => {
     expect(onboardingAllowsDashboard("REVIEW_REQUIRED")).toBe(false);
     expect(onboardingAllowsDashboard("CORE_COMPLETE")).toBe(true);
+    expect(onboardingAllowsDashboard("DEEP_SCAN_QUEUED")).toBe(true);
     expect(onboardingAllowsDashboard("DEEP_SCAN_RUNNING")).toBe(true);
   });
 
@@ -63,6 +64,18 @@ describe("workspace onboarding state", () => {
         userId: "owner-1",
         onboarding: { ...onboarding, status: "REVIEW_REQUIRED" },
         requestedPath: "/app/onboarding?brandId=brand-1&step=review",
+      }),
+    ).toBeNull();
+  });
+
+  it("does not redirect the canonical first onboarding URL to itself", () => {
+    expect(
+      onboardingRouteFor({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding,
+        requestedPath: "/app/onboarding?brandId=brand-1",
       }),
     ).toBeNull();
   });
@@ -114,6 +127,25 @@ describe("workspace onboarding state", () => {
         requestedPath: "/app/settings/billing?plan=PRO",
       }),
     ).toBe("/app/settings/billing?plan=PRO");
+  });
+
+  it("does not block subscription while background enrichment is queued", () => {
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: {
+          ...onboarding,
+          status: "DEEP_SCAN_QUEUED",
+          core_completed_at: "2026-07-31T14:00:00Z",
+        },
+        requestedPath:
+          "/app/subscribe?returnTo=%2Fapp%3Fwelcome%3Dready%26prepared%3D1",
+      }),
+    ).toBe(
+      "/app/subscribe?returnTo=%2Fapp%3Fwelcome%3Dready%26prepared%3D1",
+    );
   });
 
   it("leaves a stale onboarding URL for its subscription destination once complete", () => {
