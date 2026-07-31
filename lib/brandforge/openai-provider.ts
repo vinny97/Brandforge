@@ -181,7 +181,7 @@ export class OpenAICreativeIntelligenceProvider implements CreativeIntelligenceP
           : undefined,
         sourceEvidence: input.sources,
         outputInstruction:
-          "Return the complete BrandProfile schema. Industry must be a concise category of at most 7 words, not a slogan or description. shortDescription must be one sentence of at most 160 characters. Audience descriptions must identify who buys or uses the product and must not repeat the business description. Use null or incomplete markers when evidence is absent. Do not invent claims, prices, awards, customers, calls to action, or brand colours.",
+          "Return the complete BrandProfile schema. Prioritise the canonical homepage page description and hero positioning when identifying what the business does. Treat navigation labels, calls to action, footer text, testimonials, and uncorroborated case-study or template content as noise, not products or services. Industry must be a concise category of at most 7 words, not a slogan or description. shortDescription must be one clear sentence of at most 160 characters that states the customer, core offering, and main workflow or outcome; do not assemble it from disconnected feature labels. Audience descriptions must identify who buys or uses the product and must not repeat the business description. Use null or incomplete markers when evidence is absent. Do not invent claims, prices, awards, customers, calls to action, or brand colours.",
       }),
     );
   }

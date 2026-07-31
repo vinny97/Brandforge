@@ -51,7 +51,10 @@ import {
 } from "@/lib/content/post-query";
 import { GenerationRefresh } from "@/components/brandforge/generation-refresh";
 import { publicProfileFields } from "@/lib/onboarding/public-profiles";
-import { deterministicBusinessDescription } from "@/lib/business-research/synthesis";
+import {
+  deterministicBusinessDescription,
+  meaningfulOfferingCandidates,
+} from "@/lib/business-research/synthesis";
 
 export const metadata: Metadata = { title: "Set up BrandForge" };
 
@@ -220,7 +223,7 @@ export default async function OnboardingPage({
           .limit(20),
         admin
           .from("brand_sources")
-          .select("source_title")
+          .select("source_title,metadata")
           .eq("brand_id", result.data.id)
           .eq("source_url", result.data.website_url)
           .limit(1)
@@ -228,7 +231,14 @@ export default async function OnboardingPage({
       ]);
       if (offeringsResult.error) throw offeringsResult.error;
       if (homepageSourceResult.error) throw homepageSourceResult.error;
-      reviewOfferings = offeringsResult.data ?? [];
+      const meaningfulNames = new Set(
+        meaningfulOfferingCandidates(
+          (offeringsResult.data ?? []).map((offering) => offering.name),
+        ),
+      );
+      reviewOfferings = (offeringsResult.data ?? []).filter((offering) =>
+        meaningfulNames.has(offering.name),
+      );
       if (!String(result.data.short_description ?? "").trim()) {
         suggestedBusinessDescription = deterministicBusinessDescription({
           name: String(result.data.name ?? ""),
@@ -240,6 +250,12 @@ export default async function OnboardingPage({
             .filter((offering) => offering.type === "SERVICE")
             .map((offering) => offering.name),
           sourceTitle: homepageSourceResult.data?.source_title,
+          sourceDescription:
+            homepageSourceResult.data?.metadata &&
+            typeof homepageSourceResult.data.metadata === "object" &&
+            "description" in homepageSourceResult.data.metadata
+              ? String(homepageSourceResult.data.metadata.description ?? "")
+              : null,
         });
       }
     }

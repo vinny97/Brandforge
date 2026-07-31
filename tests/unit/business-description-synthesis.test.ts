@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   deterministicBusinessDescription,
+  meaningfulOfferingCandidates,
+  sourceBusinessDescription,
   validateBusinessDescription,
 } from "@/lib/business-research/synthesis";
 
@@ -48,5 +50,46 @@ describe("business description synthesis", () => {
         hasOfferingEvidence: true,
       }).valid,
     ).toBe(true);
+  });
+
+  it("prefers a canonical homepage description over disconnected feature labels", () => {
+    const description = deterministicBusinessDescription({
+      name: "Influocial",
+      category: "SaaS",
+      products: ["Improved onboarding", "ROI reporting - Secure"],
+      services: ["focused briefs"],
+      sourceDescription:
+        "Influocial helps e-commerce brands launch creator campaigns, get campaign-matched creator suggestions, manage proposals, and turn approved content into ad-ready assets without spreadsheets. Learn more about the platform.",
+    });
+    expect(description).toBe(
+      "Influocial helps e-commerce brands launch creator campaigns, get campaign-matched creator suggestions, manage proposals, and turn approved content into ad-ready assets without spreadsheets.",
+    );
+  });
+
+  it("removes navigation, template, and malformed feature fragments", () => {
+    expect(
+      meaningfulOfferingCandidates([
+        "Campaign creation",
+        "Creator management",
+        "Improved onboarding",
+        "client management - Marketing attribution",
+        "ROI reporting - Secure",
+        "Get started ## Build a complete website using the assistance {=$span-text}",
+        "creatively",
+      ]),
+    ).toEqual(["Campaign creation", "Creator management"]);
+    expect(
+      sourceBusinessDescription("Start your free trial and learn more"),
+    ).toBeNull();
+    expect(
+      validateBusinessDescription({
+        description:
+          "Influocial is a SaaS business offering focused briefs, Improved onboarding, client management - Marketing attribution, ROI reporting - Secure.",
+        hasOfferingEvidence: true,
+      }),
+    ).toMatchObject({
+      valid: false,
+      code: "BUSINESS_DESCRIPTION_BOILERPLATE",
+    });
   });
 });

@@ -4,6 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getCreativeIntelligenceProvider } from "@/lib/brandforge/provider-registry";
 import {
   deterministicBusinessDescription,
+  meaningfulOfferingCandidates,
+  sourceBusinessDescription,
   validateBusinessDescription,
 } from "./synthesis";
 import { extractBusinessFacts } from "./extraction";
@@ -20,7 +22,7 @@ export class BusinessProfileSynthesisService {
     if (runError) throw runError;
     const [{ data: brand, error: brandError }, { data: sources, error: sourcesError }, { data: onboarding, error: onboardingError }] = await Promise.all([
       this.database.from("brands").select("*").eq("id", run.brand_id).single(),
-      this.database.from("brand_sources").select("id,source_title,source_url,extracted_text").eq("brand_id", run.brand_id).gte("fetched_at", run.started_at ?? run.created_at).order("fetched_at", { ascending: false }).limit(12),
+      this.database.from("brand_sources").select("id,source_title,source_url,extracted_text,metadata").eq("brand_id", run.brand_id).gte("fetched_at", run.started_at ?? run.created_at).order("fetched_at", { ascending: false }).limit(12),
       this.database.from("workspace_onboarding").select("core_completed_at").eq("workspace_id", run.workspace_id).maybeSingle(),
     ]);
     if (brandError) throw brandError;
@@ -33,30 +35,35 @@ export class BusinessProfileSynthesisService {
       ) ?? (sources ?? [])[0];
     const summary = (run.result_summary ?? {}) as Record<string, unknown>;
     const offerings = Array.isArray(summary.offerings) ? summary.offerings as Array<{ name?: unknown; type?: unknown }> : [];
-    const products = [...new Set([...offerings.filter((item) => item.type === "PRODUCT").map((item) => String(item.name ?? "")).filter(Boolean), ...extracted.products])];
-    const services = [...new Set([...offerings.filter((item) => item.type === "SERVICE").map((item) => String(item.name ?? "")).filter(Boolean), ...extracted.services])];
+    const products = meaningfulOfferingCandidates([...offerings.filter((item) => item.type === "PRODUCT").map((item) => String(item.name ?? "")).filter(Boolean), ...extracted.products]);
+    const services = meaningfulOfferingCandidates([...offerings.filter((item) => item.type === "SERVICE").map((item) => String(item.name ?? "")).filter(Boolean), ...extracted.services]);
+    const homepageMetadata = homepageSource?.metadata && typeof homepageSource.metadata === "object" ? homepageSource.metadata as Record<string, unknown> : {};
+    const homepageDescription = typeof homepageMetadata.description === "string" ? homepageMetadata.description : null;
     const hasOfferingEvidence = Boolean(
       products.length ||
         services.length ||
         brand.industry ||
         homepageSource?.source_title,
     );
-    let proposed: string | null = null;
-    try {
-      const generated = await getCreativeIntelligenceProvider().generateBrandProfile({
-        sources: (sources ?? []).map((source) => ({
-          id: source.id,
-          title: source.source_title ?? "",
-          content: String(source.extracted_text ?? "").slice(0, 20_000),
-        })),
-      });
-      const validated = validateBusinessDescription({
-        description: generated.data.shortDescription,
-        hasOfferingEvidence,
-      });
-      if (validated.valid && validated.description) proposed = validated.description;
-    } catch {
-      // A deterministic, evidence-only synthesis is used below when possible.
+    let proposed: string | null = sourceBusinessDescription(homepageDescription);
+    if (!proposed) {
+      try {
+        const generated = await getCreativeIntelligenceProvider().generateBrandProfile({
+          sources: (sources ?? []).map((source) => ({
+            id: source.id,
+            title: source.source_title ?? "",
+            content: `${typeof source.metadata === "object" && source.metadata && "description" in source.metadata ? `Page description: ${String((source.metadata as Record<string, unknown>).description ?? "")}\n` : ""}${String(source.extracted_text ?? "").slice(0, 20_000)}`,
+          })),
+        });
+        const validated = validateBusinessDescription({
+          description: generated.data.shortDescription,
+          hasOfferingEvidence,
+        });
+        if (validated.valid && validated.description)
+          proposed = validated.description;
+      } catch {
+        // A deterministic, evidence-only synthesis is used below when possible.
+      }
     }
     if (!proposed)
       proposed = deterministicBusinessDescription({
@@ -66,6 +73,7 @@ export class BusinessProfileSynthesisService {
         services,
         location: extracted.location,
         sourceTitle: homepageSource?.source_title,
+        sourceDescription: homepageDescription,
       });
     const validation = validateBusinessDescription({ description: proposed, hasOfferingEvidence });
     const source = homepageSource;

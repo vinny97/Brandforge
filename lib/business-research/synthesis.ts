@@ -13,6 +13,9 @@ export type BusinessDescriptionFailureCode =
 
 const provenance = /public information collected|according to (?:the )?(?:website|site)|website (?:provides|says)|(?:crawl|scrap)(?:ed|ing)/i;
 const vague = /^(?:[\w&'’.-]+\s+){0,5}(?:business|company|brand)(?:\s+profile)?[.!]?$/i;
+const malformedDescription = /(?:\{=|#{1,6}|\s[-–—]\s|\boffering\s+(?:focused|improved|secure)\b)/i;
+const sourceBoilerplate = /(?:get started|start (?:your )?(?:free )?trial|sign up|log in|learn more|click here|cookie|privacy policy|terms of use|build a complete website|using the assistance|\{=|#{1,6})/i;
+const offeringBoilerplate = /(?:get started|start (?:your )?(?:free )?trial|sign up|log in|learn more|click here|build a complete website|using the assistance|\{=|#{1,6}|https?:\/\/)/i;
 
 export function validateBusinessDescription(input: {
   description: string | null | undefined;
@@ -20,7 +23,8 @@ export function validateBusinessDescription(input: {
 }) {
   const description = input.description?.replace(/\s+/g, " ").trim() ?? "";
   if (!description) return { valid: false, code: "BUSINESS_DESCRIPTION_SYNTHESIS_FAILED" as const };
-  if (provenance.test(description)) return { valid: false, code: "BUSINESS_DESCRIPTION_BOILERPLATE" as const };
+  if (provenance.test(description) || malformedDescription.test(description))
+    return { valid: false, code: "BUSINESS_DESCRIPTION_BOILERPLATE" as const };
   if (vague.test(description) || description.length < 28)
     return { valid: false, code: "BUSINESS_DESCRIPTION_TOO_VAGUE" as const };
   if (!input.hasOfferingEvidence)
@@ -35,11 +39,15 @@ export function deterministicBusinessDescription(input: {
   services: string[];
   location?: string | null;
   sourceTitle?: string | null;
+  sourceDescription?: string | null;
 }) {
-  const offerings = [...input.products, ...input.services]
-    .map((item) => item.replace(/\s+/g, " ").trim())
-    .filter(Boolean)
-    .slice(0, 4);
+  const sourceDescription = sourceBusinessDescription(input.sourceDescription);
+  if (sourceDescription) return sourceDescription;
+
+  const offerings = meaningfulOfferingCandidates([
+    ...input.products,
+    ...input.services,
+  ]).slice(0, 4);
   if (!offerings.length) {
     const descriptor = sourceTitleDescriptor(input.name, input.sourceTitle);
     if (!descriptor || !input.category?.trim()) return null;
@@ -57,6 +65,39 @@ export function deterministicBusinessDescription(input: {
   return `${input.name}${kind}${location} offering ${offerings.join(", ")}.`
     .replace(/\s+/g, " ")
     .slice(0, 500);
+}
+
+export function sourceBusinessDescription(value?: string | null) {
+  const description = value
+    ?.replace(/\s+/g, " ")
+    .replace(/^[,;:\s]+|[,;:\s]+$/g, "")
+    .trim();
+  if (!description || description.length < 35) return null;
+
+  const firstSentence = description.match(/^(.{35,500}?[.!?])(?:[,;]?\s|$)/)?.[1];
+  const candidate = (firstSentence ?? description).slice(0, 500).trim();
+  if (sourceBoilerplate.test(candidate)) return null;
+  return /[.!?]$/.test(candidate) ? candidate : `${candidate}.`;
+}
+
+export function meaningfulOfferingCandidates(values: string[]) {
+  return [
+    ...new Set(
+      values
+        .map((item) => item.replace(/\s+/g, " ").trim())
+        .filter(
+          (item) =>
+            item.length >= 3 &&
+            item.length <= 90 &&
+            !offeringBoilerplate.test(item) &&
+            !/\s[-–—]\s/.test(item) &&
+            !/^(?:improved|secure|focused)\b/i.test(item) &&
+            !/^(?:creatively|easily|quickly|simple|everything|more)$/i.test(
+              item,
+            ),
+        ),
+    ),
+  ];
 }
 
 function sourceTitleDescriptor(name: string, sourceTitle?: string | null) {
