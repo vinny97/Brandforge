@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import {
+  generateProductionImage,
+  validateProductionImageProviderConfig,
+} from "@/lib/ai-image/providers/production-router";
+import {
+  ProductionImageProviderError,
+  type ProductionImageProvider,
+} from "@/lib/ai-image/providers/production-types";
+const request = {
+  workspaceId: "w",
+  brandId: "b",
+  prompt: "abstract workspace",
+  restrictions: [],
+  width: 1024,
+  height: 1024,
+  aspectRatio: "1:1",
+  purpose: "supporting_scene" as const,
+  idempotencyKey: "request-1",
+};
+describe("production image router", () => {
+  it("requires valid Riverflow configuration instead of silently switching", () =>
+    expect(() =>
+      validateProductionImageProviderConfig({ primary: "riverflow" }),
+    ).toThrow(/explicit model/i));
+  it("only falls back for transient provider failures", async () => {
+    const primary: ProductionImageProvider = {
+      name: "riverflow",
+      generate: async () => {
+        throw new ProductionImageProviderError("TRANSIENT", "timeout");
+      },
+    };
+    const fallback: ProductionImageProvider = {
+      name: "openai",
+      generate: async (input) => ({
+        provider: "openai",
+        providerModel: "gpt-image-2",
+        imageBuffer: Buffer.from("x"),
+        mimeType: "image/png",
+        width: 1,
+        height: 1,
+        latencyMs: 1,
+        metadata: { idempotencyKey: input.idempotencyKey },
+      }),
+    };
+    const result = await generateProductionImage({
+      request,
+      primary,
+      fallback,
+    });
+    expect(result.metadata.idempotencyKey).toBe("request-1:fallback:openai");
+  });
+});
