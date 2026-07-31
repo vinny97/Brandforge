@@ -13,6 +13,18 @@ export const pilotTemplateDefinitions: CreativeTemplateDefinition[] = [
     supportedFormats: ["INSTAGRAM_SQUARE", "INSTAGRAM_PORTRAIT"],
     supportedPlatforms: ["INSTAGRAM"],
     supportedTones: ["PREMIUM", "CALM", "EDITORIAL"],
+    capabilities: {
+      supportedCreativeFormats: ["asset_led", "ai_supporting_visual"],
+      minAssets: 1,
+      maxAssets: 1,
+      supportsScreenshot: false,
+      supportsAnnotations: false,
+      supportsAiSupportingVisual: true,
+      supportsDataVisual: false,
+      supportsCarousel: false,
+      supportedPlatforms: ["INSTAGRAM"],
+      supportedAspectRatios: ["1:1", "4:5", "3:4"],
+    },
     requirements: {
       minImages: 1,
       maxImages: 1,

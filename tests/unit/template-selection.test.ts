@@ -48,9 +48,37 @@ describe("template selection", () => {
   });
 
   it("returns a stable reason when no compatible platform exists", () => {
-    const result = selectTemplate(templates, { ...request, platform: "TIKTOK" });
+    const result = selectTemplate(templates, {
+      ...request,
+      platform: "TIKTOK",
+    });
 
     expect(result.template).toBeNull();
     expect(result.reasonCodes).toEqual(["NO_TEMPLATE_FOR_PLATFORM"]);
+  });
+
+  it("selects layouts by creative format after the strategy decision", () => {
+    const result = selectTemplate(templates, {
+      ...request,
+      assetCount: 0,
+      creativeFormat: "checklist",
+    });
+
+    expect(result.template).not.toBeNull();
+    expect(result.template?.capabilities.supportedCreativeFormats).toContain(
+      "checklist",
+    );
+  });
+
+  it("does not force a user-selected template that cannot support the strategy", () => {
+    const result = selectTemplate(templates, {
+      ...request,
+      assetCount: 0,
+      creativeFormat: "checklist",
+      requestedTemplateId: "editorial-split",
+    });
+
+    expect(result.template).toBeNull();
+    expect(result.reasonCodes).toEqual(["REQUESTED_TEMPLATE_INCOMPATIBLE"]);
   });
 });

@@ -47,6 +47,30 @@ export type TemplateCopyConstraints = {
   requiredFields: Array<"headline" | "supportingText" | "cta">;
 };
 
+/** The public contract used once a strategy has selected a layout. */
+export type LayoutCopyConstraints = {
+  headline?: { maxCharacters: number; maxLines: number };
+  body?: { maxCharacters: number; maxLines: number };
+  cta?: { maxCharacters: number; maxLines: number };
+  slides?: Array<{
+    role: string;
+    headlineMaxCharacters?: number;
+    bodyMaxCharacters?: number;
+    maxBulletCount?: number;
+  }>;
+};
+
+export function layoutCopyConstraintsForTemplate(
+  template: CreativeTemplateDefinition,
+): LayoutCopyConstraints {
+  const constraints = copyConstraintsForTemplate(template);
+  return {
+    headline: constraints.headline,
+    body: constraints.supportingText,
+    cta: constraints.cta,
+  };
+}
+
 export function copyConstraintsForTemplate(
   template: CreativeTemplateDefinition,
 ): TemplateCopyConstraints {
@@ -74,11 +98,14 @@ export function wrapCopyText(
   maximumLines: number,
 ): WrappedText {
   if (!value.trim()) return { lines: [], overflow: false };
-  if (!maximumCharacters || !maximumLines)
-    return { lines: [], overflow: true };
-  const tokens = value.trim().split(/\s+/).flatMap((word) =>
-    word.match(new RegExp(`.{1,${maximumCharacters}}`, "g")) ?? [word],
-  );
+  if (!maximumCharacters || !maximumLines) return { lines: [], overflow: true };
+  const tokens = value
+    .trim()
+    .split(/\s+/)
+    .flatMap(
+      (word) =>
+        word.match(new RegExp(`.{1,${maximumCharacters}}`, "g")) ?? [word],
+    );
   const lines: string[] = [];
   let line = "";
   for (const token of tokens) {
@@ -89,10 +116,14 @@ export function wrapCopyText(
     }
     if (line) lines.push(line);
     line = token;
-    if (lines.length >= maximumLines) return { lines: lines.slice(0, maximumLines), overflow: true };
+    if (lines.length >= maximumLines)
+      return { lines: lines.slice(0, maximumLines), overflow: true };
   }
   if (line) lines.push(line);
-  return { lines: lines.slice(0, maximumLines), overflow: lines.length > maximumLines };
+  return {
+    lines: lines.slice(0, maximumLines),
+    overflow: lines.length > maximumLines,
+  };
 }
 
 function validateField(
@@ -104,18 +135,32 @@ function validateField(
   const issues: CopyFitIssue[] = [];
   if (!value?.trim()) {
     if (required)
-      issues.push({ code: "REQUIRED_FIELD_MISSING", field, message: `${field} is required by this template.` });
+      issues.push({
+        code: "REQUIRED_FIELD_MISSING",
+        field,
+        message: `${field} is required by this template.`,
+      });
     return issues;
   }
   if (value.length > limits.maxCharacters)
     issues.push({
-      code: field === "headline" ? "HEADLINE_TOO_LONG" : field === "supportingText" ? "SUPPORTING_TEXT_TOO_LONG" : "CTA_TOO_LONG",
+      code:
+        field === "headline"
+          ? "HEADLINE_TOO_LONG"
+          : field === "supportingText"
+            ? "SUPPORTING_TEXT_TOO_LONG"
+            : "CTA_TOO_LONG",
       field,
       message: `${field} exceeds the template character limit.`,
     });
   if (wrapCopyText(value, limits.maxCharacters, limits.maxLines).overflow)
     issues.push({
-      code: field === "headline" ? "HEADLINE_TOO_MANY_LINES" : field === "supportingText" ? "SUPPORTING_TEXT_TOO_MANY_LINES" : "CTA_TOO_MANY_LINES",
+      code:
+        field === "headline"
+          ? "HEADLINE_TOO_MANY_LINES"
+          : field === "supportingText"
+            ? "SUPPORTING_TEXT_TOO_MANY_LINES"
+            : "CTA_TOO_MANY_LINES",
       field,
       message: `${field} cannot fit safely within the allowed line count.`,
     });
@@ -126,7 +171,13 @@ export function validateCopyForTemplate(input: {
   copy: unknown;
   template: CreativeTemplateDefinition;
   availableFactIds?: Iterable<string>;
-}): { success: true; copy: TemplateCopy; wrapped: Record<"headline" | "supportingText" | "cta", WrappedText> } | { success: false; issues: CopyFitIssue[] } {
+}):
+  | {
+      success: true;
+      copy: TemplateCopy;
+      wrapped: Record<"headline" | "supportingText" | "cta", WrappedText>;
+    }
+  | { success: false; issues: CopyFitIssue[] } {
   const parsed = templateCopySchema.safeParse(input.copy);
   if (!parsed.success)
     return {
@@ -139,9 +190,24 @@ export function validateCopyForTemplate(input: {
   const copy = parsed.data;
   const constraints = copyConstraintsForTemplate(input.template);
   const issues = [
-    ...validateField(copy.headline, "headline", constraints.headline, constraints.requiredFields.includes("headline")),
-    ...validateField(copy.supportingText, "supportingText", constraints.supportingText, constraints.requiredFields.includes("supportingText")),
-    ...validateField(copy.cta, "cta", constraints.cta, constraints.requiredFields.includes("cta")),
+    ...validateField(
+      copy.headline,
+      "headline",
+      constraints.headline,
+      constraints.requiredFields.includes("headline"),
+    ),
+    ...validateField(
+      copy.supportingText,
+      "supportingText",
+      constraints.supportingText,
+      constraints.requiredFields.includes("supportingText"),
+    ),
+    ...validateField(
+      copy.cta,
+      "cta",
+      constraints.cta,
+      constraints.requiredFields.includes("cta"),
+    ),
   ];
   if (input.availableFactIds) {
     const facts = new Set(input.availableFactIds);
@@ -157,9 +223,21 @@ export function validateCopyForTemplate(input: {
     success: true,
     copy,
     wrapped: {
-      headline: wrapCopyText(copy.headline, constraints.headline.maxCharacters, constraints.headline.maxLines),
-      supportingText: wrapCopyText(copy.supportingText ?? "", constraints.supportingText.maxCharacters, constraints.supportingText.maxLines),
-      cta: wrapCopyText(copy.cta ?? "", constraints.cta.maxCharacters, constraints.cta.maxLines),
+      headline: wrapCopyText(
+        copy.headline,
+        constraints.headline.maxCharacters,
+        constraints.headline.maxLines,
+      ),
+      supportingText: wrapCopyText(
+        copy.supportingText ?? "",
+        constraints.supportingText.maxCharacters,
+        constraints.supportingText.maxLines,
+      ),
+      cta: wrapCopyText(
+        copy.cta ?? "",
+        constraints.cta.maxCharacters,
+        constraints.cta.maxLines,
+      ),
     },
   };
 }
@@ -181,11 +259,38 @@ export async function fitCopyToTemplate(input: {
   copy: unknown;
   template: CreativeTemplateDefinition;
   availableFactIds?: Iterable<string>;
-  rewrite?: (request: ReturnType<typeof copyRewriteInstructions>) => Promise<unknown>;
+  rewrite?: (
+    request: ReturnType<typeof copyRewriteInstructions>,
+  ) => Promise<unknown>;
 }) {
   const firstPass = validateCopyForTemplate(input);
   if (firstPass.success || !input.rewrite)
     return { ...firstPass, rewritten: false as const };
-  const rewritten = await input.rewrite(copyRewriteInstructions(input.template, firstPass.issues));
-  return { ...validateCopyForTemplate({ ...input, copy: rewritten }), rewritten: true as const };
+  const rewritten = await input.rewrite(
+    copyRewriteInstructions(input.template, firstPass.issues),
+  );
+  return {
+    ...validateCopyForTemplate({ ...input, copy: rewritten }),
+    rewritten: true as const,
+  };
+}
+
+/**
+ * The strategy pipeline calls this after it has selected a compatible layout.
+ * The implementation intentionally reuses the proven field-level rewrite path.
+ */
+export async function generateLayoutBoundedCopy(input: {
+  draft: TemplateCopyInput;
+  layout: CreativeTemplateDefinition;
+  availableFactIds?: Iterable<string>;
+  rewrite?: (
+    request: ReturnType<typeof copyRewriteInstructions>,
+  ) => Promise<unknown>;
+}) {
+  return fitCopyToTemplate({
+    copy: input.draft,
+    template: input.layout,
+    availableFactIds: input.availableFactIds,
+    rewrite: input.rewrite,
+  });
 }

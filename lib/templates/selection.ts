@@ -3,10 +3,12 @@ import type { SocialProvider } from "@/lib/social/capability-types";
 
 import {
   supportsFormat,
+  supportsCreativeFormat,
   type CreativeTemplateDefinition,
   type TemplateCategory,
   type TemplateTone,
 } from "./contract";
+import type { CreativeFormat } from "@/lib/creatives/strategy/types";
 
 export const TEMPLATE_SELECTION_REASON_CODES = [
   "NO_QUALIFIED_TEMPLATES",
@@ -14,6 +16,12 @@ export const TEMPLATE_SELECTION_REASON_CODES = [
   "NO_TEMPLATE_FOR_PLATFORM",
   "NO_TEMPLATE_FOR_TONE",
   "NO_TEMPLATE_FOR_ASSET_COUNT",
+  "NO_TEMPLATE_FOR_CREATIVE_FORMAT",
+  "NO_TEMPLATE_FOR_ASPECT_RATIO",
+  "NO_TEMPLATE_FOR_ANNOTATIONS",
+  "NO_TEMPLATE_FOR_SLIDE_COUNT",
+  "REQUESTED_TEMPLATE_INCOMPATIBLE",
+  "USER_SELECTED_TEMPLATE",
   "CATEGORY_FALLBACK",
   "RECENT_TEMPLATE_AVOIDED",
 ] as const;
@@ -26,6 +34,11 @@ export type TemplateSelectionRequest = {
   tone: TemplateTone;
   format: OutputFormat;
   platform: SocialProvider;
+  creativeFormat?: CreativeFormat;
+  sourceAspectRatio?: string;
+  requiresAnnotations?: boolean;
+  slideCount?: number;
+  requestedTemplateId?: string;
   recentTemplateIds?: string[];
 };
 
@@ -35,18 +48,19 @@ export type TemplateSelectionResult = {
   consideredTemplateIds: string[];
 };
 
-const categoryFamilies: Partial<Record<TemplateCategory, TemplateCategory[]>> = {
-  PRODUCT_SHOWCASE: ["FEATURE_SPOTLIGHT", "NEW_PRODUCT", "MENU_ITEM"],
-  SERVICE_SHOWCASE: ["NEW_SERVICE", "FEATURE_SPOTLIGHT"],
-  OFFER: ["CALL_TO_ACTION", "ANNOUNCEMENT"],
-  ANNOUNCEMENT: ["NEW_PRODUCT", "NEW_SERVICE", "CALL_TO_ACTION"],
-  TESTIMONIAL: ["CUSTOMER_RESULT", "QUOTE"],
-  CUSTOMER_RESULT: ["TESTIMONIAL", "QUOTE"],
-  EDUCATIONAL_TIP: ["LIST", "FEATURE_SPOTLIGHT"],
-  LIST: ["EDUCATIONAL_TIP", "FEATURE_SPOTLIGHT"],
-  QUOTE: ["FOUNDER_INSIGHT", "TESTIMONIAL"],
-  FOUNDER_INSIGHT: ["QUOTE", "EDUCATIONAL_TIP"],
-};
+const categoryFamilies: Partial<Record<TemplateCategory, TemplateCategory[]>> =
+  {
+    PRODUCT_SHOWCASE: ["FEATURE_SPOTLIGHT", "NEW_PRODUCT", "MENU_ITEM"],
+    SERVICE_SHOWCASE: ["NEW_SERVICE", "FEATURE_SPOTLIGHT"],
+    OFFER: ["CALL_TO_ACTION", "ANNOUNCEMENT"],
+    ANNOUNCEMENT: ["NEW_PRODUCT", "NEW_SERVICE", "CALL_TO_ACTION"],
+    TESTIMONIAL: ["CUSTOMER_RESULT", "QUOTE"],
+    CUSTOMER_RESULT: ["TESTIMONIAL", "QUOTE"],
+    EDUCATIONAL_TIP: ["LIST", "FEATURE_SPOTLIGHT"],
+    LIST: ["EDUCATIONAL_TIP", "FEATURE_SPOTLIGHT"],
+    QUOTE: ["FOUNDER_INSIGHT", "TESTIMONIAL"],
+    FOUNDER_INSIGHT: ["QUOTE", "EDUCATIONAL_TIP"],
+  };
 
 function categoryScore(
   template: CreativeTemplateDefinition,
@@ -78,9 +92,15 @@ export function selectTemplate(
   request: TemplateSelectionRequest,
 ): TemplateSelectionResult {
   const reasonCodes: TemplateSelectionReasonCode[] = [];
-  const qualified = templates.filter((template) => template.status === "QUALIFIED");
+  const qualified = templates.filter(
+    (template) => template.status === "QUALIFIED",
+  );
   if (!qualified.length)
-    return { template: null, reasonCodes: ["NO_QUALIFIED_TEMPLATES"], consideredTemplateIds: [] };
+    return {
+      template: null,
+      reasonCodes: ["NO_QUALIFIED_TEMPLATES"],
+      consideredTemplateIds: [],
+    };
 
   const formatCompatible = qualified.filter((template) =>
     template.supportedFormats.includes(request.format),
@@ -119,14 +139,94 @@ export function selectTemplate(
       consideredTemplateIds: toneCompatible.map((template) => template.id),
     };
 
+  const creativeFormatCompatible = assetCompatible.filter(
+    (template) =>
+      !request.creativeFormat ||
+      supportsCreativeFormat(template, request.creativeFormat),
+  );
+  if (!creativeFormatCompatible.length)
+    return {
+      template: null,
+      reasonCodes: ["NO_TEMPLATE_FOR_CREATIVE_FORMAT"],
+      consideredTemplateIds: assetCompatible.map((template) => template.id),
+    };
+  const aspectCompatible = creativeFormatCompatible.filter(
+    (template) =>
+      !request.sourceAspectRatio ||
+      template.capabilities.supportedAspectRatios.includes(
+        request.sourceAspectRatio,
+      ),
+  );
+  if (!aspectCompatible.length)
+    return {
+      template: null,
+      reasonCodes: ["NO_TEMPLATE_FOR_ASPECT_RATIO"],
+      consideredTemplateIds: creativeFormatCompatible.map(
+        (template) => template.id,
+      ),
+    };
+  const annotationCompatible = aspectCompatible.filter(
+    (template) =>
+      !request.requiresAnnotations || template.capabilities.supportsAnnotations,
+  );
+  if (!annotationCompatible.length)
+    return {
+      template: null,
+      reasonCodes: ["NO_TEMPLATE_FOR_ANNOTATIONS"],
+      consideredTemplateIds: aspectCompatible.map((template) => template.id),
+    };
+  const slideCompatible = annotationCompatible.filter(
+    (template) =>
+      !request.slideCount ||
+      (template.capabilities.supportsCarousel &&
+        template.capabilities.supportedSlideCounts?.includes(
+          request.slideCount,
+        )),
+  );
+  if (!slideCompatible.length)
+    return {
+      template: null,
+      reasonCodes: ["NO_TEMPLATE_FOR_SLIDE_COUNT"],
+      consideredTemplateIds: annotationCompatible.map(
+        (template) => template.id,
+      ),
+    };
+
+  if (request.requestedTemplateId) {
+    const requested = qualified.find(
+      (template) => template.id === request.requestedTemplateId,
+    );
+    if (
+      !requested ||
+      !slideCompatible.some((template) => template.id === requested.id)
+    )
+      return {
+        template: null,
+        reasonCodes: ["REQUESTED_TEMPLATE_INCOMPATIBLE"],
+        consideredTemplateIds: slideCompatible
+          .map((template) => template.id)
+          .sort(),
+      };
+    return {
+      template: requested,
+      reasonCodes: ["USER_SELECTED_TEMPLATE"],
+      consideredTemplateIds: slideCompatible
+        .map((template) => template.id)
+        .sort(),
+    };
+  }
+
   const recent = new Set(request.recentTemplateIds ?? []);
-  const withoutRecent = assetCompatible.filter((template) => !recent.has(template.id));
-  const candidates = withoutRecent.length ? withoutRecent : assetCompatible;
-  if (withoutRecent.length !== assetCompatible.length)
+  const withoutRecent = slideCompatible.filter(
+    (template) => !recent.has(template.id),
+  );
+  const candidates = withoutRecent.length ? withoutRecent : slideCompatible;
+  if (withoutRecent.length !== slideCompatible.length)
     reasonCodes.push("RECENT_TEMPLATE_AVOIDED");
   const selected = [...candidates].sort(
     (left, right) =>
-      categoryScore(left, request.category) - categoryScore(right, request.category) ||
+      categoryScore(left, request.category) -
+        categoryScore(right, request.category) ||
       left.id.localeCompare(right.id),
   )[0]!;
   if (categoryScore(selected, request.category) > 0)
@@ -134,6 +234,8 @@ export function selectTemplate(
   return {
     template: selected,
     reasonCodes,
-    consideredTemplateIds: assetCompatible.map((template) => template.id).sort(),
+    consideredTemplateIds: slideCompatible
+      .map((template) => template.id)
+      .sort(),
   };
 }

@@ -4,6 +4,10 @@ import {
   SOCIAL_PROVIDERS,
   type SocialProvider,
 } from "@/lib/social/capability-types";
+import {
+  CREATIVE_FORMATS,
+  type CreativeFormat,
+} from "@/lib/creatives/strategy/types";
 
 export const TEMPLATE_CATEGORIES = [
   "PRODUCT_SHOWCASE",
@@ -84,6 +88,28 @@ const formatTextRegionsSchema = z.object({
   cta: normalizedTextRegionSchema,
 });
 
+const templateCapabilitiesSchema = z
+  .object({
+    supportedCreativeFormats: z.array(z.enum(CREATIVE_FORMATS)).min(1),
+    minAssets: z.number().int().min(0).max(10),
+    maxAssets: z.number().int().min(0).max(10),
+    supportsScreenshot: z.boolean(),
+    supportsAnnotations: z.boolean(),
+    supportsAiSupportingVisual: z.boolean(),
+    supportsDataVisual: z.boolean(),
+    supportsCarousel: z.boolean(),
+    supportedSlideCounts: z
+      .array(z.number().int().min(1).max(10))
+      .max(10)
+      .optional(),
+    supportedPlatforms: z.array(providerSchema).min(1),
+    supportedAspectRatios: z
+      .array(z.string().regex(/^\d+:\d+$/))
+      .min(1)
+      .max(8),
+  })
+  .strict();
+
 export const creativeTemplateDefinitionSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
@@ -93,6 +119,7 @@ export const creativeTemplateDefinitionSchema = z
     supportedFormats: z.array(outputFormatSchema).min(1),
     supportedPlatforms: z.array(providerSchema).min(1),
     supportedTones: z.array(z.enum(TEMPLATE_TONES)).min(1),
+    capabilities: templateCapabilitiesSchema,
     requirements: z.object({
       minImages: z.number().int().min(0).max(2),
       maxImages: z.number().int().min(0).max(2),
@@ -140,6 +167,10 @@ export type TemplateValidationIssue = {
     | "BEFORE_AFTER_REQUIRES_TWO_IMAGES"
     | "INVALID_TEXT_REGION"
     | "MISSING_TEXT_REGION"
+    | "INVALID_CAPABILITY_ASSET_RANGE"
+    | "CAPABILITY_PLATFORM_MISMATCH"
+    | "INVALID_CAROUSEL_CAPABILITY"
+    | "AI_SUPPORTING_VISUAL_CONFLICT"
     | "UNQUALIFIED_TEMPLATE";
   message: string;
 };
@@ -168,6 +199,56 @@ export function validateTemplateDefinition(raw: unknown) {
     issues.push({
       code: "NO_IMAGE_CONFLICT",
       message: "A no-image template cannot require an image.",
+    });
+  if (definition.capabilities.minAssets > definition.capabilities.maxAssets)
+    issues.push({
+      code: "INVALID_CAPABILITY_ASSET_RANGE",
+      message: "capabilities.minAssets cannot exceed capabilities.maxAssets.",
+    });
+  if (
+    definition.capabilities.minAssets !== definition.requirements.minImages ||
+    definition.capabilities.maxAssets !== definition.requirements.maxImages
+  )
+    issues.push({
+      code: "INVALID_CAPABILITY_ASSET_RANGE",
+      message:
+        "Capability asset range must match the renderer image requirement.",
+    });
+  if (
+    definition.capabilities.supportedPlatforms.some(
+      (platform) => !definition.supportedPlatforms.includes(platform),
+    )
+  )
+    issues.push({
+      code: "CAPABILITY_PLATFORM_MISMATCH",
+      message: "Capability platforms must be a subset of supportedPlatforms.",
+    });
+  if (
+    definition.capabilities.supportsCarousel !==
+    definition.capabilities.supportedCreativeFormats.includes("carousel_story")
+  )
+    issues.push({
+      code: "INVALID_CAROUSEL_CAPABILITY",
+      message: "Carousel support must match carousel_story format support.",
+    });
+  if (
+    definition.capabilities.supportsCarousel &&
+    !definition.capabilities.supportedSlideCounts?.length
+  )
+    issues.push({
+      code: "INVALID_CAROUSEL_CAPABILITY",
+      message: "Carousel templates must declare supported slide counts.",
+    });
+  if (
+    definition.capabilities.supportsAiSupportingVisual !==
+    definition.capabilities.supportedCreativeFormats.includes(
+      "ai_supporting_visual",
+    )
+  )
+    issues.push({
+      code: "AI_SUPPORTING_VISUAL_CONFLICT",
+      message:
+        "AI supporting visual support must match the declared creative formats.",
     });
   if (
     definition.category === "BEFORE_AFTER" &&
@@ -221,5 +302,14 @@ export function supportsFormat(
   return (
     definition.supportedFormats.includes(format) &&
     definition.supportedPlatforms.includes(platform)
+  );
+}
+
+export function supportsCreativeFormat(
+  definition: CreativeTemplateDefinition,
+  creativeFormat: CreativeFormat,
+) {
+  return definition.capabilities.supportedCreativeFormats.includes(
+    creativeFormat,
   );
 }
