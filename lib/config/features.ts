@@ -10,6 +10,22 @@ export function isPostRegistrationOnboardingEnabled() {
   return process.env.FEATURE_POST_REGISTRATION_ONBOARDING === "true";
 }
 
+/** Enables the pre-launch, allowlisted no-payment test account path. */
+export function isFreeTestAccountEnabled() {
+  return process.env.FEATURE_FREE_TEST_ACCOUNT === "true";
+}
+
+export function canUseFreeTestAccount(email?: string | null) {
+  if (!isFreeTestAccountEnabled() || !email) return false;
+  const allowedEmails = new Set(
+    (process.env.FREE_TEST_ACCOUNT_ALLOWED_EMAILS ?? "")
+      .split(",")
+      .map((value) => value.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  return allowedEmails.has(email.trim().toLowerCase());
+}
+
 export function isFirecrawlBusinessScanEnabled() {
   return process.env.FEATURE_FIRECRAWL_BUSINESS_SCAN === "true";
 }

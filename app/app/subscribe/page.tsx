@@ -14,6 +14,8 @@ import { annualPricePence, PLAN_CONFIG } from "@/lib/billing/plans";
 import { ensureWorkspaceBilling } from "@/lib/billing/credits";
 import { getWorkspaceBilling } from "@/lib/billing/stripe";
 import { getInternalTestWorkspaceForWorkspace } from "@/lib/internal-testing/access";
+import { canUseFreeTestAccount } from "@/lib/config/features";
+import { activateFreeTestAccount } from "@/app/actions/free-test-account";
 
 const planFeatures = {
   STARTER: [
@@ -164,9 +166,19 @@ export default async function SubscribePage({
           </p>
         )}
 
+        {canManage && canUseFreeTestAccount(user.email) && (
+          <form action={activateFreeTestAccount} className="mx-auto mt-6 max-w-md text-center">
+            <input type="hidden" name="returnTo" value={returnTo} />
+            <Button type="submit" variant="outline" className="w-full">
+              Create free test account
+            </Button>
+            <p className="mt-2 text-xs text-[#77736b]">For product testing only. Includes the limited Free plan and no Stripe checkout.</p>
+          </form>
+        )}
+
         <div className="mx-auto mt-8 flex max-w-3xl items-center justify-center gap-2 text-center text-sm text-[#6c6962]">
           <LockKeyhole size={16} className="shrink-0 text-[#ff5c35]" />
-          Payment details are collected by Stripe. There is no free-only plan.
+          Payment details are collected by Stripe for paid plans.
         </div>
       </div>
     </div>
