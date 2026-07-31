@@ -50,17 +50,78 @@ export async function sendTransactionalEmail(input: TransactionalEmail) {
   }
 }
 
-function simpleEmail(input: {
+function brandedEmail(input: {
+  eyebrow: string;
   heading: string;
   copy: string;
   cta: string;
   url: string;
 }) {
+  const eyebrow = escapeHtml(input.eyebrow);
   const heading = escapeHtml(input.heading);
   const copy = escapeHtml(input.copy);
   const cta = escapeHtml(input.cta);
   const url = escapeHtml(input.url);
-  return `<!doctype html><html><body style="margin:0;background:#f6f5f0;font-family:Arial,sans-serif;color:#171716"><main style="max-width:560px;margin:32px auto;background:#ffffff;padding:40px;border-radius:18px"><p style="font-size:22px;font-weight:700;margin:0 0 24px">BrandForge</p><h1 style="font-size:28px;margin:0 0 16px">${heading}</h1><p style="font-size:16px;line-height:1.6;margin:0 0 26px">${copy}</p><a href="${url}" style="display:inline-block;background:#171716;color:#ffffff;padding:13px 20px;border-radius:999px;text-decoration:none;font-weight:700">${cta}</a><p style="font-size:13px;line-height:1.5;color:#6c6962;margin:28px 0 0">If you didn&apos;t request this, you can safely ignore this email.</p></main></body></html>`;
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="x-apple-disable-message-reformatting">
+    <title>${heading}</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#f4f2ed;color:#1a1a18;font-family:Arial,Helvetica,sans-serif;-webkit-font-smoothing:antialiased;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${copy}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#f4f2ed;">
+      <tr>
+        <td align="center" style="padding:32px 16px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:600px;">
+            <tr>
+              <td style="padding:24px 32px;background-color:#171716;border-radius:16px 16px 0 0;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                  <tr>
+                    <td style="color:#ffffff;font-size:25px;line-height:28px;font-weight:700;letter-spacing:-1px;">
+                      BrandForge<span style="color:#ff6b47;">.</span>
+                    </td>
+                    <td align="right" style="color:#c7c5bd;font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;">Account</td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:42px 32px 32px;background-color:#ffffff;">
+                <p style="margin:0 0 14px;color:#c24f32;font-size:11px;font-weight:700;letter-spacing:1.4px;line-height:16px;text-transform:uppercase;">${eyebrow}</p>
+                <h1 style="margin:0 0 16px;color:#171716;font-size:32px;font-weight:700;letter-spacing:-1.2px;line-height:38px;">${heading}</h1>
+                <p style="margin:0;color:#5f5d57;font-size:16px;line-height:26px;">${copy}</p>
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-top:30px;">
+                  <tr>
+                    <td style="border-radius:8px;background-color:#ff5c35;">
+                      <a href="${url}" style="display:inline-block;padding:14px 20px;color:#ffffff;font-size:15px;font-weight:700;line-height:20px;text-decoration:none;">${cta} <span aria-hidden="true">&#8594;</span></a>
+                    </td>
+                  </tr>
+                </table>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:34px;background-color:#f7f5f0;">
+                  <tr>
+                    <td style="padding:16px 18px;border-left:3px solid #ff5c35;">
+                      <p style="margin:0;color:#66635c;font-size:13px;line-height:20px;">For your security, this link is personal to you. If you did not request this email, you can safely ignore it.</p>
+                    </td>
+                  </tr>
+                </table>
+                <p style="margin:26px 0 0;color:#77736b;font-size:12px;line-height:19px;">Button not working? Copy and paste this link into your browser:<br><a href="${url}" style="color:#5b4037;text-decoration:underline;word-break:break-all;">${url}</a></p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:22px 32px 4px;text-align:center;">
+                <p style="margin:0;color:#77736b;font-size:12px;line-height:18px;">BrandForge helps you keep your social content moving.</p>
+                <p style="margin:8px 0 0;color:#8a867e;font-size:11px;line-height:17px;">&copy; ${new Date().getFullYear()} BrandForge &middot; <a href="https://brand-forge.co.uk" style="color:#77736b;text-decoration:underline;">brand-forge.co.uk</a></p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
 }
 
 function emailIdempotencyKey(prefix: string, email: string, actionUrl: string) {
@@ -79,9 +140,10 @@ export async function sendSignupConfirmationEmail(input: {
     to: input.email,
     subject: "Confirm your BrandForge account",
     text: `Confirm your BrandForge account: ${input.confirmationUrl}`,
-    html: simpleEmail({
+    html: brandedEmail({
+      eyebrow: "Account confirmation",
       heading: "Confirm your account",
-      copy: "One quick step and your BrandForge workspace will be ready.",
+      copy: "Confirm your email address to finish setting up your BrandForge workspace.",
       cta: "Confirm account",
       url: input.confirmationUrl,
     }),
@@ -101,9 +163,10 @@ export async function sendPasswordResetEmail(input: {
     to: input.email,
     subject: "Reset your BrandForge password",
     text: `Reset your BrandForge password: ${input.resetUrl}`,
-    html: simpleEmail({
+    html: brandedEmail({
+      eyebrow: "Password reset",
       heading: "Reset your password",
-      copy: "Use the button below to choose a new BrandForge password.",
+      copy: "We received a request to reset your BrandForge password. Choose a new one using the secure link below.",
       cta: "Reset password",
       url: input.resetUrl,
     }),
