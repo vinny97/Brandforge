@@ -667,16 +667,44 @@ export async function saveBrandProfile(formData: FormData) {
   redirect(`/app/autopilot?brand=${encodeURIComponent(parsed.data.brandId)}`);
 }
 
+function redirectToBusinessReviewError(input: {
+  brandId: string;
+  message: string;
+  returnTo?: string;
+}): never {
+  const params = new URLSearchParams({
+    brandId: input.brandId,
+    step: "review",
+    profile: "invalid",
+    reason: input.message,
+  });
+  if (input.returnTo && input.returnTo !== "/app")
+    params.set("returnTo", input.returnTo);
+  redirect(`/app/onboarding?${params.toString()}`);
+}
+
 export async function confirmCoreBusinessProfile(formData: FormData) {
   const user = await requireUser();
   const brandId = String(formData.get("brandId") ?? "");
   const name = textFromForm(formData, "name", 120);
   const industry = textFromForm(formData, "industry", 120);
-  const websiteUrl = websiteFromForm(formData.get("websiteUrl"));
-  const shortDescription = textFromForm(formData, "shortDescription", 500);
   const returnTo = safeOnboardingReturnPath(
     String(formData.get("returnTo") ?? ""),
   );
+  let websiteUrl = "";
+  try {
+    websiteUrl = websiteFromForm(formData.get("websiteUrl"));
+  } catch (error) {
+    redirectToBusinessReviewError({
+      brandId,
+      returnTo,
+      message:
+        error instanceof Error
+          ? error.message
+          : "Enter a valid public website address.",
+    });
+  }
+  const shortDescription = textFromForm(formData, "shortDescription", 500);
   const offerings = listFromForm(formData.get("offerings"))
     .slice(0, 30)
     .map((name) => name.slice(0, 200));
@@ -685,17 +713,33 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     hasOfferingEvidence: Boolean(industry || offerings.length),
   });
   if (!name || !industry || !validation.valid)
-    throw new Error(
-      "Confirm a business name, category, and meaningful description before continuing.",
-    );
+    redirectToBusinessReviewError({
+      brandId,
+      returnTo,
+      message:
+        "Confirm a business name, category, and meaningful description before continuing.",
+    });
   const admin = createSupabaseAdminClient();
   const { data: brand, error } = await admin
     .from("brands")
     .select("workspace_id")
     .eq("id", brandId)
     .single();
-  if (error) throw error;
-  await requireWorkspaceAccess(user.id, brand.workspace_id, ["OWNER", "ADMIN"]);
+  if (error || !brand)
+    redirectToBusinessReviewError({
+      brandId,
+      returnTo,
+      message: "We could not load this business. Refresh the page and try again.",
+    });
+  try {
+    await requireWorkspaceAccess(user.id, brand.workspace_id, ["OWNER", "ADMIN"]);
+  } catch {
+    redirectToBusinessReviewError({
+      brandId,
+      returnTo,
+      message: "You no longer have access to update this business.",
+    });
+  }
   const { error: brandError } = await admin
     .from("brands")
     .update({
@@ -709,7 +753,12 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
       confirmed_at: new Date().toISOString(),
     })
     .eq("id", brandId);
-  if (brandError) throw brandError;
+  if (brandError)
+    redirectToBusinessReviewError({
+      brandId,
+      returnTo,
+      message: "We could not save your business details. Please try again.",
+    });
   const confirmedSourceIds = formData
     .getAll("confirmedSourceIds")
     .map(String)
@@ -718,7 +767,7 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     .getAll("confirmedAssetIds")
     .map(String)
     .filter(Boolean);
-  await Promise.all([
+  const confirmationResults = await Promise.all([
     admin
       .from("business_source_records")
       .update({
@@ -749,21 +798,33 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
           .update({ approval_status: "APPROVED" })
           .eq("brand_id", brandId)
           .in("id", confirmedAssetIds)
-      : Promise.resolve(),
+      : Promise.resolve({ error: null }),
   ]);
+  if (confirmationResults.some((result) => result.error))
+    redirectToBusinessReviewError({
+      brandId,
+      returnTo,
+      message: "Your business was saved, but confirmation did not finish. Please try again.",
+    });
   if (offerings.length) {
-    const { data: existing } = await admin
+    const { data: existing, error: offeringsError } = await admin
       .from("products_services")
       .select("name")
       .eq("brand_id", brandId);
+    if (offeringsError)
+      redirectToBusinessReviewError({
+        brandId,
+        returnTo,
+        message: "We could not check your products and services. Please try again.",
+      });
     const existingNames = new Set(
       (existing ?? []).map((item) => item.name.toLowerCase()),
     );
     const missing = offerings.filter(
       (offering) => !existingNames.has(offering.toLowerCase()),
     );
-    if (missing.length)
-      await admin
+    if (missing.length) {
+      const { error: insertOfferingsError } = await admin
         .from("products_services")
         .insert(
           missing.map((name) => ({
@@ -774,6 +835,13 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
             provenance: "CONFIRMED",
           })),
         );
+      if (insertOfferingsError)
+        redirectToBusinessReviewError({
+          brandId,
+          returnTo,
+          message: "We could not save your products and services. Please try again.",
+        });
+    }
   }
   const { error: onboardingError } = await admin
     .from("workspace_onboarding")
@@ -783,7 +851,12 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
       core_completed_at: new Date().toISOString(),
     })
     .eq("workspace_id", brand.workspace_id);
-  if (onboardingError) throw onboardingError;
+  if (onboardingError)
+    redirectToBusinessReviewError({
+      brandId,
+      returnTo,
+      message: "We could not complete your setup. Please try again.",
+    });
   if (websiteUrl && (isFastDeepBusinessScanEnabled() || isFirecrawlBusinessScanEnabled())) {
     try {
       await new BusinessResearchService(admin).startDeepScan({

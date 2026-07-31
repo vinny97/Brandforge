@@ -398,6 +398,7 @@ export default async function OnboardingPage({
           brand={brand}
           offerings={reviewOfferings}
           suggestedDescription={suggestedBusinessDescription}
+          errorMessage={params.profile === "invalid" ? params.reason : null}
           returnTo={params.returnTo}
         /> :
         <div className="mx-auto max-w-3xl">
