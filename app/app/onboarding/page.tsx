@@ -39,6 +39,7 @@ import {
   type WorkspacePost,
 } from "@/lib/content/post-query";
 import { GenerationRefresh } from "@/components/brandforge/generation-refresh";
+import { publicProfileFields } from "@/lib/onboarding/public-profiles";
 
 export const metadata: Metadata = { title: "Set up BrandForge" };
 
@@ -309,7 +310,21 @@ export default async function OnboardingPage({
                 <FormField label="Business category (optional)" htmlFor="businessCategory"><Input id="businessCategory" name="businessCategory" placeholder="Restaurant, SaaS, local service…" /></FormField>
                 <FormField label="Location (optional)" htmlFor="location"><Input id="location" name="location" placeholder="Manchester, UK" /></FormField>
               </div>
-              <details className="rounded-xl bg-[#f7f5f0] p-4"><summary className="cursor-pointer text-sm font-semibold">Add public profiles (optional)</summary><div className="mt-4 grid gap-3 sm:grid-cols-2">{[["instagramUrl", "Instagram"], ["facebookUrl", "Facebook"], ["linkedinUrl", "LinkedIn"], ["tiktokUrl", "TikTok"], ["googleBusinessUrl", "Google Business / Maps"]].map(([name, label]) => <Input key={name} name={name} type="url" placeholder={`${label} URL`} />)}</div></details>
+              <details className="rounded-xl bg-[#f7f5f0] p-4">
+                <summary className="cursor-pointer text-sm font-semibold">Add public profiles (optional)</summary>
+                <p className="mt-2 text-xs leading-5 text-[#777382]">Just add your handle — we’ll build the profile link for you.</p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {publicProfileFields.map((profile) => (
+                    <label key={profile.field} className="grid gap-1.5">
+                      <span className="text-xs font-semibold text-[#5f5b55]">{profile.label}</span>
+                      <div className="flex h-12 overflow-hidden rounded-xl border border-[#d9d7d0] bg-white focus-within:border-[#171716] focus-within:ring-2 focus-within:ring-[#171716]/10">
+                        <span className="flex shrink-0 items-center border-r border-[#e5e2da] bg-[#f7f5f0] px-3 text-xs text-[#77736b]">{profile.prefix}</span>
+                        <Input id={profile.field} name={profile.field} type="text" autoCapitalize="none" autoCorrect="off" className="h-full min-w-0 rounded-none border-0 px-3 shadow-none focus:ring-0" placeholder={profile.placeholder} />
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </details>
               <OnboardingSubmitButton
                 label="Build my brand profile"
                 pendingLabel="Starting your setup…"

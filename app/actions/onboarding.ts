@@ -33,6 +33,7 @@ import {
 } from "@/lib/websites/profile-heuristics";
 import { validateBusinessDescription } from "@/lib/business-research/synthesis";
 import { safeOnboardingReturnPath } from "@/lib/onboarding/state";
+import { publicProfileFields, publicProfileUrl } from "@/lib/onboarding/public-profiles";
 import { BusinessResearchService } from "@/lib/business-research/service";
 
 function slugify(value: string) {
@@ -165,15 +166,14 @@ export async function createWorkspaceAndBrand(formData: FormData) {
   const returnTo = safeOnboardingReturnPath(
     String(formData.get("returnTo") ?? ""),
   );
-  const manualSocialUrls = [
-    "instagramUrl",
-    "facebookUrl",
-    "linkedinUrl",
-    "tiktokUrl",
-    "googleBusinessUrl",
-  ]
-    .map((key) => websiteFromForm(formData.get(key)))
-    .filter(Boolean);
+  const manualSocialUrls = [...new Set(
+    publicProfileFields
+      .map((profile) => {
+        const value = String(formData.get(profile.field) ?? formData.get(profile.legacyField) ?? "");
+        return value ? websiteFromForm(publicProfileUrl(profile.platform, value)) : "";
+      })
+      .filter(Boolean),
+  )];
   if (workspaceName.length < 2 || businessName.length < 2)
     throw new Error("Enter a workspace and business name.");
   const admin = createSupabaseAdminClient();
