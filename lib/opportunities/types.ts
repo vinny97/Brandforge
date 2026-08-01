@@ -24,6 +24,7 @@ export const opportunityStatuses = [
   "VIEWED",
   "GENERATED",
   "SCHEDULED",
+  "PUBLISHED",
   "DISMISSED",
   "EXPIRED",
 ] as const;
@@ -50,6 +51,30 @@ export type OpportunityReason = {
   evidence: Record<string, unknown>;
 };
 
+export type OpportunitySupportType =
+  | "PRODUCT"
+  | "SERVICE"
+  | "GOAL"
+  | "CAMPAIGN"
+  | "SEASONAL_PRODUCT"
+  | "LOCAL_EVENT"
+  | "SPORTS_INTEREST";
+
+export type OpportunitySupport = {
+  type: OpportunitySupportType;
+  id?: string;
+  label: string;
+};
+
+export type ActiveCampaignOpportunityContext = {
+  id: string;
+  name: string;
+  objective: string;
+  offer: string | null;
+  startDate: string | null;
+  endDate: string | null;
+};
+
 export type OpportunityMetadata = {
   reasons: OpportunityReason[];
   recommendedFormats: OpportunityContentFormat[];
@@ -59,6 +84,7 @@ export type OpportunityMetadata = {
   audience?: string | null;
   products?: string[];
   services?: string[];
+  supports?: OpportunitySupport[];
   startsAt?: string;
 };
 
@@ -81,6 +107,7 @@ export type Opportunity = {
   snoozedUntil?: Date | null;
   generatedProjectId?: string | null;
   metadata: OpportunityMetadata;
+  supports: OpportunitySupport[];
 };
 
 export type CandidateMatches = {
@@ -89,6 +116,7 @@ export type CandidateMatches = {
   contextPreference?: boolean;
   websiteOffering?: boolean;
   seasonalProduct?: boolean;
+  campaign?: boolean;
 };
 
 export type CandidateOpportunity = {
@@ -109,6 +137,7 @@ export type CandidateOpportunity = {
   audience?: string | null;
   products?: string[];
   services?: string[];
+  supports?: OpportunitySupport[];
   matches: CandidateMatches;
   reasons?: OpportunityReason[];
 };
@@ -118,6 +147,7 @@ export type OpportunityProviderInput = {
   now: Date;
   knowledge: BrandKnowledge;
   signals: ContextSignal[];
+  campaigns: ActiveCampaignOpportunityContext[];
 };
 
 export interface OpportunityCandidateProvider {

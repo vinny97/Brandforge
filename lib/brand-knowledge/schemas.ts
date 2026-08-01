@@ -138,6 +138,31 @@ export type UpdateOperatingHoursDTO = z.infer<
   typeof updateOperatingHoursDTOSchema
 >;
 
+export const localBusinessEventsSchema = z
+  .array(
+    z
+      .object({
+        name: z.string().trim().min(2).max(240),
+        description: z.string().trim().max(1000).nullable().default(null),
+        startsAt: z.string().datetime(),
+        endsAt: z.string().datetime().nullable().default(null),
+        productOrServiceId: z.string().uuid().nullable().default(null),
+        campaignId: z.string().uuid().nullable().default(null),
+        active: z.boolean().default(true),
+      })
+      .refine(
+        (event) => Boolean(event.productOrServiceId || event.campaignId),
+        "A local event must support a product, service or campaign.",
+      )
+      .refine(
+        (event) =>
+          !event.endsAt ||
+          new Date(event.endsAt).getTime() >= new Date(event.startsAt).getTime(),
+        "The event end cannot be before its start.",
+      ),
+  )
+  .max(50);
+
 export const updateBrandKnowledgeSchema = z.object({
   businessProfile: updateBusinessProfileDTOSchema,
   goals: updateGoalsDTOSchema,
@@ -146,6 +171,7 @@ export const updateBrandKnowledgeSchema = z.object({
   sportsInterests: sportsInterestsSchema.default([]),
   seasonalProducts: updateSeasonalProductsDTOSchema.default([]),
   operatingHours: updateOperatingHoursDTOSchema.default([]),
+  localEvents: localBusinessEventsSchema.default([]),
 });
 export type UpdateBrandKnowledgeDTO = z.infer<
   typeof updateBrandKnowledgeSchema

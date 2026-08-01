@@ -7,6 +7,7 @@ import {
 } from "@/lib/auth/workspace-access";
 import type { WorkspaceRole } from "@/lib/domain/types";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { isBusinessIntelligenceAvailableForWorkspace } from "@/lib/opportunities/rollout";
 
 export async function requireWebsiteIntelligenceContext(
   allowedRoles: WorkspaceRole[],
@@ -16,6 +17,13 @@ export async function requireWebsiteIntelligenceContext(
   if (!membership) return null;
   await requireWorkspaceAccess(user.id, membership.workspace_id, allowedRoles);
   const database = createSupabaseAdminClient();
+  if (
+    !(await isBusinessIntelligenceAvailableForWorkspace(
+      database,
+      membership.workspace_id,
+    ))
+  )
+    return null;
   const { data: brand, error } = await database
     .from("brands")
     .select("*")

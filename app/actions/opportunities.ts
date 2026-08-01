@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { requireOpportunityContext } from "@/lib/opportunities/api-context";
 import { OpportunityStore } from "@/lib/opportunities/store";
 import { isOpportunityEngineV1Enabled } from "@/lib/config/features";
+import { recommendedConnectedChannels } from "@/lib/opportunities/presentation";
+import { isBusinessIntelligenceAvailableForWorkspace } from "@/lib/opportunities/rollout";
 
 async function ownedOpportunity(id: string) {
   if (!isOpportunityEngineV1Enabled())
@@ -15,6 +17,13 @@ async function ownedOpportunity(id: string) {
     "EDITOR",
   ]);
   if (!context) throw new Error("Brand not found.");
+  if (
+    !(await isBusinessIntelligenceAvailableForWorkspace(
+      context.database,
+      context.workspaceId,
+    ))
+  )
+    throw new Error("Business Intelligence is not enabled for this workspace.");
   const opportunity = await new OpportunityStore(context.database).findById(
     context.brand.id,
     id,
@@ -60,8 +69,23 @@ export async function recordOpportunityClick(id: string) {
 }
 
 export async function beginOpportunityContent(id: string) {
-  await recordOpportunityClick(id);
-  redirect(`/app/create?opportunityId=${id}`);
+  const context = await ownedOpportunity(id);
+  await logAction(context, "OPPORTUNITY_CREATE_CONTENT_CLICKED");
+  const { data: connections, error } = await context.database
+    .from("social_connections")
+    .select("provider")
+    .eq("workspace_id", context.workspaceId)
+    .eq("status", "ACTIVE");
+  if (error) throw error;
+  const channels = recommendedConnectedChannels(
+    context.opportunity,
+    (connections ?? []).map((connection) => connection.provider),
+  );
+  if (!channels.length)
+    throw new Error("Connect a recommended social channel before creating this post.");
+  if (channels.includes("INSTAGRAM"))
+    redirect(`/app/create?opportunityId=${id}`);
+  redirect(`/app/campaigns/new?opportunityId=${encodeURIComponent(id)}`);
 }
 
 /** Opens the Campaign planner with an Opportunity's evidence as a suggestion. */

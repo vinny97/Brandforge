@@ -152,6 +152,10 @@ const serverEnvironmentSchema = z.object({
   FEATURE_FIRECRAWL_ADMIN_BENCHMARK: z.enum(["true", "false"]).default("false"),
   FEATURE_CONTEXT_HUB: z.enum(["true", "false"]).default("false"),
   FEATURE_OPPORTUNITY_ENGINE_V1: z.enum(["true", "false"]).default("false"),
+  FEATURE_BUSINESS_INTELLIGENCE_MVP: z.enum(["true", "false"]).default("false"),
+  BUSINESS_INTELLIGENCE_ROLLOUT: z
+    .enum(["off", "internal", "all"])
+    .default("off"),
   FEATURE_UNIFIED_CAMPAIGNS_DOMAIN: z.enum(["true", "false"]).default("false"),
   FEATURE_RIVERFLOW_PROVIDER: z.enum(["true", "false"]).default("false"),
   FEATURE_RIVERFLOW_ADMIN_TESTING: z.enum(["true", "false"]).default("false"),

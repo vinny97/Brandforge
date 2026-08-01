@@ -32,6 +32,7 @@ const validKnowledge = {
       servicePeriods: ["BREAKFAST", "LUNCH"],
     },
   ],
+  localEvents: [],
 };
 
 describe("Brand Knowledge validation", () => {

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
 export default function WebsiteIntelligencePage() {
-  redirect("/app/brands");
+  redirect("/app/brand/business-intelligence");
 }

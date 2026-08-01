@@ -3,6 +3,7 @@ import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { reviewMemoryProjection } from "@/lib/campaigns/memory-contract";
 import { upsertCampaignMemory } from "@/lib/campaigns/memory";
+import { recordOpportunityProjectOutcome } from "@/lib/opportunities/lifecycle";
 
 type CampaignPostSlot = {
   id: string;
@@ -85,6 +86,26 @@ export async function approveCampaignPost(input: {
   if (postError) throw postError;
   if (!approvedPost)
     throw new Error("This Campaign post has already left the approval queue.");
+  const { data: socialPost, error: socialPostError } = await admin
+    .from("social_posts")
+    .select("project_id")
+    .eq("id", input.postId)
+    .single();
+  if (socialPostError) throw socialPostError;
+  await recordOpportunityProjectOutcome({
+    database: admin,
+    projectId: socialPost.project_id,
+    actorId: input.userId,
+    eventType: "OPPORTUNITY_APPROVED",
+  });
+  await recordOpportunityProjectOutcome({
+    database: admin,
+    projectId: socialPost.project_id,
+    actorId: input.userId,
+    eventType: "OPPORTUNITY_SCHEDULED",
+    status: "SCHEDULED",
+    metadata: { scheduled_for: slot.scheduled_for },
+  });
   const { error: slotError } = await admin
     .from("campaign_execution_slots")
     .update({

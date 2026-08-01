@@ -5,6 +5,7 @@ import {
   opportunityFingerprint,
   priorityForScore,
 } from "@/lib/opportunities/scoring";
+import { isEligibleOpportunity } from "@/lib/opportunities/eligibility";
 import type {
   CandidateOpportunity,
   OpportunityProviderInput,
@@ -13,6 +14,7 @@ import {
   WeatherOpportunityProvider,
   SportsOpportunityProvider,
 } from "@/lib/opportunities/providers/context-providers";
+import { CampaignOpportunityProvider } from "@/lib/opportunities/providers/campaign-provider";
 
 const now = new Date("2026-07-26T12:00:00.000Z");
 
@@ -128,6 +130,59 @@ describe("Opportunity scoring", () => {
   });
 });
 
+describe("Customer-facing opportunity eligibility", () => {
+  const score = (input: CandidateOpportunity) =>
+    new OpportunityScoringService().score(input, now);
+
+  it("rejects a generic weather signal with no verified business support", () => {
+    expect(
+      isEligibleOpportunity(
+        score(
+          candidate({
+            source: "OPEN_METEO",
+            matches: { businessCategory: true, businessGoal: true },
+            context: { freshness: { stale: false } },
+          }),
+        ),
+      ),
+    ).toBe(false);
+  });
+
+  it("allows an external signal only when it supports a verified offering", () => {
+    expect(
+      isEligibleOpportunity(
+        score(
+          candidate({
+            source: "OPEN_METEO",
+            products: ["Outdoor lunch menu"],
+            matches: {
+              businessCategory: true,
+              businessGoal: true,
+              websiteOffering: true,
+            },
+            context: { freshness: { stale: false } },
+          }),
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects stale external context even when an offering matches", () => {
+    expect(
+      isEligibleOpportunity(
+        score(
+          candidate({
+            source: "OPEN_METEO",
+            products: ["Outdoor lunch menu"],
+            matches: { websiteOffering: true },
+            context: { freshness: { stale: true } },
+          }),
+        ),
+      ),
+    ).toBe(false);
+  });
+});
+
 describe("Opportunity merging", () => {
   it("combines overlapping candidates with a shared subject", () => {
     const weather = candidate();
@@ -196,6 +251,7 @@ describe("Opportunity provider isolation", () => {
       sportsInterests: [],
       seasonalProducts: [],
       operatingHours: [],
+      localEvents: [],
       assets: {
         logoAssetId: null,
         primaryColour: "#000000",
@@ -206,6 +262,7 @@ describe("Opportunity provider isolation", () => {
       products: [],
       services: [],
     },
+    campaigns: [],
     signals: [
       {
         id: "weather:1",
@@ -259,5 +316,82 @@ describe("Opportunity provider isolation", () => {
     expect(sports.map((item) => item.sourceId)).toEqual(["sports:1"]);
     expect(weather[0].expiresAt.toISOString()).toBe("2026-07-28T00:00:00.000Z");
     expect(sports[0].expiresAt.toISOString()).toBe("2026-07-27T19:45:00.000Z");
+  });
+
+  it("does not let unapproved website extraction support an external signal", async () => {
+    const candidates = await new WeatherOpportunityProvider().collect({
+      ...input,
+      knowledge: {
+        ...input.knowledge,
+        products: [
+          { id: "product-1", type: "PRODUCT", name: "Outdoor table package", provenance: "INFERRED" },
+        ],
+      },
+    });
+    const scored = new OpportunityScoringService().score(candidates[0], now);
+    expect(scored.supports).toEqual([]);
+    expect(isEligibleOpportunity(scored)).toBe(false);
+  });
+
+  it("accepts a customer-confirmed offering as external-signal support", async () => {
+    const candidates = await new WeatherOpportunityProvider().collect({
+      ...input,
+      knowledge: {
+        ...input.knowledge,
+        products: [
+          { id: "product-1", type: "PRODUCT", name: "Outdoor table package", provenance: "CONFIRMED" },
+        ],
+      },
+    });
+    const scored = new OpportunityScoringService().score(candidates[0], now);
+    expect(scored.supports).toEqual([
+      { type: "PRODUCT", label: "Outdoor table package" },
+    ]);
+    expect(isEligibleOpportunity(scored)).toBe(true);
+  });
+});
+
+describe("Campaign opportunities", () => {
+  it("creates a grounded recommendation from an active campaign", async () => {
+    const result = await new CampaignOpportunityProvider().collect({
+      brandId: "brand-1",
+      now,
+      knowledge: {
+        businessProfile: {
+          businessType: "CAFE",
+          industryTags: [],
+          name: "North Street Coffee",
+          industry: null,
+          shortDescription: null,
+          detailedDescription: null,
+          websiteUrl: null,
+        },
+        voice: { summary: null, guidelines: null, requiredPhrases: [], prohibitedWords: [] },
+        audience: { description: null },
+        goals: [],
+        contextPreferences: [],
+        primaryLocation: null,
+        sportsInterests: [],
+        seasonalProducts: [],
+        operatingHours: [],
+        localEvents: [],
+        assets: { logoAssetId: null, primaryColour: "#000000", secondaryColour: "#ffffff", accentColour: "#ff0000", visualStyle: null },
+        products: [],
+        services: [],
+      },
+      signals: [],
+      campaigns: [{
+        id: "campaign-1",
+        name: "Summer lunch launch",
+        objective: "Increase bookings",
+        offer: "New weekday lunch menu",
+        startDate: "2026-07-26",
+        endDate: "2026-08-15",
+      }],
+    });
+    expect(result[0].supports).toEqual([
+      { type: "CAMPAIGN", id: "campaign-1", label: "Summer lunch launch" },
+    ]);
+    expect(isEligibleOpportunity(new OpportunityScoringService().score(result[0], now))).toBe(true);
   });
 });

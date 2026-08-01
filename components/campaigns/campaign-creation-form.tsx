@@ -76,6 +76,7 @@ export function CampaignCreationForm({
     offer?: string;
     audience?: string;
     channels?: Provider[];
+    opportunityId?: string;
   };
 }) {
   const [state, action, pending] = useActionState(
@@ -116,6 +117,9 @@ export function CampaignCreationForm({
 
   return (
     <form ref={formRef} action={action} className="grid gap-6">
+      {initialBrief?.opportunityId && (
+        <input type="hidden" name="opportunityId" value={initialBrief.opportunityId} />
+      )}
       <Card className="p-5 sm:p-8">
         <div className="grid gap-6">
           <div>

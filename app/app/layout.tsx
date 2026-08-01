@@ -30,6 +30,7 @@ import {
   isQuickCreateResultsEnabled,
 } from "@/lib/config/features";
 import { resolvePostAuthDestinationForUser } from "@/lib/onboarding/destination";
+import { isBusinessIntelligenceAvailableForWorkspace } from "@/lib/opportunities/rollout";
 
 export default async function AuthenticatedLayout({
   children,
@@ -75,6 +76,12 @@ export default async function AuthenticatedLayout({
     }
   }
   const admin = createSupabaseAdminClient();
+  const intelligenceEnabled = membership
+    ? await isBusinessIntelligenceAvailableForWorkspace(
+        admin,
+        membership.workspace_id,
+      )
+    : false;
   const testWorkspaceIds = memberships.map((item) => item.workspace_id);
   const { data: internalTestWorkspaces } =
     internalTestAdmin && testWorkspaceIds.length
@@ -141,6 +148,7 @@ export default async function AuthenticatedLayout({
             : undefined
       }
       isInternalTestAdmin={internalTestAdmin}
+      intelligenceEnabled={intelligenceEnabled}
       currentWorkspaceId={membership?.workspace_id}
       workspaceOptions={memberships
         .filter((item) => {

@@ -14,6 +14,7 @@ import {
 import { isOpportunityEngineV1Enabled } from "@/lib/config/features";
 import { OpportunityStore } from "@/lib/opportunities/store";
 import type { Opportunity } from "@/lib/opportunities/types";
+import { isBusinessIntelligenceAvailableForWorkspace } from "@/lib/opportunities/rollout";
 
 export type MissionSettings = {
   autopilot_enabled: boolean;
@@ -60,6 +61,8 @@ export const getContentOpportunities = cache(
   async (workspaceId: string): Promise<Opportunity[]> => {
     if (!isOpportunityEngineV1Enabled()) return [];
     const admin = createSupabaseAdminClient();
+    if (!(await isBusinessIntelligenceAvailableForWorkspace(admin, workspaceId)))
+      return [];
     const { data: brand } = await admin
       .from("brands")
       .select("id")

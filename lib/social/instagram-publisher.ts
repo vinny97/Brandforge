@@ -9,6 +9,7 @@ import {
 } from "@/lib/social/composio";
 import { relationOne } from "@/lib/supabase/relations";
 import { assertInternalTestPublishingDisabled } from "@/lib/internal-testing/access";
+import { recordOpportunityProjectOutcome } from "@/lib/opportunities/lifecycle";
 
 function messageFromError(error: unknown) {
   return error instanceof Error
@@ -83,6 +84,13 @@ export async function publishSocialPost(postId: string) {
       const published = await publishFacebookPhoto({ connectedAccountId: connection.composio_connected_account_id, pageId: connection.account_external_id, imageUrl, caption: [post.caption, ...(post.hashtags ?? [])].filter(Boolean).join("\n\n") });
       const { data, error: updateError } = await admin.from("social_posts").update({ status: "PUBLISHED", published_at: new Date().toISOString(), external_post_id: published.id, external_permalink: published.permalink ?? null, failure_reason: null }).eq("id", post.id).select("*").single();
       if (updateError) throw updateError;
+      await recordOpportunityProjectOutcome({
+        database: admin,
+        projectId: post.project_id,
+        eventType: "OPPORTUNITY_PUBLISHED",
+        status: "PUBLISHED",
+        metadata: { post_id: post.id, provider: "FACEBOOK" },
+      });
       return data;
     } catch (publishError) {
       await admin.from("social_posts").update({ status: "FAILED", failure_reason: messageFromError(publishError) }).eq("id", post.id);
@@ -161,6 +169,13 @@ export async function publishSocialPost(postId: string) {
       .select("*")
       .single();
     if (updateError) throw updateError;
+    await recordOpportunityProjectOutcome({
+      database: admin,
+      projectId: post.project_id,
+      eventType: "OPPORTUNITY_PUBLISHED",
+      status: "PUBLISHED",
+      metadata: { post_id: post.id, provider: "INSTAGRAM" },
+    });
     await recordAutopilotPostActivity(
       post.workspace_id,
       currentMetadata,

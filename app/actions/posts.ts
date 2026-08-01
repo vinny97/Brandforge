@@ -8,6 +8,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { scheduleDaysForFrequency } from "@/lib/content/post-service";
 import { publishSocialPost } from "@/lib/social/instagram-publisher";
 import { scheduleProjectPostForUser } from "@/lib/content/manual-post-service";
+import { recordOpportunityProjectOutcome } from "@/lib/opportunities/lifecycle";
 import {
   approveCampaignPost,
   cancelCampaignPost,
@@ -77,6 +78,21 @@ export async function approvePost(postId: string) {
     })
     .eq("id", post.id);
   if (error) throw error;
+  await recordOpportunityProjectOutcome({
+    database: admin,
+    projectId: post.project_id,
+    actorId: user.id,
+    eventType: "OPPORTUNITY_APPROVED",
+  });
+  if (post.scheduled_for)
+    await recordOpportunityProjectOutcome({
+      database: admin,
+      projectId: post.project_id,
+      actorId: user.id,
+      eventType: "OPPORTUNITY_SCHEDULED",
+      status: "SCHEDULED",
+      metadata: { scheduled_for: post.scheduled_for },
+    });
   refreshPostViews(post.project_id, post.campaign_id);
 }
 
@@ -153,6 +169,12 @@ export async function publishPostNow(postId: string) {
       })
       .eq("id", post.id);
     if (error) throw error;
+    await recordOpportunityProjectOutcome({
+      database: admin,
+      projectId: post.project_id,
+      actorId: user.id,
+      eventType: "OPPORTUNITY_APPROVED",
+    });
   }
   await publishSocialPost(post.id);
   refreshPostViews(post.project_id);

@@ -18,6 +18,11 @@ import { PostStatus } from "@/components/brandforge/post-status";
 import { approvePost } from "@/app/actions/posts";
 import { OpportunityActions } from "@/components/opportunities/opportunity-actions";
 import {
+  formatSupport,
+  recommendedConnectedChannels,
+  suggestedOpportunityPostingTime,
+} from "@/lib/opportunities/presentation";
+import {
   getActiveSocialConnections,
   getContentOpportunities,
   getMissionPosts,
@@ -340,23 +345,42 @@ export async function ContentOpportunities({
 }: {
   workspaceId: string;
 }) {
-  const opportunities = await getContentOpportunities(workspaceId);
+  const [opportunities, connections, settings] = await Promise.all([
+    getContentOpportunities(workspaceId),
+    getActiveSocialConnections(workspaceId),
+    getMissionSettings(workspaceId),
+  ]);
+  const activeProviders = connections.map((connection) => connection.provider);
+  const recommended = opportunities.filter((opportunity) =>
+    recommendedConnectedChannels(opportunity, activeProviders).length,
+  );
   return (
     <section aria-labelledby="content-opportunities-heading">
       <div className="mb-4">
         <p className="text-xs font-bold uppercase tracking-[.16em] text-[#a34a32]">
-          Create next
+          Business intelligence
         </p>
         <h2
           id="content-opportunities-heading"
           className="mt-1 text-2xl font-semibold tracking-[-.045em]"
         >
-          Content opportunities
+          Recommended next posts
         </h2>
       </div>
-      {opportunities.length ? (
+      {recommended.length ? (
         <div className="grid gap-3">
-          {opportunities.slice(0, 3).map((opportunity) => (
+          {recommended.slice(0, 3).map((opportunity) => {
+            const channels = recommendedConnectedChannels(
+              opportunity,
+              activeProviders,
+            );
+            const suggestedAt = suggestedOpportunityPostingTime({
+              opportunity,
+              defaultPostTime: settings.default_post_time,
+              timezone: settings.timezone,
+            });
+            const support = formatSupport(opportunity);
+            return (
             <Card
               key={opportunity.id}
               className="p-5 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_30px_rgba(24,24,22,.08)]"
@@ -375,13 +399,21 @@ export async function ContentOpportunities({
               <p className="mt-2 text-sm leading-6 text-[#716e66]">
                 {opportunity.summary}
               </p>
+              <div className="mt-4 grid gap-2 text-xs text-[#68646f] sm:grid-cols-2">
+                <p><strong className="text-[#34312d]">Why now:</strong> {opportunity.reasons.slice(0, 2).map((reason) => reason.label).join(" · ")}</p>
+                <p><strong className="text-[#34312d]">Supports:</strong> {support.join(" · ")}</p>
+                <p><strong className="text-[#34312d]">Channels:</strong> {channels.join(" · ")}</p>
+                <p><strong className="text-[#34312d]">Post:</strong> {suggestedAt.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: settings.timezone })}</p>
+              </div>
+              <p className="mt-3 text-xs font-bold uppercase tracking-[.13em] text-[#9c55c9]">Relevance score {opportunity.score}/100</p>
               <OpportunityActions
                 opportunity={opportunity}
                 compact
-                primaryLabel="Generate"
+                primaryLabel="Create this post"
               />
             </Card>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <Card className="p-6">

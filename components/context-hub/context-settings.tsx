@@ -17,6 +17,7 @@ const labels: Record<string, string> = {
   HOLIDAYS: "Public holidays & weekends",
   SEASONS: "Seasons",
   MARKETING_MOMENTS: "Marketing moments",
+  LOCAL_EVENTS: "Your local events",
   FOOTBALL: "Football",
   BOXING: "Boxing",
   F1: "Formula 1",

@@ -120,6 +120,12 @@ export class OpportunityScoringService {
       15,
       { products: candidate.products ?? [] },
     );
+    add(
+      candidate.matches.campaign,
+      "ACTIVE_CAMPAIGN",
+      "Supports an active campaign",
+      25,
+    );
     if (candidate.confidence >= 0.8)
       reasons.push(
         reason(

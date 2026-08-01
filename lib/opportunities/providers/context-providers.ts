@@ -28,6 +28,18 @@ function candidateFromSignal(
     new Date(signal.startsAt),
   );
   const matches = categoryMatches(input, category, signal.category);
+  const localProductOrService =
+    signal.type === "LOCAL_EVENT"
+      ? [...input.knowledge.products, ...input.knowledge.services].find(
+          (item) => String(item.id ?? "") === String(signal.facts.productServiceId ?? ""),
+        )
+      : null;
+  const localCampaign =
+    signal.type === "LOCAL_EVENT"
+      ? input.campaigns.find(
+          (campaign) => campaign.id === signal.facts.campaignId,
+        )
+      : null;
   matches.websiteOffering = Boolean(
     offerings.products.length || offerings.services.length,
   );
@@ -40,7 +52,32 @@ function candidateFromSignal(
       ...seasonal
         .filter(() => matches.seasonalProduct)
         .map((product) => product.productName),
+      ...(localProductOrService ? [String(localProductOrService.name)] : []),
     ]),
+  ];
+  const supports = [
+    ...offerings.products.map((label) => ({ type: "PRODUCT" as const, label })),
+    ...offerings.services.map((label) => ({ type: "SERVICE" as const, label })),
+    ...seasonal
+      .filter(() => matches.seasonalProduct)
+      .map((product) => ({
+        type: "SEASONAL_PRODUCT" as const,
+        id: product.id,
+        label: product.productName,
+      })),
+    ...(localProductOrService
+      ? [{
+          type: localProductOrService.type === "SERVICE" ? ("SERVICE" as const) : ("PRODUCT" as const),
+          id: String(localProductOrService.id),
+          label: String(localProductOrService.name),
+        }]
+      : []),
+    ...(localCampaign
+      ? [{ type: "CAMPAIGN" as const, id: localCampaign.id, label: localCampaign.name }]
+      : []),
+    ...(signal.type === "LOCAL_EVENT"
+      ? [{ type: "LOCAL_EVENT" as const, id: String(signal.facts.localEventId), label: signal.title }]
+      : []),
   ];
   return {
     candidateKey: signal.id,
@@ -72,10 +109,15 @@ function candidateFromSignal(
       timezone: signal.timezone,
       facts: signal.facts,
       matchReasons: signal.matchReasons,
+      freshness: signal.freshness,
     },
     audience: input.knowledge.audience.description,
     products,
-    services: offerings.services,
+    services: [
+      ...offerings.services,
+      ...(localProductOrService?.type === "SERVICE" ? [String(localProductOrService.name)] : []),
+    ],
+    supports,
     matches,
     reasons: signal.matchReasons.map((label) => ({
       code: `SOURCE_${signal.type}`,
@@ -153,5 +195,15 @@ export class SeasonOpportunityProvider extends SignalProvider {
     return signal.type === "SEASON"
       ? ("SEASONAL" as const)
       : ("LOCAL" as const);
+  }
+}
+
+export class LocalEventOpportunityProvider extends SignalProvider {
+  id = "local-event";
+  matches(signal: ContextSignal) {
+    return signal.type === "LOCAL_EVENT";
+  }
+  category() {
+    return "LOCAL" as const;
   }
 }

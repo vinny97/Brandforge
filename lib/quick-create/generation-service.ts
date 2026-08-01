@@ -98,6 +98,29 @@ export async function confirmQuickCreateProposal(input: {
     .eq("id", proposal.id)
     .eq("status", "ACTIVE");
   if (proposalUpdate.error) throw proposalUpdate.error;
+  if (context.opportunityId) {
+    const { error: statusError } = await database
+      .from("opportunities")
+      .update({ status: "GENERATED", generated_project_id: project.id })
+      .eq("id", context.opportunityId)
+      .eq("brand_id", proposal.brand_id)
+      .in("status", ["NEW", "VIEWED"]);
+    if (statusError) throw statusError;
+    const { error: opportunityEventError } = await database.from("usage_events").insert({
+      workspace_id: proposal.workspace_id,
+      user_id: input.userId,
+      project_id: project.id,
+      event_type: "OPPORTUNITY_GENERATED",
+      quantity: 1,
+      metadata: {
+        brand_id: proposal.brand_id,
+        opportunity_id: context.opportunityId,
+        project_id: project.id,
+        source: "QUICK_CREATE",
+      },
+    });
+    if (opportunityEventError) throw opportunityEventError;
+  }
   const event = await database.from("usage_events").insert({
     workspace_id: proposal.workspace_id,
     user_id: input.userId,

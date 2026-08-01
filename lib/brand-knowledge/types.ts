@@ -79,6 +79,17 @@ export type OperatingHoursEntry = {
   >;
 };
 
+export type LocalBusinessEvent = {
+  id?: string;
+  name: string;
+  description: string | null;
+  startsAt: string;
+  endsAt: string | null;
+  productOrServiceId: string | null;
+  campaignId: string | null;
+  active: boolean;
+};
+
 export interface BrandKnowledge {
   businessProfile: BusinessProfile;
   voice: {
@@ -94,6 +105,7 @@ export interface BrandKnowledge {
   sportsInterests: SportsInterest[];
   seasonalProducts: SeasonalProduct[];
   operatingHours: OperatingHoursEntry[];
+  localEvents: LocalBusinessEvent[];
   currentUpdates?: Array<{
     text: string;
     urgency: "NORMAL" | "TIME_SENSITIVE";

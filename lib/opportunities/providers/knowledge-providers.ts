@@ -43,6 +43,14 @@ export class BrandKnowledgeOpportunityProvider implements OpportunityCandidatePr
         },
         audience: input.knowledge.audience.description,
         products: [product.productName],
+        supports: [
+          {
+            type: "SEASONAL_PRODUCT",
+            id: product.id,
+            label: product.productName,
+          },
+          { type: "PRODUCT", id: product.id, label: product.productName },
+        ],
         matches: {
           ...categoryMatches(input, "SEASONAL"),
           seasonalProduct: true,
@@ -73,7 +81,7 @@ export class WebsiteOpportunityProvider implements OpportunityCandidateProvider 
       const offering = item as Record<string, unknown>;
       return (
         offering.provenance === "CONFIRMED" ||
-        (typeof offering.url === "string" && offering.url.length > 0)
+        offering.provenance === "MANUAL"
       );
     });
     return offerings.slice(0, 12).map((item): CandidateOpportunity => {
@@ -114,6 +122,13 @@ export class WebsiteOpportunityProvider implements OpportunityCandidateProvider 
         audience: input.knowledge.audience.description,
         products: item.opportunityCategory === "PRODUCT" ? [name] : [],
         services: item.opportunityCategory === "SERVICE" ? [name] : [],
+        supports: [
+          {
+            type: item.opportunityCategory,
+            id: typeof item.id === "string" ? item.id : undefined,
+            label: name,
+          },
+        ],
         matches: {
           ...categoryMatches(input, item.opportunityCategory),
           websiteOffering: true,

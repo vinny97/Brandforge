@@ -91,12 +91,23 @@ export function mergeCandidates(candidates: CandidateOpportunity[]) {
       ),
       products,
       services,
+      supports: [
+        ...new Map(
+          group
+            .flatMap((item) => item.supports ?? [])
+            .map((support) => [
+              `${support.type}:${support.id ?? support.label}`,
+              support,
+            ]),
+        ).values(),
+      ],
       matches: {
         businessCategory: group.some((item) => item.matches.businessCategory),
         businessGoal: group.some((item) => item.matches.businessGoal),
         contextPreference: group.some((item) => item.matches.contextPreference),
         websiteOffering: group.some((item) => item.matches.websiteOffering),
         seasonalProduct: group.some((item) => item.matches.seasonalProduct),
+        campaign: group.some((item) => item.matches.campaign),
       },
       reasons: group.flatMap((item) => item.reasons ?? []),
     };

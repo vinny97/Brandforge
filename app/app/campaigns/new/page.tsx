@@ -7,6 +7,7 @@ import { FormField } from "@/components/ui/form-field";
 import { CampaignCreationForm } from "@/components/campaigns/campaign-creation-form";
 import { isUnifiedCampaignsDomainEnabled } from "@/lib/config/features";
 import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
+import { isBusinessIntelligenceAvailableForWorkspace } from "@/lib/opportunities/rollout";
 
 const unifiedProviders = [
   "INSTAGRAM",
@@ -25,6 +26,10 @@ export default async function NewCampaignPage({
   if (isUnifiedCampaignsDomainEnabled()) {
     const context = await getBrandForgePageContext();
     const opportunityId = (await searchParams).opportunityId;
+    const intelligenceAvailable = await isBusinessIntelligenceAvailableForWorkspace(
+      context.database,
+      context.workspaceId,
+    );
     const { data: connections, error } = await context.database
       .from("social_connections")
       .select("provider,status")
@@ -37,18 +42,31 @@ export default async function NewCampaignPage({
     ).filter((provider): provider is (typeof unifiedProviders)[number] =>
       unifiedProviders.includes(provider as (typeof unifiedProviders)[number]),
     );
-    const { data: opportunity } = opportunityId && context.brand
+    const { data: opportunity } = opportunityId && context.brand && intelligenceAvailable
       ? await context.database
           .from("opportunities")
           .select("title,summary,metadata")
           .eq("id", opportunityId)
           .eq("brand_id", context.brand.id)
+          .in("status", ["NEW", "VIEWED"])
+          .gt("expires_at", new Date().toISOString())
           .maybeSingle()
       : { data: null };
     const metadata = (opportunity?.metadata ?? {}) as {
       audience?: string | null;
       recommendedFormats?: string[];
+      reasons?: Array<{ label?: string }>;
+      supports?: Array<{ label?: string }>;
     };
+    const canonicalOffer = [
+      opportunity?.summary,
+      metadata.supports?.length
+        ? `Verified support: ${metadata.supports.map((support) => support.label).filter(Boolean).join("; ")}`
+        : "",
+      metadata.reasons?.length
+        ? `Why now: ${metadata.reasons.map((reason) => reason.label).filter(Boolean).join("; ")}`
+        : "",
+    ].filter(Boolean).join("\n");
     const channelForFormat: Record<string, (typeof unifiedProviders)[number]> = {
       INSTAGRAM_POST: "INSTAGRAM", STORY: "INSTAGRAM", FACEBOOK: "FACEBOOK",
       LINKEDIN: "LINKEDIN", X: "TWITTER", REEL: "TIKTOK",
@@ -73,9 +91,10 @@ export default async function NewCampaignPage({
             activeProviders={activeProviders}
             initialBrief={opportunity ? {
               goal: opportunity.title,
-              offer: opportunity.summary,
+              offer: canonicalOffer,
               audience: metadata.audience ?? undefined,
               channels: suggestedChannels,
+              opportunityId: opportunityId,
             } : undefined}
           />
         </div>

@@ -17,29 +17,18 @@ export function OpportunityActions({
   compact?: boolean;
   primaryLabel?: string;
 }) {
-  const supported = opportunity.recommendedFormats.some((format) =>
-    ["INSTAGRAM_POST", "STORY"].includes(format),
-  );
   return (
     <div className={`flex flex-wrap gap-2 ${compact ? "mt-4" : "mt-7"}`}>
-      {supported ? (
-        <>
-          <form action={beginOpportunityContent.bind(null, opportunity.id)}>
-            <Button type="submit" size={compact ? "sm" : "default"}>
-              {primaryLabel}
-            </Button>
-          </form>
-          <form action={beginOpportunityCampaign.bind(null, opportunity.id)}>
-            <Button type="submit" size={compact ? "sm" : "default"} variant="outline">
-              Plan campaign
-            </Button>
-          </form>
-        </>
-      ) : (
-        <Button size={compact ? "sm" : "default"} disabled>
-          Format not yet supported
+      <form action={beginOpportunityContent.bind(null, opportunity.id)}>
+        <Button type="submit" size={compact ? "sm" : "default"}>
+          {primaryLabel}
         </Button>
-      )}
+      </form>
+      <form action={beginOpportunityCampaign.bind(null, opportunity.id)}>
+        <Button type="submit" size={compact ? "sm" : "default"} variant="outline">
+          Plan campaign
+        </Button>
+      </form>
       {!compact && (
         <>
           <form action={remindOpportunityTomorrow.bind(null, opportunity.id)}>

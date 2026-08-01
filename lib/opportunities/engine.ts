@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BrandService } from "@/lib/brand-knowledge/brand-service";
 import { ContextService } from "@/lib/context-hub/context-service";
+import { isEligibleOpportunity } from "./eligibility";
 import { mergeCandidates } from "./merge";
 import { OpportunityScoringService } from "./scoring";
 import { OpportunityStore } from "./store";
@@ -25,14 +26,21 @@ export class OpportunityEngine {
     const startedAt = new Date(run.started_at);
     try {
       const now = new Date();
-      const [knowledge, context] = await Promise.all([
+      const [knowledge, context, campaignsResult] = await Promise.all([
         new BrandService(this.database).getBrandKnowledge(brandId),
         new ContextService(this.database).getContext(brandId, {
           from: now,
           to: new Date(now.getTime() + 7 * 86_400_000),
           limit: 100,
         }),
+        this.database
+          .from("campaigns")
+          .select("id,name,objective,offer,start_date,end_date")
+          .eq("brand_id", brandId)
+          .in("status", ["PLANNING", "REVIEW", "APPROVED", "ACTIVE"])
+          .or(`end_date.is.null,end_date.gte.${now.toISOString().slice(0, 10)}`),
       ]);
+      if (campaignsResult.error) throw campaignsResult.error;
       const providerResults = await Promise.all(
         this.providers.map(async (provider) => ({
           provider: provider.id,
@@ -41,14 +49,23 @@ export class OpportunityEngine {
             now,
             knowledge,
             signals: context.signals,
+            campaigns: (campaignsResult.data ?? []).map((campaign) => ({
+              id: campaign.id,
+              name: campaign.name,
+              objective: campaign.objective,
+              offer: campaign.offer,
+              startDate: campaign.start_date,
+              endDate: campaign.end_date,
+            })),
           }),
         })),
       );
       const candidates = providerResults.flatMap((result) => result.candidates);
       const merged = mergeCandidates(candidates);
       const ranked = new OpportunityScoringService().rank(merged, now);
+      const eligible = ranked.filter(isEligibleOpportunity);
       const suppressed = await this.store.suppressedFingerprints(brandId, now);
-      const visible = ranked.filter(
+      const visible = eligible.filter(
         (item) =>
           !suppressed.fingerprints.has(item.fingerprint) &&
           !suppressed.categories.has(item.category),
@@ -67,7 +84,8 @@ export class OpportunityEngine {
             candidates: result.candidates.length,
           })),
           merged: merged.length,
-          suppressed: ranked.length - visible.length,
+          ineligible: ranked.length - eligible.length,
+          suppressed: eligible.length - visible.length,
         },
       });
       return {

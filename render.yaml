@@ -64,9 +64,17 @@ services:
       - key: ENCRYPTION_KEY
         sync: false
       - key: FEATURE_CONTEXT_HUB
-        value: "false"
+        value: "true"
       - key: FEATURE_OPPORTUNITY_ENGINE_V1
-        value: "false"
+        value: "true"
+      - key: FEATURE_WEBSITE_INTELLIGENCE_V1
+        value: "true"
+      - key: FEATURE_BRAND_KNOWLEDGE_V2
+        value: "true"
+      - key: FEATURE_BUSINESS_INTELLIGENCE_MVP
+        value: "true"
+      - key: BUSINESS_INTELLIGENCE_ROLLOUT
+        value: "all"
       - key: FEATURE_QUICK_CREATE_MODAL
         value: "true"
       - key: FEATURE_QUICK_CREATE_INLINE_MEDIA
@@ -84,4 +92,18 @@ services:
       - key: OPEN_METEO_GEOCODING_BASE_URL
         value: https://geocoding-api.open-meteo.com
       - key: THESPORTSDB_API_KEY
+        sync: false
+  - type: cron
+    name: brandforge-business-intelligence-refresh
+    runtime: node
+    plan: starter
+    schedule: "17 * * * *"
+    buildCommand: npm ci
+    startCommand: npm run business-intelligence:refresh
+    envVars:
+      - key: NODE_VERSION
+        value: 24.14.1
+      - key: APP_URL
+        sync: false
+      - key: CRON_SECRET
         sync: false

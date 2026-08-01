@@ -13,6 +13,7 @@
     "start:web": "next start",
     "start:worker": "node --conditions=react-server --import tsx workers/brandforge-worker.ts",
     "dev:worker": "node --conditions=react-server --import tsx workers/brandforge-worker.ts",
+    "business-intelligence:refresh": "node scripts/refresh-context.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "templates:qualify": "tsx scripts/qualify-internal-templates.ts",

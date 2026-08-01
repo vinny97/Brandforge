@@ -36,6 +36,7 @@ export class BrandService {
       locationResult,
       sportsInterestsResult,
       updatesResult,
+      localEventsResult,
     ] = await Promise.all([
       this.database.from("brands").select("*").eq("id", brandId).single(),
       this.database
@@ -86,6 +87,11 @@ export class BrandService {
         .eq("approval_status", "CONFIRMED")
         .order("updated_at", { ascending: false })
         .limit(12),
+      this.database
+        .from("brand_local_events")
+        .select("id,name,description,starts_at,ends_at,product_service_id,campaign_id,active")
+        .eq("brand_id", brandId)
+        .order("starts_at"),
     ]);
     if (brandResult.error) throw brandResult.error;
     for (const result of [
@@ -98,6 +104,7 @@ export class BrandService {
       locationResult,
       sportsInterestsResult,
       updatesResult,
+      localEventsResult,
     ]) {
       if (result.error) throw result.error;
     }
@@ -192,6 +199,16 @@ export class BrandService {
             servicePeriods: row.service_periods ?? [],
         }) as OperatingHoursEntry,
       ),
+      localEvents: asRows(localEventsResult.data).map((event) => ({
+        id: event.id,
+        name: event.name,
+        description: event.description,
+        startsAt: event.starts_at,
+        endsAt: event.ends_at,
+        productOrServiceId: event.product_service_id,
+        campaignId: event.campaign_id,
+        active: event.active,
+      })),
       currentUpdates: asRows(updatesResult.data).flatMap((update) => {
         if (!update.value_text) return [];
         const value = (update.value_json ?? {}) as Record<string, unknown>;
@@ -319,6 +336,20 @@ export class BrandService {
         service_periods: hours.servicePeriods,
       })),
     );
+    await this.replaceRows(
+      "brand_local_events",
+      input.brandId,
+      knowledge.localEvents.map((event) => ({
+        brand_id: input.brandId,
+        name: event.name,
+        description: event.description,
+        starts_at: event.startsAt,
+        ends_at: event.endsAt,
+        product_service_id: event.productOrServiceId,
+        campaign_id: event.campaignId,
+        active: event.active,
+      })),
+    );
 
     const events = [
       "BRAND_KNOWLEDGE_BUSINESS_TYPE_SELECTED",
@@ -332,6 +363,9 @@ export class BrandService {
         : []),
       ...(knowledge.seasonalProducts.length
         ? ["BRAND_KNOWLEDGE_SEASONAL_PRODUCTS_UPDATED"]
+        : []),
+      ...(knowledge.localEvents.length
+        ? ["BUSINESS_INTELLIGENCE_LOCAL_EVENTS_UPDATED"]
         : []),
     ];
     const { error: telemetryError } = await this.database
@@ -378,6 +412,7 @@ export function serializeBrandKnowledgeForPrompt(knowledge: BrandKnowledge) {
       (product) => product.active,
     ),
     operatingHours: knowledge.operatingHours,
+    localEvents: knowledge.localEvents.filter((event) => event.active),
     currentUpdates: knowledge.currentUpdates ?? [],
     assets: knowledge.assets,
     products: knowledge.products,

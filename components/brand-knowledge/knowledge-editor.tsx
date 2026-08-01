@@ -360,6 +360,118 @@ export function KnowledgeEditor({
         </div>
       </KnowledgeSection>
 
+      {contextHubEnabled && (
+        <KnowledgeSection
+          title="Local events"
+          description="Add only events your business is actually involved in, and link each one to a product or service."
+        >
+          <div className="grid gap-3">
+            {knowledge.localEvents.map((event, index) => (
+              <div
+                key={`${event.name}-${index}`}
+                className="grid gap-3 rounded-2xl border border-[#e2dfd7] bg-white p-4 lg:grid-cols-[1fr_1.2fr_1fr_auto]"
+              >
+                <Input
+                  value={event.name}
+                  disabled={!canEdit}
+                  aria-label="Local event name"
+                  onChange={(input) =>
+                    update(
+                      "localEvents",
+                      knowledge.localEvents.map((item, itemIndex) =>
+                        itemIndex === index
+                          ? { ...item, name: input.target.value }
+                          : item,
+                      ),
+                    )
+                  }
+                />
+                <Input
+                  type="datetime-local"
+                  value={event.startsAt.slice(0, 16)}
+                  disabled={!canEdit}
+                  aria-label="Local event time"
+                  onChange={(input) => {
+                    const next = new Date(input.target.value);
+                    if (Number.isNaN(next.getTime())) return;
+                    update(
+                      "localEvents",
+                      knowledge.localEvents.map((item, itemIndex) =>
+                        itemIndex === index
+                          ? { ...item, startsAt: next.toISOString() }
+                          : item,
+                      ),
+                    );
+                  }}
+                />
+                <select
+                  value={event.productOrServiceId ?? ""}
+                  disabled={!canEdit}
+                  aria-label="Product or service supported by this event"
+                  onChange={(input) =>
+                    update(
+                      "localEvents",
+                      knowledge.localEvents.map((item, itemIndex) =>
+                        itemIndex === index
+                          ? {
+                              ...item,
+                              productOrServiceId: input.target.value || null,
+                            }
+                          : item,
+                      ),
+                    )
+                  }
+                  className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-3 text-sm"
+                >
+                  <option value="">Choose product or service</option>
+                  {[...knowledge.products, ...knowledge.services].map((item) => (
+                    <option key={String(item.id)} value={String(item.id)}>
+                      {String(item.name)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={!canEdit}
+                  aria-label={`Remove ${event.name}`}
+                  onClick={() =>
+                    update(
+                      "localEvents",
+                      knowledge.localEvents.filter((_, itemIndex) => itemIndex !== index),
+                    )
+                  }
+                >
+                  <Trash2 size={17} />
+                </button>
+              </div>
+            ))}
+            <Button
+              type="button"
+              variant="outline"
+              className="w-fit"
+              disabled={!canEdit || ![...knowledge.products, ...knowledge.services].length}
+              onClick={() => {
+                const offering = [...knowledge.products, ...knowledge.services][0];
+                update("localEvents", [
+                  ...knowledge.localEvents,
+                  {
+                    name: "New local event",
+                    description: null,
+                    startsAt: new Date().toISOString(),
+                    endsAt: null,
+                    productOrServiceId: String(offering.id),
+                    campaignId: null,
+                    active: true,
+                  },
+                ]);
+              }}
+            >
+              <Plus size={16} /> Add local event
+            </Button>
+          </div>
+        </KnowledgeSection>
+      )}
+
       <KnowledgeSection
         title="Goals"
         description="Select at least one outcome and rank its importance."

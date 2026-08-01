@@ -23,6 +23,7 @@ export function AppShell({
   credits,
   notifications,
   isInternalTestAdmin = false,
+  intelligenceEnabled = false,
   currentWorkspaceId,
   workspaceOptions = [],
   isCurrentWorkspaceInternalTest = false,
@@ -40,6 +41,7 @@ export function AppShell({
   credits?: number;
   notifications?: HeaderNotification[];
   isInternalTestAdmin?: boolean;
+  intelligenceEnabled?: boolean;
   currentWorkspaceId?: string;
   workspaceOptions?: WorkspaceSwitcherOption[];
   isCurrentWorkspaceInternalTest?: boolean;
@@ -99,7 +101,7 @@ export function AppShell({
               )}
             </div>
             <div className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
-              <AppNavigation isInternalTestAdmin={isInternalTestAdmin} />
+              <AppNavigation isInternalTestAdmin={isInternalTestAdmin} intelligenceEnabled={intelligenceEnabled} />
             </div>
             <div className="shrink-0 bg-[#fbfaf6] pt-3">
               {typeof credits === "number" && (
@@ -216,7 +218,7 @@ export function AppShell({
               )}
             </header>
             <div className="border-b border-[#dedcd5] bg-white px-3 py-2 lg:hidden">
-              <AppNavigation mobile isInternalTestAdmin={isInternalTestAdmin} />
+              <AppNavigation mobile isInternalTestAdmin={isInternalTestAdmin} intelligenceEnabled={intelligenceEnabled} />
             </div>
             <main className="relative z-0 w-full p-4 sm:p-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-6">
               {children}

@@ -100,6 +100,51 @@ export async function createQuickCreateProposal(
   if (!brand)
     throw new Error("Finish setting up your brand before planning a post.");
 
+  let prompt = input.prompt;
+  let canonicalContext = input.context;
+  if (input.source === "OPPORTUNITY") {
+    if (!input.context.opportunityId)
+      throw new Error("This recommendation is no longer available.");
+    const { data: opportunity, error: opportunityError } = await database
+      .from("opportunities")
+      .select("id,title,summary,metadata,status,expires_at")
+      .eq("id", input.context.opportunityId)
+      .eq("brand_id", brand.id)
+      .in("status", ["NEW", "VIEWED"])
+      .gt("expires_at", new Date().toISOString())
+      .maybeSingle();
+    if (opportunityError) throw opportunityError;
+    if (!opportunity)
+      throw new Error("This recommendation is no longer available.");
+    const metadata = (opportunity.metadata ?? {}) as {
+      reasons?: Array<{ label?: string }>;
+      supports?: Array<{ id?: string; label?: string; type?: string }>;
+      startsAt?: string;
+    };
+    const support = (metadata.supports ?? [])
+      .map((item) => item.label)
+      .filter((item): item is string => Boolean(item));
+    const whyNow = (metadata.reasons ?? [])
+      .map((item) => item.label)
+      .filter((item): item is string => Boolean(item));
+    prompt = [
+      opportunity.title,
+      opportunity.summary,
+      whyNow.length ? `Why now: ${whyNow.join("; ")}` : "",
+      support.length ? `Verified support: ${support.join("; ")}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n")
+      .slice(0, 500);
+    canonicalContext = {
+      opportunityId: opportunity.id,
+      suggestedDate: metadata.startsAt,
+      productOrServiceId: (metadata.supports ?? []).find((item) =>
+        ["PRODUCT", "SERVICE"].includes(item.type ?? ""),
+      )?.id,
+    };
+  }
+
   const requestedEvent = await database.from("usage_events").insert({
     workspace_id: input.workspaceId,
     user_id: input.userId,
@@ -110,11 +155,12 @@ export async function createQuickCreateProposal(
       format: input.format,
       platform: input.platform,
       selected_asset_count: input.selectedAssetIds.length,
+      opportunity_id: canonicalContext.opportunityId ?? null,
     },
   });
   if (requestedEvent.error) throw requestedEvent.error;
 
-  const objective = objectiveForPrompt(input.prompt);
+  const objective = objectiveForPrompt(prompt);
   const brandKnowledge = isBrandKnowledgeV2Enabled()
     ? await new BrandService(database).getBrandKnowledge(brand.id)
     : undefined;
@@ -123,7 +169,7 @@ export async function createQuickCreateProposal(
       brand,
       brandKnowledge,
       objective,
-      offer: input.prompt,
+      offer: prompt,
     }),
   );
   const assetSelection = await new AssetSelectionService().select({
@@ -132,7 +178,7 @@ export async function createQuickCreateProposal(
     requestedFormat: "INSTAGRAM_PORTRAIT",
     requiredImageCount: 8,
     preferredAspectRatios: ["4:5", "1:1", "9:16"],
-    relevanceTags: [input.prompt, brief.imageSubject, brief.visualConcept],
+    relevanceTags: [prompt, brief.imageSubject, brief.visualConcept],
     requestedPostType: categoryForObjective(objective),
     requireRelevantAsset: false,
   });
@@ -187,7 +233,7 @@ export async function createQuickCreateProposal(
       brand_id: brand.id,
       created_by_user_id: input.userId,
       source: input.source,
-      prompt: input.prompt,
+      prompt,
       platform: input.platform,
       requested_format: input.format,
       output_format: outputFormat,
@@ -199,7 +245,7 @@ export async function createQuickCreateProposal(
       production_style: "BRANDFORGE_DESIGN",
       estimated_credits: estimatedCredits,
       approval_required: approvalRequired,
-      context: input.context,
+      context: canonicalContext,
     })
     .select("id,expires_at")
     .single();
@@ -217,6 +263,7 @@ export async function createQuickCreateProposal(
       selected_asset_count: selectedAssetIds.length,
       recommendation_accepted: input.format === "AUTO",
       estimated_credits: estimatedCredits,
+      opportunity_id: canonicalContext.opportunityId ?? null,
     },
   });
   if (completedEvent.error) throw completedEvent.error;

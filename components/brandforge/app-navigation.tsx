@@ -13,6 +13,7 @@ import {
   PlugZap,
   UsersRound,
   Zap,
+  Sparkles,
 } from "lucide-react";
 import { appNavigation } from "@/lib/config/product";
 
@@ -27,6 +28,7 @@ const icons = {
   ideas: Lightbulb,
   campaigns: Megaphone,
   testing: FlaskConical,
+  intelligence: Sparkles,
 };
 
 function isActive(pathname: string, href: string) {
@@ -42,16 +44,20 @@ function isActive(pathname: string, href: string) {
 export function AppNavigation({
   mobile = false,
   isInternalTestAdmin = false,
+  intelligenceEnabled = false,
 }: {
   mobile?: boolean;
   isInternalTestAdmin?: boolean;
+  intelligenceEnabled?: boolean;
 }) {
   const pathname = usePathname();
   if (mobile)
     return (
       <nav className="flex gap-1 overflow-x-auto" aria-label="Application">
         {[
-          ...appNavigation.slice(0, 5),
+          ...appNavigation
+            .filter((item) => intelligenceEnabled || item.icon !== "intelligence")
+            .slice(0, 5),
           ...(isInternalTestAdmin
             ? [
                 {
@@ -83,7 +89,9 @@ export function AppNavigation({
           </p>
           <div className="grid gap-1">
             {[
-              ...appNavigation,
+              ...appNavigation.filter(
+                (item) => intelligenceEnabled || item.icon !== "intelligence",
+              ),
               ...(isInternalTestAdmin
                 ? [
                     {

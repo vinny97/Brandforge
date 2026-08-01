@@ -65,14 +65,16 @@ describe("BrandForge production database", () => {
 });
 
 describe("Render deployment contract", () => {
-  it("runs one embedded worker inside the free web service", () => {
+  it("runs one embedded worker and a safe hourly intelligence refresh", () => {
     expect(render).toContain("name: brandforge-web");
     expect(render).toContain("plan: free");
     expect(render).toContain("startCommand: npm run start");
     expect(render).toContain("value: brandforge-web-embedded");
     expect(render).toContain('value: "1"');
     expect(render).not.toContain("type: worker");
-    expect(render).not.toContain("type: cron");
+    expect(render).toContain("type: cron");
+    expect(render).toContain("name: brandforge-business-intelligence-refresh");
+    expect(render).toContain("startCommand: npm run business-intelligence:refresh");
     expect(render).toContain("healthCheckPath: /api/health");
   });
 

@@ -3,6 +3,7 @@ export const contextCategories = [
   "HOLIDAYS",
   "SEASONS",
   "MARKETING_MOMENTS",
+  "LOCAL_EVENTS",
   "FOOTBALL",
   "BOXING",
   "F1",
@@ -61,6 +62,7 @@ export type ContextSignal = {
     | "WEEKEND"
     | "SEASON"
     | "MARKETING_MOMENT"
+    | "LOCAL_EVENT"
     | "SPORTS";
   title: string;
   startsAt: string;

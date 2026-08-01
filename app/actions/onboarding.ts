@@ -33,7 +33,10 @@ import {
 } from "@/lib/websites/profile-heuristics";
 import { validateBusinessDescription } from "@/lib/business-research/synthesis";
 import { safeOnboardingReturnPath } from "@/lib/onboarding/state";
-import { publicProfileFields, publicProfileUrl } from "@/lib/onboarding/public-profiles";
+import {
+  publicProfileFields,
+  publicProfileUrl,
+} from "@/lib/onboarding/public-profiles";
 import { BusinessResearchService } from "@/lib/business-research/service";
 
 function slugify(value: string) {
@@ -166,14 +169,22 @@ export async function createWorkspaceAndBrand(formData: FormData) {
   const returnTo = safeOnboardingReturnPath(
     String(formData.get("returnTo") ?? ""),
   );
-  const manualSocialUrls = [...new Set(
-    publicProfileFields
-      .map((profile) => {
-        const value = String(formData.get(profile.field) ?? formData.get(profile.legacyField) ?? "");
-        return value ? websiteFromForm(publicProfileUrl(profile.platform, value)) : "";
-      })
-      .filter(Boolean),
-  )];
+  const manualSocialUrls = [
+    ...new Set(
+      publicProfileFields
+        .map((profile) => {
+          const value = String(
+            formData.get(profile.field) ??
+              formData.get(profile.legacyField) ??
+              "",
+          );
+          return value
+            ? websiteFromForm(publicProfileUrl(profile.platform, value))
+            : "";
+        })
+        .filter(Boolean),
+    ),
+  ];
   if (workspaceName.length < 2 || businessName.length < 2)
     throw new Error("Enter a workspace and business name.");
   const admin = createSupabaseAdminClient();
@@ -737,10 +748,14 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     redirectToBusinessReviewError({
       brandId,
       returnTo,
-      message: "We could not load this business. Refresh the page and try again.",
+      message:
+        "We could not load this business. Refresh the page and try again.",
     });
   try {
-    await requireWorkspaceAccess(user.id, brand.workspace_id, ["OWNER", "ADMIN"]);
+    await requireWorkspaceAccess(user.id, brand.workspace_id, [
+      "OWNER",
+      "ADMIN",
+    ]);
   } catch {
     redirectToBusinessReviewError({
       brandId,
@@ -812,7 +827,8 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     redirectToBusinessReviewError({
       brandId,
       returnTo,
-      message: "Your business was saved, but confirmation did not finish. Please try again.",
+      message:
+        "Your business was saved, but confirmation did not finish. Please try again.",
     });
   if (offerings.length) {
     const { data: existing, error: offeringsError } = await admin
@@ -823,7 +839,8 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
       redirectToBusinessReviewError({
         brandId,
         returnTo,
-        message: "We could not check your products and services. Please try again.",
+        message:
+          "We could not check your products and services. Please try again.",
       });
     const existingNames = new Set(
       (existing ?? []).map((item) => item.name.toLowerCase()),
@@ -847,7 +864,8 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
         redirectToBusinessReviewError({
           brandId,
           returnTo,
-          message: "We could not save your products and services. Please try again.",
+          message:
+            "We could not save your products and services. Please try again.",
         });
     }
   }
@@ -865,7 +883,10 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
       returnTo,
       message: "We could not complete your setup. Please try again.",
     });
-  if (websiteUrl && (isFastDeepBusinessScanEnabled() || isFirecrawlBusinessScanEnabled())) {
+  if (
+    websiteUrl &&
+    (isFastDeepBusinessScanEnabled() || isFirecrawlBusinessScanEnabled())
+  ) {
     try {
       await new BusinessResearchService(admin).startDeepScan({
         workspaceId: brand.workspace_id,
@@ -876,12 +897,16 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     } catch (error) {
       console.warn("Background enrichment could not be queued", {
         brandId,
-        code: error instanceof Error ? error.name : "BUSINESS_DEEP_SCAN_QUEUE_FAILED",
+        code:
+          error instanceof Error
+            ? error.name
+            : "BUSINESS_DEEP_SCAN_QUEUE_FAILED",
       });
     }
   }
   revalidatePath("/app");
-  const destination = returnTo === "/app" ? "/app?welcome=ready&prepared=1" : returnTo;
+  const destination =
+    returnTo === "/app" ? "/app?welcome=ready&prepared=1" : returnTo;
   redirect(`/app/subscribe?returnTo=${encodeURIComponent(destination)}`);
 }
 

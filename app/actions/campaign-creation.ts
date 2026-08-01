@@ -12,6 +12,7 @@ import {
 import { planCampaignStrategy } from "@/lib/campaigns/strategy-planner";
 import { formatDateKey } from "@/lib/content/scheduling";
 import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
+import { isBusinessIntelligenceAvailableForWorkspace } from "@/lib/opportunities/rollout";
 import {
   PUBLISHING_MODES,
   SOCIAL_PROVIDERS,
@@ -19,6 +20,7 @@ import {
 } from "@/lib/social/capabilities";
 
 const campaignCreationSchema = z.object({
+  opportunityId: z.string().uuid().optional(),
   goal: z.string().trim().min(2, "Describe what you want to achieve.").max(500),
   offer: z.string().trim().max(1_000),
   audience: z.string().trim().max(1_000),
@@ -83,6 +85,7 @@ function formInput(formData: FormData): CampaignCreationInput {
     formData.get("monthlyCreditCap") ?? "",
   ).trim();
   return campaignCreationSchema.parse({
+    opportunityId: String(formData.get("opportunityId") ?? "").trim() || undefined,
     goal: formData.get("goal"),
     offer: formData.get("offer") ?? "",
     audience: formData.get("audience") ?? "",
@@ -94,7 +97,7 @@ function formInput(formData: FormData): CampaignCreationInput {
 }
 
 async function prepareCampaignRecommendation(formData: FormData) {
-  const input = formInput(formData);
+  let input = formInput(formData);
   const context = await getBrandForgePageContext();
   await requireWorkspaceAccess(context.user.id, context.workspaceId, [
     "OWNER",
@@ -103,6 +106,46 @@ async function prepareCampaignRecommendation(formData: FormData) {
   ]);
   if (!context.brand)
     throw new Error("Choose a brand before planning a campaign.");
+
+  if (input.opportunityId) {
+    const available = await isBusinessIntelligenceAvailableForWorkspace(
+      context.database,
+      context.workspaceId,
+    );
+    if (!available) throw new Error("This recommendation is not available.");
+    const { data: opportunity, error } = await context.database
+      .from("opportunities")
+      .select("id,title,summary,metadata")
+      .eq("id", input.opportunityId)
+      .eq("brand_id", context.brand.id)
+      .in("status", ["NEW", "VIEWED"])
+      .gt("expires_at", new Date().toISOString())
+      .maybeSingle();
+    if (error) throw error;
+    if (!opportunity) throw new Error("This recommendation is no longer available.");
+    const metadata = (opportunity.metadata ?? {}) as {
+      audience?: string | null;
+      reasons?: Array<{ label?: string }>;
+      supports?: Array<{ label?: string }>;
+    };
+    const offer = [
+      opportunity.summary,
+      metadata.supports?.length
+        ? `Verified support: ${metadata.supports.map((support) => support.label).filter(Boolean).join("; ")}`
+        : "",
+      metadata.reasons?.length
+        ? `Why now: ${metadata.reasons.map((reason) => reason.label).filter(Boolean).join("; ")}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    input = {
+      ...input,
+      goal: opportunity.title,
+      offer,
+      audience: metadata.audience ?? input.audience,
+    };
+  }
 
   const [connectionResult, credits, workspaceResult] = await Promise.all([
     context.database
@@ -309,6 +352,7 @@ export async function createSevenDayCampaignPreview(
         monthly_credit_cap: input.monthlyCreditCap,
         credit_estimate: estimate,
         status: "DRAFT",
+        source_opportunity_id: input.opportunityId ?? null,
         created_by_user_id: context.user.id,
       })
       .select("id")
@@ -366,6 +410,30 @@ export async function createSevenDayCampaignPreview(
     const ids = new Map(
       (savedItems ?? []).map((item) => [item.sequence_number, item.id]),
     );
+    if (input.opportunityId) {
+      const { error: opportunityError } = await context.database
+        .from("opportunities")
+        .update({ status: "GENERATED" })
+        .eq("id", input.opportunityId)
+        .eq("brand_id", context.brand.id)
+        .in("status", ["NEW", "VIEWED"]);
+      if (opportunityError) throw opportunityError;
+      const { error: eventError } = await context.database
+        .from("usage_events")
+        .insert({
+          workspace_id: context.workspaceId,
+          user_id: context.user.id,
+          event_type: "OPPORTUNITY_GENERATED",
+          quantity: 1,
+          metadata: {
+            brand_id: context.brand.id,
+            opportunity_id: input.opportunityId,
+            campaign_id: campaign.id,
+            source: "CAMPAIGN",
+          },
+        });
+      if (eventError) throw eventError;
+    }
     return {
       preview: {
         campaignId: campaign.id,

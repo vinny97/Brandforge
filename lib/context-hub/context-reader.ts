@@ -74,6 +74,7 @@ export async function readContextResult(
     eventsResult,
     weatherResult,
     sportsResult,
+    localEventsResult,
   ] = await Promise.all([
     database
       .from("context_locations")
@@ -106,6 +107,13 @@ export async function readContextResult(
       .gte("starts_at", from.toISOString())
       .lte("starts_at", to.toISOString())
       .gte("expires_at", nowIso),
+    database
+      .from("brand_local_events")
+      .select("id,name,description,starts_at,ends_at,product_service_id,campaign_id")
+      .eq("brand_id", brandId)
+      .eq("active", true)
+      .lte("starts_at", to.toISOString())
+      .or(`ends_at.is.null,ends_at.gte.${from.toISOString()}`),
   ]);
   for (const result of [
     locationResult,
@@ -114,6 +122,7 @@ export async function readContextResult(
     eventsResult,
     weatherResult,
     sportsResult,
+    localEventsResult,
   ]) {
     if (result.error) throw result.error;
   }
@@ -222,6 +231,39 @@ export async function readContextResult(
           observedAt,
           expiresAt,
         }),
+      });
+    }
+  }
+
+  if (preferences.has("LOCAL_EVENTS")) {
+    for (const event of asRows(localEventsResult.data)) {
+      const startsAt = event.starts_at;
+      const endsAt = event.ends_at;
+      signals.push({
+        id: `local:${event.id}`,
+        category: "LOCAL_EVENTS",
+        type: "LOCAL_EVENT",
+        title: event.name,
+        startsAt,
+        endsAt,
+        timezone: location?.timezone ?? "UTC",
+        facts: {
+          localEventId: event.id,
+          description: event.description,
+          productServiceId: event.product_service_id,
+          campaignId: event.campaign_id,
+        },
+        source: "CUSTOMER_LOCAL_EVENT",
+        observedAt: nowIso,
+        expiresAt: endsAt ?? new Date(new Date(startsAt).getTime() + 24 * 60 * 60 * 1000).toISOString(),
+        relevancePriority: preferences.get("LOCAL_EVENTS")! * 10,
+        matchReasons: ["Your local event"],
+        freshness: {
+          provider: "CUSTOMER_LOCAL_EVENT",
+          observedAt: nowIso,
+          expiresAt: endsAt ?? new Date(new Date(startsAt).getTime() + 24 * 60 * 60 * 1000).toISOString(),
+          stale: false,
+        },
       });
     }
   }

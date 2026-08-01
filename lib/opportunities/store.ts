@@ -55,6 +55,7 @@ export function opportunityFromRow(row: OpportunityRow): Opportunity {
     snoozedUntil: row.snoozed_until ? new Date(row.snoozed_until) : null,
     generatedProjectId: row.generated_project_id,
     metadata,
+    supports: metadata.supports ?? [],
   };
 }
 
@@ -164,7 +165,7 @@ export class OpportunityStore {
       if (!previous) created += 1;
       const status =
         previous &&
-        ["VIEWED", "GENERATED", "SCHEDULED", "DISMISSED"].includes(previous)
+        ["VIEWED", "GENERATED", "SCHEDULED", "PUBLISHED", "DISMISSED"].includes(previous)
           ? previous
           : "NEW";
       const metadata: OpportunityMetadata = {
@@ -176,6 +177,7 @@ export class OpportunityStore {
         audience: item.audience,
         products: item.products ?? [],
         services: item.services ?? [],
+        supports: item.supports ?? [],
         startsAt: item.startsAt?.toISOString(),
       };
       const { error } = await this.database.from("opportunities").upsert(

@@ -1,6 +1,7 @@
 import type { OpportunityCandidateProvider } from "../types";
 import {
   HolidayOpportunityProvider,
+  LocalEventOpportunityProvider,
   SeasonOpportunityProvider,
   SportsOpportunityProvider,
   WeatherOpportunityProvider,
@@ -9,6 +10,7 @@ import {
   BrandKnowledgeOpportunityProvider,
   WebsiteOpportunityProvider,
 } from "./knowledge-providers";
+import { CampaignOpportunityProvider } from "./campaign-provider";
 
 export function createOpportunityProviders(): OpportunityCandidateProvider[] {
   return [
@@ -16,7 +18,9 @@ export function createOpportunityProviders(): OpportunityCandidateProvider[] {
     new SportsOpportunityProvider(),
     new HolidayOpportunityProvider(),
     new SeasonOpportunityProvider(),
+    new LocalEventOpportunityProvider(),
     new WebsiteOpportunityProvider(),
     new BrandKnowledgeOpportunityProvider(),
+    new CampaignOpportunityProvider(),
   ];
 }

@@ -84,6 +84,13 @@ export function offeringMatches(
   const haystack = normalizeKey(text);
   const offerings = [...knowledge.products, ...knowledge.services].filter(
     (item) => {
+      // Website extraction remains provisional until a customer confirms it.
+      // A manually entered offering is already customer-supplied business data.
+      if (
+        item.provenance !== "CONFIRMED" &&
+        item.provenance !== "MANUAL"
+      )
+        return false;
       const name = String(item.name ?? "");
       const key = normalizeKey(name);
       return (

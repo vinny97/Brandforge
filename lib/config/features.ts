@@ -54,6 +54,15 @@ export function isOpportunityEngineV1Enabled() {
   return process.env.FEATURE_OPPORTUNITY_ENGINE_V1 === "true";
 }
 
+/** The customer surface stays separately gated from the underlying services. */
+export function isBusinessIntelligenceMvpEnabled() {
+  return process.env.FEATURE_BUSINESS_INTELLIGENCE_MVP === "true";
+}
+
+export function businessIntelligenceRollout() {
+  return process.env.BUSINESS_INTELLIGENCE_ROLLOUT ?? "off";
+}
+
 /**
  * Keeps the new Campaign domain isolated while the legacy campaign flow
  * remains the default experience.

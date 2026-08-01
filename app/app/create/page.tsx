@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { CreatePostComposer } from "@/components/creatives/create-post-composer";
 import { QuickCreateRouteLauncher } from "@/components/quick-create/quick-create-route-launcher";
 import { isOpportunityEngineV1Enabled } from "@/lib/config/features";
+import { isBusinessIntelligenceAvailableForWorkspace } from "@/lib/opportunities/rollout";
 
 const objectives = [
   "Promote an offer",
@@ -37,6 +38,10 @@ export default async function CreatePage({
   if (!membership) return <BrandSetupPrompt />;
 
   const database = createSupabaseAdminClient();
+  const intelligenceAvailable = await isBusinessIntelligenceAvailableForWorkspace(
+    database,
+    membership.workspace_id,
+  );
   const { data: brands } = await database
     .from("brands")
     .select("*")
@@ -55,7 +60,9 @@ export default async function CreatePage({
         .maybeSingle()
     : { data: null };
   const { data: selectedOpportunity } =
-    query.opportunityId && isOpportunityEngineV1Enabled()
+    query.opportunityId &&
+    isOpportunityEngineV1Enabled() &&
+    intelligenceAvailable
       ? await database
           .from("opportunities")
           .select("*")
