@@ -22,6 +22,21 @@ export const CAMPAIGN_FORMATS = [
 ] as const;
 export type CampaignFormat = (typeof CAMPAIGN_FORMATS)[number];
 
+export const CAMPAIGN_FORMAT_LABELS: Record<CampaignFormat, string> = {
+  TEXT: "Text",
+  IMAGE: "Image",
+  CAROUSEL: "Instagram Carousel",
+  NATIVE_PHOTO_SLIDESHOW: "TikTok Slideshow",
+  LIGHTWEIGHT_MOTION_VIDEO: "Lightweight motion video",
+  UPLOADED_VIDEO: "Uploaded video",
+  GENERATED_AI_VIDEO: "Generated AI video",
+  THREAD: "Thread",
+};
+
+export function campaignFormatLabel(format: CampaignFormat) {
+  return CAMPAIGN_FORMAT_LABELS[format];
+}
+
 export const PUBLISHING_MODES = ["DRAFT", "APPROVAL", "AUTOPILOT"] as const;
 export type PublishingMode = (typeof PUBLISHING_MODES)[number];
 

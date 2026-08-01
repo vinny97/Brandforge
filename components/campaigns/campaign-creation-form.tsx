@@ -13,6 +13,11 @@ import {
 import { activateCampaignPreview } from "@/app/actions/campaign-activation";
 import type { CampaignPreviewItem } from "@/lib/campaigns/seven-day-preview";
 import { formatInTimeZone } from "@/lib/content/scheduling";
+import {
+  CAMPAIGN_FORMATS,
+  campaignFormatLabel,
+  type CampaignFormat,
+} from "@/lib/social/capability-types";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FormField } from "@/components/ui/form-field";
@@ -26,6 +31,12 @@ type Provider =
   | "TWITTER"
   | "TIKTOK"
   | "YOUTUBE";
+
+function displayCampaignFormat(value: string) {
+  return CAMPAIGN_FORMATS.includes(value as CampaignFormat)
+    ? campaignFormatLabel(value as CampaignFormat)
+    : value.replaceAll("_", " ");
+}
 
 const channels: Array<{
   provider: Provider;
@@ -118,7 +129,11 @@ export function CampaignCreationForm({
   return (
     <form ref={formRef} action={action} className="grid gap-6">
       {initialBrief?.opportunityId && (
-        <input type="hidden" name="opportunityId" value={initialBrief.opportunityId} />
+        <input
+          type="hidden"
+          name="opportunityId"
+          value={initialBrief.opportunityId}
+        />
       )}
       <Card className="p-5 sm:p-8">
         <div className="grid gap-6">
@@ -323,7 +338,7 @@ function CampaignRecommendation({
                 {channel.provider === "TWITTER" ? "X" : channel.provider}
               </h3>
               <span className="rounded-full bg-[#f1efe9] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide">
-                {channel.format.replaceAll("_", " ")}
+                {displayCampaignFormat(channel.format)}
               </span>
             </div>
             <Textarea
@@ -546,7 +561,7 @@ function PreviewItem({
             })}
           </p>
           <h3 className="mt-2 font-semibold">
-            {label} · {item.format.replaceAll("_", " ")}
+            {label} · {displayCampaignFormat(item.format)}
           </h3>
         </div>
         <span className="rounded-full bg-[#f1efe9] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide">

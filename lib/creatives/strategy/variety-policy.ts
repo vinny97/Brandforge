@@ -1,11 +1,7 @@
 import type { CreativeFormat } from "./types";
+import type { PlatformOutputFormat } from "@/lib/creatives/platform-output";
 
-export type PlatformOutputFormat =
-  | "single_image"
-  | "instagram_carousel"
-  | "tiktok_slideshow"
-  | "reel"
-  | "text_post";
+export type { PlatformOutputFormat } from "@/lib/creatives/platform-output";
 
 export type VarietyCandidate = {
   creativeFormat: CreativeFormat;
