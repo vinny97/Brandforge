@@ -8,6 +8,9 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ConnectedAccountAvatar } from "@/components/social/connected-account-avatar";
+import { SlideshowVisualSettingsForm } from "@/components/settings/slideshow-visual-settings-form";
+import { parseCreativeVisualSettingsRow } from "@/lib/creatives/settings";
+import { isSlideshowVisualPreferencesEnabled } from "@/lib/config/features";
 
 function DisconnectButton({
   workspaceId,
@@ -62,6 +65,7 @@ export default async function SettingsPage({
     disconnected?: string;
     disconnect?: string;
     profile?: string;
+    creative?: string;
   }>;
 }) {
   const user = await requireUser();
@@ -84,6 +88,18 @@ export default async function SettingsPage({
         ])
         .order("updated_at", { ascending: false })
     : { data: [] };
+  const { data: creativeSettingsRow } = membership
+    ? await createSupabaseAdminClient()
+        .from("workspace_settings")
+        .select(
+          "slideshow_visual_preference,allow_stock_supporting_images,allow_ai_supporting_images",
+        )
+        .eq("workspace_id", membership.workspace_id)
+        .maybeSingle()
+    : { data: null };
+  const creativeSettings = parseCreativeVisualSettingsRow(creativeSettingsRow);
+  const slideshowVisualPreferencesEnabled =
+    isSlideshowVisualPreferencesEnabled();
   const activeConnection = (provider: string) =>
     socialConnections?.find(
       (connection) =>
@@ -104,6 +120,24 @@ export default async function SettingsPage({
         </p>
         <p className="mt-2 font-semibold">{user.email}</p>
       </Card>
+
+      {membership && slideshowVisualPreferencesEnabled && (
+        <>
+          {params.creative === "updated" && (
+            <p
+              role="status"
+              className="mt-5 rounded-xl bg-[#e8f5e9] px-4 py-3 text-sm text-[#2e7d32]"
+            >
+              Slideshow visual preferences saved. New slideshows will use these
+              choices.
+            </p>
+          )}
+          <SlideshowVisualSettingsForm
+            workspaceId={membership.workspace_id}
+            settings={creativeSettings}
+          />
+        </>
+      )}
 
       {params.disconnected && (
         <p

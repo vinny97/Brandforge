@@ -101,6 +101,30 @@ export function isCreativeHistoryEnabled() {
   return process.env.CREATIVE_HISTORY_ENABLED === "true";
 }
 
+export function isSlideshowVisualPreferencesEnabled() {
+  return process.env.SLIDESHOW_VISUAL_PREFERENCES_ENABLED === "true";
+}
+
+export function isSlideshowPerPostVisualOverrideEnabled() {
+  return process.env.SLIDESHOW_PER_POST_VISUAL_OVERRIDE_ENABLED === "true";
+}
+
+export function isFirecrawlAssetDiscoveryEnabled() {
+  return process.env.FIRECRAWL_ASSET_DISCOVERY_ENABLED === "true";
+}
+
+export function isWebsiteAssetApprovalEnabled() {
+  return process.env.WEBSITE_ASSET_APPROVAL_ENABLED === "true";
+}
+
+export function isAssetVariationsEnabled() {
+  return process.env.ASSET_VARIATIONS_ENABLED === "true";
+}
+
+export function isLicensedStockImagesEnabled() {
+  return process.env.LICENSED_STOCK_IMAGES_ENABLED === "true";
+}
+
 export function isAdminTestingCentreEnabled() {
   return process.env.FEATURE_ADMIN_TESTING_CENTRE === "true";
 }
