@@ -51,6 +51,16 @@ describe("Quick Create Q4 generation and results", () => {
     expect(quickGeneration).not.toContain("image_model");
   });
 
+  it("reports terminal worker failures and records a customer notification", () => {
+    expect(quickGeneration).toContain('if (job.status === "FAILED")');
+    expect(quickGeneration).not.toContain(
+      'job.status === "FAILED" || project.status === "FAILED"',
+    );
+    expect(worker).toContain("recordTerminalCreativeFailure");
+    expect(worker).toContain('notification_type: "CREATIVE_FAILED"');
+    expect(worker).toContain('title: "Your post needs attention"');
+  });
+
   it("reuses one scheduling service for project pages and Quick Create", () => {
     expect(postActions).toContain("scheduleProjectPostForUser");
     expect(quickActions).toContain("scheduleProjectPostForUser");

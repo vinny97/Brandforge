@@ -107,9 +107,7 @@ function serializeWorkerError(error: unknown) {
   return {
     code: "UNKNOWN",
     message:
-      typeof error === "string" && error
-        ? error
-        : "Unknown generation failure",
+      typeof error === "string" && error ? error : "Unknown generation failure",
     error,
   };
 }
@@ -137,6 +135,69 @@ async function claimJob() {
   // PostgreSQL can return a composite row with all-null fields when the
   // function returns NULL. Treat that as no work rather than a failed job.
   return job?.id ? job : null;
+}
+
+async function recordTerminalCreativeFailure(job: ClaimedJob) {
+  if (!job.project_id) return;
+  const { data: project, error: projectError } = await database
+    .from("creative_projects")
+    .select("workspace_id,created_by_user_id,title")
+    .eq("id", job.project_id)
+    .maybeSingle();
+  if (projectError || !project) {
+    console.error("Could not load failed creative project", {
+      jobId: job.id,
+      message: projectError?.message ?? "Project not found",
+    });
+    return;
+  }
+
+  const { error: projectUpdateError } = await database
+    .from("creative_projects")
+    .update({ status: "FAILED" })
+    .eq("id", job.project_id)
+    .eq("workspace_id", project.workspace_id);
+  if (projectUpdateError)
+    console.error("Could not mark creative project as failed", {
+      jobId: job.id,
+      message: projectUpdateError.message,
+    });
+
+  const actionUrl = `/app/projects/${job.project_id}`;
+  const { data: existingNotification, error: existingNotificationError } =
+    await database
+      .from("notifications")
+      .select("id")
+      .eq("workspace_id", project.workspace_id)
+      .eq("user_id", project.created_by_user_id)
+      .eq("notification_type", "CREATIVE_FAILED")
+      .eq("action_url", actionUrl)
+      .limit(1)
+      .maybeSingle();
+  if (existingNotificationError) {
+    console.error("Could not check creative failure notification", {
+      jobId: job.id,
+      message: existingNotificationError.message,
+    });
+    return;
+  }
+  if (existingNotification) return;
+
+  const { error: notificationError } = await database
+    .from("notifications")
+    .insert({
+      workspace_id: project.workspace_id,
+      user_id: project.created_by_user_id,
+      notification_type: "CREATIVE_FAILED",
+      title: "Your post needs attention",
+      message: `${project.title || "Your post"} could not be completed. Open it to try again.`,
+      action_url: actionUrl,
+    });
+  if (notificationError)
+    console.error("Could not create creative failure notification", {
+      jobId: job.id,
+      message: notificationError.message,
+    });
 }
 
 async function processJob(job: ClaimedJob) {
@@ -245,29 +306,46 @@ async function processJob(job: ClaimedJob) {
       return;
     }
     const failure = serializeWorkerError(error);
-    console.error("BrandForge job failed", {
+    console.error("BrandForge job attempt failed", {
       jobId: job.id,
       code: failure.code,
       message: failure.message,
       error: failure.error,
     });
-    await database.rpc("fail_generation_job", {
-      job_id: job.id,
-      worker: environment.JOB_WORKER_ID,
-      code: failure.code,
-      user_message:
-        job.job_type === "WEBSITE_ANALYSIS"
-          ? "BrandForge could not complete this website scan. It will retry automatically when safe."
-          : "BrandForge could not complete this creative. It will retry automatically when safe.",
-      internal_message: failure.message.slice(0, 3_000),
-    });
-    const { data: failedJob } = await database
+    const { data: failureRecorded, error: failureRecordError } =
+      await database.rpc("fail_generation_job", {
+        job_id: job.id,
+        worker: environment.JOB_WORKER_ID,
+        code: failure.code,
+        user_message:
+          job.job_type === "WEBSITE_ANALYSIS"
+            ? "BrandForge could not complete this website scan. Please try again."
+            : "BrandForge could not complete this creative. Open it to try again.",
+        internal_message: failure.message.slice(0, 3_000),
+      });
+    if (failureRecordError || !failureRecorded)
+      console.error("Could not record BrandForge job failure", {
+        jobId: job.id,
+        message:
+          failureRecordError?.message ?? "The worker no longer owns this job.",
+      });
+    const { data: failedJob, error: failedJobError } = await database
       .from("generation_jobs")
       .select("status")
       .eq("id", job.id)
-      .single();
-    if (failedJob?.status === "FAILED" && job.job_type === "CREATIVE_PLANNING")
+      .maybeSingle();
+    if (failedJobError)
+      console.error("Could not read BrandForge job failure status", {
+        jobId: job.id,
+        message: failedJobError.message,
+      });
+    if (
+      failedJob?.status === "FAILED" &&
+      job.job_type === "CREATIVE_PLANNING"
+    ) {
       await reverseCredits(job.idempotency_key, "Generation failed.");
+      await recordTerminalCreativeFailure(job);
+    }
   } finally {
     clearInterval(heartbeat);
     active -= 1;

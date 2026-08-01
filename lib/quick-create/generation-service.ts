@@ -204,7 +204,9 @@ export async function getQuickCreateGenerationStatus(input: {
   if (jobError) throw jobError;
   if (!project || !job)
     throw new Error("BrandForge could not find this generation job.");
-  if (job.status === "FAILED" || project.status === "FAILED")
+  // A project can temporarily be marked failed while the worker is retrying.
+  // The job status is authoritative for the customer-facing terminal state.
+  if (job.status === "FAILED")
     return {
       status: "FAILED" as const,
       stage: "Generation stopped",
