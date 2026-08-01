@@ -10,7 +10,24 @@ const blockedIpv4 = (address: string) => {
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168) ||
+    address === "100.100.100.200" ||
+    address === "168.63.129.16" ||
     a >= 224
+  );
+};
+
+const blockedIpv6 = (address: string) => {
+  const normalized = address.toLowerCase();
+  return (
+    normalized === "::" ||
+    normalized === "::1" ||
+    normalized.startsWith("fc") ||
+    normalized.startsWith("fd") ||
+    /^fe[89ab]/.test(normalized) ||
+    normalized.startsWith("ff") ||
+    normalized.startsWith("::ffff:127.") ||
+    normalized.startsWith("::ffff:10.") ||
+    normalized.startsWith("::ffff:192.168.")
   );
 };
 
@@ -25,6 +42,8 @@ export async function validateScreenshotCaptureUrl(input: {
   const hostname = url.hostname.toLowerCase();
   if (
     hostname === "localhost" ||
+    hostname === "metadata.google.internal" ||
+    hostname === "metadata" ||
     hostname.endsWith(".local") ||
     hostname.endsWith(".localhost")
   )
@@ -41,10 +60,13 @@ export async function validateScreenshotCaptureUrl(input: {
   )(hostname);
   if (
     !addresses.length ||
-    addresses.some(
-      ({ address }) =>
-        !isIP(address) || address.includes(":") || blockedIpv4(address),
-    )
+    addresses.some(({ address }) => {
+      const version = isIP(address);
+      return (
+        !version ||
+        (version === 4 ? blockedIpv4(address) : blockedIpv6(address))
+      );
+    })
   )
     throw new Error("The screenshot URL does not resolve to a public address.");
   url.hash = "";

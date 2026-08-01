@@ -19,6 +19,19 @@ describe("screenshot pipeline foundation", () => {
         resolve: async () => [],
       }),
     ).rejects.toThrow(/local/i);
+    await expect(
+      validateScreenshotCaptureUrl({
+        url: "https://169.254.169.254/latest/meta-data",
+        resolve: async () => [{ address: "169.254.169.254" }],
+      }),
+    ).rejects.toThrow(/public/i);
+    await expect(
+      validateScreenshotCaptureUrl({
+        url: "https://outside.example/page",
+        allowedHostnames: ["example.com"],
+        resolve: async () => [{ address: "8.8.8.8" }],
+      }),
+    ).rejects.toThrow(/approved brand domain/i);
   });
   it("requires a readable, attributable screenshot", () => {
     expect(

@@ -22,6 +22,7 @@ export const ASSET_SOURCE_TYPES = [
   "SCREENSHOT",
   "AI_GENERATED",
   "STOCK",
+  "ASSET_VARIATION",
 ] as const;
 export type AssetSourceType = (typeof ASSET_SOURCE_TYPES)[number];
 
@@ -72,6 +73,7 @@ export function sourceTypeForAsset(
   if (asset.source === "UPLOAD") return "CUSTOMER_UPLOAD";
   if (asset.source === "WEBSITE_IMPORT") return "WEBSITE";
   if (asset.source === "AI_GENERATED") return "AI_GENERATED";
+  if (asset.source === "DERIVED") return "ASSET_VARIATION";
   if (asset.type === "PRODUCT_IMAGE") return "PRODUCT";
   if (asset.type === "SCREENSHOT") return "SCREENSHOT";
   return "BRAND_LIBRARY";
