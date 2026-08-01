@@ -185,7 +185,6 @@ export default async function AuthenticatedLayout({
       quickCreateFollowUpEnabled={
         quickCreateInternalRollout || isQuickCreateFollowUpEnabled()
       }
-      isStandaloneSetup={isSetupRoute}
     >
       {children}
     </AppShell>

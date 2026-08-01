@@ -24,6 +24,20 @@ describe("app shell interactions", () => {
     expect(source.match(/group relative z-\[60\]/g)).toHaveLength(2);
     expect(source.match(/absolute right-0 z-\[70\]/g)).toHaveLength(2);
   });
+
+  it("switches out of the setup shell after client-side onboarding navigation", () => {
+    const source = readFileSync(
+      new URL("../../components/brandforge/app-shell.tsx", import.meta.url),
+      "utf8",
+    );
+
+    expect(source).toContain('"use client"');
+    expect(source).toContain("const pathname = usePathname()");
+    expect(source).toContain('pathname.startsWith("/app/onboarding")');
+    expect(source).toContain('pathname.startsWith("/app/subscribe")');
+    expect(source.match(/<QuickCreateProvider/g)).toHaveLength(2);
+    expect(source).not.toContain("isStandaloneSetup?: boolean");
+  });
 });
 
 describe("OpenAI creative image request", () => {
