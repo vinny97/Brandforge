@@ -33,9 +33,12 @@ export function applyTikTokSlideSourceMixPenalties(input: {
       : 0;
     const screenshotRepeatAllowed =
       input.allowRepeatedScreenshots &&
-      ["uploaded_screenshot", "approved_website_capture"].includes(
-        candidate.type,
-      );
+      [
+        "uploaded_screenshot",
+        "approved_website_capture",
+        "product_screenshot",
+        "website_capture",
+      ].includes(candidate.type);
     const assetPenalty = screenshotRepeatAllowed ? 0.12 : 0.42;
     const typePenalty = Math.max(0, sameTypeUses - 1) * 0.08;
     const compositionPenalty = sameCompositionUses * 0.22;

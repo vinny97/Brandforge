@@ -125,6 +125,10 @@ export function isLicensedStockImagesEnabled() {
   return process.env.LICENSED_STOCK_IMAGES_ENABLED === "true";
 }
 
+export function isAiSupportingImagesEnabled() {
+  return process.env.AI_SUPPORTING_IMAGES_ENABLED === "true";
+}
+
 export function isAdminTestingCentreEnabled() {
   return process.env.FEATURE_ADMIN_TESTING_CENTRE === "true";
 }

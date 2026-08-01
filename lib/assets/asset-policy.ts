@@ -73,6 +73,7 @@ export function sourceTypeForAsset(
   if (asset.source === "UPLOAD") return "CUSTOMER_UPLOAD";
   if (asset.source === "WEBSITE_IMPORT") return "WEBSITE";
   if (asset.source === "AI_GENERATED") return "AI_GENERATED";
+  if (asset.source === "STOCK") return "STOCK";
   if (asset.source === "DERIVED") return "ASSET_VARIATION";
   if (asset.type === "PRODUCT_IMAGE") return "PRODUCT";
   if (asset.type === "SCREENSHOT") return "SCREENSHOT";

@@ -5,9 +5,15 @@ import type {
 import type { CreativeFallbackReason } from "@/lib/creatives/strategy/typography-suitability";
 export const CREATIVE_SOURCE_TYPES = [
   "brand_asset",
+  "customer_upload",
+  "approved_website_asset",
   "uploaded_screenshot",
+  "product_screenshot",
   "approved_website_capture",
+  "website_capture",
+  "asset_variation",
   "structured_visual",
+  "licensed_stock",
   "ai_supporting_visual",
   "typography",
   "none",

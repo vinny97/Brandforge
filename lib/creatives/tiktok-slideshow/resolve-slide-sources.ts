@@ -6,6 +6,9 @@ import {
 import { mapTikTokSlideToCreativeStrategy } from "./map-slide-strategy";
 import { applyTikTokSlideSourceMixPenalties } from "./source-mix-policy";
 import type { TikTokSlideshowStrategy } from "./types";
+import type { SlideshowGenerationSettings } from "@/lib/creatives/settings";
+import type { SlideshowSourcePlan } from "./source-plan";
+import { applySlideshowVisualPolicy } from "./apply-visual-policy";
 
 export type TikTokSlideSourceResolution = {
   slideIndex: number;
@@ -18,6 +21,9 @@ export function resolveTikTokSlideshowSlideSources(input: {
   minimumScore?: number;
   onlySlideIndex?: number;
   existingResolutions?: TikTokSlideSourceResolution[];
+  visualSettings?: SlideshowGenerationSettings;
+  sourcePlan?: SlideshowSourcePlan;
+  businessType?: string | null;
 }) {
   const completed = [...(input.existingResolutions ?? [])];
   const targets = input.strategy.slides.filter(
@@ -42,12 +48,21 @@ export function resolveTikTokSlideshowSlideSources(input: {
           ]
         : [];
     });
-    const candidates = applyTikTokSlideSourceMixPenalties({
-      candidates: input.candidatesBySlide[slide.index] ?? [],
-      existing,
-      allowRepeatedScreenshots:
-        input.strategy.narrativeType === "product_walkthrough",
-    });
+    let candidates: CreativeSourceCandidate[] =
+      applyTikTokSlideSourceMixPenalties({
+        candidates: input.candidatesBySlide[slide.index] ?? [],
+        existing,
+        allowRepeatedScreenshots:
+          input.strategy.narrativeType === "product_walkthrough",
+      });
+    const assignment = input.sourcePlan?.slideAssignments[slide.index];
+    if (input.visualSettings && assignment)
+      candidates = applySlideshowVisualPolicy({
+        candidates,
+        settings: input.visualSettings,
+        assignment,
+        businessType: input.businessType,
+      });
     const strategy = mapTikTokSlideToCreativeStrategy({
       slideshow: input.strategy,
       slide,

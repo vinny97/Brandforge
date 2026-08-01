@@ -12,6 +12,18 @@ import {
 } from "./resolve-slide-sources";
 import type { TikTokSlideshowStrategy } from "./types";
 import { loadTikTokSlideSourceCandidates } from "./source-candidates";
+import {
+  parseCreativeVisualSettingsRow,
+  resolveSlideshowGenerationSettings,
+  type SlideshowVisualPreferenceOverride,
+} from "@/lib/creatives/settings";
+import {
+  isAiSupportingImagesEnabled,
+  isLicensedStockImagesEnabled,
+} from "@/lib/config/features";
+import { createSlideshowSourcePlan } from "./source-plan";
+import { LicensedStockService } from "@/lib/stock/service";
+import type { StockSearchResult } from "@/lib/stock/providers";
 
 function priorResolution(input: {
   slideIndex: number;
@@ -55,14 +67,81 @@ export async function produceTikTokSlideshowSlideSources(input: {
   idempotencyKey: string;
   onlySlideIndex?: number;
   minimumScore?: number;
+  visualPreferenceOverride?: SlideshowVisualPreferenceOverride;
 }) {
   const admin = createSupabaseAdminClient();
-  const { data: settings, error: settingsError } = await admin
-    .from("workspace_settings")
-    .select("ai_image_primary_provider,ai_image_fallback_provider")
-    .eq("workspace_id", input.workspaceId)
-    .maybeSingle();
+  const [settingsResult, brandResult, assetsResult, versionResult] =
+    await Promise.all([
+      admin
+        .from("workspace_settings")
+        .select(
+          "ai_image_primary_provider,ai_image_fallback_provider,slideshow_visual_preference,allow_stock_supporting_images,allow_ai_supporting_images",
+        )
+        .eq("workspace_id", input.workspaceId)
+        .maybeSingle(),
+      admin
+        .from("brands")
+        .select("industry")
+        .eq("id", input.brandId)
+        .eq("workspace_id", input.workspaceId)
+        .single(),
+      admin
+        .from("assets")
+        .select("id,type", { count: "exact" })
+        .eq("workspace_id", input.workspaceId)
+        .eq("brand_id", input.brandId)
+        .eq("approval_status", "APPROVED")
+        .eq("eligibility_status", "READY_TO_USE")
+        .eq("do_not_use", false),
+      admin
+        .from("creative_versions")
+        .select("multi_slide_config")
+        .eq("id", input.creativeVersionId)
+        .single(),
+    ]);
+  const { data: settings, error: settingsError } = settingsResult;
   if (settingsError) throw settingsError;
+  if (brandResult.error) throw brandResult.error;
+  if (assetsResult.error) throw assetsResult.error;
+  if (versionResult.error) throw versionResult.error;
+  const workspaceVisualSettings = parseCreativeVisualSettingsRow(settings);
+  const resolvedVisualSettings = resolveSlideshowGenerationSettings({
+    workspace: workspaceVisualSettings,
+    override: input.visualPreferenceOverride,
+  });
+  resolvedVisualSettings.stockAllowed =
+    resolvedVisualSettings.stockAllowed && isLicensedStockImagesEnabled();
+  resolvedVisualSettings.aiAllowed =
+    resolvedVisualSettings.aiAllowed && isAiSupportingImagesEnabled();
+  const approvedAssets = assetsResult.data ?? [];
+  const sourcePlan = createSlideshowSourcePlan({
+    strategy: input.strategy,
+    effectivePreference: resolvedVisualSettings.effectivePreference,
+    stockAllowed: resolvedVisualSettings.stockAllowed,
+    aiAllowed: resolvedVisualSettings.aiAllowed,
+    approvedRealAssetCount: assetsResult.count ?? approvedAssets.length,
+    screenshotAvailable: approvedAssets.some(
+      (asset) => asset.type === "SCREENSHOT",
+    ),
+  });
+  const previousMultiSlideConfig =
+    versionResult.data.multi_slide_config &&
+    typeof versionResult.data.multi_slide_config === "object"
+      ? versionResult.data.multi_slide_config
+      : {};
+  const { error: planPersistenceError } = await admin
+    .from("creative_versions")
+    .update({
+      slideshow_generation_settings: resolvedVisualSettings,
+      slideshow_source_plan: sourcePlan,
+      multi_slide_config: {
+        ...previousMultiSlideConfig,
+        visualGenerationSettings: resolvedVisualSettings,
+        sourcePlan,
+      },
+    })
+    .eq("id", input.creativeVersionId);
+  if (planPersistenceError) throw planPersistenceError;
   const { data: slideRows, error: slidesError } = await admin
     .from("carousel_slides")
     .select("id,slide_number,source_asset_id,selected_source_type,metadata")
@@ -73,9 +152,7 @@ export async function produceTikTokSlideshowSlideSources(input: {
     throw new Error(
       "The persisted slideshow slides do not match the approved strategy.",
     );
-  if (
-    (slideRows ?? []).some((row, index) => row.slide_number !== index + 1)
-  )
+  if ((slideRows ?? []).some((row, index) => row.slide_number !== index + 1))
     throw new Error(
       "The persisted slideshow slide order is incomplete or invalid.",
     );
@@ -98,6 +175,8 @@ export async function produceTikTokSlideshowSlideSources(input: {
       workspaceId: input.workspaceId,
       brandId: input.brandId,
       strategy: input.strategy,
+      sourcePlan,
+      businessType: brandResult.data.industry,
     }));
   const resolutions = resolveTikTokSlideshowSlideSources({
     strategy: input.strategy,
@@ -105,6 +184,9 @@ export async function produceTikTokSlideshowSlideSources(input: {
     minimumScore: input.minimumScore,
     onlySlideIndex: input.onlySlideIndex,
     existingResolutions,
+    visualSettings: resolvedVisualSettings,
+    sourcePlan,
+    businessType: brandResult.data.industry,
   });
   const targets = resolutions.filter(
     (item) =>
@@ -152,6 +234,56 @@ export async function produceTikTokSlideshowSlideSources(input: {
       provider = generated.provider;
       providerModel = generated.providerModel;
     }
+    if (selected.type === "licensed_stock") {
+      const stockResult = selected.metadata?.stockResult as
+        | StockSearchResult
+        | undefined;
+      if (stockResult) {
+        const imported = await new LicensedStockService(admin).importForUse(
+          stockResult,
+          {
+            workspaceId: input.workspaceId,
+            brandId: input.brandId,
+            slideshowId: input.creativeVersionId,
+            slideshowSlideId: row.id,
+            intendedUsage:
+              slide.role === "hook"
+                ? "hook"
+                : slide.role === "problem" || slide.role === "agitation"
+                  ? "conceptual_support"
+                  : "educational_support",
+          },
+        );
+        selectedSourceId = imported.assetId;
+        provider = stockResult.provenance.provider;
+        providerModel = stockResult.provenance.licenceName;
+      } else if (selected.id) {
+        const stockAssetId = selected.metadata?.stockAssetId;
+        if (typeof stockAssetId !== "string")
+          throw new Error(
+            "The stored licensed image is missing its usage record.",
+          );
+        await new LicensedStockService(admin).registerExistingUse(
+          stockAssetId,
+          {
+            workspaceId: input.workspaceId,
+            brandId: input.brandId,
+            slideshowId: input.creativeVersionId,
+            slideshowSlideId: row.id,
+            intendedUsage:
+              slide.role === "hook" ? "hook" : "educational_support",
+          },
+        );
+        provider = String(selected.metadata?.provider ?? "licensed_stock");
+        providerModel = String(
+          selected.metadata?.licenceName ?? "stored_licence",
+        );
+      } else {
+        throw new Error(
+          "The selected licensed image is missing its provenance.",
+        );
+      }
+    }
     const previousMetadata =
       row.metadata && typeof row.metadata === "object" ? row.metadata : {};
     const { error: updateError } = await admin
@@ -170,6 +302,8 @@ export async function produceTikTokSlideshowSlideSources(input: {
           },
           provider: provider ?? null,
           providerModel: providerModel ?? null,
+          visualGenerationSettings: resolvedVisualSettings,
+          sourcePlanAssignment: sourcePlan.slideAssignments[item.slideIndex],
         },
       })
       .eq("id", row.id);
@@ -190,6 +324,27 @@ export async function produceTikTokSlideshowSlideSources(input: {
         creativeVersionId: input.creativeVersionId,
         slideIndex: item.slideIndex,
         narrativeType: input.strategy.narrativeType,
+        workspaceVisualPreference:
+          workspaceVisualSettings.slideshowVisualPreference,
+        slideshowOverride:
+          input.visualPreferenceOverride ?? "workspace_default",
+        effectiveVisualPreference: resolvedVisualSettings.effectivePreference,
+        stockAllowed: resolvedVisualSettings.stockAllowed,
+        aiAllowed: resolvedVisualSettings.aiAllowed,
+        evidenceOverride:
+          sourcePlan.slideAssignments[item.slideIndex]?.evidenceRequired ??
+          false,
+      },
+      visualSettings: {
+        workspacePreference: workspaceVisualSettings.slideshowVisualPreference,
+        slideshowOverride:
+          input.visualPreferenceOverride ?? "workspace_default",
+        effectivePreference: resolvedVisualSettings.effectivePreference,
+        stockAllowed: resolvedVisualSettings.stockAllowed,
+        aiAllowed: resolvedVisualSettings.aiAllowed,
+        evidenceOverride:
+          sourcePlan.slideAssignments[item.slideIndex]?.evidenceRequired ??
+          false,
       },
     });
   }

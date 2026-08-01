@@ -14,17 +14,40 @@ import type {
 } from "./types";
 
 const priority: Record<CreativeFormat, CreativeSourceType[]> = {
-  asset_led: ["brand_asset"],
-  product_screenshot: ["uploaded_screenshot", "approved_website_capture"],
-  website_capture: ["approved_website_capture"],
-  screenshot_walkthrough: ["uploaded_screenshot", "approved_website_capture"],
+  asset_led: [
+    "customer_upload",
+    "approved_website_asset",
+    "asset_variation",
+    "brand_asset",
+    "licensed_stock",
+  ],
+  product_screenshot: [
+    "product_screenshot",
+    "uploaded_screenshot",
+    "website_capture",
+    "approved_website_capture",
+  ],
+  website_capture: ["website_capture", "approved_website_capture"],
+  screenshot_walkthrough: [
+    "product_screenshot",
+    "uploaded_screenshot",
+    "website_capture",
+    "approved_website_capture",
+  ],
   comparison: [
+    "customer_upload",
+    "approved_website_asset",
+    "asset_variation",
     "brand_asset",
     "uploaded_screenshot",
     "structured_visual",
+    "licensed_stock",
     "ai_supporting_visual",
   ],
   before_after: [
+    "customer_upload",
+    "approved_website_asset",
+    "asset_variation",
     "brand_asset",
     "uploaded_screenshot",
     "structured_visual",
@@ -33,11 +56,15 @@ const priority: Record<CreativeFormat, CreativeSourceType[]> = {
   checklist: ["structured_visual"],
   process: ["structured_visual"],
   data_visual: ["structured_visual"],
-  quote_proof: ["brand_asset"],
+  quote_proof: ["customer_upload", "approved_website_asset", "brand_asset"],
   carousel_story: [
+    "customer_upload",
+    "approved_website_asset",
+    "asset_variation",
     "brand_asset",
     "uploaded_screenshot",
     "structured_visual",
+    "licensed_stock",
     "ai_supporting_visual",
   ],
   ai_supporting_visual: ["ai_supporting_visual"],
@@ -45,6 +72,13 @@ const priority: Record<CreativeFormat, CreativeSourceType[]> = {
   text_only: ["none"],
 };
 export function scoreCreativeSource(candidate: CreativeSourceCandidate) {
+  const policyScore = (
+    candidate.metadata?.visualPreferencePolicy as
+      | { weightedScore?: unknown }
+      | undefined
+  )?.weightedScore;
+  if (typeof policyScore === "number" && Number.isFinite(policyScore))
+    return Math.min(1, Math.max(0, policyScore));
   return (
     candidate.relevance * 0.28 +
     candidate.quality * 0.18 +
@@ -90,45 +124,43 @@ export function resolveCreativeSources(input: {
 
   for (const format of formatOrder) {
     const preferredTypes = priority[format];
-    for (const type of preferredTypes) {
+    for (const candidate of ranked.filter((item) =>
+      preferredTypes.includes(item.type),
+    )) {
       if (
-        type === "ai_supporting_visual" &&
+        candidate.type === "ai_supporting_visual" &&
         !canUseAiSupportingVisual({
           ...input.strategy,
           creativeFormat: format,
         })
       ) {
-        for (const candidate of ranked.filter((item) => item.type === type))
-          rejectedCandidates.push({
-            candidate,
-            reason: "ai_visual_not_permitted",
-          });
+        rejectedCandidates.push({
+          candidate,
+          reason: "ai_visual_not_permitted",
+        });
         continue;
       }
-      for (const candidate of ranked.filter((item) => item.type === type)) {
-        if (candidate.policyRejectionReason) {
-          rejectedCandidates.push({ candidate, reason: "policy_rejected" });
-          continue;
-        }
-        if (scoreCreativeSource(candidate) < minimum) {
-          rejectedCandidates.push({
-            candidate,
-            reason: "below_minimum_score",
-          });
-          continue;
-        }
-        if (evidence !== "none" && candidate.evidenceFit < minimum) {
-          rejectedCandidates.push({
-            candidate,
-            reason: "evidence_requirement_not_met",
-          });
-          continue;
-        }
-        selected = candidate;
-        selectedFormat = format;
-        break;
+      if (candidate.policyRejectionReason) {
+        rejectedCandidates.push({ candidate, reason: "policy_rejected" });
+        continue;
       }
-      if (selected) break;
+      if (scoreCreativeSource(candidate) < minimum) {
+        rejectedCandidates.push({
+          candidate,
+          reason: "below_minimum_score",
+        });
+        continue;
+      }
+      if (evidence !== "none" && candidate.evidenceFit < minimum) {
+        rejectedCandidates.push({
+          candidate,
+          reason: "evidence_requirement_not_met",
+        });
+        continue;
+      }
+      selected = candidate;
+      selectedFormat = format;
+      break;
     }
     if (selected) break;
   }
@@ -160,9 +192,7 @@ export function resolveCreativeSources(input: {
     selectedFormat,
     originalRequestedFormat,
     fallbackApplied,
-    fallbackReason: fallbackApplied
-      ? "preferred_asset_unavailable"
-      : undefined,
+    fallbackReason: fallbackApplied ? "preferred_asset_unavailable" : undefined,
     requiresApproval:
       evidence !== "none" || input.strategy.aiGeneration.allowed,
     requiresUserInput,

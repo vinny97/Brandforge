@@ -51,6 +51,14 @@ export async function persistCreativeSourceResolution(input: {
   providerModel?: string;
   generationId?: string;
   metadata?: Record<string, unknown>;
+  visualSettings?: {
+    workspacePreference: string;
+    slideshowOverride: string;
+    effectivePreference: string;
+    stockAllowed: boolean;
+    aiAllowed: boolean;
+    evidenceOverride: boolean;
+  };
 }) {
   const selected = input.resolution.selectedSources[0];
   const selectedKey = selected ? candidateKey(selected) : null;
@@ -74,6 +82,7 @@ export async function persistCreativeSourceResolution(input: {
     const isSelected = key === selectedKey;
     const rejection = rejectionByKey.get(key);
     const isAi = candidate.type === "ai_supporting_visual";
+    const recordsProvider = isAi || candidate.type === "licensed_stock";
     return {
       workspace_id: input.workspaceId,
       brand_id: input.brandId,
@@ -104,9 +113,19 @@ export async function persistCreativeSourceResolution(input: {
       fallback_reason: isSelected
         ? (input.resolution.fallbackReason ?? null)
         : null,
-      provider: isSelected && isAi ? (input.provider ?? null) : null,
-      provider_model: isSelected && isAi ? (input.providerModel ?? null) : null,
+      provider: isSelected && recordsProvider ? (input.provider ?? null) : null,
+      provider_model:
+        isSelected && recordsProvider ? (input.providerModel ?? null) : null,
       generation_id: isSelected ? (input.generationId ?? null) : null,
+      workspace_visual_preference:
+        input.visualSettings?.workspacePreference ?? null,
+      slideshow_visual_override:
+        input.visualSettings?.slideshowOverride ?? null,
+      effective_visual_preference:
+        input.visualSettings?.effectivePreference ?? null,
+      stock_allowed: input.visualSettings?.stockAllowed ?? null,
+      ai_allowed: input.visualSettings?.aiAllowed ?? null,
+      evidence_override: input.visualSettings?.evidenceOverride ?? false,
       metadata: { ...candidate.metadata, ...input.metadata },
     };
   });

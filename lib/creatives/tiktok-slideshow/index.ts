@@ -12,3 +12,4 @@ export * from "./generate-ai-slide-source";
 export * from "./produce-slide-sources";
 export * from "./source-candidates";
 export * from "./source-plan";
+export * from "./apply-visual-policy";
