@@ -16,6 +16,7 @@ const maxAssetBytes = 5_000_000;
 export type PrivateResearchAsset = BusinessResearchAssetCandidate & {
   remoteUrl: string;
   sourceFingerprint: string;
+  fileSizeBytes: number;
   qualityWarning?: "LOW_RESOLUTION" | "EXTREME_ASPECT_RATIO";
 };
 
@@ -128,6 +129,7 @@ export async function storeBusinessResearchAssets(
         width: downloaded.width,
         height: downloaded.height,
         sourceFingerprint: downloaded.sourceFingerprint,
+        fileSizeBytes: downloaded.bytes.byteLength,
         qualityWarning: downloaded.qualityWarning,
       });
     } catch {

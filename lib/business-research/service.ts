@@ -485,6 +485,7 @@ export class BusinessResearchService {
             width: asset!.width ?? null,
             height: asset!.height ?? null,
             mime_type: asset!.mimeType ?? null,
+            file_size_bytes: asset!.fileSizeBytes,
             metadata: {
               width: asset!.width,
               height: asset!.height,
