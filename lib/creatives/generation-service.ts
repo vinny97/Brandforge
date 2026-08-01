@@ -16,6 +16,7 @@ import { ensureSocialPostForVersion } from "@/lib/content/post-service";
 import { ensureCampaignSocialPostForVersion } from "@/lib/campaigns/post-service";
 import { BrandService } from "@/lib/brand-knowledge/brand-service";
 import {
+  isCreativeSourceAuditEnabled,
   isCreativeSourceResolverProductionEnabled,
   isBrandKnowledgeV2Enabled,
   isTemplateImagePipelineV1Enabled,
@@ -39,6 +40,7 @@ import {
   createRiverflowProductionAdapter,
 } from "@/lib/ai-image/providers/production-adapters";
 import {
+  persistCreativeSourceResolution,
   resolveCreativeSources,
   type CreativeSourceCandidate,
   type CreativeSourceResolution,
@@ -1634,6 +1636,26 @@ export async function runCreativeGeneration(input: {
         },
       });
     }
+    if (
+      productionSourceResolution &&
+      persistedStrategy &&
+      isCreativeSourceAuditEnabled()
+    )
+      await persistCreativeSourceResolution({
+        workspaceId: project.workspace_id,
+        brandId: brand.id,
+        creativeStrategyId: persistedStrategy.id,
+        resolution: productionSourceResolution,
+        selectedSourceId: sourceAssetId,
+        provider: imageProvider,
+        providerModel: imageModel,
+        generationId: job.id,
+        metadata: {
+          projectId: project.id,
+          generationJobId: job.id,
+          mode: input.mode,
+        },
+      });
     const renderRecipe = {
       schemaVersion: "render-recipe-v1",
       creativeBrief: brief,

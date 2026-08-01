@@ -89,6 +89,10 @@ export function isCreativeSourceResolverProductionEnabled() {
   return process.env.CREATIVE_SOURCE_RESOLVER_PRODUCTION_ENABLED === "true";
 }
 
+export function isCreativeSourceAuditEnabled() {
+  return process.env.CREATIVE_SOURCE_AUDIT_ENABLED === "true";
+}
+
 export function isAdminTestingCentreEnabled() {
   return process.env.FEATURE_ADMIN_TESTING_CENTRE === "true";
 }
