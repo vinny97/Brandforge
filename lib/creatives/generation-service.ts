@@ -18,6 +18,7 @@ import { BrandService } from "@/lib/brand-knowledge/brand-service";
 import {
   isCreativeSourceAuditEnabled,
   isCreativeSourceResolverProductionEnabled,
+  isCreativeHistoryEnabled,
   isBrandKnowledgeV2Enabled,
   isTemplateImagePipelineV1Enabled,
 } from "@/lib/config/features";
@@ -27,10 +28,12 @@ import {
   summariseAvailableAssets,
   evidenceRequirementForStrategy,
   isTypographyStrategicallySuitable,
+  creativeVarietyAssignmentFromInstructions,
   type AvailableAssetSummary,
   type CreativeFormat,
   type CreativeStrategy,
 } from "@/lib/creatives/strategy";
+import { persistCreativeHistory } from "@/lib/creatives/history";
 import { renderStructuredVisual } from "@/lib/creatives/structured";
 import {
   generateProductionImage,
@@ -504,7 +507,19 @@ async function generateAndPersistCreativeStrategy(input: {
       autopilotAllowed: input.settings.ai_visual_mode === "autopilot_allowed",
     },
   });
-  let strategy = resolveProductionStrategy(generatedStrategy, availableAssets);
+  const varietyAssignment = creativeVarietyAssignmentFromInstructions(
+    input.project.additional_instructions,
+  );
+  const assignedStrategy = varietyAssignment
+    ? {
+        ...generatedStrategy,
+        creativeFormat: varietyAssignment.creativeFormat,
+        contentPillar:
+          varietyAssignment.contentPillar ?? generatedStrategy.contentPillar,
+        formatReasoning: `${generatedStrategy.formatReasoning} The weekly plan assigned ${varietyAssignment.creativeFormat} to preserve plan-level variety.`,
+      }
+    : generatedStrategy;
+  let strategy = resolveProductionStrategy(assignedStrategy, availableAssets);
   if (strategy.creativeFormat === "typography") {
     const suitability = isTypographyStrategicallySuitable({
       goal: strategy.contentGoal,
@@ -1855,6 +1870,8 @@ export async function runCreativeGeneration(input: {
         .eq("id", testAttempt.id);
     }
 
+    let socialPostId: string;
+    let socialPostMetadata: Record<string, unknown> = {};
     if (input.campaignExecutionSlotId) {
       const forceCreativeApproval = Boolean(
         project.creative_type !== "IMAGE_POST" ||
@@ -1863,7 +1880,7 @@ export async function runCreativeGeneration(input: {
             (["riverflow", "openai"].includes(imageProvider) &&
               productionSettings.ai_visual_mode !== "autopilot_allowed"))),
       );
-      await ensureCampaignSocialPostForVersion({
+      const result = await ensureCampaignSocialPostForVersion({
         slotId: input.campaignExecutionSlotId,
         projectId: project.id,
         versionId: createdVersion.id,
@@ -1872,8 +1889,9 @@ export async function runCreativeGeneration(input: {
         userId: input.userId,
         forceApproval: forceCreativeApproval,
       });
+      socialPostId = result.socialPostId;
     } else {
-      await ensureSocialPostForVersion({
+      const socialPost = await ensureSocialPostForVersion({
         workspaceId: project.workspace_id,
         projectId: project.id,
         versionId: createdVersion.id,
@@ -1887,6 +1905,82 @@ export async function runCreativeGeneration(input: {
               (["riverflow", "openai"].includes(imageProvider) &&
                 productionSettings.ai_visual_mode !== "autopilot_allowed"))),
         ),
+      });
+      socialPostId = socialPost.id;
+      socialPostMetadata =
+        socialPost.metadata && typeof socialPost.metadata === "object"
+          ? (socialPost.metadata as Record<string, unknown>)
+          : {};
+    }
+
+    if (creativeStrategy && isCreativeHistoryEnabled()) {
+      const assignment = creativeVarietyAssignmentFromInstructions(
+        project.additional_instructions,
+      );
+      const structuredFormats: CreativeFormat[] = [
+        "comparison",
+        "before_after",
+        "checklist",
+        "process",
+        "data_visual",
+        "quote_proof",
+      ];
+      const platformOutputFormat =
+        assignment?.platformOutputFormat ??
+        (project.creative_type === "CAROUSEL"
+          ? "instagram_carousel"
+          : project.creative_type === "REEL"
+            ? "reel"
+            : project.creative_type === "TEXT_POST"
+              ? "text_post"
+              : "single_image");
+      await persistCreativeHistory({
+        workspaceId: project.workspace_id,
+        brandId: brand.id,
+        campaignId: project.campaign_id,
+        weeklyPlanId:
+          typeof socialPostMetadata.autopilotPlanId === "string"
+            ? socialPostMetadata.autopilotPlanId
+            : null,
+        postId: socialPostId,
+        record: {
+          platform: String(project.platform ?? "INSTAGRAM"),
+          platformOutputFormat,
+          creativeFormat: creativeStrategy.creativeFormat,
+          narrativeType: assignment?.narrativeType,
+          templateFamily: brief.templateFamily,
+          visualMode: ["riverflow", "openai"].includes(imageProvider)
+            ? "ai_supporting_visual"
+            : structuredFormats.includes(creativeStrategy.creativeFormat)
+              ? "structured_visual"
+              : creativeStrategy.creativeFormat === "typography"
+                ? "typography"
+                : "real_asset",
+          primaryAssetId: sourceAssetId,
+          assetIds: sourceAssetId ? [sourceAssetId] : [],
+          visualSubject: creativeStrategy.visualSubject,
+          contentPillar: creativeStrategy.contentPillar,
+          hookStyle: assignment?.hookStyle,
+          ctaType: assignment?.ctaType,
+          usesAiVisual: ["riverflow", "openai"].includes(imageProvider),
+          usesScreenshot: [
+            "product_screenshot",
+            "screenshot_walkthrough",
+          ].includes(creativeStrategy.creativeFormat),
+          usesWebsiteCapture:
+            creativeStrategy.creativeFormat === "website_capture",
+          usesStructuredVisual: structuredFormats.includes(
+            creativeStrategy.creativeFormat,
+          ),
+          slideCount: project.creative_type === "CAROUSEL" ? 5 : null,
+          slideSourceMix: productionSourceResolution
+            ? {
+                selectedTypes: productionSourceResolution.selectedSources.map(
+                  (source) => source.type,
+                ),
+              }
+            : null,
+        },
       });
     }
 

@@ -93,6 +93,14 @@ export function isCreativeSourceAuditEnabled() {
   return process.env.CREATIVE_SOURCE_AUDIT_ENABLED === "true";
 }
 
+export function isCreativePlanVarietyEnabled() {
+  return process.env.CREATIVE_PLAN_VARIETY_ENABLED === "true";
+}
+
+export function isCreativeHistoryEnabled() {
+  return process.env.CREATIVE_HISTORY_ENABLED === "true";
+}
+
 export function isAdminTestingCentreEnabled() {
   return process.env.FEATURE_ADMIN_TESTING_CENTRE === "true";
 }

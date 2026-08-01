@@ -3,6 +3,14 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { reserveAndQueueAutopilotGeneration } from "@/lib/content/autopilot-generation-job";
 import { nextScheduleSlot } from "@/lib/content/scheduling";
 import { scheduleDaysForFrequency } from "@/lib/content/post-service";
+import { isCreativePlanVarietyEnabled } from "@/lib/config/features";
+import { getRecentCreativeHistory } from "@/lib/creatives/history";
+import {
+  assignPlanVariety,
+  validateCreativeMix,
+  type PlanVarietyAssignment,
+  type VarietyCandidate,
+} from "@/lib/creatives/strategy";
 
 const providers = [
   "INSTAGRAM",
@@ -80,11 +88,15 @@ async function createContentSet(input: {
   userId: string;
   slot: Date;
   connections: Array<{ provider: Provider; id: string }>;
+  varietyAssignment?: PlanVarietyAssignment;
 }) {
   const admin = createSupabaseAdminClient();
   const slotKey = input.slot.toISOString().slice(0, 10);
   const idempotencyKey = `autopilot-plan:${input.plan.id}:${slotKey}`;
-  const objective = input.plan.goals[0] ?? "Build trust";
+  const objective =
+    input.varietyAssignment?.contentPillar ??
+    input.plan.goals[0] ??
+    "Build trust";
   const audience = input.brand.target_audience ?? "the right customers";
   const title = `${objective}: ${input.brand.name}`.slice(0, 160);
   const strategy = {
@@ -95,6 +107,7 @@ async function createContentSet(input: {
     audience,
     masterContent:
       "One original content opportunity adapted for every selected channel.",
+    varietyAssignment: input.varietyAssignment ?? null,
   };
   const { data: masterProject, error: masterError } = await admin
     .from("creative_projects")
@@ -107,7 +120,14 @@ async function createContentSet(input: {
         input.brand.short_description ??
         `An on-brand idea for ${input.brand.name}.`,
       audience_override: audience,
-      additional_instructions: `Master Autopilot strategy. Business type: ${input.plan.business_type ?? "business"}. Goals: ${input.plan.goals.join(", ") || "build trust"}.`,
+      additional_instructions: [
+        `Master Autopilot strategy. Business type: ${input.plan.business_type ?? "business"}. Goals: ${input.plan.goals.join(", ") || "build trust"}.`,
+        input.varietyAssignment
+          ? `Creative variety assignment: format=${input.varietyAssignment.creativeFormat}; pillar=${input.varietyAssignment.contentPillar}; hook=${input.varietyAssignment.hookStyle}; cta=${input.varietyAssignment.ctaType}; narrative=${input.varietyAssignment.narrativeType}; output=${input.varietyAssignment.platformOutputFormat}.`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
       output_format: "INSTAGRAM_PORTRAIT",
       status: "QUEUED",
       created_by_user_id: input.userId,
@@ -144,6 +164,13 @@ async function createContentSet(input: {
         0,
         2200,
       );
+    const platformOutputFormat =
+      provider === "INSTAGRAM" &&
+      input.varietyAssignment?.platformOutputFormat === "instagram_carousel"
+        ? "instagram_carousel"
+        : "single_image";
+    const creativeType =
+      platformOutputFormat === "instagram_carousel" ? "CAROUSEL" : "IMAGE_POST";
     const { data: project, error: projectError } = await admin
       .from("creative_projects")
       .insert({
@@ -153,8 +180,17 @@ async function createContentSet(input: {
         objective,
         offer: input.brand.short_description ?? null,
         audience_override: audience,
-        additional_instructions: `Adapt the master Autopilot content for ${label}. Keep the strategy consistent, but use ${label}-appropriate copy and composition.`,
+        additional_instructions: [
+          `Adapt the master Autopilot content for ${label}. Keep the strategy consistent, but use ${label}-appropriate copy and composition.`,
+          input.varietyAssignment
+            ? `Creative variety assignment: format=${input.varietyAssignment.creativeFormat}; pillar=${input.varietyAssignment.contentPillar}; hook=${input.varietyAssignment.hookStyle}; cta=${input.varietyAssignment.ctaType}; narrative=${input.varietyAssignment.narrativeType}; output=${platformOutputFormat}.`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
         output_format: formatFor(provider),
+        creative_type: creativeType,
+        platform: provider,
         status: "QUEUED",
         created_by_user_id: input.userId,
       })
@@ -184,6 +220,8 @@ async function createContentSet(input: {
           autopilotPlanId: input.plan.id,
           contentSetId: contentSet.id,
           provider,
+          varietyAssignment: input.varietyAssignment ?? null,
+          platformOutputFormat,
         },
         created_by_user_id: input.userId,
       })
@@ -209,6 +247,8 @@ async function createContentSet(input: {
           contentSetId: contentSet.id,
           provider,
           publisherReady: provider === "INSTAGRAM",
+          varietyAssignment: input.varietyAssignment ?? null,
+          platformOutputFormat,
         },
         created_by_user_id: input.userId,
       })
@@ -346,6 +386,49 @@ export async function planAutopilotPlan(
     ? 1
     : Math.max(0, desired - (existing ?? []).length);
   const occupied = (existing ?? []).map((item) => item.scheduled_for);
+  let varietyAssignments: PlanVarietyAssignment[] = [];
+  if (isCreativePlanVarietyEnabled() && missing > 0) {
+    const recent = await getRecentCreativeHistory({
+      workspaceId: plan.workspace_id,
+      brandId: plan.brand_id,
+      days: 60,
+    });
+    const history: VarietyCandidate[] = recent.map((record) => ({
+      creativeFormat: record.creativeFormat,
+      platformOutputFormat:
+        record.platformOutputFormat as VarietyCandidate["platformOutputFormat"],
+      narrativeType: record.narrativeType ?? undefined,
+      templateId: record.templateFamily ?? undefined,
+      assetIds: record.assetIds,
+      visualSubject: record.visualSubject ?? undefined,
+      contentPillar: record.contentPillar ?? undefined,
+      hookStyle: record.hookStyle ?? undefined,
+      ctaType: record.ctaType ?? undefined,
+      usesAiVisual: record.usesAiVisual,
+      usesScreenshot: record.usesScreenshot,
+      slideSourceMix:
+        typeof record.slideSourceMix === "string"
+          ? record.slideSourceMix
+          : undefined,
+    }));
+    varietyAssignments = assignPlanVariety({
+      count: missing,
+      platform: connections.some((item) => item.provider === "INSTAGRAM")
+        ? "INSTAGRAM"
+        : connections[0].provider === "TWITTER"
+          ? "X"
+          : connections[0].provider === "YOUTUBE"
+            ? "TIKTOK"
+            : connections[0].provider,
+      goals: plan.goals,
+      history,
+    });
+    const mix = validateCreativeMix(varietyAssignments);
+    if (!mix.valid)
+      throw new Error(
+        `BrandForge could not create a varied weekly plan: ${mix.issues.join(", ")}.`,
+      );
+  }
   let created = 0;
   for (let index = 0; index < missing; index += 1) {
     const slot = nextScheduleSlot({
@@ -365,6 +448,7 @@ export async function planAutopilotPlan(
         userId: workspace!.created_by_user_id,
         slot,
         connections,
+        varietyAssignment: varietyAssignments[index],
       })
     )
       created += 1;

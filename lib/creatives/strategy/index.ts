@@ -7,4 +7,5 @@ export * from "./generate-strategy";
 export * from "./persistence";
 export * from "./asset-summary";
 export * from "./variety-policy";
+export * from "./variety-assignment";
 export * from "./typography-suitability";
