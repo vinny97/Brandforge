@@ -118,6 +118,7 @@ const serverEnvironmentSchema = z.object({
     .default(5_000_000),
   WEBSITE_MAX_REDIRECTS: z.coerce.number().int().min(0).max(10).default(5),
   FIRECRAWL_API_KEY: z.string().min(10).optional(),
+  PEXELS_API_KEY: z.string().min(10).optional(),
   BUSINESS_RESEARCH_PROVIDER: z
     .enum(["existing_crawler", "firecrawl"])
     .default("existing_crawler"),
