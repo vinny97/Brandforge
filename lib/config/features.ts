@@ -84,6 +84,11 @@ export function isCreativeStrategyPipelineEnabled() {
   return process.env.CREATIVE_STRATEGY_PIPELINE_ENABLED === "true";
 }
 
+/** Routes production source choice through the shared scored resolver. */
+export function isCreativeSourceResolverProductionEnabled() {
+  return process.env.CREATIVE_SOURCE_RESOLVER_PRODUCTION_ENABLED === "true";
+}
+
 export function isAdminTestingCentreEnabled() {
   return process.env.FEATURE_ADMIN_TESTING_CENTRE === "true";
 }

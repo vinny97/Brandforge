@@ -7,6 +7,7 @@ import type {
   CreativeStrategy,
 } from "@/lib/creatives/strategy/types";
 import type {
+  CreativeSourceResolution,
   CreativeSourceCandidate,
   CreativeSourceType,
   ResolvedCreativeSource,
@@ -54,46 +55,141 @@ export function scoreCreativeSource(candidate: CreativeSourceCandidate) {
     candidate.brandFit * 0.07
   );
 }
+
+export function resolveCreativeSources(input: {
+  strategy: CreativeStrategy;
+  candidates: CreativeSourceCandidate[];
+  minimumScore?: number;
+  originalRequestedFormat?: CreativeFormat;
+}): CreativeSourceResolution {
+  const minimum = input.minimumScore ?? 0.68;
+  const evidence = evidenceRequirementForStrategy(input.strategy);
+  const originalRequestedFormat =
+    input.originalRequestedFormat ?? input.strategy.creativeFormat;
+  const formatOrder = [
+    input.strategy.creativeFormat,
+    ...input.strategy.fallbackFormats,
+  ].filter(
+    (format, index, values) =>
+      values.indexOf(format) === index &&
+      (format !== "typography" ||
+        input.strategy.creativeFormat === "typography"),
+  );
+  const ranked = [...input.candidates].sort(
+    (a, b) =>
+      scoreCreativeSource(b) - scoreCreativeSource(a) ||
+      (a.id ?? a.type).localeCompare(b.id ?? b.type),
+  );
+  const rejectedCandidates: CreativeSourceResolution["rejectedCandidates"] = [];
+  let selected: CreativeSourceCandidate | undefined;
+  let selectedFormat = input.strategy.creativeFormat;
+
+  for (const format of formatOrder) {
+    const preferredTypes = priority[format];
+    for (const type of preferredTypes) {
+      if (
+        type === "ai_supporting_visual" &&
+        !canUseAiSupportingVisual({
+          ...input.strategy,
+          creativeFormat: format,
+        })
+      ) {
+        for (const candidate of ranked.filter((item) => item.type === type))
+          rejectedCandidates.push({
+            candidate,
+            reason: "ai_visual_not_permitted",
+          });
+        continue;
+      }
+      for (const candidate of ranked.filter((item) => item.type === type)) {
+        if (candidate.policyRejectionReason) {
+          rejectedCandidates.push({ candidate, reason: "policy_rejected" });
+          continue;
+        }
+        if (scoreCreativeSource(candidate) < minimum) {
+          rejectedCandidates.push({
+            candidate,
+            reason: "below_minimum_score",
+          });
+          continue;
+        }
+        if (evidence !== "none" && candidate.evidenceFit < minimum) {
+          rejectedCandidates.push({
+            candidate,
+            reason: "evidence_requirement_not_met",
+          });
+          continue;
+        }
+        selected = candidate;
+        selectedFormat = format;
+        break;
+      }
+      if (selected) break;
+    }
+    if (selected) break;
+  }
+
+  const consideredTypes = new Set(
+    formatOrder.flatMap((format) => priority[format]),
+  );
+  for (const candidate of ranked) {
+    if (candidate === selected) continue;
+    if (rejectedCandidates.some((item) => item.candidate === candidate))
+      continue;
+    rejectedCandidates.push({
+      candidate,
+      reason: consideredTypes.has(candidate.type)
+        ? "lower_ranked_candidate"
+        : "source_type_not_preferred",
+    });
+  }
+
+  const fallbackApplied = Boolean(
+    selected && selectedFormat !== input.strategy.creativeFormat,
+  );
+  const requiresUserInput = !selected;
+
+  return {
+    selectedSources: selected ? [selected] : [],
+    candidates: ranked,
+    rejectedCandidates,
+    selectedFormat,
+    originalRequestedFormat,
+    fallbackApplied,
+    fallbackReason: fallbackApplied
+      ? "preferred_source_unavailable"
+      : undefined,
+    requiresApproval:
+      evidence !== "none" || input.strategy.aiGeneration.allowed,
+    requiresUserInput,
+  };
+}
+
 export function resolveCreativeSource(input: {
   strategy: CreativeStrategy;
   candidates: CreativeSourceCandidate[];
   minimumScore?: number;
 }): ResolvedCreativeSource {
-  const minimum = input.minimumScore ?? 0.68;
-  const evidence = evidenceRequirementForStrategy(input.strategy);
-  for (const type of priority[input.strategy.creativeFormat]) {
-    if (
-      type === "ai_supporting_visual" &&
-      !canUseAiSupportingVisual(input.strategy)
-    )
-      continue;
-    const candidate = input.candidates
-      .filter((item) => item.type === type)
-      .sort((a, b) => scoreCreativeSource(b) - scoreCreativeSource(a))[0];
-    if (
-      candidate &&
-      scoreCreativeSource(candidate) >= minimum &&
-      (evidence === "none" || candidate.evidenceFit >= minimum)
-    )
-      return {
-        source: candidate,
-        fallbackFormat: null,
-        requiresUserInput: false,
-        reason: "SOURCE_SELECTED",
-        strategy: input.strategy,
-      };
-  }
-  const fallback =
-    input.strategy.fallbackFormats.find(
-      (format) =>
-        format !== "typography" ||
-        input.strategy.creativeFormat === "typography",
-    ) ?? null;
+  const resolution = resolveCreativeSources(input);
+  const source = resolution.selectedSources[0] ?? null;
+  const fallback = resolution.fallbackApplied
+    ? resolution.selectedFormat
+    : source
+      ? null
+      : (input.strategy.fallbackFormats.find(
+          (format) =>
+            format !== "typography" ||
+            input.strategy.creativeFormat === "typography",
+        ) ?? null);
   return {
-    source: null,
+    source,
     fallbackFormat: fallback,
-    requiresUserInput: evidence !== "none" && !fallback,
-    reason: fallback ? "STRATEGY_FALLBACK_REQUIRED" : "EVIDENCE_REQUIRED",
+    requiresUserInput: resolution.requiresUserInput,
+    reason: source
+      ? "SOURCE_SELECTED"
+      : fallback
+        ? "STRATEGY_FALLBACK_REQUIRED"
+        : "EVIDENCE_REQUIRED",
     strategy: input.strategy,
   };
 }

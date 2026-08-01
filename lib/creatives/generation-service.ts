@@ -16,6 +16,7 @@ import { ensureSocialPostForVersion } from "@/lib/content/post-service";
 import { ensureCampaignSocialPostForVersion } from "@/lib/campaigns/post-service";
 import { BrandService } from "@/lib/brand-knowledge/brand-service";
 import {
+  isCreativeSourceResolverProductionEnabled,
   isBrandKnowledgeV2Enabled,
   isTemplateImagePipelineV1Enabled,
 } from "@/lib/config/features";
@@ -38,6 +39,15 @@ import {
   createRiverflowProductionAdapter,
 } from "@/lib/ai-image/providers/production-adapters";
 import {
+  resolveCreativeSources,
+  type CreativeSourceCandidate,
+  type CreativeSourceResolution,
+  type CreativeSourceType,
+} from "@/lib/creatives/sources";
+import {
+  matchesPreferredAspectRatio,
+  policyReasonForAsset,
+  relevanceScoreForAsset,
   selectAssetsForRequest,
   type AssetPolicyRecord,
 } from "@/lib/assets/asset-policy";
@@ -192,6 +202,144 @@ function assetsForCreativeStrategy(
         asset.type !== "SCREENSHOT" && asset.type !== "WEBSITE_CAPTURE",
     );
   return assets;
+}
+
+type GenerationAssetRecord = AssetPolicyRecord & {
+  storage_path: string | null;
+};
+
+function creativeSourceTypeForAsset(
+  asset: AssetPolicyRecord,
+): CreativeSourceType {
+  if (
+    asset.type === "SCREENSHOT" ||
+    String(asset.metadata?.assetType ?? "").toLowerCase() === "app_screenshot"
+  )
+    return "uploaded_screenshot";
+  if (
+    asset.type === "WEBSITE_CAPTURE" ||
+    String(asset.metadata?.assetType ?? "").toLowerCase() === "website_capture"
+  )
+    return "approved_website_capture";
+  return "brand_asset";
+}
+
+function buildProductionSourceCandidates(input: {
+  strategy: CreativeStrategy;
+  assets: GenerationAssetRecord[];
+  relevanceTags: string[];
+  requestedPostType: string;
+  recentAssetIds: string[];
+  preferredAssetId?: string;
+}): CreativeSourceCandidate[] {
+  const recent = new Set(input.recentAssetIds);
+  const assetCandidates = input.assets.map((asset) => {
+    const preferred = asset.id === input.preferredAssetId;
+    const policyRejectionReason = policyReasonForAsset(asset, {
+      minimumWidth: 600,
+      minimumHeight: 600,
+      preferredAspectRatios: ["1:1", "4:5", "9:16"],
+      allowedSourceTypes: [
+        "CUSTOMER_UPLOAD",
+        "WEBSITE",
+        "BRAND_LIBRARY",
+        "PRODUCT",
+        "SCREENSHOT",
+      ],
+    });
+    const relevanceMatches = relevanceScoreForAsset(asset, {
+      relevanceTags: input.relevanceTags,
+      requestedPostType: input.requestedPostType,
+    });
+    const shortEdge = Math.min(asset.width ?? 0, asset.height ?? 0);
+    return {
+      type: creativeSourceTypeForAsset(asset),
+      id: asset.id,
+      relevance: preferred ? 1 : Math.min(1, 0.45 + relevanceMatches * 0.18),
+      quality: Math.min(1, Math.max(0, shortEdge / 1_200)),
+      formatFit: 1,
+      aspectRatioFit: matchesPreferredAspectRatio(asset, ["1:1", "4:5", "9:16"])
+        ? 1
+        : 0.35,
+      evidenceFit: 1,
+      freshness: preferred ? 1 : recent.has(asset.id) ? 0.35 : 1,
+      brandFit: asset.is_preferred || preferred ? 1 : 0.82,
+      policyRejectionReason: policyRejectionReason ?? undefined,
+      metadata: {
+        source: asset.source,
+        assetType: asset.type,
+        preferredByUserOrEdit: preferred,
+      },
+    } satisfies CreativeSourceCandidate;
+  });
+  const virtualCandidates: CreativeSourceCandidate[] = [
+    {
+      type: "structured_visual",
+      relevance: 1,
+      quality: 1,
+      formatFit: 1,
+      aspectRatioFit: 1,
+      evidenceFit: input.strategy.requiredEvidence.some(
+        (item) => item.sourceRequired,
+      )
+        ? 0.4
+        : 1,
+      freshness: 1,
+      brandFit: 1,
+      metadata: { generatedBy: "structured-visual-v1" },
+    },
+    {
+      type: "ai_supporting_visual",
+      relevance: 1,
+      quality: 0.9,
+      formatFit: 1,
+      aspectRatioFit: 1,
+      evidenceFit: input.strategy.requiredEvidence.some(
+        (item) => item.sourceRequired,
+      )
+        ? 0
+        : 1,
+      freshness: 1,
+      brandFit: 0.85,
+      metadata: { generatedBy: "production-image-provider-router" },
+    },
+    {
+      type: "typography",
+      relevance: 1,
+      quality: 1,
+      formatFit: 1,
+      aspectRatioFit: 1,
+      evidenceFit: 1,
+      freshness: 1,
+      brandFit: 1,
+      metadata: { intentional: input.strategy.creativeFormat === "typography" },
+    },
+    {
+      type: "none",
+      relevance: 1,
+      quality: 1,
+      formatFit: 1,
+      aspectRatioFit: 1,
+      evidenceFit: 1,
+      freshness: 1,
+      brandFit: 1,
+    },
+  ];
+  return [...assetCandidates, ...virtualCandidates];
+}
+
+function sourceResolutionRenderMetadata(resolution?: CreativeSourceResolution) {
+  if (!resolution) return undefined;
+  return {
+    selectedFormat: resolution.selectedFormat,
+    originalRequestedFormat: resolution.originalRequestedFormat,
+    fallbackApplied: resolution.fallbackApplied,
+    fallbackReason: resolution.fallbackReason,
+    selectedSource: resolution.selectedSources[0] ?? null,
+    candidateCount: resolution.candidates.length,
+    rejectedCandidateCount: resolution.rejectedCandidates.length,
+    requiresApproval: resolution.requiresApproval,
+  };
 }
 
 type ProductionCreativeSettings = {
@@ -594,9 +742,19 @@ export async function runCreativeGeneration(input: {
       "creative_strategy_enabled,ai_visual_mode,ai_image_primary_provider,ai_image_fallback_provider,legacy_creative_pipeline_enabled",
     )
     .eq("workspace_id", project.workspace_id)
-    .single();
+    .maybeSingle();
   if (creativeSettingsError) throw creativeSettingsError;
-  const productionSettings = creativeSettings as ProductionCreativeSettings;
+  // The trigger creates this row for new workspaces. Keep production defaults
+  // here too so an already queued job survives a partially rolled-out schema.
+  const productionSettings: ProductionCreativeSettings = creativeSettings
+    ? (creativeSettings as ProductionCreativeSettings)
+    : {
+        creative_strategy_enabled: true,
+        ai_visual_mode: "supporting_visuals_only",
+        ai_image_primary_provider: "riverflow",
+        ai_image_fallback_provider: "openai",
+        legacy_creative_pipeline_enabled: true,
+      };
 
   const eventType =
     input.mode === "REGENERATE_COPY"
@@ -662,7 +820,7 @@ export async function runCreativeGeneration(input: {
           settings: productionSettings,
         })
       : null;
-    const creativeStrategy = persistedStrategy?.strategy;
+    let creativeStrategy = persistedStrategy?.strategy;
     const strategyCopyInstructions = creativeStrategy
       ? copyInstructionsForStrategy(creativeStrategy)
       : undefined;
@@ -708,6 +866,92 @@ export async function runCreativeGeneration(input: {
           .join("\n"),
       });
 
+    let productionSourceResolution: CreativeSourceResolution | undefined;
+    let productionAssetData: GenerationAssetRecord[] | undefined;
+    let productionRecentAssetIds: string[] = [];
+    if (creativeStrategy && isCreativeSourceResolverProductionEnabled()) {
+      const [assetsResult, brandProjectsResult] = await Promise.all([
+        admin
+          .from("assets")
+          .select(
+            "id,workspace_id,brand_id,source,type,mime_type,width,height,approval_status,eligibility_status,is_preferred,do_not_use,subject_tags,source_fingerprint,created_at,metadata,storage_path",
+          )
+          .eq("workspace_id", project.workspace_id)
+          .eq("brand_id", brand.id),
+        admin
+          .from("creative_projects")
+          .select("id")
+          .eq("workspace_id", project.workspace_id)
+          .eq("brand_id", brand.id),
+      ]);
+      if (assetsResult.error) throw assetsResult.error;
+      if (brandProjectsResult.error) throw brandProjectsResult.error;
+      productionAssetData = (assetsResult.data ??
+        []) as GenerationAssetRecord[];
+      const brandProjectIds = (brandProjectsResult.data ?? []).map(
+        (item) => item.id,
+      );
+      const recentVersionsResult = brandProjectIds.length
+        ? await admin
+            .from("creative_versions")
+            .select("source_image_asset_id")
+            .in("project_id", brandProjectIds)
+            .not("source_image_asset_id", "is", null)
+            .order("created_at", { ascending: false })
+            .limit(12)
+        : { data: [], error: null };
+      if (recentVersionsResult.error) throw recentVersionsResult.error;
+      productionRecentAssetIds = (recentVersionsResult.data ?? [])
+        .map((version) => version.source_image_asset_id)
+        .filter((assetId): assetId is string => Boolean(assetId));
+      const preserveExistingVisual =
+        !input.requestedSourceAssetId &&
+        (input.mode === "REGENERATE_COPY" ||
+          (input.mode === "EDIT" &&
+            (input.editIntent === "COPY" ||
+              input.editIntent === "DESIGN" ||
+              input.editIntent === "COLOURS")));
+      const preferredAssetId =
+        input.requestedSourceAssetId ??
+        (preserveExistingVisual
+          ? (previous?.source_image_asset_id ?? undefined)
+          : undefined);
+      productionSourceResolution = resolveCreativeSources({
+        strategy: creativeStrategy,
+        candidates: buildProductionSourceCandidates({
+          strategy: creativeStrategy,
+          assets: productionAssetData,
+          relevanceTags: creativeRelevanceTags(project, brief),
+          requestedPostType: templateCategoryForObjective(project.objective),
+          recentAssetIds: productionRecentAssetIds,
+          preferredAssetId,
+        }),
+      });
+      if (!productionSourceResolution.selectedSources.length)
+        throw new Error(
+          productionSourceResolution.requiresUserInput
+            ? "BrandForge needs an approved source before this creative can be generated."
+            : "BrandForge could not resolve a suitable source for this creative.",
+        );
+      if (
+        input.requestedSourceAssetId &&
+        productionSourceResolution.selectedSources[0]?.id !==
+          input.requestedSourceAssetId
+      )
+        throw new Error(
+          "The selected image does not satisfy this creative strategy and its evidence rules.",
+        );
+      if (
+        productionSourceResolution.selectedFormat !==
+        creativeStrategy.creativeFormat
+      )
+        creativeStrategy = {
+          ...creativeStrategy,
+          creativeFormat: productionSourceResolution.selectedFormat,
+          formatReasoning: `${creativeStrategy.formatReasoning} The shared source resolver selected ${productionSourceResolution.selectedFormat} because the preferred source was unavailable.`,
+        };
+    }
+
     let sourceAssetId: string | null;
     let sourceImage!: Buffer;
     let rendered!: {
@@ -744,12 +988,15 @@ export async function runCreativeGeneration(input: {
       templateRenderMetadata = {
         rendererVersion: "structured-visual-v1",
         creativeFormat: creativeStrategy.creativeFormat,
-        strategyId: persistedStrategy.id,
+        strategyId: persistedStrategy!.id,
       };
       renderRecipeContext = {
-        strategyId: persistedStrategy.id,
+        strategyId: persistedStrategy!.id,
         creativeFormat: creativeStrategy.creativeFormat,
         sourceSelection: { type: "structured_visual" },
+        sourceResolution: sourceResolutionRenderMetadata(
+          productionSourceResolution,
+        ),
       };
     } else if (creativeStrategy?.creativeFormat === "ai_supporting_visual") {
       await admin
@@ -947,34 +1194,39 @@ export async function runCreativeGeneration(input: {
         strategyId: persistedStrategy!.id,
         creativeFormat: creativeStrategy.creativeFormat,
         sourceSelection: { type: "ai_supporting_visual" },
+        sourceResolution: sourceResolutionRenderMetadata(
+          productionSourceResolution,
+        ),
         template: {
           id: selectedTemplate.id,
           version: selectedTemplate.version,
         },
       };
     } else if (templatePipelineEnabled) {
-      const [
-        { data: assetData, error: assetsError },
-        { data: brandProjects, error: brandProjectsError },
-      ] = await Promise.all([
-        admin
-          .from("assets")
-          .select(
-            "id,workspace_id,brand_id,source,type,mime_type,width,height,approval_status,eligibility_status,is_preferred,do_not_use,subject_tags,source_fingerprint,created_at,metadata,storage_path",
-          )
-          .eq("workspace_id", project.workspace_id)
-          .eq("brand_id", brand.id),
-        admin
-          .from("creative_projects")
-          .select("id")
-          .eq("workspace_id", project.workspace_id)
-          .eq("brand_id", brand.id),
-      ]);
-      if (assetsError) throw assetsError;
-      if (brandProjectsError) throw brandProjectsError;
-      const brandProjectIds = (brandProjects ?? []).map((item) => item.id);
-      const { data: recentVersions, error: recentVersionsError } =
-        brandProjectIds.length
+      let assetData: GenerationAssetRecord[] = productionAssetData ?? [];
+      let recentAssetIds = productionRecentAssetIds;
+      if (!productionAssetData) {
+        const [assetsResult, brandProjectsResult] = await Promise.all([
+          admin
+            .from("assets")
+            .select(
+              "id,workspace_id,brand_id,source,type,mime_type,width,height,approval_status,eligibility_status,is_preferred,do_not_use,subject_tags,source_fingerprint,created_at,metadata,storage_path",
+            )
+            .eq("workspace_id", project.workspace_id)
+            .eq("brand_id", brand.id),
+          admin
+            .from("creative_projects")
+            .select("id")
+            .eq("workspace_id", project.workspace_id)
+            .eq("brand_id", brand.id),
+        ]);
+        if (assetsResult.error) throw assetsResult.error;
+        if (brandProjectsResult.error) throw brandProjectsResult.error;
+        assetData = (assetsResult.data ?? []) as GenerationAssetRecord[];
+        const brandProjectIds = (brandProjectsResult.data ?? []).map(
+          (item) => item.id,
+        );
+        const recentVersionsResult = brandProjectIds.length
           ? await admin
               .from("creative_versions")
               .select("source_image_asset_id")
@@ -983,37 +1235,64 @@ export async function runCreativeGeneration(input: {
               .order("created_at", { ascending: false })
               .limit(12)
           : { data: [], error: null };
-      if (recentVersionsError) throw recentVersionsError;
+        if (recentVersionsResult.error) throw recentVersionsResult.error;
+        recentAssetIds = (recentVersionsResult.data ?? [])
+          .map((version) => version.source_image_asset_id)
+          .filter((assetId): assetId is string => Boolean(assetId));
+      }
       const relevanceTags = creativeRelevanceTags(project, brief);
       const strategyAssetData = assetsForCreativeStrategy(
-        (assetData ?? []) as AssetPolicyRecord[],
+        assetData,
         creativeStrategy,
       );
-      let assetResult = selectAssetsForRequest(strategyAssetData, {
-        minimumWidth: 600,
-        minimumHeight: 600,
-        preferredAspectRatios: ["1:1", "4:5", "9:16"],
-        allowedSourceTypes: [
-          "CUSTOMER_UPLOAD",
-          "WEBSITE",
-          "BRAND_LIBRARY",
-          "PRODUCT",
-          "SCREENSHOT",
-        ],
-        requiredImageCount: 1,
-        relevanceTags,
-        requestedPostType: templateCategoryForObjective(project.objective),
-        requireRelevantAsset: true,
-        recentAssetIds: (recentVersions ?? [])
-          .map((version) => version.source_image_asset_id)
-          .filter((assetId): assetId is string => Boolean(assetId)),
-      });
+      // Explicit emergency rollback only. New production routing must consume
+      // the shared resolver result above; the legacy selector is retained
+      // until the staged rollout and rollback exercise are complete.
+      let assetResult = productionSourceResolution
+        ? {
+            assets: productionSourceResolution.selectedSources[0]?.id
+              ? strategyAssetData.filter(
+                  (asset) =>
+                    asset.id ===
+                    productionSourceResolution?.selectedSources[0]?.id,
+                )
+              : [],
+            fallback: productionSourceResolution.fallbackApplied
+              ? "STRATEGY"
+              : "NONE",
+            reasonCodes: productionSourceResolution.rejectedCandidates
+              .filter((item) => item.reason === "policy_rejected")
+              .map((item) => item.candidate.policyRejectionReason)
+              .filter((reason): reason is string => Boolean(reason)),
+            selectionReasonCodes: ["SHARED_SOURCE_RESOLVER"],
+            excluded: productionSourceResolution.rejectedCandidates
+              .filter((item) => Boolean(item.candidate.id))
+              .map((item) => ({
+                assetId: item.candidate.id!,
+                reasonCode: item.reason,
+              })),
+          }
+        : selectAssetsForRequest(strategyAssetData, {
+            minimumWidth: 600,
+            minimumHeight: 600,
+            preferredAspectRatios: ["1:1", "4:5", "9:16"],
+            allowedSourceTypes: [
+              "CUSTOMER_UPLOAD",
+              "WEBSITE",
+              "BRAND_LIBRARY",
+              "PRODUCT",
+              "SCREENSHOT",
+            ],
+            requiredImageCount: 1,
+            relevanceTags,
+            requestedPostType: templateCategoryForObjective(project.objective),
+            requireRelevantAsset: true,
+            recentAssetIds,
+          });
       let selectedAssets = assetResult.assets;
       sourceAssetId = selectedAssets[0]?.id ?? null;
       const requestedSourceAsset = input.requestedSourceAssetId
-        ? (assetData ?? []).find(
-            (asset) => asset.id === input.requestedSourceAssetId,
-          )
+        ? assetData.find((asset) => asset.id === input.requestedSourceAssetId)
         : null;
       if (input.requestedSourceAssetId && !requestedSourceAsset)
         throw new Error("The selected image is not available for this brand.");
@@ -1025,7 +1304,7 @@ export async function runCreativeGeneration(input: {
         throw new Error(
           "The selected image does not support this creative strategy.",
         );
-      if (requestedSourceAsset) {
+      if (requestedSourceAsset && !productionSourceResolution) {
         const requestedAssetCheck = selectAssetsForRequest(
           [requestedSourceAsset as AssetPolicyRecord],
           {
@@ -1062,11 +1341,12 @@ export async function runCreativeGeneration(input: {
               input.editIntent === "COLOURS")));
       const previousAsset =
         preserveExistingVisual && previous?.source_image_asset_id
-          ? (assetData ?? []).find(
+          ? assetData.find(
               (asset) => asset.id === previous.source_image_asset_id,
             )
           : null;
       if (
+        !productionSourceResolution &&
         previousAsset &&
         previousAsset.approval_status === "APPROVED" &&
         previousAsset.eligibility_status === "READY_TO_USE" &&
@@ -1125,6 +1405,13 @@ export async function runCreativeGeneration(input: {
           "No qualified template supports this approved asset and output format.",
         );
       renderRecipeContext = {
+        ...(productionSourceResolution
+          ? {
+              sourceResolution: sourceResolutionRenderMetadata(
+                productionSourceResolution,
+              ),
+            }
+          : {}),
         assetSelection: {
           selectedAssetId: sourceAssetId,
           fallback: assetResult.fallback,
@@ -1178,7 +1465,7 @@ export async function runCreativeGeneration(input: {
         if (logoAsset?.storage_path)
           logo = await fetchAsset(logoAsset.storage_path);
       }
-      const selectedAssetRecord = (assetData ?? []).find(
+      const selectedAssetRecord = assetData.find(
         (asset) => asset.id === sourceAssetId,
       );
       if (sourceAssetId && !selectedAssetRecord?.storage_path)

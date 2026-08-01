@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createDeterministicCreativeStrategy } from "@/lib/creatives/strategy";
-import { resolveCreativeSource } from "@/lib/creatives/sources";
+import {
+  resolveCreativeSource,
+  resolveCreativeSources,
+} from "@/lib/creatives/sources";
 const strategy = createDeterministicCreativeStrategy({
   workspaceId: "w",
   brandId: "b",
@@ -39,5 +42,66 @@ describe("creative source resolver", () => {
   it("uses strategy fallback rather than typography when no source exists", () => {
     const result = resolveCreativeSource({ strategy, candidates: [] });
     expect(result.fallbackFormat).toBe("process");
+  });
+
+  it("returns ranked candidates and meaningful production rejections", () => {
+    const resolution = resolveCreativeSources({
+      strategy: { ...strategy, creativeFormat: "asset_led" },
+      candidates: [
+        {
+          id: "blocked",
+          type: "brand_asset",
+          relevance: 1,
+          quality: 1,
+          formatFit: 1,
+          aspectRatioFit: 1,
+          evidenceFit: 1,
+          freshness: 1,
+          brandFit: 1,
+          policyRejectionReason: "ASSET_DO_NOT_USE",
+        },
+        {
+          id: "approved",
+          type: "brand_asset",
+          relevance: 0.9,
+          quality: 0.9,
+          formatFit: 1,
+          aspectRatioFit: 1,
+          evidenceFit: 1,
+          freshness: 1,
+          brandFit: 1,
+        },
+      ],
+    });
+
+    expect(resolution.selectedSources[0]?.id).toBe("approved");
+    expect(resolution.rejectedCandidates).toContainEqual(
+      expect.objectContaining({
+        candidate: expect.objectContaining({ id: "blocked" }),
+        reason: "policy_rejected",
+      }),
+    );
+    expect(resolution.originalRequestedFormat).toBe("asset_led");
+  });
+
+  it("does not silently select typography for an asset-led request", () => {
+    const resolution = resolveCreativeSources({
+      strategy: { ...strategy, creativeFormat: "asset_led" },
+      candidates: [
+        {
+          type: "typography",
+          relevance: 1,
+          quality: 1,
+          formatFit: 1,
+          aspectRatioFit: 1,
+          evidenceFit: 1,
+          freshness: 1,
+          brandFit: 1,
+        },
+      ],
+    });
+
+    expect(resolution.selectedSources).toEqual([]);
+    expect(resolution.requiresUserInput).toBe(true);
   });
 });

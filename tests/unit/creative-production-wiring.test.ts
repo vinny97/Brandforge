@@ -41,6 +41,16 @@ describe("creative strategy production wiring", () => {
     expect(generation).toContain("copyInstructionsForStrategy");
   });
 
+  it("routes production source choice through the shared resolver behind a rollback flag", () => {
+    const resolver = generation.indexOf("resolveCreativeSources({");
+    const template = generation.indexOf("selectTemplate(templates", resolver);
+    expect(resolver).toBeGreaterThan(-1);
+    expect(template).toBeGreaterThan(resolver);
+    expect(generation).toContain("isCreativeSourceResolverProductionEnabled()");
+    expect(generation).toContain('"SHARED_SOURCE_RESOLVER"');
+    expect(generation).toContain("sourceResolutionRenderMetadata");
+  });
+
   it("enables strategy-first generation for existing and new workspaces", () => {
     expect(migration).toContain(
       "alter column creative_strategy_enabled set default true",
