@@ -11,6 +11,10 @@ const dialog = readFileSync(
   "components/quick-create/quick-create-dialog.tsx",
   "utf8",
 );
+const provider = readFileSync(
+  "components/quick-create/quick-create-provider.tsx",
+  "utf8",
+);
 
 describe("Quick Create Q3 planning", () => {
   it("uses real brand intelligence, asset policy and qualified templates", () => {
@@ -45,12 +49,25 @@ describe("Quick Create Q3 planning", () => {
     expect(action).toContain("createQuickCreateProposal");
   });
 
-  it("shows real planning, proposal and credit states without provider details", () => {
-    expect(dialog).toContain("Understanding your goal");
+  it("creates in one action and shows progress inside the Instagram preview", () => {
+    expect(dialog).toContain("InstagramPostMockup");
+    expect(dialog).toContain("Creating your post…");
+    expect(dialog).toContain("Create post");
     expect(dialog).toContain("BrandForge recommends");
     expect(dialog).toContain("estimatedCredits");
-    expect(dialog).toContain("No generation credits are being used yet.");
+    expect(dialog).not.toContain("Understanding your goal");
+    expect(dialog).not.toContain("No generation credits are being used yet.");
     expect(dialog).not.toContain("OpenAI");
     expect(dialog).not.toContain("Riverflow");
+
+    const createPost = provider.indexOf("const createPost = useCallback");
+    const plan = provider.indexOf("planQuickCreate({", createPost);
+    const generate = provider.indexOf(
+      "confirmQuickCreateGeneration(proposal.id)",
+      createPost,
+    );
+    expect(createPost).toBeGreaterThan(-1);
+    expect(plan).toBeGreaterThan(createPost);
+    expect(generate).toBeGreaterThan(plan);
   });
 });

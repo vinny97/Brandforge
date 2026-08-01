@@ -25,9 +25,12 @@ describe("Quick Create Q6 entry-point migration", () => {
     expect(trigger).toContain('fallbackHref = "/app/create"');
   });
 
-  it("opens Quick Create automatically for legacy create links", () => {
+  it("uses the legacy create URL only as a modal compatibility launcher", () => {
     expect(legacyRoute).toContain("<QuickCreateRouteLauncher");
+    expect(legacyRoute).toContain('replacePath="/app"');
+    expect(legacyRoute).not.toContain("CreatePostComposer");
     expect(routeLauncher).toContain("quickCreate.openQuickCreate(context)");
+    expect(routeLauncher).toContain("router.replace(replacePath)");
     expect(routeLauncher).toContain("if (!quickCreate.enabled");
   });
 

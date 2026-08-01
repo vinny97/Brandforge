@@ -80,6 +80,7 @@ export function QuickCreateProvider({
   );
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const pollingFailuresRef = useRef(0);
+  const createPostRunningRef = useRef(false);
   const lastClosedAtRef = useRef<number | null>(null);
   const trackedResultsRef = useRef(new Set<string>());
 
@@ -215,63 +216,6 @@ export function QuickCreateProvider({
     [track],
   );
 
-  const requestPlan = useCallback(async () => {
-    const session = machine.session;
-    if (!session || !proposalEnabled || session.prompt.trim().length < 3)
-      return;
-    dispatch({ type: "PLAN_REQUESTED" });
-    const selectedRecommendation =
-      session.selectedAssetIds.length === 0 ||
-      session.selectedAssetIds.every((id) =>
-        session.recommendedAssetIds.includes(id),
-      );
-    if (session.format !== "AUTO" || !selectedRecommendation)
-      track("QUICK_CREATE_RECOMMENDATION_OVERRIDDEN", {
-        format_overridden: session.format !== "AUTO",
-        media_overridden: !selectedRecommendation,
-      });
-    try {
-      const proposal = await toast
-        .promise(
-          planQuickCreate({
-            workspaceId: session.workspaceId,
-            source: session.source,
-            prompt: session.prompt,
-            platform: session.platform,
-            format: session.format,
-            selectedAssetIds: session.selectedAssetIds,
-            context: {
-              campaignId: session.campaignId,
-              campaignItemId: session.campaignItemId,
-              ideaId: session.ideaId,
-              opportunityId: session.opportunityId,
-              suggestedDate: session.suggestedDate,
-              productOrServiceId: session.productOrServiceId,
-            },
-          }),
-          {
-            id: "quick-create-plan",
-            loading: "Planning your post…",
-            success: "Your post plan is ready.",
-            error: (error) => {
-              console.error("BrandForge quick-create planning failed", error);
-              return getUserErrorMessage(error);
-            },
-          },
-        )
-        .unwrap();
-      dispatch({ type: "PLAN_SUCCEEDED", proposal });
-    } catch (error) {
-      track("QUICK_CREATE_PLAN_FAILED", {
-        source: session.source,
-      });
-      dispatch({
-        type: "PLAN_FAILED",
-        message: getUserErrorMessage(error),
-      });
-    }
-  }, [machine.session, proposalEnabled, track]);
-
   const confirmGeneration = useCallback(async () => {
     const proposalId = machine.session?.proposal?.id;
     if (!proposalId || !resultsEnabled) return;
@@ -304,6 +248,73 @@ export function QuickCreateProvider({
       });
     }
   }, [machine.session?.proposal?.id, resultsEnabled, track]);
+
+  const createPost = useCallback(async () => {
+    const session = machine.session;
+    if (
+      !session ||
+      !proposalEnabled ||
+      !resultsEnabled ||
+      createPostRunningRef.current ||
+      session.prompt.trim().length < 3
+    )
+      return;
+    createPostRunningRef.current = true;
+    dispatch({ type: "PLAN_REQUESTED" });
+    const selectedRecommendation =
+      session.selectedAssetIds.length === 0 ||
+      session.selectedAssetIds.every((id) =>
+        session.recommendedAssetIds.includes(id),
+      );
+    if (session.format !== "AUTO" || !selectedRecommendation)
+      track("QUICK_CREATE_RECOMMENDATION_OVERRIDDEN", {
+        format_overridden: session.format !== "AUTO",
+        media_overridden: !selectedRecommendation,
+      });
+    let proposalCreated = false;
+    try {
+      const proposal = await planQuickCreate({
+        workspaceId: session.workspaceId,
+        source: session.source,
+        prompt: session.prompt,
+        platform: session.platform,
+        format: session.format,
+        selectedAssetIds: session.selectedAssetIds,
+        context: {
+          campaignId: session.campaignId,
+          campaignItemId: session.campaignItemId,
+          ideaId: session.ideaId,
+          opportunityId: session.opportunityId,
+          suggestedDate: session.suggestedDate,
+          productOrServiceId: session.productOrServiceId,
+        },
+      });
+      proposalCreated = true;
+      dispatch({ type: "PLAN_SUCCEEDED", proposal });
+      dispatch({ type: "GENERATION_REQUESTED" });
+      const confirmed = await confirmQuickCreateGeneration(proposal.id);
+      pollingFailuresRef.current = 0;
+      dispatch({
+        type: "GENERATION_CONFIRMED",
+        projectId: confirmed.projectId,
+        generationJobId: confirmed.generationJobId,
+      });
+      createPostRunningRef.current = false;
+    } catch (error) {
+      createPostRunningRef.current = false;
+      track(
+        !proposalCreated
+          ? "QUICK_CREATE_PLAN_FAILED"
+          : "QUICK_CREATE_GENERATION_FAILED",
+        { phase: proposalCreated ? "QUEUE" : "PLAN" },
+      );
+      dispatch({
+        type: proposalCreated ? "GENERATION_FAILED" : "PLAN_FAILED",
+        message: getUserErrorMessage(error),
+      });
+      toastError(error, "quick-create-generation");
+    }
+  }, [machine.session, proposalEnabled, resultsEnabled, track]);
 
   useEffect(() => {
     const session = machine.session;
@@ -534,7 +545,7 @@ export function QuickCreateProvider({
           onAssetUploaded={assetUploaded}
           onUploadFailed={uploadFailed}
           proposalEnabled={proposalEnabled}
-          onRequestPlan={requestPlan}
+          onCreatePost={createPost}
           resultsEnabled={resultsEnabled}
           followUpEnabled={followUpEnabled}
           onConfirmGeneration={confirmGeneration}

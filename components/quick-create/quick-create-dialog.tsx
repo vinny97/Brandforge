@@ -4,6 +4,7 @@ import Image from "next/image";
 import {
   AlertTriangle,
   ArrowLeft,
+  Bookmark,
   CalendarClock,
   CheckCircle2,
   Coins,
@@ -11,6 +12,9 @@ import {
   Images,
   LayoutGrid,
   LoaderCircle,
+  Heart,
+  MessageCircle,
+  MoreHorizontal,
   RectangleHorizontal,
   Sparkles,
   RefreshCw,
@@ -86,6 +90,111 @@ const formats: Array<{
 const focusableSelector =
   'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+function InstagramPostMockup({
+  session,
+  state,
+}: {
+  session: QuickCreateSession;
+  state: "DRAFT" | "CREATING" | "READY";
+}) {
+  const selectedAsset = session.selectedAssetIds
+    .map((id) => session.assets.find((asset) => asset.id === id))
+    .find(Boolean);
+  const imageUrl = session.result?.imageUrl ?? selectedAsset?.url;
+  const headline =
+    session.result?.headline ??
+    session.proposal?.headlineDirection ??
+    "Your post will appear here";
+  const caption =
+    session.result?.caption ??
+    (session.prompt.trim()
+      ? session.prompt.trim()
+      : "Describe what you want to promote and BrandForge will create the post.");
+
+  return (
+    <div className="mx-auto w-full max-w-[410px] overflow-hidden rounded-[26px] border border-[#ddd7dc] bg-white shadow-[0_22px_65px_rgba(35,25,37,.15)]">
+      <div className="flex items-center justify-between px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-[#f6bd4b] via-[#e94d79] to-[#8157c8] p-[2px]">
+            <span className="grid size-full place-items-center rounded-full bg-white text-[10px] font-black text-[#6e426f]">
+              BF
+            </span>
+          </span>
+          <div>
+            <p className="text-xs font-bold text-[#242124]">yourbrand</p>
+            <p className="text-[10px] text-[#777078]">Sponsored</p>
+          </div>
+        </div>
+        <MoreHorizontal size={19} className="text-[#4b464b]" />
+      </div>
+      <div className="relative aspect-[4/5] overflow-hidden bg-gradient-to-br from-[#eadcf0] via-[#f6e8dd] to-[#d7c4df]">
+        {imageUrl && (
+          <Image
+            src={imageUrl}
+            alt={
+              state === "READY"
+                ? `${headline} Instagram post`
+                : "Selected post image"
+            }
+            fill
+            unoptimized
+            priority={state === "READY"}
+            sizes="410px"
+            className={`object-cover ${state === "CREATING" ? "scale-[1.03] opacity-45 blur-[2px]" : ""}`}
+          />
+        )}
+        {!imageUrl && state !== "CREATING" && (
+          <div className="absolute inset-0 flex flex-col justify-end p-7 text-[#352b38]">
+            <Sparkles size={22} className="text-[#81529a]" />
+            <p className="mt-4 text-3xl font-semibold leading-9 tracking-[-.05em]">
+              {headline}
+            </p>
+          </div>
+        )}
+        {state === "CREATING" && (
+          <div
+            className="absolute inset-0 grid place-items-center bg-[#2a242b]/22 p-8 text-center text-white backdrop-blur-[2px]"
+            role="status"
+            aria-live="polite"
+          >
+            <div>
+              <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-white/95 text-[#75479a] shadow-lg">
+                <LoaderCircle
+                  size={23}
+                  className="animate-spin motion-reduce:animate-none"
+                />
+              </span>
+              <p className="mt-4 text-base font-bold">Creating your post…</p>
+              <p className="mt-1 text-xs text-white/80">
+                This usually takes a moment.
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="px-4 pb-4 pt-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <Heart size={21} />
+            <MessageCircle size={20} />
+            <Send size={19} />
+          </div>
+          <Bookmark size={20} />
+        </div>
+        <p className="mt-3 text-xs font-bold text-[#292529]">yourbrand</p>
+        <p className="mt-1 line-clamp-3 text-xs leading-5 text-[#4e484e]">
+          {caption}
+        </p>
+        {state === "READY" && session.result?.hashtags.length ? (
+          <p className="mt-1 line-clamp-1 text-xs text-[#5a628d]">
+            {session.result.hashtags.join(" ")}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function QuickCreateDialog({
   session,
   dispatch,
@@ -96,7 +205,7 @@ export function QuickCreateDialog({
   onAssetUploaded,
   onUploadFailed,
   proposalEnabled,
-  onRequestPlan,
+  onCreatePost,
   resultsEnabled,
   followUpEnabled,
   onConfirmGeneration,
@@ -114,7 +223,7 @@ export function QuickCreateDialog({
   onAssetUploaded: (asset: QuickCreateMediaAsset) => void;
   onUploadFailed: (message: string) => void;
   proposalEnabled: boolean;
-  onRequestPlan: () => void;
+  onCreatePost: () => void;
   resultsEnabled: boolean;
   followUpEnabled: boolean;
   onConfirmGeneration: () => void;
@@ -185,7 +294,7 @@ export function QuickCreateDialog({
         aria-describedby="quick-create-description"
         onKeyDown={handleKeyDown}
         tabIndex={-1}
-        className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#fbf8f4] text-[#262126] shadow-[0_32px_100px_rgba(21,14,23,.30)] outline-none sm:h-auto sm:max-h-[calc(100dvh-2.5rem)] sm:max-w-[960px] sm:rounded-[30px]"
+        className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#fbf8f4] text-[#262126] shadow-[0_32px_100px_rgba(21,14,23,.30)] outline-none sm:h-auto sm:max-h-[calc(100dvh-2.5rem)] sm:max-w-[1240px] sm:rounded-[30px]"
       >
         {session.state === "CONFIRM_CLOSE" ? (
           <div className="flex min-h-[420px] flex-col items-center justify-center px-6 text-center">
@@ -218,157 +327,62 @@ export function QuickCreateDialog({
               </Button>
             </div>
           </div>
-        ) : session.state === "PLANNING" ? (
-          <div className="flex min-h-[520px] flex-col">
-            <header className="flex items-start justify-between px-6 pt-6 sm:px-9 sm:pt-8">
+        ) : session.state === "PLANNING" || session.state === "GENERATING" ? (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <header className="flex shrink-0 items-start justify-between gap-4 px-5 pb-4 pt-6 sm:px-8">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#8b5a9f]">
-                  Planning your post
+                  Master Creator
                 </p>
                 <h1
                   id="quick-create-title"
                   className="mt-2 text-3xl font-semibold tracking-[-.05em]"
                 >
-                  Shaping the strongest direction
+                  Creating your Instagram post
                 </h1>
                 <p
                   id="quick-create-description"
-                  className="mt-2 text-sm text-[#756d75]"
+                  className="mt-1 text-sm text-[#756d75]"
                 >
-                  BrandForge is reviewing your goal, brand, media and available
-                  formats.
+                  Your finished post will appear in the preview as soon as it is
+                  ready.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onRequestClose}
-                className="grid size-10 place-items-center rounded-full bg-[#eee9e3]"
+                className="grid size-10 shrink-0 place-items-center rounded-full bg-[#eee9e3]"
                 aria-label="Close Quick Create"
               >
                 <X size={18} />
               </button>
             </header>
-            <div
-              className="flex flex-1 items-center justify-center px-6 py-12"
-              role="status"
-              aria-live="polite"
-            >
-              <div className="w-full max-w-md">
-                <span className="mx-auto grid size-14 place-items-center rounded-[20px] bg-[#eee1f2] text-[#75479a]">
-                  <LoaderCircle
-                    size={24}
-                    className="animate-spin motion-reduce:animate-none"
-                  />
+            <div className="grid min-h-0 flex-1 overflow-y-auto px-5 pb-6 sm:px-8 lg:grid-cols-2 lg:items-center lg:gap-10">
+              <div className="py-6 lg:py-0">
+                <span className="grid size-12 place-items-center rounded-2xl bg-[#eadcf0] text-[#75479a]">
+                  <WandSparkles size={22} />
                 </span>
-                <div className="mt-8 grid gap-3">
-                  {[
-                    "Understanding your goal",
-                    "Checking your brand",
-                    "Choosing your strongest assets",
-                    "Planning the format",
-                    "Preparing your creative direction",
-                  ].map((stage, index) => (
-                    <div
-                      key={stage}
-                      className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-[#4f4850]"
-                    >
-                      <span
-                        className={`grid size-6 place-items-center rounded-full ${
-                          index === 0
-                            ? "bg-[#75479a] text-white"
-                            : "bg-[#eee9ed] text-[#8d858e]"
-                        }`}
-                      >
-                        {index === 0 ? (
-                          <LoaderCircle
-                            size={13}
-                            className="animate-spin motion-reduce:animate-none"
-                          />
-                        ) : (
-                          index + 1
-                        )}
-                      </span>
-                      {stage}
-                    </div>
-                  ))}
-                </div>
-                <p className="mt-5 text-center text-xs text-[#847c84]">
-                  No generation credits are being used yet.
+                <h2 className="mt-5 max-w-sm text-3xl font-semibold leading-9 tracking-[-.045em]">
+                  BrandForge is turning your idea into a finished post.
+                </h2>
+                <p className="mt-3 max-w-md text-sm leading-6 text-[#746d74]">
+                  Your finished image and caption will appear in the Instagram
+                  preview when they are ready.
                 </p>
+                {session.state === "GENERATING" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-6"
+                    onClick={onContinueInBackground}
+                  >
+                    Continue in background
+                  </Button>
+                )}
               </div>
-            </div>
-          </div>
-        ) : session.state === "GENERATING" ? (
-          <div className="flex min-h-[520px] flex-col">
-            <header className="flex items-start justify-between px-6 pt-6 sm:px-9 sm:pt-8">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#8b5a9f]">
-                  Creating your post
-                </p>
-                <h1
-                  id="quick-create-title"
-                  className="mt-2 text-3xl font-semibold tracking-[-.05em]"
-                >
-                  {session.generationStage ?? "Preparing your creative"}
-                </h1>
-                <p
-                  id="quick-create-description"
-                  className="mt-2 text-sm text-[#756d75]"
-                >
-                  Your approved plan is moving through BrandForge&apos;s normal
-                  production and quality checks.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onRequestClose}
-                className="grid size-10 place-items-center rounded-full bg-[#eee9e3]"
-                aria-label="Close Quick Create"
-              >
-                <X size={18} />
-              </button>
-            </header>
-            <div
-              className="flex flex-1 items-center justify-center px-6 py-12"
-              role="status"
-              aria-live="polite"
-            >
-              <div className="w-full max-w-lg text-center">
-                <div className="relative mx-auto grid size-24 place-items-center">
-                  <span className="absolute inset-0 rounded-[32px] bg-[#eadcf0] motion-safe:animate-pulse" />
-                  <span className="relative grid size-16 place-items-center rounded-[22px] bg-[#75479a] text-white">
-                    <WandSparkles size={27} />
-                  </span>
-                </div>
-                <div className="mx-auto mt-9 grid max-w-sm grid-cols-4 gap-2">
-                  {["Final copy", "Media", "Design", "Quality"].map(
-                    (stage, index) => (
-                      <div key={stage}>
-                        <div
-                          className={`h-1.5 rounded-full ${
-                            index === 0 ? "bg-[#75479a]" : "bg-[#dfd8de]"
-                          }`}
-                        />
-                        <p className="mt-2 text-[10px] font-semibold text-[#7c747c]">
-                          {stage}
-                        </p>
-                      </div>
-                    ),
-                  )}
-                </div>
-                <p className="mt-8 text-xs leading-5 text-[#817981]">
-                  You can keep this open or continue working while generation
-                  finishes.
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="mt-4"
-                  onClick={onContinueInBackground}
-                >
-                  Continue in background
-                </Button>
-              </div>
+              <aside className="border-t border-[#e6dfda] py-6 lg:border-l lg:border-t-0 lg:pl-10">
+                <InstagramPostMockup session={session} state="CREATING" />
+              </aside>
             </div>
           </div>
         ) : session.state === "PLAN_READY" && session.proposal ? (
@@ -571,26 +585,14 @@ export function QuickCreateDialog({
                 <X size={18} />
               </button>
             </header>
-            <div className="grid min-h-0 flex-1 overflow-y-auto px-5 pb-6 sm:px-8 lg:grid-cols-[minmax(320px,.9fr)_minmax(0,1fr)] lg:gap-8">
-              <div className="mx-auto w-full max-w-[420px]">
-                <div className="overflow-hidden rounded-[24px] bg-[#e8e2e6] p-3 shadow-[0_18px_45px_rgba(38,28,40,.13)]">
-                  <div className="relative aspect-[4/5] overflow-hidden rounded-[18px]">
-                    <Image
-                      src={session.result.imageUrl}
-                      alt={`${session.result.headline} creative`}
-                      fill
-                      unoptimized
-                      priority
-                      sizes="420px"
-                      className="object-cover"
-                    />
-                  </div>
-                </div>
+            <div className="grid min-h-0 flex-1 overflow-y-auto px-5 pb-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(360px,.9fr)] lg:gap-8">
+              <div className="mx-auto w-full max-w-[420px] lg:order-2">
+                <InstagramPostMockup session={session} state="READY" />
                 <p className="mt-3 text-center text-xs text-[#777078]">
                   Version {session.result.versionNumber} · Instagram portrait
                 </p>
               </div>
-              <div className="mt-6 lg:mt-0">
+              <div className="mt-6 lg:order-1 lg:mt-0">
                 <div className="rounded-[24px] bg-white p-5 sm:p-6">
                   <h2 className="text-xl font-semibold tracking-[-.03em]">
                     {session.result.headline}
@@ -609,7 +611,7 @@ export function QuickCreateDialog({
                         source: "QUICK_CREATE",
                         projectId: session.result.projectId,
                         creativeVersionId: session.result.creativeVersionId,
-                        returnPath: "/app/create",
+                        returnPath: "/app",
                       })}
                       className="inline-flex h-10 items-center gap-2 rounded-full border border-[#d9d2d8] px-4 text-sm font-semibold"
                     >
@@ -870,8 +872,8 @@ export function QuickCreateDialog({
               </button>
             </header>
 
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              <div className="px-4 sm:px-7">
+            <div className="grid min-h-0 flex-1 overflow-y-auto overscroll-contain lg:grid-cols-2">
+              <div className="px-4 sm:px-7 lg:pb-7">
                 <section className="overflow-hidden rounded-[22px] bg-white shadow-[0_12px_35px_rgba(59,45,60,.07)] ring-1 ring-[#e9e2e5]">
                   <label htmlFor="quick-create-prompt" className="sr-only">
                     Describe the post you want BrandForge to create
@@ -898,7 +900,7 @@ export function QuickCreateDialog({
                           session.prompt.trim().length >= 3 &&
                           ["AUTO", "IMAGE"].includes(session.format)
                         )
-                          onRequestPlan();
+                          onCreatePost();
                       }
                     }}
                     placeholder="Promote our new summer menu and encourage weekend bookings."
@@ -1046,12 +1048,30 @@ export function QuickCreateDialog({
                   </div>
                 </section>
               </div>
+              <aside className="border-t border-[#e6dfda] bg-[#f4efec] px-5 py-7 lg:border-l lg:border-t-0 lg:px-7">
+                <div className="lg:sticky lg:top-7">
+                  <div className="mb-4 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#8b5a9f]">
+                        Live preview
+                      </p>
+                      <p className="mt-1 text-sm font-semibold">
+                        Instagram · Portrait 4:5
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-white px-3 py-1 text-[10px] font-bold text-[#766e76] shadow-sm">
+                      Draft
+                    </span>
+                  </div>
+                  <InstagramPostMockup session={session} state="DRAFT" />
+                </div>
+              </aside>
             </div>
 
             <footer className="shrink-0 border-t border-[#e6dfda] bg-[#fbf8f4]/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:flex sm:items-center sm:justify-between sm:px-7 sm:py-4">
               <p className="mb-3 text-xs leading-5 text-[#777078] sm:mb-0">
                 {proposalEnabled
-                  ? "Review the plan before any generation credits are used."
+                  ? "Your post will be created as a draft for review."
                   : "Planning is not enabled for this workspace yet."}
               </p>
               <Button
@@ -1062,14 +1082,14 @@ export function QuickCreateDialog({
                   session.prompt.trim().length < 3 ||
                   !["AUTO", "IMAGE"].includes(session.format)
                 }
-                onClick={onRequestPlan}
+                onClick={onCreatePost}
                 aria-describedby="quick-create-planning-note"
                 className="w-full sm:w-auto"
               >
-                <Sparkles size={17} /> Plan my post
+                <Sparkles size={17} /> Create post
               </Button>
               <span id="quick-create-planning-note" className="sr-only">
-                Planning does not reserve generation credits.
+                Creates a reviewable draft using the selected format.
               </span>
             </footer>
           </>
