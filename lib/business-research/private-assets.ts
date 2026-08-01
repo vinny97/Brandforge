@@ -1,7 +1,12 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+import sharp from "sharp";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { SupabaseAssetStorage, type AssetStorage } from "@/lib/brandforge/storage";
+import {
+  SupabaseAssetStorage,
+  type AssetStorage,
+} from "@/lib/brandforge/storage";
 import { assertSafeWebsiteUrl } from "@/lib/websites/safe-analyzer";
 import type { BusinessResearchAssetCandidate } from "./contracts";
 
@@ -10,6 +15,8 @@ const maxAssetBytes = 5_000_000;
 
 export type PrivateResearchAsset = BusinessResearchAssetCandidate & {
   remoteUrl: string;
+  sourceFingerprint: string;
+  qualityWarning?: "LOW_RESOLUTION" | "EXTREME_ASPECT_RATIO";
 };
 
 type PrivateAssetDependencies = {
@@ -20,7 +27,9 @@ type PrivateAssetDependencies = {
 
 async function fetchPublicImage(
   rawUrl: string,
-  dependencies: Required<Pick<PrivateAssetDependencies, "fetcher" | "assertPublicUrl">>,
+  dependencies: Required<
+    Pick<PrivateAssetDependencies, "fetcher" | "assertPublicUrl">
+  >,
 ) {
   let url = (await dependencies.assertPublicUrl(rawUrl)).toString();
   for (let redirects = 0; redirects <= 3; redirects += 1) {
@@ -30,19 +39,43 @@ async function fetchPublicImage(
     });
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("location");
-      if (!location || redirects === 3) throw new Error("ASSET_REDIRECT_BLOCKED");
-      url = (await dependencies.assertPublicUrl(new URL(location, url).toString())).toString();
+      if (!location || redirects === 3)
+        throw new Error("ASSET_REDIRECT_BLOCKED");
+      url = (
+        await dependencies.assertPublicUrl(new URL(location, url).toString())
+      ).toString();
       continue;
     }
     if (!response.ok) throw new Error("ASSET_UNAVAILABLE");
-    const mimeType = response.headers.get("content-type")?.split(";", 1)[0]?.toLowerCase() ?? "";
+    const mimeType =
+      response.headers.get("content-type")?.split(";", 1)[0]?.toLowerCase() ??
+      "";
     if (!allowedMimeTypes.has(mimeType)) throw new Error("ASSET_UNSAFE_MIME");
     const declaredBytes = Number(response.headers.get("content-length") ?? 0);
     if (declaredBytes > maxAssetBytes) throw new Error("ASSET_TOO_LARGE");
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (!bytes.byteLength || bytes.byteLength > maxAssetBytes)
       throw new Error("ASSET_TOO_LARGE");
-    return { bytes, mimeType };
+    const metadata = await sharp(bytes, {
+      failOn: "error",
+      limitInputPixels: 50_000_000,
+    }).metadata();
+    if (!metadata.width || !metadata.height)
+      throw new Error("ASSET_INVALID_IMAGE");
+    const ratio = metadata.width / metadata.height;
+    return {
+      bytes,
+      mimeType,
+      width: metadata.width,
+      height: metadata.height,
+      sourceFingerprint: createHash("sha256").update(bytes).digest("hex"),
+      qualityWarning:
+        metadata.width < 640 || metadata.height < 640
+          ? ("LOW_RESOLUTION" as const)
+          : ratio > 4 || ratio < 0.25
+            ? ("EXTREME_ASPECT_RATIO" as const)
+            : undefined,
+    };
   }
   throw new Error("ASSET_REDIRECT_BLOCKED");
 }
@@ -60,11 +93,13 @@ export async function storeBusinessResearchAssets(
   dependencies: PrivateAssetDependencies = {},
 ) {
   const storage =
-    dependencies.storage ?? new SupabaseAssetStorage(createSupabaseAdminClient());
+    dependencies.storage ??
+    new SupabaseAssetStorage(createSupabaseAdminClient());
   const fetcher = dependencies.fetcher ?? fetch;
   const assertPublicUrl = dependencies.assertPublicUrl ?? assertSafeWebsiteUrl;
   const assets: PrivateResearchAsset[] = [];
   const warnings: string[] = [];
+  const fingerprints = new Set<string>();
 
   for (const candidate of input.candidates) {
     try {
@@ -72,6 +107,11 @@ export async function storeBusinessResearchAssets(
         fetcher,
         assertPublicUrl,
       });
+      if (fingerprints.has(downloaded.sourceFingerprint)) {
+        warnings.push("BUSINESS_IMAGE_DUPLICATE_SKIPPED");
+        continue;
+      }
+      fingerprints.add(downloaded.sourceFingerprint);
       const stored = await storage.upload({
         workspaceId: input.workspaceId,
         brandId: input.brandId,
@@ -85,6 +125,10 @@ export async function storeBusinessResearchAssets(
         url: stored.path,
         remoteUrl: candidate.url,
         mimeType: downloaded.mimeType,
+        width: downloaded.width,
+        height: downloaded.height,
+        sourceFingerprint: downloaded.sourceFingerprint,
+        qualityWarning: downloaded.qualityWarning,
       });
     } catch {
       warnings.push(

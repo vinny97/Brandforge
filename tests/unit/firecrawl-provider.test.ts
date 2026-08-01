@@ -31,20 +31,41 @@ describe("Firecrawl business research provider", () => {
         requests.push({ url: String(url), body });
         if (String(url).endsWith("/map"))
           return new Response(
-            JSON.stringify({ success: true, links: [{ url: "https://example.com/contact", title: "Contact" }] }),
+            JSON.stringify({
+              success: true,
+              links: [{ url: "https://example.com/contact", title: "Contact" }],
+            }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           );
         if (String(body.url).endsWith("/about"))
-          return response({ markdown: "About our coffee shop", metadata: { sourceURL: body.url, title: "About" }, links: [], images: [] });
+          return response({
+            markdown: "About our coffee shop",
+            metadata: { sourceURL: body.url, title: "About" },
+            links: [],
+            images: [],
+          });
         if (String(body.url).endsWith("/contact"))
-          return response({ markdown: "Contact us", metadata: { sourceURL: body.url, title: "Contact" }, links: [], images: [] });
+          return response({
+            markdown: "Contact us",
+            metadata: { sourceURL: body.url, title: "Contact" },
+            links: [],
+            images: [],
+          });
         return response({
-          markdown: "Speciality coffee and cakes for the local community.",
-          metadata: { sourceURL: "https://example.com/", title: "Example Coffee", description: "Coffee and cakes" },
+          markdown:
+            "# Our coffee\n![Fresh coffee bag](/assets/coffee.jpg)\nSpeciality coffee and cakes for the local community.",
+          metadata: {
+            sourceURL: "https://example.com/",
+            title: "Example Coffee",
+            description: "Coffee and cakes",
+          },
           links: ["/about", "/login", "https://instagram.com/examplecoffee"],
           images: ["/assets/logo.png", "/assets/coffee.jpg"],
           screenshot: "https://cdn.example.com/home.png",
-          branding: { images: { logo: "/assets/logo.png" }, colors: ["#123456"] },
+          branding: {
+            images: { logo: "/assets/logo.png" },
+            colors: ["#123456"],
+          },
         });
       },
     });
@@ -53,10 +74,24 @@ describe("Firecrawl business research provider", () => {
 
     expect(requests[0]?.url).toBe("https://api.firecrawl.dev/v2/scrape");
     expect(requests[0]?.body.formats).toContain("branding");
-    expect(result).toMatchObject({ provider: "FIRECRAWL", canonicalUrl: "https://example.com/" });
+    expect(result).toMatchObject({
+      provider: "FIRECRAWL",
+      canonicalUrl: "https://example.com/",
+    });
     expect(result.pages).toHaveLength(3);
     expect(result.screenshot?.candidateType).toBe("SCREENSHOT");
-    expect(result.logoCandidates[0]?.url).toBe("https://example.com/assets/logo.png");
+    expect(result.logoCandidates[0]?.url).toBe(
+      "https://example.com/assets/logo.png",
+    );
+    expect(
+      result.imageCandidates.find((asset) => asset.url.endsWith("coffee.jpg"))
+        ?.websiteContext,
+    ).toMatchObject({
+      altText: "Fresh coffee bag",
+      nearbyHeading: "Our coffee",
+      inferredAssetType: "packaging_photo",
+      approvalStatus: "proposed",
+    });
     expect(result.socialUrls).toEqual(["https://instagram.com/examplecoffee"]);
     expect(requests.some((item) => item.url.endsWith("/map"))).toBe(true);
   });
@@ -66,7 +101,8 @@ describe("Firecrawl business research provider", () => {
       assertPublicUrl: async (url) => new URL(url),
       fetcher: async (_url, init) => {
         const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-        if (String(body.url).endsWith("/about")) throw new Error("secondary page down");
+        if (String(body.url).endsWith("/about"))
+          throw new Error("secondary page down");
         return response({
           markdown: "Homepage content",
           metadata: { sourceURL: "https://example.com/" },
@@ -104,7 +140,9 @@ describe("Firecrawl business research provider", () => {
       assertPublicUrl: async (url) => new URL(url),
       fetcher: async () => response({}),
     });
-    await expect(provider.runFastScan({ ...request, pageBudget: 7 })).rejects.toMatchObject({
+    await expect(
+      provider.runFastScan({ ...request, pageBudget: 7 }),
+    ).rejects.toMatchObject({
       code: "FIRECRAWL_PAGE_BUDGET_REQUIRED",
     });
   });

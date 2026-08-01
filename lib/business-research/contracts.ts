@@ -32,11 +32,42 @@ export type BusinessResearchBinaryCandidate = {
   mimeType?: string;
 };
 
+export const websiteAssetTypes = [
+  "product_photo",
+  "service_photo",
+  "product_screenshot",
+  "founder_photo",
+  "team_photo",
+  "location_photo",
+  "packaging_photo",
+  "logo",
+  "icon",
+  "testimonial_avatar",
+  "decorative",
+  "unknown",
+] as const;
+
+export type WebsiteAssetType = (typeof websiteAssetTypes)[number];
+
+export type WebsiteAssetContext = {
+  pageUrl: string;
+  pageTitle?: string;
+  altText?: string;
+  nearbyHeading?: string;
+  nearbyText?: string;
+  inferredAssetType: WebsiteAssetType;
+  inferredSubjects: string[];
+  relatedProductOrService?: string;
+  ownershipBasis: "confirmed_domain";
+  approvalStatus: "proposed";
+};
+
 export type BusinessResearchAssetCandidate = BusinessResearchBinaryCandidate & {
   candidateType: "LOGO" | "IMAGE" | "FAVICON" | "SCREENSHOT";
   confidence: "HIGH" | "MEDIUM" | "LOW";
   width?: number;
   height?: number;
+  websiteContext?: WebsiteAssetContext;
 };
 
 export type BusinessResearchImageCandidate = BusinessResearchAssetCandidate & {
@@ -94,8 +125,16 @@ export type BusinessResearchResult = {
   colours: string[];
   fonts: string[];
   socialUrls: string[];
-  products: Array<{ name: string; description: string | null; sourceUrl: string }>;
-  services: Array<{ name: string; description: string | null; sourceUrl: string }>;
+  products: Array<{
+    name: string;
+    description: string | null;
+    sourceUrl: string;
+  }>;
+  services: Array<{
+    name: string;
+    description: string | null;
+    sourceUrl: string;
+  }>;
   providerUsage?: { credits?: number; cost?: number };
   warnings: string[];
   startedAt: string;
@@ -114,20 +153,34 @@ export type BusinessResearchProviderCapabilities = {
 
 export interface BusinessResearchProvider {
   readonly name: BusinessResearchProviderName;
-  runFastScan(request: BusinessResearchRequest): Promise<BusinessResearchResult>;
-  runDeepScan(request: BusinessResearchRequest): Promise<BusinessResearchResult>;
+  runFastScan(
+    request: BusinessResearchRequest,
+  ): Promise<BusinessResearchResult>;
+  runDeepScan(
+    request: BusinessResearchRequest,
+  ): Promise<BusinessResearchResult>;
   getCapabilities(): BusinessResearchProviderCapabilities;
 }
 
-export function assertBusinessResearchRequest(request: BusinessResearchRequest) {
+export function assertBusinessResearchRequest(
+  request: BusinessResearchRequest,
+) {
   const limits = businessResearchPageBudgets[request.scanType];
   if (!Number.isInteger(request.pageBudget) || request.pageBudget < 1)
-    throw new Error("Business research page budget must be a positive integer.");
+    throw new Error(
+      "Business research page budget must be a positive integer.",
+    );
   if (request.pageBudget > limits.maximum)
     throw new Error(
       `${request.scanType} page budget cannot exceed ${limits.maximum} pages.`,
     );
-  if (!request.scanVersion || !request.pageSelectionVersion || !request.idempotencyKey)
-    throw new Error("Business research requests must be versioned and idempotent.");
+  if (
+    !request.scanVersion ||
+    !request.pageSelectionVersion ||
+    !request.idempotencyKey
+  )
+    throw new Error(
+      "Business research requests must be versioned and idempotent.",
+    );
   return request;
 }

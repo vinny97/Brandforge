@@ -14,6 +14,11 @@ import {
   type BusinessResearchRequest,
   type BusinessResearchResult,
 } from "../contracts";
+import {
+  buildWebsiteAssetContext,
+  deduplicateWebsiteImageCandidates,
+  extractMarkdownImageContexts,
+} from "../website-asset-discovery";
 
 type FirecrawlResponse = {
   success?: boolean;
@@ -107,7 +112,10 @@ export function rankBusinessResearchLinks(
       const url = absoluteUrl(candidate.url, homepageUrl);
       if (!url || !sameBusinessDomain(url, homepageUrl)) return [];
       const parsed = new URL(url);
-      if (!/^https?:$/.test(parsed.protocol) || negativePath.test(`${parsed.pathname} ${candidate.label ?? ""}`))
+      if (
+        !/^https?:$/.test(parsed.protocol) ||
+        negativePath.test(`${parsed.pathname} ${candidate.label ?? ""}`)
+      )
         return [];
       for (const key of [...parsed.searchParams.keys()]) {
         if (/^(?:utm_|gclid|fbclid|session|token)/i.test(key))
@@ -120,14 +128,15 @@ export function rankBusinessResearchLinks(
       const score = positivePath.test(value) ? 0 : 100;
       return [{ url: normalized, label: candidate.label ?? null, score }];
     })
-    .sort((left, right) => left.score - right.score || left.url.localeCompare(right.url))
+    .sort(
+      (left, right) =>
+        left.score - right.score || left.url.localeCompare(right.url),
+    )
     .slice(0, Math.max(0, limit))
     .map(({ url, label }) => ({ url, label }));
 }
 
-export class FirecrawlBusinessResearchProvider
-  implements BusinessResearchProvider
-{
+export class FirecrawlBusinessResearchProvider implements BusinessResearchProvider {
   readonly name = "FIRECRAWL" as const;
   private readonly fetcher: typeof fetch;
   private readonly assertPublicUrl: (url: string) => Promise<URL>;
@@ -165,7 +174,11 @@ export class FirecrawlBusinessResearchProvider
       );
     assertBusinessResearchRequest(request);
     if (request.scanType !== "FAST_SCAN")
-      throw new BusinessResearchError("BUSINESS_SCAN_STATE_UNKNOWN", "Invalid FAST_SCAN request.", false);
+      throw new BusinessResearchError(
+        "BUSINESS_SCAN_STATE_UNKNOWN",
+        "Invalid FAST_SCAN request.",
+        false,
+      );
     return this.scan(request, true);
   }
 
@@ -174,7 +187,11 @@ export class FirecrawlBusinessResearchProvider
   ): Promise<BusinessResearchResult> {
     assertBusinessResearchRequest(request);
     if (request.scanType !== "DEEP_SCAN")
-      throw new BusinessResearchError("BUSINESS_SCAN_STATE_UNKNOWN", "Invalid DEEP_SCAN request.", false);
+      throw new BusinessResearchError(
+        "BUSINESS_SCAN_STATE_UNKNOWN",
+        "Invalid DEEP_SCAN request.",
+        false,
+      );
     return this.scan(request, false);
   }
 
@@ -230,14 +247,19 @@ export class FirecrawlBusinessResearchProvider
     if (settled.some((result) => result.status === "rejected"))
       warnings.push("SECONDARY_PAGE_FAILED");
 
-    const allImages = pages.flatMap((page) => page.images);
+    const allImages = deduplicateWebsiteImageCandidates(
+      pages.flatMap((page) => page.images),
+    );
     const branding = home.branding;
     const logoCandidates = [
       ...(branding?.logoCandidates ?? []),
-      ...allImages.filter((image) => /logo|brandmark|wordmark/i.test(image.url)),
+      ...allImages.filter((image) =>
+        /logo|brandmark|wordmark/i.test(image.url),
+      ),
     ]
-      .filter((candidate, index, values) =>
-        values.findIndex((item) => item.url === candidate.url) === index,
+      .filter(
+        (candidate, index, values) =>
+          values.findIndex((item) => item.url === candidate.url) === index,
       )
       .slice(0, 4)
       .map((candidate) => ({ ...candidate, candidateType: "LOGO" as const }));
@@ -258,7 +280,7 @@ export class FirecrawlBusinessResearchProvider
       imageCandidates: allImages
         .filter(({ url }) => !/favicon|icon|sprite|pixel|tracking/i.test(url))
         .filter(({ url }) => !logoCandidates.some((logo) => logo.url === url))
-        .slice(0, 10),
+        .slice(0, 30),
       faviconUrl: branding?.faviconUrl ?? null,
       colours: branding?.colours ?? [],
       fonts: branding?.fonts ?? [],
@@ -296,7 +318,14 @@ export class FirecrawlBusinessResearchProvider
         "images",
         "branding",
         ...(screenshot
-          ? [{ type: "screenshot", fullPage: false, quality: 60, viewport: { width: 1440, height: 900 } }]
+          ? [
+              {
+                type: "screenshot",
+                fullPage: false,
+                quality: 60,
+                viewport: { width: 1440, height: 900 },
+              },
+            ]
           : []),
       ],
       onlyMainContent: true,
@@ -314,9 +343,14 @@ export class FirecrawlBusinessResearchProvider
     const data = response.data;
     const metadata = this.record(data.metadata);
     const finalUrl =
-      absoluteUrl(metadata.sourceURL ?? metadata.sourceUrl ?? metadata.url, url) ?? url;
-    const markdown = typeof data.markdown === "string" ? data.markdown.slice(0, 30_000) : "";
+      absoluteUrl(
+        metadata.sourceURL ?? metadata.sourceUrl ?? metadata.url,
+        url,
+      ) ?? url;
+    const markdown =
+      typeof data.markdown === "string" ? data.markdown.slice(0, 30_000) : "";
     const pageLinks = links(data.links, finalUrl);
+    const markdownContexts = extractMarkdownImageContexts(markdown, finalUrl);
     const images = strings(data.images)
       .map((image) => absoluteUrl(image, finalUrl))
       .filter((image): image is string => Boolean(image))
@@ -328,6 +362,18 @@ export class FirecrawlBusinessResearchProvider
             sourceUrl: finalUrl,
             candidateType: "IMAGE" as const,
             confidence: "MEDIUM" as const,
+            websiteContext: buildWebsiteAssetContext({
+              imageUrl: image,
+              pageUrl: finalUrl,
+              pageTitle:
+                typeof metadata.title === "string" ? metadata.title : undefined,
+              pageDescription:
+                typeof metadata.description === "string"
+                  ? metadata.description
+                  : undefined,
+              pageType: pageType(finalUrl),
+              markdownContext: markdownContexts.get(image),
+            }),
           }) satisfies BusinessResearchImageCandidate,
       );
     const branding = this.branding(data.branding, finalUrl);
@@ -336,7 +382,10 @@ export class FirecrawlBusinessResearchProvider
       requestedUrl: url,
       finalUrl,
       canonicalUrl: finalUrl,
-      title: typeof metadata.title === "string" ? metadata.title.slice(0, 300) : undefined,
+      title:
+        typeof metadata.title === "string"
+          ? metadata.title.slice(0, 300)
+          : undefined,
       description:
         typeof metadata.description === "string"
           ? metadata.description.slice(0, 1_000)
@@ -346,7 +395,9 @@ export class FirecrawlBusinessResearchProvider
       headings: [],
       links: pageLinks,
       images,
-      screenshot: screenshotUrl ? { url: screenshotUrl, sourceUrl: finalUrl } : undefined,
+      screenshot: screenshotUrl
+        ? { url: screenshotUrl, sourceUrl: finalUrl }
+        : undefined,
       branding,
       warnings: [
         ...(markdown ? [] : ["BUSINESS_CONTENT_INSUFFICIENT"]),
@@ -383,18 +434,44 @@ export class FirecrawlBusinessResearchProvider
       });
     } catch (error) {
       if (error instanceof DOMException && error.name === "TimeoutError")
-        throw new BusinessResearchError("FIRECRAWL_TIMEOUT", "The website scan timed out.", true);
-      throw new BusinessResearchError("FIRECRAWL_UNAVAILABLE", "The research service is unavailable.", true);
+        throw new BusinessResearchError(
+          "FIRECRAWL_TIMEOUT",
+          "The website scan timed out.",
+          true,
+        );
+      throw new BusinessResearchError(
+        "FIRECRAWL_UNAVAILABLE",
+        "The research service is unavailable.",
+        true,
+      );
     }
     if (response.status === 401 || response.status === 403)
-      throw new BusinessResearchError("FIRECRAWL_AUTH_FAILED", "Research credentials were rejected.", false);
+      throw new BusinessResearchError(
+        "FIRECRAWL_AUTH_FAILED",
+        "Research credentials were rejected.",
+        false,
+      );
     if (response.status === 402)
-      throw new BusinessResearchError("FIRECRAWL_QUOTA_EXCEEDED", "Research quota is unavailable.", true);
+      throw new BusinessResearchError(
+        "FIRECRAWL_QUOTA_EXCEEDED",
+        "Research quota is unavailable.",
+        true,
+      );
     if (response.status === 429)
-      throw new BusinessResearchError("FIRECRAWL_RATE_LIMITED", "Research is temporarily rate limited.", true);
+      throw new BusinessResearchError(
+        "FIRECRAWL_RATE_LIMITED",
+        "Research is temporarily rate limited.",
+        true,
+      );
     if (response.status >= 500)
-      throw new BusinessResearchError("FIRECRAWL_UNAVAILABLE", "The research service is unavailable.", true);
-    const payload = (await response.json().catch(() => null)) as FirecrawlResponse | null;
+      throw new BusinessResearchError(
+        "FIRECRAWL_UNAVAILABLE",
+        "The research service is unavailable.",
+        true,
+      );
+    const payload = (await response
+      .json()
+      .catch(() => null)) as FirecrawlResponse | null;
     if (!response.ok || !payload?.success)
       throw new BusinessResearchError(
         "FIRECRAWL_INVALID_RESPONSE",
@@ -422,7 +499,10 @@ export class FirecrawlBusinessResearchProvider
     }
   }
 
-  private branding(value: unknown, sourceUrl: string): BusinessResearchBrandingCandidate | undefined {
+  private branding(
+    value: unknown,
+    sourceUrl: string,
+  ): BusinessResearchBrandingCandidate | undefined {
     const record = this.record(value);
     if (!Object.keys(record).length) return undefined;
     const images = this.record(record.images);
