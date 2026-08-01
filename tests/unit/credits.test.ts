@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { CREDIT_COSTS, creativeModeCreditAction } from "../../lib/billing/credit-costs";
+import {
+  CREDIT_COSTS,
+  creativeModeCreditAction,
+} from "../../lib/billing/credit-costs";
 import { CREDIT_PACKS, isCreditPackKey } from "../../lib/billing/credit-packs";
 import {
   PLAN_CONFIG,
@@ -54,5 +57,22 @@ describe("pricing and credit migration", () => {
     expect(migration).toContain("reserve_workspace_credits");
     expect(migration).toContain("for update");
     expect(migration).toContain("idempotency_key text not null unique");
+  });
+});
+
+describe("failed generation credit safety", () => {
+  const migration = readFileSync(
+    new URL(
+      "../../supabase/migrations/202608010004_failed_generation_credit_safety.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+
+  it("refunds terminal failures atomically and idempotently", () => {
+    expect(migration).toContain("status not in ('RESERVED', 'FINALIZED')");
+    expect(migration).toContain("perform public.reverse_credit_reservation");
+    expect(migration).toContain("if attempts >= maximum then");
+    expect(migration).toContain("on conflict (idempotency_key) do nothing");
   });
 });

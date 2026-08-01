@@ -273,12 +273,19 @@ async function processJob(job: ClaimedJob) {
     } else {
       throw new Error(`Unsupported queued job type: ${job.job_type}`);
     }
-    const { error } = await database.rpc("complete_generation_job", {
-      job_id: job.id,
-      worker: environment.JOB_WORKER_ID,
-      output: result,
-    });
+    const { data: completionRecorded, error } = await database.rpc(
+      "complete_generation_job",
+      {
+        job_id: job.id,
+        worker: environment.JOB_WORKER_ID,
+        output: result,
+      },
+    );
     if (error) throw error;
+    if (!completionRecorded)
+      throw new Error(
+        "Generation completed without a confirmed successful job transition.",
+      );
     if (job.job_type === "CREATIVE_PLANNING")
       await finalizeCredits(job.idempotency_key);
   } catch (error) {

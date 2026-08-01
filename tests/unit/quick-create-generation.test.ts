@@ -61,6 +61,13 @@ describe("Quick Create Q4 generation and results", () => {
     expect(worker).toContain('title: "Your post needs attention"');
   });
 
+  it("finalizes credits only after the job transition is confirmed", () => {
+    expect(worker).toContain("completionRecorded");
+    expect(worker.indexOf("if (!completionRecorded)")).toBeLessThan(
+      worker.indexOf("await finalizeCredits(job.idempotency_key)"),
+    );
+  });
+
   it("reuses one scheduling service for project pages and Quick Create", () => {
     expect(postActions).toContain("scheduleProjectPostForUser");
     expect(quickActions).toContain("scheduleProjectPostForUser");
