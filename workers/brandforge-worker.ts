@@ -69,6 +69,51 @@ let active = 0;
 const delay = (milliseconds: number) =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
 
+function serializeWorkerError(error: unknown) {
+  if (error instanceof Error)
+    return {
+      code: error.name || "ERROR",
+      message: error.message || "Unknown generation failure",
+      error,
+    };
+
+  if (error && typeof error === "object") {
+    const value = error as Record<string, unknown>;
+    const code =
+      typeof value.code === "string"
+        ? value.code
+        : typeof value.name === "string"
+          ? value.name
+          : "UNKNOWN";
+    const details = [value.message, value.details, value.hint]
+      .filter(
+        (part): part is string => typeof part === "string" && part.length > 0,
+      )
+      .join(" | ");
+    let serialized = details;
+    if (!serialized)
+      try {
+        serialized = JSON.stringify(value);
+      } catch {
+        serialized = String(value);
+      }
+    return {
+      code,
+      message: serialized || "Unknown generation failure",
+      error: value,
+    };
+  }
+
+  return {
+    code: "UNKNOWN",
+    message:
+      typeof error === "string" && error
+        ? error
+        : "Unknown generation failure",
+    error,
+  };
+}
+
 async function recordWorkerHeartbeat(status = "ACTIVE") {
   const { error } = await database.from("worker_heartbeats").upsert({
     worker_id: environment.JOB_WORKER_ID,
@@ -199,18 +244,22 @@ async function processJob(job: ClaimedJob) {
       });
       return;
     }
-    const message =
-      error instanceof Error ? error.message : "Unknown generation failure";
-    console.error("BrandForge job failed", { jobId: job.id, message });
+    const failure = serializeWorkerError(error);
+    console.error("BrandForge job failed", {
+      jobId: job.id,
+      code: failure.code,
+      message: failure.message,
+      error: failure.error,
+    });
     await database.rpc("fail_generation_job", {
       job_id: job.id,
       worker: environment.JOB_WORKER_ID,
-      code: error instanceof Error ? error.name : "UNKNOWN",
+      code: failure.code,
       user_message:
         job.job_type === "WEBSITE_ANALYSIS"
           ? "BrandForge could not complete this website scan. It will retry automatically when safe."
           : "BrandForge could not complete this creative. It will retry automatically when safe.",
-      internal_message: message.slice(0, 3_000),
+      internal_message: failure.message.slice(0, 3_000),
     });
     const { data: failedJob } = await database
       .from("generation_jobs")
