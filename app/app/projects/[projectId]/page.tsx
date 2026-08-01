@@ -20,6 +20,7 @@ import { GenerationRefresh } from "@/components/brandforge/generation-refresh";
 import { relationOne } from "@/lib/supabase/relations";
 import { ProjectInspector } from "@/components/projects/project-inspector";
 import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
+import { SlideshowSourceControls } from "@/components/projects/slideshow-source-controls";
 
 function templateIdFromRenderRecipe(metadata: unknown) {
   if (!metadata || typeof metadata !== "object") return null;
@@ -67,6 +68,17 @@ export default async function ProjectPage({
     })),
   );
   const current = signedVersions[0];
+  const { data: slideshowSlides, error: slideshowSlidesError } =
+    project.creative_type === "TIKTOK_SLIDESHOW" && current
+      ? await admin
+          .from("carousel_slides")
+          .select(
+            "id,slide_number,role,selected_source_type,source_preference_override",
+          )
+          .eq("creative_version_id", current.id)
+          .order("slide_number", { ascending: true })
+      : { data: [], error: null };
+  if (slideshowSlidesError) throw slideshowSlidesError;
   const [
     { data: post },
     { data: settings },
@@ -274,6 +286,20 @@ export default async function ProjectPage({
           supportingVisualNotice={pageState.supportingVisual === "queued"}
         />
       </div>
+      {slideshowSlides?.length ? (
+        <SlideshowSourceControls
+          projectId={project.id}
+          creativeVersionId={current.id}
+          slides={slideshowSlides.map((slide) => ({
+            id: slide.id,
+            slideNumber: slide.slide_number,
+            role: slide.role,
+            selectedSourceType: slide.selected_source_type,
+            sourcePreferenceOverride:
+              slide.source_preference_override ?? "automatic",
+          }))}
+        />
+      ) : null}
       <section className="mt-10">
         <Card className="grid items-center gap-8 overflow-hidden p-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:p-8">
           <div>

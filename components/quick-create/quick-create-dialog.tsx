@@ -90,6 +90,45 @@ const formats: Array<{
   },
 ];
 
+const visualPreferenceOptions = [
+  {
+    value: "workspace_default" as const,
+    label: "Follow workspace preference",
+    detail: "Use the default saved in Settings.",
+  },
+  {
+    value: "real_assets" as const,
+    label: "Real business images only",
+    detail: "Prioritise approved brand, product and website images.",
+  },
+  {
+    value: "balanced" as const,
+    label: "Balanced mix",
+    detail: "Blend genuine assets with relevant supporting visuals.",
+  },
+  {
+    value: "general_images" as const,
+    label: "General supporting images",
+    detail: "Use broader licensed imagery where it supports the story.",
+  },
+];
+
+function sourceLabel(sourceType: string) {
+  const labels: Record<string, string> = {
+    brand_asset: "Brand image",
+    customer_upload: "Uploaded image",
+    approved_website_asset: "Website image",
+    website_capture: "Website capture",
+    product_screenshot: "Product screenshot",
+    asset_variation: "Brand variation",
+    licensed_stock: "Licensed stock",
+    ai_supporting_visual: "AI supporting image",
+    structured_visual: "Branded graphic",
+    typography: "Typography",
+  };
+  return labels[sourceType] ?? "Branded graphic";
+}
+
 const focusableSelector =
   'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -689,6 +728,39 @@ export function QuickCreateDialog({
                       ? `${session.result.carouselSlideUrls?.length ?? 5}-slide carousel`
                       : "Instagram portrait"}
                 </p>
+                {session.result.carouselSlides?.length ? (
+                  <div className="mt-4 rounded-2xl bg-white p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h2 className="text-sm font-semibold">Slide sources</h2>
+                        <p className="mt-0.5 text-xs text-[#777078]">
+                          See what BrandForge used on every slide.
+                        </p>
+                      </div>
+                      <a
+                        href={`${createCreativeEditorLaunchHref({
+                          source: "QUICK_CREATE",
+                          projectId: session.result.projectId,
+                          creativeVersionId: session.result.creativeVersionId,
+                          returnPath: "/app",
+                        })}#slide-sources`}
+                        className="text-xs font-semibold text-[#75479a]"
+                      >
+                        Replace a source
+                      </a>
+                    </div>
+                    <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+                      {session.result.carouselSlides.map((slide) => (
+                        <span
+                          key={slide.id}
+                          className="shrink-0 rounded-full bg-[#f3edf5] px-3 py-1.5 text-[11px] font-semibold text-[#654674]"
+                        >
+                          {slide.slideNumber} · {sourceLabel(slide.sourceType)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
               </div>
               <div className="mt-6 lg:order-1 lg:mt-0">
                 <div className="rounded-[24px] bg-white p-5 sm:p-6">
@@ -1157,6 +1229,61 @@ export function QuickCreateDialog({
                     })}
                   </div>
                 </section>
+                {(session.format === "CAROUSEL" ||
+                  session.format === "AUTO") && (
+                  <section
+                    className="pb-6"
+                    aria-labelledby="image-source-heading"
+                  >
+                    <div>
+                      <h2
+                        id="image-source-heading"
+                        className="text-sm font-semibold"
+                      >
+                        Image source
+                      </h2>
+                      <p className="mt-0.5 text-xs leading-5 text-[#817981]">
+                        Choose how BrandForge should source slideshow visuals.
+                        Genuine evidence is always required for factual product
+                        or result claims.
+                      </p>
+                    </div>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {visualPreferenceOptions.map((option) => {
+                        const selected =
+                          session.visualPreferenceOverride === option.value;
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() =>
+                              dispatch({
+                                type: "SET_VISUAL_PREFERENCE_OVERRIDE",
+                                preference: option.value,
+                              })
+                            }
+                            className={`rounded-2xl p-3 text-left ring-1 transition ${
+                              selected
+                                ? "bg-[#f0e5f4] ring-[#8b5a9f]"
+                                : "bg-white ring-[#e6dfe3] hover:bg-[#faf7fa]"
+                            }`}
+                          >
+                            <span className="block text-xs font-semibold">
+                              {option.label}
+                              {option.value === "balanced"
+                                ? " · Recommended"
+                                : ""}
+                            </span>
+                            <span className="mt-1 block text-[11px] leading-4 text-[#777078]">
+                              {option.detail}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
               </div>
               <aside className="border-t border-[#e6dfda] bg-[#f4efec] px-5 py-7 lg:border-l lg:border-t-0 lg:px-7">
                 <div className="lg:sticky lg:top-7">

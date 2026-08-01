@@ -6,6 +6,7 @@ import type {
   QuickCreateProposal,
   QuickCreateResult,
   QuickCreateSession,
+  QuickCreateVisualPreferenceOverride,
 } from "./quick-create-types";
 
 export type QuickCreateMachine = {
@@ -17,6 +18,10 @@ export type QuickCreateAction =
   | { type: "OPEN"; context: QuickCreateLaunchContext; sessionId: string }
   | { type: "SET_PROMPT"; prompt: string }
   | { type: "SET_FORMAT"; format: QuickCreateFormat }
+  | {
+      type: "SET_VISUAL_PREFERENCE_OVERRIDE";
+      preference: QuickCreateVisualPreferenceOverride;
+    }
   | { type: "TOGGLE_MEDIA_TRAY"; open?: boolean }
   | { type: "MEDIA_LOADING" }
   | {
@@ -74,6 +79,7 @@ export function quickCreateReducer(
         prompt: action.context.initialPrompt?.slice(0, 500) ?? "",
         platform: action.context.platform ?? "INSTAGRAM",
         format: "AUTO",
+        visualPreferenceOverride: "workspace_default",
         campaignId: action.context.campaignId,
         campaignItemId: action.context.campaignItemId,
         ideaId: action.context.ideaId,
@@ -109,6 +115,15 @@ export function quickCreateReducer(
       return {
         ...machine,
         session: { ...session, format: action.format, dirty: true },
+      };
+    case "SET_VISUAL_PREFERENCE_OVERRIDE":
+      return {
+        ...machine,
+        session: {
+          ...session,
+          visualPreferenceOverride: action.preference,
+          dirty: true,
+        },
       };
     case "TOGGLE_MEDIA_TRAY":
       return {

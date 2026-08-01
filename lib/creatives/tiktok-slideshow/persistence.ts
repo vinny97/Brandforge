@@ -22,6 +22,7 @@ export async function persistTikTokSlideshowStrategy(input: {
     .from("creative_versions")
     .update({
       multi_slide_config: {
+        strategy,
         platformOutputFormat: "tiktok_slideshow",
         narrativeType: strategy.narrativeType,
         visualMode: strategy.visualMode,

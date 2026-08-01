@@ -67,6 +67,8 @@ export async function confirmQuickCreateProposal(input: {
       status: "DRAFT",
       campaign_id: context.campaignId ?? null,
       opportunity_id: context.opportunityId ?? null,
+      slideshow_visual_override:
+        proposal.visual_preference_override ?? "workspace_default",
       created_by_user_id: input.userId,
     })
     .select("id")
@@ -243,11 +245,21 @@ export async function getQuickCreateGenerationStatus(input: {
   });
   let mediaType: "IMAGE" | "CAROUSEL" | "VIDEO" = "IMAGE";
   let carouselSlideUrls: string[] | undefined;
+  let carouselSlides:
+    | Array<{
+        id: string;
+        slideNumber: number;
+        sourceType: string;
+        sourceAssetId?: string;
+      }>
+    | undefined;
   let videoUrl: string | undefined;
   if (proposal.requested_format === "CAROUSEL") {
     const { data: slides, error: slidesError } = await database
       .from("carousel_slides")
-      .select("slide_number,rendered_asset_id")
+      .select(
+        "id,slide_number,rendered_asset_id,source_asset_id,selected_source_type,slide_type",
+      )
       .eq("creative_version_id", version.id)
       .order("slide_number", { ascending: true });
     if (slidesError) throw slidesError;
@@ -275,6 +287,14 @@ export async function getQuickCreateGenerationStatus(input: {
         });
       }),
     );
+    carouselSlides = (slides ?? []).map((slide) => ({
+      id: slide.id,
+      slideNumber: slide.slide_number,
+      sourceType:
+        slide.selected_source_type ??
+        (slide.source_asset_id ? "brand_asset" : "structured_visual"),
+      sourceAssetId: slide.source_asset_id ?? undefined,
+    }));
     mediaType = "CAROUSEL";
   } else if (proposal.requested_format === "REEL") {
     let { data: videoJob, error: videoJobError } = await database
@@ -352,6 +372,7 @@ export async function getQuickCreateGenerationStatus(input: {
       imageUrl,
       mediaType,
       carouselSlideUrls,
+      carouselSlides,
       videoUrl,
       headline: version.headline,
       supportingCopy: version.supporting_copy,

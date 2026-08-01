@@ -33,6 +33,16 @@ export const quickCreateFormats = [
 
 export type QuickCreateFormat = (typeof quickCreateFormats)[number];
 
+export const quickCreateVisualPreferenceOverrides = [
+  "workspace_default",
+  "real_assets",
+  "balanced",
+  "general_images",
+] as const;
+
+export type QuickCreateVisualPreferenceOverride =
+  (typeof quickCreateVisualPreferenceOverrides)[number];
+
 export type QuickCreateLaunchContext = {
   workspaceId: string;
   source: QuickCreateSource;
@@ -98,6 +108,12 @@ export type QuickCreateResult = {
   imageUrl: string;
   mediaType?: "IMAGE" | "CAROUSEL" | "VIDEO";
   carouselSlideUrls?: string[];
+  carouselSlides?: Array<{
+    id: string;
+    slideNumber: number;
+    sourceType: string;
+    sourceAssetId?: string;
+  }>;
   videoUrl?: string;
   headline: string;
   supportingCopy: string | null;
@@ -119,6 +135,7 @@ export type QuickCreateSession = {
   prompt: string;
   platform: string;
   format: QuickCreateFormat;
+  visualPreferenceOverride: QuickCreateVisualPreferenceOverride;
   campaignId?: string;
   campaignItemId?: string;
   ideaId?: string;

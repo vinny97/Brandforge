@@ -12,6 +12,7 @@ import {
   isQuickCreateModalEnabled,
   isQuickCreateProposalEnabled,
   isQuickCreateResultsEnabled,
+  isSlideshowPerPostVisualOverrideEnabled,
 } from "@/lib/config/features";
 import { scheduleProjectPostForUser } from "@/lib/content/manual-post-service";
 import {
@@ -65,6 +66,9 @@ const planRequestSchema = z.object({
   prompt: z.string().trim().min(3).max(500),
   platform: z.string().trim().min(2).max(40),
   format: z.enum(["AUTO", "IMAGE", "CAROUSEL", "REEL", "UPLOAD_VIDEO"]),
+  visualPreferenceOverride: z
+    .enum(["workspace_default", "real_assets", "balanced", "general_images"])
+    .default("workspace_default"),
   selectedAssetIds: z.array(z.string().uuid()).max(20),
   context: z.object({
     campaignId: z.string().uuid().optional(),
@@ -158,7 +162,36 @@ export async function planQuickCreate(
     unavailableMessage: "Quick Create planning is not enabled.",
     workspaceId: input.workspaceId,
   });
-  return createQuickCreateProposal({ ...input, userId: user.id });
+  const requestedOverride = isSlideshowPerPostVisualOverrideEnabled()
+    ? input.visualPreferenceOverride
+    : "workspace_default";
+  const proposal = await createQuickCreateProposal({
+    ...input,
+    userId: user.id,
+  });
+  const database = createSupabaseAdminClient();
+  const { error } = await database
+    .from("quick_create_proposals")
+    .update({ visual_preference_override: requestedOverride })
+    .eq("id", proposal.id)
+    .eq("workspace_id", input.workspaceId)
+    .eq("created_by_user_id", user.id);
+  if (error) throw error;
+  if (requestedOverride !== "workspace_default") {
+    const event = await database.from("usage_events").insert({
+      workspace_id: input.workspaceId,
+      user_id: user.id,
+      event_type: "slideshow.visual_preference_overridden",
+      quantity: 1,
+      metadata: {
+        proposal_id: proposal.id,
+        requested_preference: requestedOverride,
+        format: input.format,
+      },
+    });
+    if (event.error) throw event.error;
+  }
+  return proposal;
 }
 
 const generationStatusSchema = z.object({

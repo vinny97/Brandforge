@@ -267,10 +267,16 @@ export function QuickCreateProvider({
       session.selectedAssetIds.every((id) =>
         session.recommendedAssetIds.includes(id),
       );
-    if (session.format !== "AUTO" || !selectedRecommendation)
+    if (
+      session.format !== "AUTO" ||
+      !selectedRecommendation ||
+      session.visualPreferenceOverride !== "workspace_default"
+    )
       track("QUICK_CREATE_RECOMMENDATION_OVERRIDDEN", {
         format_overridden: session.format !== "AUTO",
         media_overridden: !selectedRecommendation,
+        visual_preference_overridden:
+          session.visualPreferenceOverride !== "workspace_default",
       });
     let proposalCreated = false;
     try {
@@ -280,6 +286,7 @@ export function QuickCreateProvider({
         prompt: session.prompt,
         platform: session.platform,
         format: session.format,
+        visualPreferenceOverride: session.visualPreferenceOverride,
         selectedAssetIds: session.selectedAssetIds,
         context: {
           campaignId: session.campaignId,

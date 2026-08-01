@@ -68,6 +68,14 @@ export async function produceTikTokSlideshowSlideSources(input: {
   onlySlideIndex?: number;
   minimumScore?: number;
   visualPreferenceOverride?: SlideshowVisualPreferenceOverride;
+  slideSourcePreference?:
+    | "automatic"
+    | "real_asset"
+    | "website"
+    | "screenshot"
+    | "stock"
+    | "structured"
+    | "ai";
 }) {
   const admin = createSupabaseAdminClient();
   const [settingsResult, brandResult, assetsResult, versionResult] =
@@ -169,7 +177,7 @@ export async function produceTikTokSlideshowSlideSources(input: {
     });
     return resolution ? [resolution] : [];
   });
-  const candidatesBySlide =
+  let candidatesBySlide =
     input.candidatesBySlide ??
     (await loadTikTokSlideSourceCandidates({
       workspaceId: input.workspaceId,
@@ -178,6 +186,36 @@ export async function produceTikTokSlideshowSlideSources(input: {
       sourcePlan,
       businessType: brandResult.data.industry,
     }));
+  if (
+    input.onlySlideIndex !== undefined &&
+    input.slideSourcePreference &&
+    input.slideSourcePreference !== "automatic"
+  ) {
+    const acceptedTypes: Record<
+      Exclude<NonNullable<typeof input.slideSourcePreference>, "automatic">,
+      CreativeSourceCandidate["type"][]
+    > = {
+      real_asset: [
+        "brand_asset",
+        "customer_upload",
+        "approved_website_asset",
+        "website_capture",
+        "product_screenshot",
+        "asset_variation",
+      ],
+      website: ["approved_website_asset", "website_capture"],
+      screenshot: ["product_screenshot"],
+      stock: ["licensed_stock"],
+      structured: ["structured_visual", "typography"],
+      ai: ["ai_supporting_visual"],
+    };
+    const accepted = acceptedTypes[input.slideSourcePreference];
+    candidatesBySlide = candidatesBySlide.map((candidates, slideIndex) =>
+      slideIndex === input.onlySlideIndex
+        ? candidates.filter((candidate) => accepted.includes(candidate.type))
+        : candidates,
+    );
+  }
   const resolutions = resolveTikTokSlideshowSlideSources({
     strategy: input.strategy,
     candidatesBySlide,
