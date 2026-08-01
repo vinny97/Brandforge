@@ -2,10 +2,14 @@ import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import {
+  createInstagramCarouselContainer,
+  createInstagramCarouselItem,
   createInstagramMediaContainer,
+  createInstagramReelContainer,
   getInstagramMediaPermalink,
   publishFacebookPhoto,
   publishInstagramMediaContainer,
+  waitForInstagramContainer,
 } from "@/lib/social/composio";
 import { relationOne } from "@/lib/supabase/relations";
 import { assertInternalTestPublishingDisabled } from "@/lib/internal-testing/access";
@@ -39,7 +43,7 @@ export async function publishSocialPost(postId: string) {
   const { data: post, error } = await admin
     .from("social_posts")
     .select(
-      "*, social_connections(id,provider,status,account_external_id,composio_connected_account_id), creative_versions(id,final_asset_id,assets!creative_versions_final_asset_id_fkey(storage_path))",
+      "*, social_connections(id,provider,status,account_external_id,composio_connected_account_id), creative_projects(creative_type), creative_versions(id,final_asset_id,output_asset_ids,assets!creative_versions_final_asset_id_fkey(storage_path))",
     )
     .eq("id", postId)
     .single();
@@ -51,7 +55,9 @@ export async function publishSocialPost(postId: string) {
 
   let connection = relationOne(post.social_connections);
   if (connection && !["INSTAGRAM", "FACEBOOK"].includes(connection.provider))
-    throw new Error("Automatic publishing is not available for this platform yet.");
+    throw new Error(
+      "Automatic publishing is not available for this platform yet.",
+    );
   if (!connection) {
     const { data } = await admin
       .from("social_connections")
@@ -70,19 +76,56 @@ export async function publishSocialPost(postId: string) {
     !connection.account_external_id ||
     !connection.composio_connected_account_id
   )
-    throw new Error("Connect and verify the selected social account before publishing.");
+    throw new Error(
+      "Connect and verify the selected social account before publishing.",
+    );
 
   const version = relationOne(post.creative_versions);
+  const project = relationOne(post.creative_projects);
   const asset = relationOne(version?.assets);
   if (!asset?.storage_path)
     throw new Error("This post has no publishable image.");
 
   if (connection.provider === "FACEBOOK") {
-    await admin.from("social_posts").update({ status: "PUBLISHING", scheduled_for: post.scheduled_for ?? new Date().toISOString(), connection_id: connection.id, publish_attempts: post.publish_attempts + 1, failure_reason: null }).eq("id", post.id);
+    if (project?.creative_type !== "IMAGE_POST")
+      throw new Error(
+        "Carousel and Reel publishing is currently available for Instagram only.",
+      );
+    await admin
+      .from("social_posts")
+      .update({
+        status: "PUBLISHING",
+        scheduled_for: post.scheduled_for ?? new Date().toISOString(),
+        connection_id: connection.id,
+        publish_attempts: post.publish_attempts + 1,
+        failure_reason: null,
+      })
+      .eq("id", post.id);
     try {
-      const imageUrl = await new SupabaseAssetStorage().createSignedUrl({ path: asset.storage_path, expiresIn: 60 * 60 });
-      const published = await publishFacebookPhoto({ connectedAccountId: connection.composio_connected_account_id, pageId: connection.account_external_id, imageUrl, caption: [post.caption, ...(post.hashtags ?? [])].filter(Boolean).join("\n\n") });
-      const { data, error: updateError } = await admin.from("social_posts").update({ status: "PUBLISHED", published_at: new Date().toISOString(), external_post_id: published.id, external_permalink: published.permalink ?? null, failure_reason: null }).eq("id", post.id).select("*").single();
+      const imageUrl = await new SupabaseAssetStorage().createSignedUrl({
+        path: asset.storage_path,
+        expiresIn: 60 * 60,
+      });
+      const published = await publishFacebookPhoto({
+        connectedAccountId: connection.composio_connected_account_id,
+        pageId: connection.account_external_id,
+        imageUrl,
+        caption: [post.caption, ...(post.hashtags ?? [])]
+          .filter(Boolean)
+          .join("\n\n"),
+      });
+      const { data, error: updateError } = await admin
+        .from("social_posts")
+        .update({
+          status: "PUBLISHED",
+          published_at: new Date().toISOString(),
+          external_post_id: published.id,
+          external_permalink: published.permalink ?? null,
+          failure_reason: null,
+        })
+        .eq("id", post.id)
+        .select("*")
+        .single();
       if (updateError) throw updateError;
       await recordOpportunityProjectOutcome({
         database: admin,
@@ -93,7 +136,13 @@ export async function publishSocialPost(postId: string) {
       });
       return data;
     } catch (publishError) {
-      await admin.from("social_posts").update({ status: "FAILED", failure_reason: messageFromError(publishError) }).eq("id", post.id);
+      await admin
+        .from("social_posts")
+        .update({
+          status: "FAILED",
+          failure_reason: messageFromError(publishError),
+        })
+        .eq("id", post.id);
       throw publishError;
     }
   }
@@ -117,18 +166,98 @@ export async function publishSocialPost(postId: string) {
 
   try {
     if (!containerId) {
-      const imageUrl = await new SupabaseAssetStorage().createSignedUrl({
-        path: asset.storage_path,
-        expiresIn: 60 * 60,
-      });
-      containerId = await createInstagramMediaContainer({
-        connectedAccountId: connection.composio_connected_account_id,
-        instagramUserId: connection.account_external_id,
-        imageUrl,
-        caption: [post.caption, ...(post.hashtags ?? [])]
-          .filter(Boolean)
-          .join("\n\n"),
-      });
+      const caption = [post.caption, ...(post.hashtags ?? [])]
+        .filter(Boolean)
+        .join("\n\n");
+      if (project?.creative_type === "CAROUSEL") {
+        const outputAssetIds = Array.isArray(version?.output_asset_ids)
+          ? version.output_asset_ids.filter(
+              (id: unknown): id is string => typeof id === "string",
+            )
+          : [];
+        if (outputAssetIds.length < 3)
+          throw new Error(
+            "This carousel does not have enough finished slides.",
+          );
+        const { data: slideAssets, error: slideAssetsError } = await admin
+          .from("assets")
+          .select("id,storage_path")
+          .in("id", outputAssetIds)
+          .eq("workspace_id", post.workspace_id);
+        if (slideAssetsError) throw slideAssetsError;
+        const paths = new Map(
+          (slideAssets ?? []).map((item) => [item.id, item.storage_path]),
+        );
+        const childContainerIds: string[] = [];
+        for (const assetId of outputAssetIds) {
+          const path = paths.get(assetId);
+          if (!path) throw new Error("A carousel slide is unavailable.");
+          const imageUrl = await new SupabaseAssetStorage().createSignedUrl({
+            path,
+            expiresIn: 60 * 60,
+          });
+          const childId = await createInstagramCarouselItem({
+            connectedAccountId: connection.composio_connected_account_id,
+            instagramUserId: connection.account_external_id,
+            imageUrl,
+          });
+          await waitForInstagramContainer({
+            connectedAccountId: connection.composio_connected_account_id,
+            containerId: childId,
+          });
+          childContainerIds.push(childId);
+        }
+        containerId = await createInstagramCarouselContainer({
+          connectedAccountId: connection.composio_connected_account_id,
+          instagramUserId: connection.account_external_id,
+          childContainerIds,
+          caption,
+        });
+      } else if (project?.creative_type === "SHORT_REEL") {
+        const { data: videoJob, error: videoJobError } = await admin
+          .from("ai_video_jobs")
+          .select(
+            "status,assets!ai_video_jobs_output_asset_id_fkey(storage_path)",
+          )
+          .eq("project_id", post.project_id)
+          .eq("product_type", "REEL")
+          .eq("status", "SUCCEEDED")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (videoJobError) throw videoJobError;
+        const videoAsset = Array.isArray(videoJob?.assets)
+          ? videoJob.assets[0]
+          : videoJob?.assets;
+        if (!videoAsset?.storage_path)
+          throw new Error("This Reel does not have a finished video.");
+        const videoUrl = await new SupabaseAssetStorage().createSignedUrl({
+          path: videoAsset.storage_path,
+          expiresIn: 60 * 60,
+        });
+        containerId = await createInstagramReelContainer({
+          connectedAccountId: connection.composio_connected_account_id,
+          instagramUserId: connection.account_external_id,
+          videoUrl,
+          caption,
+        });
+      } else {
+        const imageUrl = await new SupabaseAssetStorage().createSignedUrl({
+          path: asset.storage_path,
+          expiresIn: 60 * 60,
+        });
+        containerId = await createInstagramMediaContainer({
+          connectedAccountId: connection.composio_connected_account_id,
+          instagramUserId: connection.account_external_id,
+          imageUrl,
+          caption,
+        });
+      }
+      if (project?.creative_type !== "IMAGE_POST")
+        await waitForInstagramContainer({
+          connectedAccountId: connection.composio_connected_account_id,
+          containerId,
+        });
       await admin
         .from("social_posts")
         .update({
@@ -220,9 +349,9 @@ export async function publishDueSocialPosts(limit = 10) {
   const results = [];
   for (const post of data ?? []) {
     const metadata = (post.metadata ?? {}) as Record<string, unknown>;
-    const connection = relationOne(post.social_connections) as
-      | { provider?: string }
-      | null;
+    const connection = relationOne(post.social_connections) as {
+      provider?: string;
+    } | null;
     const campaign = relationOne(post.campaigns) as { status?: string } | null;
     const channel = relationOne(post.campaign_channels) as {
       status?: string;
@@ -234,7 +363,10 @@ export async function publishDueSocialPosts(limit = 10) {
       results.push({ id: post.id, status: "paused" });
       continue;
     }
-    if (connection?.provider && !["INSTAGRAM", "FACEBOOK"].includes(connection.provider)) {
+    if (
+      connection?.provider &&
+      !["INSTAGRAM", "FACEBOOK"].includes(connection.provider)
+    ) {
       results.push({ id: post.id, status: "awaiting_platform_publisher" });
       continue;
     }

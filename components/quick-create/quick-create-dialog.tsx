@@ -6,6 +6,8 @@ import {
   ArrowLeft,
   Bookmark,
   CalendarClock,
+  ChevronLeft,
+  ChevronRight,
   CheckCircle2,
   Coins,
   ExternalLink,
@@ -97,10 +99,23 @@ function InstagramPostMockup({
   session: QuickCreateSession;
   state: "DRAFT" | "CREATING" | "READY";
 }) {
+  const [activeSlide, setActiveSlide] = useState(0);
   const selectedAsset = session.selectedAssetIds
     .map((id) => session.assets.find((asset) => asset.id === id))
     .find(Boolean);
-  const imageUrl = session.result?.imageUrl ?? selectedAsset?.url;
+  const carouselSlideUrls = session.result?.carouselSlideUrls ?? [];
+  const isCarousel =
+    session.result?.mediaType === "CAROUSEL" ||
+    session.proposal?.format === "CAROUSEL" ||
+    session.format === "CAROUSEL";
+  const isReel =
+    session.result?.mediaType === "VIDEO" ||
+    session.proposal?.format === "REEL" ||
+    session.format === "REEL";
+  const imageUrl =
+    carouselSlideUrls[activeSlide] ??
+    session.result?.imageUrl ??
+    selectedAsset?.url;
   const headline =
     session.result?.headline ??
     session.proposal?.headlineDirection ??
@@ -127,8 +142,21 @@ function InstagramPostMockup({
         </div>
         <MoreHorizontal size={19} className="text-[#4b464b]" />
       </div>
-      <div className="relative aspect-[4/5] overflow-hidden bg-gradient-to-br from-[#eadcf0] via-[#f6e8dd] to-[#d7c4df]">
-        {imageUrl && (
+      <div
+        className={`relative overflow-hidden bg-gradient-to-br from-[#eadcf0] via-[#f6e8dd] to-[#d7c4df] ${isReel ? "aspect-[9/16]" : "aspect-[4/5]"}`}
+      >
+        {state === "READY" && isReel && session.result?.videoUrl ? (
+          <video
+            src={session.result.videoUrl}
+            poster={session.result.imageUrl}
+            controls
+            autoPlay
+            muted
+            loop
+            playsInline
+            className="size-full object-cover"
+          />
+        ) : imageUrl ? (
           <Image
             src={imageUrl}
             alt={
@@ -142,7 +170,7 @@ function InstagramPostMockup({
             sizes="410px"
             className={`object-cover ${state === "CREATING" ? "scale-[1.03] opacity-45 blur-[2px]" : ""}`}
           />
-        )}
+        ) : null}
         {!imageUrl && state !== "CREATING" && (
           <div className="absolute inset-0 flex flex-col justify-end p-7 text-[#352b38]">
             <Sparkles size={22} className="text-[#81529a]" />
@@ -170,6 +198,41 @@ function InstagramPostMockup({
               </p>
             </div>
           </div>
+        )}
+        {state !== "CREATING" && isCarousel && carouselSlideUrls.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={() =>
+                setActiveSlide(
+                  (activeSlide - 1 + carouselSlideUrls.length) %
+                    carouselSlideUrls.length,
+                )
+              }
+              className="absolute left-3 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white backdrop-blur"
+              aria-label="Previous carousel slide"
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setActiveSlide((activeSlide + 1) % carouselSlideUrls.length)
+              }
+              className="absolute right-3 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white backdrop-blur"
+              aria-label="Next carousel slide"
+            >
+              <ChevronRight size={18} />
+            </button>
+            <span className="absolute right-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-bold text-white">
+              {activeSlide + 1}/{carouselSlideUrls.length}
+            </span>
+          </>
+        )}
+        {state === "DRAFT" && (isCarousel || isReel) && (
+          <span className="absolute right-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-bold text-white">
+            {isReel ? "Reel · 9:16" : "Carousel · 5 slides"}
+          </span>
         )}
       </div>
       <div className="px-4 pb-4 pt-3">
@@ -338,7 +401,12 @@ export function QuickCreateDialog({
                   id="quick-create-title"
                   className="mt-2 text-3xl font-semibold tracking-[-.05em]"
                 >
-                  Creating your Instagram post
+                  Creating your{" "}
+                  {session.format === "REEL"
+                    ? "Reel"
+                    : session.format === "CAROUSEL"
+                      ? "carousel"
+                      : "Instagram post"}
                 </h1>
                 <p
                   id="quick-create-description"
@@ -396,7 +464,12 @@ export function QuickCreateDialog({
                   id="quick-create-title"
                   className="mt-2 text-3xl font-semibold tracking-[-.05em]"
                 >
-                  Instagram portrait image
+                  Instagram{" "}
+                  {session.proposal.format === "REEL"
+                    ? "Reel"
+                    : session.proposal.format === "CAROUSEL"
+                      ? "carousel"
+                      : "portrait image"}
                 </h1>
                 <p
                   id="quick-create-description"
@@ -589,7 +662,12 @@ export function QuickCreateDialog({
               <div className="mx-auto w-full max-w-[420px] lg:order-2">
                 <InstagramPostMockup session={session} state="READY" />
                 <p className="mt-3 text-center text-xs text-[#777078]">
-                  Version {session.result.versionNumber} · Instagram portrait
+                  Version {session.result.versionNumber} ·{" "}
+                  {session.result.mediaType === "VIDEO"
+                    ? "Instagram Reel"
+                    : session.result.mediaType === "CAROUSEL"
+                      ? `${session.result.carouselSlideUrls?.length ?? 5}-slide carousel`
+                      : "Instagram portrait"}
                 </p>
               </div>
               <div className="mt-6 lg:order-1 lg:mt-0">
@@ -898,7 +976,9 @@ export function QuickCreateDialog({
                         if (
                           proposalEnabled &&
                           session.prompt.trim().length >= 3 &&
-                          ["AUTO", "IMAGE"].includes(session.format)
+                          ["AUTO", "IMAGE", "CAROUSEL", "REEL"].includes(
+                            session.format,
+                          )
                         )
                           onCreatePost();
                       }
@@ -995,14 +1075,24 @@ export function QuickCreateDialog({
                       </p>
                     </div>
                     <span className="text-xs font-semibold text-[#756d75]">
-                      Instagram · Portrait 4:5
+                      Instagram ·{" "}
+                      {session.format === "REEL"
+                        ? "Reel 9:16"
+                        : session.format === "CAROUSEL"
+                          ? "Carousel 4:5"
+                          : "Portrait 4:5"}
                     </span>
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
                     {formats.map((format) => {
                       const Icon = format.icon;
                       const selected = session.format === format.id;
-                      const available = ["AUTO", "IMAGE"].includes(format.id);
+                      const available = [
+                        "AUTO",
+                        "IMAGE",
+                        "CAROUSEL",
+                        "REEL",
+                      ].includes(format.id);
                       return (
                         <button
                           key={format.id}
@@ -1056,7 +1146,12 @@ export function QuickCreateDialog({
                         Live preview
                       </p>
                       <p className="mt-1 text-sm font-semibold">
-                        Instagram · Portrait 4:5
+                        Instagram ·{" "}
+                        {session.format === "REEL"
+                          ? "Reel 9:16"
+                          : session.format === "CAROUSEL"
+                            ? "Carousel 4:5"
+                            : "Portrait 4:5"}
                       </p>
                     </div>
                     <span className="rounded-full bg-white px-3 py-1 text-[10px] font-bold text-[#766e76] shadow-sm">
@@ -1080,7 +1175,9 @@ export function QuickCreateDialog({
                 disabled={
                   !proposalEnabled ||
                   session.prompt.trim().length < 3 ||
-                  !["AUTO", "IMAGE"].includes(session.format)
+                  !["AUTO", "IMAGE", "CAROUSEL", "REEL"].includes(
+                    session.format,
+                  )
                 }
                 onClick={onCreatePost}
                 aria-describedby="quick-create-planning-note"

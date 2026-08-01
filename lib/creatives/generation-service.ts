@@ -401,6 +401,154 @@ function structuredVisualFromBrief(
   };
 }
 
+function carouselNarrativePoints(brief: GeneratedCreativeBrief) {
+  const values = [
+    ...(brief.supportingCopy ?? brief.caption).split(/[.!?\n]+/),
+    brief.imageSubject,
+    brief.visualConcept,
+    brief.callToAction,
+  ]
+    .map((value) => boundedCopy(value.trim(), 52))
+    .filter(Boolean);
+  const unique = [...new Set(values)];
+  while (unique.length < 4)
+    unique.push(
+      [
+        "Start with one clear idea",
+        "Make the next step feel simple",
+        "Save this post for later",
+        brief.callToAction,
+      ][unique.length]!,
+    );
+  return unique.slice(0, 4);
+}
+
+async function persistCarouselSlides(input: {
+  workspaceId: string;
+  brandId: string;
+  projectId: string;
+  versionId: string;
+  firstAssetId: string;
+  firstSourceAssetId: string | null;
+  outputFormat: OutputFormat;
+  brief: GeneratedCreativeBrief;
+  brand: {
+    primary_colour: string;
+    accent_colour: string;
+    dark_background_colour: string;
+    light_background_colour: string;
+  };
+}) {
+  const admin = createSupabaseAdminClient();
+  const storage = new SupabaseAssetStorage();
+  const points = carouselNarrativePoints(input.brief);
+  const slideDefinitions = [
+    ...points.slice(0, 3).map((point, index) => ({
+      type: "CONTENT" as const,
+      headline: `${index + 1}. ${boundedCopy(point, 28)}`,
+      body: point,
+      cta: "Swipe for more →",
+      items: [point, points[index + 1] ?? input.brief.callToAction],
+    })),
+    {
+      type: "CTA" as const,
+      headline: boundedCopy(input.brief.callToAction, 32),
+      body: boundedCopy(input.brief.caption, 52),
+      cta: boundedCopy(input.brief.callToAction, 42),
+      items: [
+        boundedCopy(input.brief.callToAction, 52),
+        "Save this post and take the next step.",
+      ],
+    },
+  ];
+  const outputAssetIds = [input.firstAssetId];
+  const slideRows: Array<Record<string, unknown>> = [
+    {
+      creative_version_id: input.versionId,
+      slide_number: 1,
+      slide_type: "HOOK",
+      headline: input.brief.headline,
+      body: input.brief.supportingCopy,
+      call_to_action: null,
+      source_asset_id: input.firstSourceAssetId,
+      rendered_asset_id: input.firstAssetId,
+      layout_config: { role: "cover", renderer: "creative-pipeline" },
+    },
+  ];
+  for (const [index, definition] of slideDefinitions.entries()) {
+    const rendered = await renderStructuredVisual({
+      visual: {
+        type: "checklist",
+        headline: definition.headline,
+        items: definition.items,
+        cta: definition.cta,
+      },
+      brand: {
+        primaryColour: input.brand.primary_colour,
+        accentColour: input.brand.accent_colour,
+        backgroundColour: input.brand.dark_background_colour,
+        foregroundColour: input.brand.light_background_colour,
+      },
+      format: input.outputFormat,
+    });
+    const assetId = randomUUID();
+    const stored = await storage.upload({
+      workspaceId: input.workspaceId,
+      projectId: input.projectId,
+      assetId,
+      kind: "final",
+      bytes: Buffer.from(rendered.bytes),
+      mimeType: rendered.mimeType,
+      fileName: ".png",
+    });
+    const { error: assetError } = await admin.from("assets").insert({
+      id: assetId,
+      workspace_id: input.workspaceId,
+      brand_id: input.brandId,
+      type: "FINAL_CREATIVE",
+      source: "RENDERED",
+      storage_bucket: stored.bucket,
+      storage_path: stored.path,
+      mime_type: rendered.mimeType,
+      width: rendered.width,
+      height: rendered.height,
+      file_size_bytes: rendered.bytes.byteLength,
+      metadata: {
+        renderer: "structured-visual-v1",
+        carouselSlide: index + 2,
+      },
+    });
+    if (assetError) throw assetError;
+    outputAssetIds.push(assetId);
+    slideRows.push({
+      creative_version_id: input.versionId,
+      slide_number: index + 2,
+      slide_type: definition.type,
+      headline: definition.headline,
+      body: definition.body,
+      call_to_action:
+        definition.type === "CTA" ? input.brief.callToAction : null,
+      source_asset_id: null,
+      rendered_asset_id: assetId,
+      layout_config: {
+        role: definition.type.toLowerCase(),
+        renderer: "structured-visual-v1",
+      },
+    });
+  }
+  const { error: slidesError } = await admin
+    .from("carousel_slides")
+    .insert(slideRows);
+  if (slidesError) throw slidesError;
+  const { error: versionError } = await admin
+    .from("creative_versions")
+    .update({ output_asset_ids: outputAssetIds })
+    .eq("id", input.versionId)
+    .eq("project_id", input.projectId);
+  if (versionError) throw versionError;
+  return outputAssetIds;
+}
+
 export async function runCreativeGeneration(input: {
   projectId: string;
   userId: string;
@@ -1319,6 +1467,18 @@ export async function runCreativeGeneration(input: {
       .select("id")
       .single();
     if (versionError) throw versionError;
+    if (project.creative_type === "CAROUSEL")
+      await persistCarouselSlides({
+        workspaceId: project.workspace_id,
+        brandId: brand.id,
+        projectId: project.id,
+        versionId: createdVersion.id,
+        firstAssetId: finalAssetId,
+        firstSourceAssetId: sourceAssetId,
+        outputFormat: project.output_format as OutputFormat,
+        brief,
+        brand,
+      });
     if (templateQa)
       await persistTemplateRenderQaResult({
         workspaceId: project.workspace_id,
@@ -1354,10 +1514,11 @@ export async function runCreativeGeneration(input: {
 
     if (input.campaignExecutionSlotId) {
       const forceCreativeApproval = Boolean(
-        creativeStrategy &&
-        (evidenceRequirementForStrategy(creativeStrategy) !== "none" ||
-          (["riverflow", "openai"].includes(imageProvider) &&
-            productionSettings.ai_visual_mode !== "autopilot_allowed")),
+        project.creative_type !== "IMAGE_POST" ||
+        (creativeStrategy &&
+          (evidenceRequirementForStrategy(creativeStrategy) !== "none" ||
+            (["riverflow", "openai"].includes(imageProvider) &&
+              productionSettings.ai_visual_mode !== "autopilot_allowed"))),
       );
       await ensureCampaignSocialPostForVersion({
         slotId: input.campaignExecutionSlotId,
@@ -1377,10 +1538,11 @@ export async function runCreativeGeneration(input: {
         hashtags: brief.hashtags,
         userId: input.userId,
         forceApproval: Boolean(
-          creativeStrategy &&
-          (evidenceRequirementForStrategy(creativeStrategy) !== "none" ||
-            (["riverflow", "openai"].includes(imageProvider) &&
-              productionSettings.ai_visual_mode !== "autopilot_allowed")),
+          project.creative_type !== "IMAGE_POST" ||
+          (creativeStrategy &&
+            (evidenceRequirementForStrategy(creativeStrategy) !== "none" ||
+              (["riverflow", "openai"].includes(imageProvider) &&
+                productionSettings.ai_visual_mode !== "autopilot_allowed"))),
         ),
       });
     }

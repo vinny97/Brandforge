@@ -9,7 +9,7 @@ import { getWorkspaceCreditBalance } from "@/lib/billing/credits";
 import { BrandService } from "@/lib/brand-knowledge/brand-service";
 import { isBrandKnowledgeV2Enabled } from "@/lib/config/features";
 import { generatedCreativeBriefSchema } from "@/lib/domain/schemas";
-import type { OutputFormat } from "@/lib/domain/types";
+import { outputDimensions, type OutputFormat } from "@/lib/domain/types";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { internalTemplateDefinitions } from "@/lib/templates/internal-template-definitions";
 import {
@@ -82,9 +82,9 @@ export async function createQuickCreateProposal(
     throw new Error(
       "Quick Create currently supports Instagram posts. Choose Instagram to continue.",
     );
-  if (!["AUTO", "IMAGE"].includes(input.format))
+  if (!["AUTO", "IMAGE", "CAROUSEL", "REEL"].includes(input.format))
     throw new Error(
-      "That format is not available in Quick Create yet. Choose Auto or Image.",
+      "Upload a video is not available in Quick Create yet. Choose Auto, Image, Carousel or Reel.",
     );
 
   const database = createSupabaseAdminClient();
@@ -172,10 +172,12 @@ export async function createQuickCreateProposal(
       offer: prompt,
     }),
   );
+  const outputFormat: OutputFormat =
+    input.format === "REEL" ? "INSTAGRAM_STORY" : "INSTAGRAM_PORTRAIT";
   const assetSelection = await new AssetSelectionService().select({
     workspaceId: input.workspaceId,
     brandId: brand.id,
-    requestedFormat: "INSTAGRAM_PORTRAIT",
+    requestedFormat: outputFormat,
     requiredImageCount: 8,
     preferredAspectRatios: ["4:5", "1:1", "9:16"],
     relevanceTags: [prompt, brief.imageSubject, brief.visualConcept],
@@ -196,7 +198,6 @@ export async function createQuickCreateProposal(
       : assetSelection.assets.slice(0, 1).map((asset) => asset.id)
   ).slice(0, 1);
 
-  const outputFormat: OutputFormat = "INSTAGRAM_PORTRAIT";
   const templates = qualifiedDefinitions(
     internalTemplateDefinitions,
     qualifyTemplateDefinitions(internalTemplateDefinitions),
@@ -224,7 +225,12 @@ export async function createQuickCreateProposal(
     ],
   );
   if (settingsError) throw settingsError;
-  const estimatedCredits = creditCost("SINGLE_IMAGE_POST");
+  const estimatedCredits =
+    input.format === "CAROUSEL"
+      ? creditCost("CAROUSEL_GENERATION")
+      : input.format === "REEL"
+        ? creditCost("SINGLE_IMAGE_POST") + creditCost("AI_VIDEO_STANDARD_REEL")
+        : creditCost("SINGLE_IMAGE_POST");
   const approvalRequired = settings?.approval_required ?? true;
   const { data: proposal, error: proposalError } = await database
     .from("quick_create_proposals")
@@ -258,7 +264,7 @@ export async function createQuickCreateProposal(
     quantity: 1,
     metadata: {
       source: input.source,
-      format: "IMAGE",
+      format: input.format === "AUTO" ? "IMAGE" : input.format,
       platform: input.platform,
       selected_asset_count: selectedAssetIds.length,
       recommendation_accepted: input.format === "AUTO",
@@ -273,9 +279,12 @@ export async function createQuickCreateProposal(
     expiresAt: proposal.expires_at,
     interpretedGoal: brief.objective,
     platform: "INSTAGRAM" as const,
-    format: "IMAGE" as const,
+    format: (input.format === "AUTO" ? "IMAGE" : input.format) as
+      | "IMAGE"
+      | "CAROUSEL"
+      | "REEL",
     outputFormat,
-    dimensions: { width: 1080, height: 1350 },
+    dimensions: outputDimensions[outputFormat],
     selectedAssetIds,
     recommendedAssetIds: assetSelection.assets.map((asset) => asset.id),
     productionStyle: "BRANDFORGE_DESIGN" as const,

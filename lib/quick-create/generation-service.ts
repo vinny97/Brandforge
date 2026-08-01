@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createAiVideoJob } from "@/lib/ai-video/ai-video-service";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { enqueueCreativeGeneration } from "@/lib/creatives/generation-queue";
 import { generatedCreativeBriefSchema } from "@/lib/domain/schemas";
@@ -56,6 +57,13 @@ export async function confirmQuickCreateProposal(input: {
       objective: brief.objective,
       offer: proposal.prompt,
       output_format: proposal.output_format,
+      creative_type:
+        proposal.requested_format === "CAROUSEL"
+          ? "CAROUSEL"
+          : proposal.requested_format === "REEL"
+            ? "SHORT_REEL"
+            : "IMAGE_POST",
+      platform: "INSTAGRAM",
       status: "DRAFT",
       campaign_id: context.campaignId ?? null,
       opportunity_id: context.opportunityId ?? null,
@@ -72,6 +80,10 @@ export async function confirmQuickCreateProposal(input: {
       workspaceId: proposal.workspace_id,
       userId: input.userId,
       idempotencyKey: `quick-create:${proposal.id}:initial`,
+      creditAction:
+        proposal.requested_format === "CAROUSEL"
+          ? "CAROUSEL_GENERATION"
+          : undefined,
       payload: {
         mode: "INITIAL",
         editedBrief: brief,
@@ -106,19 +118,21 @@ export async function confirmQuickCreateProposal(input: {
       .eq("brand_id", proposal.brand_id)
       .in("status", ["NEW", "VIEWED"]);
     if (statusError) throw statusError;
-    const { error: opportunityEventError } = await database.from("usage_events").insert({
-      workspace_id: proposal.workspace_id,
-      user_id: input.userId,
-      project_id: project.id,
-      event_type: "OPPORTUNITY_GENERATED",
-      quantity: 1,
-      metadata: {
-        brand_id: proposal.brand_id,
-        opportunity_id: context.opportunityId,
+    const { error: opportunityEventError } = await database
+      .from("usage_events")
+      .insert({
+        workspace_id: proposal.workspace_id,
+        user_id: input.userId,
         project_id: project.id,
-        source: "QUICK_CREATE",
-      },
-    });
+        event_type: "OPPORTUNITY_GENERATED",
+        quantity: 1,
+        metadata: {
+          brand_id: proposal.brand_id,
+          opportunity_id: context.opportunityId,
+          project_id: project.id,
+          source: "QUICK_CREATE",
+        },
+      });
     if (opportunityEventError) throw opportunityEventError;
   }
   const event = await database.from("usage_events").insert({
@@ -129,7 +143,10 @@ export async function confirmQuickCreateProposal(input: {
     quantity: 1,
     metadata: {
       source: proposal.source,
-      format: "IMAGE",
+      format:
+        proposal.requested_format === "AUTO"
+          ? "IMAGE"
+          : proposal.requested_format,
       platform: proposal.platform,
       selected_asset_count: proposal.selected_asset_ids?.length ?? 0,
       estimated_credits: proposal.estimated_credits,
@@ -156,7 +173,7 @@ export async function getQuickCreateGenerationStatus(input: {
   const database = createSupabaseAdminClient();
   const { data: proposal, error: proposalError } = await database
     .from("quick_create_proposals")
-    .select("workspace_id,project_id")
+    .select("workspace_id,brand_id,project_id,prompt,requested_format")
     .eq("id", input.proposalId)
     .eq("created_by_user_id", input.userId)
     .maybeSingle();
@@ -171,7 +188,7 @@ export async function getQuickCreateGenerationStatus(input: {
   ] = await Promise.all([
     database
       .from("creative_projects")
-      .select("id,status")
+      .select("id,status,creative_type")
       .eq("id", input.projectId)
       .eq("workspace_id", proposal.workspace_id)
       .maybeSingle(),
@@ -204,7 +221,7 @@ export async function getQuickCreateGenerationStatus(input: {
   const { data: version, error: versionError } = await database
     .from("creative_versions")
     .select(
-      "id,version_number,headline,supporting_copy,call_to_action,caption,hashtags,source_image_asset_id,final_asset_id,assets!creative_versions_final_asset_id_fkey(storage_path)",
+      "id,version_number,headline,supporting_copy,call_to_action,caption,hashtags,source_image_asset_id,final_asset_id,output_asset_ids,assets!creative_versions_final_asset_id_fkey(storage_path)",
     )
     .eq("project_id", project.id)
     .order("version_number", { ascending: false })
@@ -222,6 +239,98 @@ export async function getQuickCreateGenerationStatus(input: {
     path: relation.storage_path,
     expiresIn: 900,
   });
+  let mediaType: "IMAGE" | "CAROUSEL" | "VIDEO" = "IMAGE";
+  let carouselSlideUrls: string[] | undefined;
+  let videoUrl: string | undefined;
+  if (proposal.requested_format === "CAROUSEL") {
+    const { data: slides, error: slidesError } = await database
+      .from("carousel_slides")
+      .select("slide_number,rendered_asset_id")
+      .eq("creative_version_id", version.id)
+      .order("slide_number", { ascending: true });
+    if (slidesError) throw slidesError;
+    const slideAssetIds = (slides ?? [])
+      .map((slide) => slide.rendered_asset_id)
+      .filter((id): id is string => Boolean(id));
+    if (slideAssetIds.length < 3)
+      return { status: "GENERATING" as const, stage: "Finishing the slides" };
+    const { data: slideAssets, error: slideAssetsError } = await database
+      .from("assets")
+      .select("id,storage_path")
+      .in("id", slideAssetIds)
+      .eq("workspace_id", proposal.workspace_id);
+    if (slideAssetsError) throw slideAssetsError;
+    const pathById = new Map(
+      (slideAssets ?? []).map((asset) => [asset.id, asset.storage_path]),
+    );
+    carouselSlideUrls = await Promise.all(
+      slideAssetIds.map((assetId) => {
+        const path = pathById.get(assetId);
+        if (!path) throw new Error("A carousel slide is unavailable.");
+        return new SupabaseAssetStorage().createSignedUrl({
+          path,
+          expiresIn: 900,
+        });
+      }),
+    );
+    mediaType = "CAROUSEL";
+  } else if (proposal.requested_format === "REEL") {
+    let { data: videoJob, error: videoJobError } = await database
+      .from("ai_video_jobs")
+      .select(
+        "id,status,safe_failure_code,output_asset_id,assets!ai_video_jobs_output_asset_id_fkey(storage_path)",
+      )
+      .eq("project_id", project.id)
+      .eq("product_type", "REEL")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (videoJobError) throw videoJobError;
+    if (!videoJob) {
+      if (!version.final_asset_id)
+        return {
+          status: "GENERATING" as const,
+          stage: "Preparing the Reel source",
+        };
+      await createAiVideoJob({
+        workspaceId: proposal.workspace_id,
+        brandId: proposal.brand_id,
+        projectId: project.id,
+        sourceAssetId: version.final_asset_id,
+        userId: input.userId,
+        promptText: [
+          "Create a polished, natural vertical Instagram Reel from this branded image.",
+          `Keep the focus on: ${version.headline || proposal.prompt}.`,
+          "Preserve the brand and subject, avoid distorted text, and use gentle camera motion.",
+        ].join(" "),
+        qualityTier: "STANDARD",
+        productType: "REEL",
+        idempotencyKey: `quick-create-reel:${input.proposalId}`,
+      });
+      return { status: "GENERATING" as const, stage: "Creating your Reel" };
+    }
+    if (["FAILED", "MODERATED"].includes(videoJob.status))
+      return {
+        status: "FAILED" as const,
+        stage: "Reel generation stopped",
+        message:
+          videoJob.status === "MODERATED"
+            ? "This image could not be animated safely. Try another image."
+            : "BrandForge could not complete this Reel. Try another image or create an image post.",
+      };
+    if (videoJob.status !== "SUCCEEDED")
+      return { status: "GENERATING" as const, stage: "Creating your Reel" };
+    const videoAsset = Array.isArray(videoJob.assets)
+      ? videoJob.assets[0]
+      : videoJob.assets;
+    if (!videoAsset?.storage_path)
+      return { status: "GENERATING" as const, stage: "Finishing your Reel" };
+    videoUrl = await new SupabaseAssetStorage().createSignedUrl({
+      path: videoAsset.storage_path,
+      expiresIn: 900,
+    });
+    mediaType = "VIDEO";
+  }
   const { data: post, error: postError } = await database
     .from("social_posts")
     .select("id,status,scheduled_for")
@@ -239,6 +348,9 @@ export async function getQuickCreateGenerationStatus(input: {
       creativeVersionId: version.id,
       versionNumber: version.version_number,
       imageUrl,
+      mediaType,
+      carouselSlideUrls,
+      videoUrl,
       headline: version.headline,
       supportingCopy: version.supporting_copy,
       callToAction: version.call_to_action,

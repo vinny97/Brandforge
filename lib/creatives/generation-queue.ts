@@ -5,7 +5,10 @@ import {
   reserveCredits,
   reverseCredits,
 } from "@/lib/billing/credits";
-import { creativeModeCreditAction } from "@/lib/billing/credit-costs";
+import {
+  creativeModeCreditAction,
+  type CreditAction,
+} from "@/lib/billing/credit-costs";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export type QueuedGenerationInput = {
@@ -31,9 +34,13 @@ export async function enqueueCreativeGeneration(input: {
   userId: string;
   idempotencyKey: string;
   payload: QueuedGenerationInput;
+  creditAction?: CreditAction | null;
 }) {
   const admin = createSupabaseAdminClient();
-  const action = creativeModeCreditAction(input.payload.mode);
+  const action =
+    input.creditAction === undefined
+      ? creativeModeCreditAction(input.payload.mode)
+      : input.creditAction;
   if (action)
     await reserveCredits({
       workspaceId: input.workspaceId,

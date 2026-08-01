@@ -102,6 +102,96 @@ export async function createInstagramMediaContainer(input: {
   return data.id;
 }
 
+export async function createInstagramCarouselItem(input: {
+  connectedAccountId: string;
+  instagramUserId: string;
+  imageUrl: string;
+}) {
+  const { client } = createComposioClient("instagram");
+  const response = await client.tools.proxyExecute({
+    connectedAccountId: input.connectedAccountId,
+    endpoint: `https://graph.facebook.com/v21.0/${encodeURIComponent(input.instagramUserId)}/media`,
+    method: "POST",
+    body: { image_url: input.imageUrl, is_carousel_item: true },
+  });
+  const data = proxyData(response);
+  if (typeof data.id !== "string")
+    throw new Error("Instagram did not return a carousel item identifier.");
+  return data.id;
+}
+
+export async function createInstagramCarouselContainer(input: {
+  connectedAccountId: string;
+  instagramUserId: string;
+  childContainerIds: string[];
+  caption: string;
+}) {
+  const { client } = createComposioClient("instagram");
+  const response = await client.tools.proxyExecute({
+    connectedAccountId: input.connectedAccountId,
+    endpoint: `https://graph.facebook.com/v21.0/${encodeURIComponent(input.instagramUserId)}/media`,
+    method: "POST",
+    body: {
+      media_type: "CAROUSEL",
+      children: input.childContainerIds.join(","),
+      caption: input.caption,
+    },
+  });
+  const data = proxyData(response);
+  if (typeof data.id !== "string")
+    throw new Error("Instagram did not return a carousel identifier.");
+  return data.id;
+}
+
+export async function createInstagramReelContainer(input: {
+  connectedAccountId: string;
+  instagramUserId: string;
+  videoUrl: string;
+  caption: string;
+}) {
+  const { client } = createComposioClient("instagram");
+  const response = await client.tools.proxyExecute({
+    connectedAccountId: input.connectedAccountId,
+    endpoint: `https://graph.facebook.com/v21.0/${encodeURIComponent(input.instagramUserId)}/media`,
+    method: "POST",
+    body: {
+      media_type: "REELS",
+      video_url: input.videoUrl,
+      caption: input.caption,
+      share_to_feed: true,
+    },
+  });
+  const data = proxyData(response);
+  if (typeof data.id !== "string")
+    throw new Error("Instagram did not return a Reel identifier.");
+  return data.id;
+}
+
+export async function waitForInstagramContainer(input: {
+  connectedAccountId: string;
+  containerId: string;
+  attempts?: number;
+}) {
+  const { client } = createComposioClient("instagram");
+  const attempts = input.attempts ?? 12;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const response = await client.tools.proxyExecute({
+      connectedAccountId: input.connectedAccountId,
+      endpoint: `https://graph.facebook.com/v21.0/${encodeURIComponent(input.containerId)}`,
+      method: "GET",
+      parameters: [{ in: "query", name: "fields", value: "status_code" }],
+    });
+    const data = proxyData(response);
+    if (data.status_code === "FINISHED") return;
+    if (data.status_code === "ERROR" || data.status_code === "EXPIRED")
+      throw new Error("Instagram could not prepare this media for publishing.");
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+  }
+  throw new Error(
+    "Instagram is still preparing this media. Try publishing again shortly.",
+  );
+}
+
 export async function publishInstagramMediaContainer(input: {
   connectedAccountId: string;
   instagramUserId: string;

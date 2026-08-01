@@ -69,8 +69,8 @@ export type QuickCreateProposal = {
   expiresAt: string;
   interpretedGoal: string;
   platform: "INSTAGRAM";
-  format: "IMAGE";
-  outputFormat: "INSTAGRAM_PORTRAIT";
+  format: "IMAGE" | "CAROUSEL" | "REEL";
+  outputFormat: "INSTAGRAM_PORTRAIT" | "INSTAGRAM_STORY";
   dimensions: { width: number; height: number };
   selectedAssetIds: string[];
   recommendedAssetIds: string[];
@@ -90,6 +90,9 @@ export type QuickCreateResult = {
   creativeVersionId: string;
   versionNumber: number;
   imageUrl: string;
+  mediaType?: "IMAGE" | "CAROUSEL" | "VIDEO";
+  carouselSlideUrls?: string[];
+  videoUrl?: string;
   headline: string;
   supportingCopy: string | null;
   callToAction: string;

@@ -15,6 +15,9 @@ const dialog = readFileSync(
   "components/quick-create/quick-create-dialog.tsx",
   "utf8",
 );
+const planning = readFileSync("lib/quick-create/planning-service.ts", "utf8");
+const publisher = readFileSync("lib/social/instagram-publisher.ts", "utf8");
+const composio = readFileSync("lib/social/composio.ts", "utf8");
 
 describe("Quick Create Q4 generation and results", () => {
   it("reserves credits only when a confirmed proposal enters the real queue", () => {
@@ -62,5 +65,32 @@ describe("Quick Create Q4 generation and results", () => {
     expect(dialog).toContain("Use this post · Save draft");
     expect(dialog).toContain("Schedule this post");
     expect(dialog).toContain("Edit design");
+  });
+
+  it("creates real carousel slides and returns them to the master creator", () => {
+    expect(planning).toContain('input.format === "CAROUSEL"');
+    expect(planning).toContain('creditCost("CAROUSEL_GENERATION")');
+    expect(generation).toContain("persistCarouselSlides");
+    expect(generation).toContain('.from("carousel_slides")');
+    expect(quickGeneration).toContain("carouselSlideUrls");
+    expect(dialog).toContain("Previous carousel slide");
+    expect(dialog).toContain("Carousel · 5 slides");
+  });
+
+  it("chains Reel creation through Runway and previews the finished video", () => {
+    expect(planning).toContain('creditCost("AI_VIDEO_STANDARD_REEL")');
+    expect(quickGeneration).toContain("createAiVideoJob");
+    expect(quickGeneration).toContain('productType: "REEL"');
+    expect(quickGeneration).toContain("quick-create-reel:");
+    expect(dialog).toContain("session.result.videoUrl");
+    expect(dialog).toContain("Reel · 9:16");
+  });
+
+  it("publishes completed carousels and Reels through Instagram containers", () => {
+    expect(publisher).toContain("createInstagramCarouselContainer");
+    expect(publisher).toContain("createInstagramReelContainer");
+    expect(composio).toContain('media_type: "CAROUSEL"');
+    expect(composio).toContain('media_type: "REELS"');
+    expect(composio).toContain("waitForInstagramContainer");
   });
 });
