@@ -64,6 +64,12 @@ export type QuickCreateMediaAsset = {
   isPreferred: boolean;
 };
 
+export type QuickCreateBrandIdentity = {
+  brandName: string;
+  instagramAccountName?: string;
+  profileImageUrl?: string;
+};
+
 export type QuickCreateProposal = {
   id: string;
   expiresAt: string;
@@ -121,6 +127,7 @@ export type QuickCreateSession = {
   productOrServiceId?: string;
   selectedAssetIds: string[];
   assets: QuickCreateMediaAsset[];
+  brandIdentity?: QuickCreateBrandIdentity;
   recommendedAssetIds: string[];
   mediaStatus: "IDLE" | "LOADING" | "READY" | "ERROR";
   mediaError?: string;

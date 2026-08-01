@@ -65,6 +65,14 @@ describe("Quick Create Q4 generation and results", () => {
     expect(dialog).toContain("Use this post · Save draft");
     expect(dialog).toContain("Schedule this post");
     expect(dialog).toContain("Edit design");
+    expect(dialog).toContain("session.brandIdentity?.brandName");
+    expect(dialog).toContain("ConnectedAccountAvatar");
+  });
+
+  it("creates fresh human captions and avoids recent wording", () => {
+    expect(planning).toContain('from("social_posts")');
+    expect(planning).toContain("Avoid repeating wording or openings");
+    expect(planning).toContain("Do not use an em dash");
   });
 
   it("creates real carousel slides and returns them to the master creator", () => {

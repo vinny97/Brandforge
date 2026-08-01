@@ -161,15 +161,36 @@ export async function createQuickCreateProposal(
   if (requestedEvent.error) throw requestedEvent.error;
 
   const objective = objectiveForPrompt(prompt);
-  const brandKnowledge = isBrandKnowledgeV2Enabled()
-    ? await new BrandService(database).getBrandKnowledge(brand.id)
-    : undefined;
+  const [brandKnowledge, recentPostsResult] = await Promise.all([
+    isBrandKnowledgeV2Enabled()
+      ? new BrandService(database).getBrandKnowledge(brand.id)
+      : Promise.resolve(undefined),
+    database
+      .from("social_posts")
+      .select("caption")
+      .eq("workspace_id", input.workspaceId)
+      .order("updated_at", { ascending: false })
+      .limit(8),
+  ]);
+  if (recentPostsResult.error) throw recentPostsResult.error;
+  const recentCaptions = (recentPostsResult.data ?? [])
+    .map((post) => post.caption?.trim())
+    .filter((caption): caption is string => Boolean(caption))
+    .map((caption) => caption.slice(0, 240));
   const brief = generatedCreativeBriefSchema.parse(
     await createCreativeProviders().intelligence.generateCreativeBrief({
       brand,
       brandKnowledge,
       objective,
       offer: prompt,
+      additionalInstructions: [
+        "Write a fresh Instagram caption for this exact post. Do not use an em dash. Keep the voice natural and specific rather than polished-but-generic.",
+        recentCaptions.length
+          ? `Avoid repeating wording or openings from these recent captions:\n${recentCaptions.map((caption, index) => `${index + 1}. ${caption}`).join("\n")}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
     }),
   );
   const outputFormat: OutputFormat =

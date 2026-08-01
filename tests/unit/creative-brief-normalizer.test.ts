@@ -23,4 +23,17 @@ describe("creative brief normalizer", () => {
     expect(result.supportingCopy.length).toBeLessThanOrEqual(180);
     expect(result.supportingCopy.endsWith("…")).toBe(true);
   });
+
+  it("removes em dashes from generated captions", () => {
+    const result = normaliseCreativeBrief({
+      callToAction: "Learn more",
+      supportingCopy: "A useful detail",
+      caption: "A specific opening — followed by a natural explanation.",
+    }) as { caption: string };
+
+    expect(result.caption).toBe(
+      "A specific opening, followed by a natural explanation.",
+    );
+    expect(result.caption).not.toContain("—");
+  });
 });

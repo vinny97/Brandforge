@@ -24,9 +24,24 @@ import { queueQuickCreateRevision } from "@/lib/quick-create/revision-service";
 import { isQuickCreateCapabilityAvailable } from "@/lib/quick-create/rollout";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type {
+  QuickCreateBrandIdentity,
   QuickCreateMediaAsset,
   QuickCreateMediaSource,
 } from "@/components/quick-create/quick-create-types";
+
+function profileImageUrl(metadata: unknown) {
+  if (!metadata || typeof metadata !== "object") return undefined;
+  const value = (metadata as Record<string, unknown>).profileImageUrl;
+  if (typeof value !== "string") return undefined;
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol)
+      ? url.toString()
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const mediaRequestSchema = z.object({
   workspaceId: z.string().uuid(),
@@ -307,7 +322,7 @@ export async function loadQuickCreateMedia(input: {
   const database = createSupabaseAdminClient();
   const { data: brand, error: brandError } = await database
     .from("brands")
-    .select("id")
+    .select("id,name")
     .eq("workspace_id", parsed.workspaceId)
     .in("onboarding_status", ["REVIEW_REQUIRED", "COMPLETE"])
     .order("updated_at", { ascending: false })
@@ -315,6 +330,22 @@ export async function loadQuickCreateMedia(input: {
     .maybeSingle();
   if (brandError) throw brandError;
   if (!brand) return { assets: [], recommendedAssetIds: [] };
+
+  const { data: instagram, error: instagramError } = await database
+    .from("social_connections")
+    .select("account_name,metadata")
+    .eq("workspace_id", parsed.workspaceId)
+    .eq("provider", "INSTAGRAM")
+    .eq("status", "ACTIVE")
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (instagramError) throw instagramError;
+  const brandIdentity: QuickCreateBrandIdentity = {
+    brandName: brand.name,
+    instagramAccountName: instagram?.account_name ?? undefined,
+    profileImageUrl: profileImageUrl(instagram?.metadata),
+  };
 
   const service = new AssetSelectionService();
   const requestedFormat =
@@ -338,7 +369,8 @@ export async function loadQuickCreateMedia(input: {
     }),
   ]);
   const ids = library.assets.map((asset) => asset.id);
-  if (!ids.length) return { assets: [], recommendedAssetIds: [] };
+  if (!ids.length)
+    return { assets: [], recommendedAssetIds: [], brandIdentity };
 
   const { data: rows, error } = await database
     .from("assets")
@@ -391,5 +423,6 @@ export async function loadQuickCreateMedia(input: {
   return {
     assets,
     recommendedAssetIds: recommended.assets.map((asset) => asset.id),
+    brandIdentity,
   };
 }

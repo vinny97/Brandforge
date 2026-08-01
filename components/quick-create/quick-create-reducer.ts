@@ -1,4 +1,5 @@
 import type {
+  QuickCreateBrandIdentity,
   QuickCreateFormat,
   QuickCreateLaunchContext,
   QuickCreateMediaAsset,
@@ -22,6 +23,7 @@ export type QuickCreateAction =
       type: "MEDIA_LOADED";
       assets: QuickCreateMediaAsset[];
       recommendedAssetIds: string[];
+      brandIdentity?: QuickCreateBrandIdentity;
     }
   | { type: "MEDIA_FAILED"; message: string }
   | { type: "ASSET_UPLOADED"; asset: QuickCreateMediaAsset }
@@ -131,6 +133,7 @@ export function quickCreateReducer(
         session: {
           ...session,
           assets: action.assets,
+          brandIdentity: action.brandIdentity ?? session.brandIdentity,
           recommendedAssetIds: action.recommendedAssetIds,
           mediaStatus: "READY",
           mediaError: undefined,

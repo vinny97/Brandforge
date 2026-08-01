@@ -116,6 +116,7 @@ export function QuickCreateProvider({
           type: "MEDIA_LOADED",
           assets: media.assets,
           recommendedAssetIds: media.recommendedAssetIds,
+          brandIdentity: media.brandIdentity,
         });
       } catch (error) {
         toastError(error, "quick-create-media");

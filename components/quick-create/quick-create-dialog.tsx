@@ -37,6 +37,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
+import { ConnectedAccountAvatar } from "@/components/social/connected-account-avatar";
 import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
 import { QuickCreateMediaTray } from "./quick-create-media-tray";
 import type { QuickCreateAction } from "./quick-create-reducer";
@@ -125,18 +126,29 @@ function InstagramPostMockup({
     (session.prompt.trim()
       ? session.prompt.trim()
       : "Describe what you want to promote and BrandForge will create the post.");
+  const brandName = session.brandIdentity?.brandName?.trim() || "Your brand";
+  const brandInitial = brandName.charAt(0).toLocaleUpperCase() || "B";
 
   return (
-    <div className="mx-auto w-full max-w-[410px] overflow-hidden rounded-[26px] border border-[#ddd7dc] bg-white shadow-[0_22px_65px_rgba(35,25,37,.15)]">
+    <div className="mx-auto flex w-full max-w-[330px] flex-col overflow-hidden rounded-[24px] border border-[#ddd7dc] bg-white shadow-[0_22px_65px_rgba(35,25,37,.15)]">
       <div className="flex items-center justify-between px-4 py-3">
         <div className="flex items-center gap-2.5">
           <span className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-[#f6bd4b] via-[#e94d79] to-[#8157c8] p-[2px]">
-            <span className="grid size-full place-items-center rounded-full bg-white text-[10px] font-black text-[#6e426f]">
-              BF
-            </span>
+            <ConnectedAccountAvatar
+              accountName={session.brandIdentity?.instagramAccountName}
+              metadata={
+                session.brandIdentity?.profileImageUrl
+                  ? { profileImageUrl: session.brandIdentity.profileImageUrl }
+                  : undefined
+              }
+              fallback={brandInitial}
+              className="grid size-full place-items-center rounded-full bg-white text-[10px] font-black text-[#6e426f]"
+            />
           </span>
           <div>
-            <p className="text-xs font-bold text-[#242124]">yourbrand</p>
+            <p className="max-w-[210px] truncate text-xs font-bold text-[#242124]">
+              {brandName}
+            </p>
             <p className="text-[10px] text-[#777078]">Sponsored</p>
           </div>
         </div>
@@ -235,7 +247,7 @@ function InstagramPostMockup({
           </span>
         )}
       </div>
-      <div className="px-4 pb-4 pt-3">
+      <div className="px-4 pb-3 pt-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
             <Heart size={21} />
@@ -244,15 +256,17 @@ function InstagramPostMockup({
           </div>
           <Bookmark size={20} />
         </div>
-        <p className="mt-3 text-xs font-bold text-[#292529]">yourbrand</p>
-        <p className="mt-1 line-clamp-3 text-xs leading-5 text-[#4e484e]">
-          {caption}
-        </p>
-        {state === "READY" && session.result?.hashtags.length ? (
-          <p className="mt-1 line-clamp-1 text-xs text-[#5a628d]">
-            {session.result.hashtags.join(" ")}
+        <div className="mt-3 max-h-24 overflow-y-auto overscroll-contain pr-1">
+          <p className="whitespace-pre-wrap text-xs leading-5 text-[#4e484e]">
+            <strong className="font-bold text-[#292529]">{brandName}</strong>{" "}
+            {caption}
           </p>
-        ) : null}
+          {state === "READY" && session.result?.hashtags.length ? (
+            <p className="mt-1 text-xs leading-5 text-[#5a628d]">
+              {session.result.hashtags.join(" ")}
+            </p>
+          ) : null}
+        </div>
       </div>
     </div>
   );

@@ -26,6 +26,7 @@ export function normaliseCreativeBrief(value: unknown) {
   const brief = value as {
     supportingCopy?: unknown;
     callToAction?: unknown;
+    caption?: unknown;
   };
   return {
     ...value,
@@ -33,5 +34,12 @@ export function normaliseCreativeBrief(value: unknown) {
       ellipsis: true,
     }),
     callToAction: fitAtWordBoundary(brief.callToAction, 40),
+    caption:
+      typeof brief.caption === "string"
+        ? brief.caption
+            .replace(/\s*—\s*/g, ", ")
+            .replace(/[ \t]+\n/g, "\n")
+            .trim()
+        : brief.caption,
   };
 }
