@@ -85,7 +85,7 @@ describe("asset selection policy", () => {
     });
   });
 
-  it("uses typography when no approved image is relevant to the brief", () => {
+  it("requires another source when no approved image is relevant to the brief", () => {
     const result = selectAssetsForRequest(
       [asset({ id: "exterior", subject_tags: ["exterior"] })],
       {
@@ -98,8 +98,8 @@ describe("asset selection policy", () => {
 
     expect(result).toMatchObject({
       assets: [],
-      fallback: "TYPOGRAPHY",
-      selectionReasonCodes: ["TYPOGRAPHY_FALLBACK"],
+      fallback: "USER_INPUT_REQUIRED",
+      selectionReasonCodes: ["USER_INPUT_REQUIRED"],
     });
     expect(result.excluded).toContainEqual({
       assetId: "exterior",
@@ -241,11 +241,11 @@ describe("asset selection policy", () => {
     ).toBe("ASSET_CROSS_TENANT");
   });
 
-  it("falls back to typography when no asset qualifies or enough images are unavailable", () => {
+  it("requires another source when no asset qualifies or enough images are unavailable", () => {
     expect(
       selectAssetsForRequest([], { ...input, requiredImageCount: 1 }),
     ).toMatchObject({
-      fallback: "TYPOGRAPHY",
+      fallback: "USER_INPUT_REQUIRED",
       reasonCodes: ["NO_APPROVED_ASSETS"],
     });
     expect(
@@ -254,7 +254,7 @@ describe("asset selection policy", () => {
         requiredImageCount: 2,
       }),
     ).toMatchObject({
-      fallback: "TYPOGRAPHY",
+      fallback: "USER_INPUT_REQUIRED",
     });
   });
 });

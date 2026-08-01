@@ -26,6 +26,7 @@ import {
   persistCreativeStrategy,
   summariseAvailableAssets,
   evidenceRequirementForStrategy,
+  isTypographyStrategicallySuitable,
   type AvailableAssetSummary,
   type CreativeFormat,
   type CreativeStrategy,
@@ -395,10 +396,12 @@ function resolveProductionStrategy(
   const creativeFormat =
     strategy.fallbackFormats.find(
       (format) =>
+        format !== "typography" &&
+        format !== "text_only" &&
         PRODUCTION_CREATIVE_FORMATS.has(format) &&
         hasRequiredStrategySource(format, assets) &&
         (format !== "ai_supporting_visual" || strategy.aiGeneration.allowed),
-    ) ?? "typography";
+    ) ?? strategy.creativeFormat;
   const requiresAsset = [
     "asset_led",
     "product_screenshot",
@@ -501,10 +504,41 @@ async function generateAndPersistCreativeStrategy(input: {
       autopilotAllowed: input.settings.ai_visual_mode === "autopilot_allowed",
     },
   });
-  const strategy = resolveProductionStrategy(
-    generatedStrategy,
-    availableAssets,
-  );
+  let strategy = resolveProductionStrategy(generatedStrategy, availableAssets);
+  if (strategy.creativeFormat === "typography") {
+    const suitability = isTypographyStrategicallySuitable({
+      goal: strategy.contentGoal,
+      platform: "INSTAGRAM",
+      messageType: `${strategy.visualSubject} ${strategy.visualConcept}`,
+      copyLength: strategy.visualSubject.length,
+      evidenceRequirements: [evidenceRequirementForStrategy(strategy)],
+      recentCreativeHistory: {
+        totalCreatives: (recent ?? []).length,
+        typographyCreatives: (recent ?? []).filter(
+          (item) => item.creative_format === "typography",
+        ).length,
+      },
+    });
+    if (suitability.suitable)
+      strategy = {
+        ...strategy,
+        formatReasoning: `${strategy.formatReasoning} Intentional typography selected: ${suitability.reason}.`,
+      };
+    else {
+      const alternative =
+        strategy.fallbackFormats.find(
+          (format) => format !== "typography" && format !== "text_only",
+        ) ?? "asset_led";
+      strategy = resolveProductionStrategy(
+        {
+          ...strategy,
+          creativeFormat: alternative,
+          formatReasoning: `${strategy.formatReasoning} Typography was rejected by the strategic suitability policy: ${suitability.reason}.`,
+        },
+        availableAssets,
+      );
+    }
+  }
   return persistCreativeStrategy({
     workspaceId: input.project.workspace_id,
     brandId: input.project.brand_id,

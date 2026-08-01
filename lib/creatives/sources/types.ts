@@ -2,6 +2,7 @@ import type {
   CreativeFormat,
   CreativeStrategy,
 } from "@/lib/creatives/strategy/types";
+import type { CreativeFallbackReason } from "@/lib/creatives/strategy/typography-suitability";
 export const CREATIVE_SOURCE_TYPES = [
   "brand_asset",
   "uploaded_screenshot",
@@ -45,7 +46,7 @@ export type CreativeSourceResolution = {
   selectedFormat: CreativeFormat;
   originalRequestedFormat: CreativeFormat;
   fallbackApplied: boolean;
-  fallbackReason?: string;
+  fallbackReason?: CreativeFallbackReason;
   requiresApproval: boolean;
   requiresUserInput: boolean;
 };

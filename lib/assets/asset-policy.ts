@@ -60,7 +60,8 @@ export const ASSET_SELECTION_DECISION_CODES = [
   "PRESERVED_FROM_PREVIOUS_VERSION",
   "SOURCE_PRIORITY",
   "RECENT_USAGE_AVOIDED",
-  "TYPOGRAPHY_FALLBACK",
+  "USER_INPUT_REQUIRED",
+  "INTENTIONAL_TYPOGRAPHY_SELECTED",
 ] as const;
 export type AssetSelectionDecisionCode =
   (typeof ASSET_SELECTION_DECISION_CODES)[number];
@@ -324,12 +325,12 @@ export function selectAssetsForRequest(
   ];
   return {
     assets: [] as AssetPolicyRecord[],
-    fallback: "TYPOGRAPHY" as const,
+    fallback: "USER_INPUT_REQUIRED" as const,
     reasonCodes: reasonCodes.length
       ? reasonCodes
       : (["NO_APPROVED_ASSETS"] as AssetSelectionReasonCode[]),
     selectionReasonCodes: [
-      "TYPOGRAPHY_FALLBACK",
+      "USER_INPUT_REQUIRED",
     ] as AssetSelectionDecisionCode[],
     excluded: ranked.excluded,
   };

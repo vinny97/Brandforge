@@ -93,9 +93,11 @@ export async function persistCreativeSourceResolution(input: {
       score_breakdown: scoreBreakdown(candidate),
       selected: isSelected,
       selection_reason: isSelected
-        ? input.resolution.fallbackApplied
-          ? "selected_after_strategy_fallback"
-          : "highest_ranked_eligible_source"
+        ? candidate.type === "typography"
+          ? "intentional_typography_selected"
+          : input.resolution.fallbackApplied
+            ? "selected_after_strategy_fallback"
+            : "highest_ranked_eligible_source"
         : null,
       rejection_reason: isSelected ? null : (rejection?.reason ?? null),
       fallback_applied: isSelected && input.resolution.fallbackApplied,

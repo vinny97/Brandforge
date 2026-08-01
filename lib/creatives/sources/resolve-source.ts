@@ -61,6 +61,7 @@ export function resolveCreativeSources(input: {
   candidates: CreativeSourceCandidate[];
   minimumScore?: number;
   originalRequestedFormat?: CreativeFormat;
+  allowTextOnly?: boolean;
 }): CreativeSourceResolution {
   const minimum = input.minimumScore ?? 0.68;
   const evidence = evidenceRequirementForStrategy(input.strategy);
@@ -73,7 +74,10 @@ export function resolveCreativeSources(input: {
     (format, index, values) =>
       values.indexOf(format) === index &&
       (format !== "typography" ||
-        input.strategy.creativeFormat === "typography"),
+        input.strategy.creativeFormat === "typography") &&
+      (format !== "text_only" ||
+        input.strategy.creativeFormat === "text_only" ||
+        input.allowTextOnly === true),
   );
   const ranked = [...input.candidates].sort(
     (a, b) =>
@@ -157,7 +161,7 @@ export function resolveCreativeSources(input: {
     originalRequestedFormat,
     fallbackApplied,
     fallbackReason: fallbackApplied
-      ? "preferred_source_unavailable"
+      ? "preferred_asset_unavailable"
       : undefined,
     requiresApproval:
       evidence !== "none" || input.strategy.aiGeneration.allowed,
