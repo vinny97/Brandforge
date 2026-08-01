@@ -206,7 +206,7 @@ function InstagramPostMockup({
               </span>
               <p className="mt-4 text-base font-bold">Creating your post…</p>
               <p className="mt-1 text-xs text-white/80">
-                This usually takes a moment.
+                We’ll notify you when it’s ready.
               </p>
             </div>
           </div>
@@ -426,13 +426,18 @@ export function QuickCreateDialog({
                   id="quick-create-description"
                   className="mt-1 text-sm text-[#756d75]"
                 >
-                  Your finished post will appear in the preview as soon as it is
-                  ready.
+                  {session.state === "GENERATING"
+                    ? "We’ll let you know in Notifications as soon as it’s ready."
+                    : "We’re preparing everything needed to create your post."}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={onRequestClose}
+                onClick={
+                  session.state === "GENERATING"
+                    ? onContinueInBackground
+                    : onRequestClose
+                }
                 className="grid size-10 shrink-0 place-items-center rounded-full bg-[#eee9e3]"
                 aria-label="Close Quick Create"
               >
@@ -448,8 +453,9 @@ export function QuickCreateDialog({
                   BrandForge is turning your idea into a finished post.
                 </h2>
                 <p className="mt-3 max-w-md text-sm leading-6 text-[#746d74]">
-                  Your finished image and caption will appear in the Instagram
-                  preview when they are ready.
+                  {session.state === "GENERATING"
+                    ? "You don’t need to wait here. You can close this tab or continue working elsewhere in BrandForge—we’ll add a notification when your post is ready."
+                    : "We’re finalising the creative plan before generation begins."}
                 </p>
                 {session.state === "GENERATING" && (
                   <Button
@@ -458,7 +464,7 @@ export function QuickCreateDialog({
                     className="mt-6"
                     onClick={onContinueInBackground}
                   >
-                    Continue in background
+                    Continue working
                   </Button>
                 )}
               </div>

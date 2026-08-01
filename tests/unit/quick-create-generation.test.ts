@@ -60,7 +60,16 @@ describe("Quick Create Q4 generation and results", () => {
   });
 
   it("keeps generation and result actions in the same dialog", () => {
-    expect(dialog).toContain("Continue in background");
+    expect(dialog).toContain("Continue working");
+    expect(dialog).toContain(
+      "You don’t need to wait here. You can close this tab",
+    );
+    expect(dialog).toContain(
+      "We’ll let you know in Notifications as soon as it’s ready.",
+    );
+    expect(dialog).toContain(
+      'session.state === "GENERATING"\n                    ? onContinueInBackground',
+    );
     expect(dialog).toContain("Your post is ready");
     expect(dialog).toContain("Use this post · Save draft");
     expect(dialog).toContain("Schedule this post");
