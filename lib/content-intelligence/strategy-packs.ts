@@ -94,6 +94,107 @@ const packs: Partial<Record<BusinessModel, BusinessStrategyPack>> = {
     guidance:
       "Use real venue, menu, and atmosphere imagery. Treat date, availability, and booking claims as factual evidence.",
   },
+  health_wellness: {
+    id: "health-wellness-trust-v1",
+    label: "Health and wellness trust",
+    contentPillars: [
+      "practical education",
+      "safe routines",
+      "expert trust",
+      "service journey",
+    ],
+    formatPriorities: ["process", "asset_led", "comparison", "quote_proof"],
+    guidance:
+      "Use real practitioner, service, or product evidence. Keep wellbeing outcomes and regulated claims conservative and sourced.",
+  },
+  agency: {
+    id: "agency-expertise-proof-v1",
+    label: "Agency expertise and proof",
+    contentPillars: ["expert perspective", "method", "client proof", "offer"],
+    formatPriorities: ["process", "comparison", "quote_proof", "asset_led"],
+    guidance:
+      "Show the thinking and process behind the work. Only use client outcomes, logos, and testimonials that are approved evidence.",
+  },
+  creator: {
+    id: "creator-community-v1",
+    label: "Creator and community",
+    contentPillars: [
+      "point of view",
+      "behind the scenes",
+      "community",
+      "launch",
+    ],
+    formatPriorities: [
+      "asset_led",
+      "carousel_story",
+      "typography",
+      "quote_proof",
+    ],
+    guidance:
+      "Make the creator's perspective and community tangible. Use real media or an intentional text treatment, never invented social proof.",
+  },
+  retail: {
+    id: "retail-discovery-v1",
+    label: "Retail discovery",
+    contentPillars: [
+      "product discovery",
+      "seasonal edit",
+      "in-store moment",
+      "offer",
+    ],
+    formatPriorities: [
+      "asset_led",
+      "carousel_story",
+      "before_after",
+      "quote_proof",
+    ],
+    guidance:
+      "Use real product and store imagery. Ground availability, price, and promotion claims in confirmed source material.",
+  },
+  marketplace: {
+    id: "marketplace-connection-v1",
+    label: "Marketplace connection",
+    contentPillars: [
+      "how it works",
+      "supply or demand value",
+      "trust",
+      "feature",
+    ],
+    formatPriorities: [
+      "product_screenshot",
+      "process",
+      "comparison",
+      "asset_led",
+    ],
+    guidance:
+      "Explain both sides of the marketplace with approved evidence. Product flows must use real interfaces or be described without fabricated screens.",
+  },
+  subscription: {
+    id: "subscription-retention-v1",
+    label: "Subscription value",
+    contentPillars: [
+      "ongoing value",
+      "member benefit",
+      "how it works",
+      "offer",
+    ],
+    formatPriorities: [
+      "asset_led",
+      "product_screenshot",
+      "comparison",
+      "carousel_story",
+    ],
+    guidance:
+      "Make recurring value clear using real product, service, or member evidence. Confirm all plan and price details before publishing.",
+  },
+  other: {
+    id: "other-evidence-first-v1",
+    label: "Evidence-first content",
+    contentPillars: ["education", "proof", "brand story", "conversion"],
+    formatPriorities: ["asset_led", "process", "checklist", "typography"],
+    guidance:
+      "Use real approved brand evidence where available. Make one useful point per post and keep claims verifiable.",
+  },
 };
 
 export function resolveBusinessStrategyPack(

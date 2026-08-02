@@ -11,9 +11,15 @@ describe("business strategy packs", () => {
     ]);
   });
 
-  it("returns evidence-first guidance for a business model without a dedicated pack", () => {
+  it("covers every supported business model with a dedicated pack", () => {
     const pack = resolveBusinessStrategyPack("agency");
-    expect(pack.id).toBe("generic-evidence-first-v1");
-    expect(pack.guidance).toMatch(/approved brand evidence/i);
+    expect(pack.id).toBe("agency-expertise-proof-v1");
+    expect(pack.guidance).toMatch(/approved evidence/i);
+    expect(resolveBusinessStrategyPack("health_wellness").id).toBe(
+      "health-wellness-trust-v1",
+    );
+    expect(resolveBusinessStrategyPack("marketplace").id).toBe(
+      "marketplace-connection-v1",
+    );
   });
 });
