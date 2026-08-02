@@ -78,8 +78,8 @@ describe("BrandForge creative domain", () => {
       }).success,
     ).toBe(false);
   });
-  it("includes 13 deterministic static template families", () =>
-    expect(templateFamilies).toHaveLength(13));
+  it("includes 14 deterministic static template families", () =>
+    expect(templateFamilies).toHaveLength(14));
 });
 
 describe("prompt safety and ordering", () => {

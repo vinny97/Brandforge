@@ -75,12 +75,6 @@ function overlaps(
 
 function documentIssues(document: EditableCreativeDocumentV1) {
   const issues: EditorSaveQaIssue[] = [];
-  const safe = {
-    left: document.policy.safeArea.x,
-    top: document.policy.safeArea.y,
-    right: document.policy.safeArea.x + document.policy.safeArea.width,
-    bottom: document.policy.safeArea.y + document.policy.safeArea.height,
-  };
   const canvas = {
     left: 0,
     top: 0,
@@ -89,6 +83,14 @@ function documentIssues(document: EditableCreativeDocumentV1) {
   };
   for (const layer of document.layers) {
     const box = bounds(layer);
+    const layerSafeBounds =
+      layer.constraints.safeBounds ?? document.policy.safeArea;
+    const layerSafe = {
+      left: layerSafeBounds.x,
+      top: layerSafeBounds.y,
+      right: layerSafeBounds.x + layerSafeBounds.width,
+      bottom: layerSafeBounds.y + layerSafeBounds.height,
+    };
     if (
       layer.constraints.required &&
       (!layer.visible ||
@@ -105,10 +107,10 @@ function documentIssues(document: EditableCreativeDocumentV1) {
       layer.visible &&
       layer.constraints.required &&
       (layer.constraints.movable || layer.constraints.resizable) &&
-      (box.left < safe.left ||
-        box.top < safe.top ||
-        box.right > safe.right ||
-        box.bottom > safe.bottom)
+      (box.left < layerSafe.left ||
+        box.top < layerSafe.top ||
+        box.right > layerSafe.right ||
+        box.bottom > layerSafe.bottom)
     )
       issues.push({
         code: "LAYER_OUTSIDE_SAFE_AREA",
