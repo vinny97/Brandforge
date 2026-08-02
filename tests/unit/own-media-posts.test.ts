@@ -22,6 +22,15 @@ describe("post your own media", () => {
     expect(publisher).toContain("getTikTokPublishStatus");
   });
 
+  it("turns a completed Remotion Reel into a separate publishable Reel post", () => {
+    const service = read("lib/content/own-media-service.ts");
+    const project = read("app/app/projects/[projectId]/page.tsx");
+    expect(service).toContain("createPostFromAiReel");
+    expect(service).toContain('source: "BRANDFORGE_REMOTION_REEL"');
+    expect(project).toContain("Post this Reel");
+    expect(project).toContain("postAiReel");
+  });
+
   it("is reachable from both Create post and Calendar", () => {
     expect(read("components/quick-create/quick-create-dialog.tsx")).toContain(
       "Post your own",

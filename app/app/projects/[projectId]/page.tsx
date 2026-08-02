@@ -7,6 +7,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import { regenerateCreative, restoreCreative } from "@/app/actions/creatives";
 import { requestAiVideo } from "@/app/actions/ai-video";
+import { postAiReel } from "@/app/actions/own-media";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { templateRegistry } from "@/lib/rendering/renderer";
@@ -55,7 +56,7 @@ export default async function ProjectPage({
   await requireWorkspaceAccess(user.id, project.workspace_id);
   const { data: versions } = await admin
     .from("creative_versions")
-    .select("*, assets!creative_versions_final_asset_id_fkey(storage_path)")
+    .select("*, assets!creative_versions_final_asset_id_fkey(storage_path,mime_type)")
     .eq("project_id", project.id)
     .order("version_number", { ascending: false });
   const storage = new SupabaseAssetStorage();
@@ -68,6 +69,9 @@ export default async function ProjectPage({
     })),
   );
   const current = signedVersions[0];
+  const isVideoCreative = Boolean(
+    current?.assets?.mime_type?.startsWith("video/"),
+  );
   const { data: slideshowSlides, error: slideshowSlidesError } =
     project.creative_type === "TIKTOK_SLIDESHOW" && current
       ? await admin
@@ -214,34 +218,45 @@ export default async function ProjectPage({
           </p>
         </div>
         <div className="flex gap-2">
-          <a
-            href={createCreativeEditorLaunchHref({
-              source: "PROJECT",
-              projectId: project.id,
-              creativeVersionId: current.id,
-              returnPath: `/app/projects/${project.id}`,
-            })}
-            className="inline-flex h-11 items-center gap-2 rounded-full border border-[#d7d3ca] bg-white px-5 text-sm font-semibold"
-          >
-            Edit design
-          </a>
+          {!isVideoCreative && (
+            <a
+              href={createCreativeEditorLaunchHref({
+                source: "PROJECT",
+                projectId: project.id,
+                creativeVersionId: current.id,
+                returnPath: `/app/projects/${project.id}`,
+              })}
+              className="inline-flex h-11 items-center gap-2 rounded-full border border-[#d7d3ca] bg-white px-5 text-sm font-semibold"
+            >
+              Edit design
+            </a>
+          )}
           <a
             href={`/app/projects/${project.id}/download`}
             className="inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
           >
             <Download size={17} />
-            Download PNG
+            {isVideoCreative ? "Download MP4" : "Download PNG"}
           </a>
         </div>
       </div>
       <div className="project-editor-workspace">
         <Card className="project-editor-canvas overflow-hidden bg-[#e9e7df] p-4 sm:p-8">
           <div className="project-editor-preview">
-            <img
-              className="h-auto max-h-[calc(100dvh-15rem)] w-auto max-w-full rounded-xl object-contain shadow-[0_20px_60px_rgba(20,19,16,.2)]"
-              src={current.imageUrl}
-              alt={`${current.headline} creative`}
-            />
+            {isVideoCreative ? (
+              <video
+                className="h-auto max-h-[calc(100dvh-15rem)] w-auto max-w-full rounded-xl object-contain shadow-[0_20px_60px_rgba(20,19,16,.2)]"
+                src={current.imageUrl}
+                controls
+                playsInline
+              />
+            ) : (
+              <img
+                className="h-auto max-h-[calc(100dvh-15rem)] w-auto max-w-full rounded-xl object-contain shadow-[0_20px_60px_rgba(20,19,16,.2)]"
+                src={current.imageUrl}
+                alt={`${current.headline} creative`}
+              />
+            )}
           </div>
         </Card>
         <ProjectInspector
@@ -284,6 +299,7 @@ export default async function ProjectPage({
           approvalRequired={settings?.approval_required !== false}
           scheduledNotice={pageState.post === "scheduled"}
           supportingVisualNotice={pageState.supportingVisual === "queued"}
+          mediaType={isVideoCreative ? "VIDEO" : "IMAGE"}
         />
       </div>
       {slideshowSlides?.length ? (
@@ -300,7 +316,7 @@ export default async function ProjectPage({
           }))}
         />
       ) : null}
-      <section className="mt-10">
+      {!isVideoCreative && <section className="mt-10">
         <Card className="grid items-center gap-8 overflow-hidden p-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:p-8">
           <div>
             <div className="mb-4 inline-flex size-11 items-center justify-center rounded-2xl bg-[#171716] text-white">
@@ -345,8 +361,8 @@ export default async function ProjectPage({
             />
           </div>
         </Card>
-      </section>
-      <section className="mt-10">
+      </section>}
+      {!isVideoCreative && <section className="mt-10">
         <Card className="p-6 lg:p-8">
           <div className="flex flex-wrap items-start justify-between gap-5">
             <div>
@@ -475,12 +491,23 @@ export default async function ProjectPage({
                       returned.
                     </p>
                   ) : null}
+                  {video.status === "SUCCEEDED" &&
+                  video.product_type === "REEL" ? (
+                    <form
+                      className="mt-3"
+                      action={postAiReel.bind(null, project.id, video.id)}
+                    >
+                      <Button type="submit" size="sm" className="w-full">
+                        Post this Reel
+                      </Button>
+                    </form>
+                  ) : null}
                 </div>
               ))}
             </div>
           )}
         </Card>
-      </section>
+      </section>}
       <section className="mt-10">
         <h2 className="text-2xl font-semibold tracking-[-.04em]">
           Version history
@@ -488,11 +515,20 @@ export default async function ProjectPage({
         <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {signedVersions.map((version) => (
             <Card key={version.id} className="overflow-hidden">
-              <img
-                className="aspect-square w-full object-cover"
-                src={version.imageUrl}
-                alt={`Version ${version.version_number} thumbnail`}
-              />
+              {version.assets?.mime_type?.startsWith("video/") ? (
+                <video
+                  className="aspect-square w-full object-cover"
+                  src={version.imageUrl ?? undefined}
+                  controls
+                  playsInline
+                />
+              ) : (
+                <img
+                  className="aspect-square w-full object-cover"
+                  src={version.imageUrl}
+                  alt={`Version ${version.version_number} thumbnail`}
+                />
+              )}
               <div className="p-4">
                 <div className="flex items-center justify-between">
                   <p className="font-semibold">

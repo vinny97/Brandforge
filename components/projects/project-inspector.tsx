@@ -67,6 +67,7 @@ export function ProjectInspector({
   approvalRequired,
   scheduledNotice,
   supportingVisualNotice,
+  mediaType = "IMAGE",
 }: {
   projectId: string;
   current: CurrentVersion;
@@ -77,14 +78,18 @@ export function ProjectInspector({
   approvalRequired: boolean;
   scheduledNotice: boolean;
   supportingVisualNotice: boolean;
+  mediaType?: "IMAGE" | "VIDEO";
 }) {
-  const [tab, setTab] = useState<InspectorTab>("copy");
+  const isVideo = mediaType === "VIDEO";
+  const [tab, setTab] = useState<InspectorTab>(isVideo ? "publish" : "copy");
   const [regenerateOpen, setRegenerateOpen] = useState(false);
-  const tabs: Array<{ id: InspectorTab; label: string }> = [
-    { id: "copy", label: "Copy" },
-    { id: "design", label: "Design" },
-    { id: "publish", label: "Publish" },
-  ];
+  const tabs: Array<{ id: InspectorTab; label: string }> = isVideo
+    ? [{ id: "publish", label: "Publish" }]
+    : [
+        { id: "copy", label: "Copy" },
+        { id: "design", label: "Design" },
+        { id: "publish", label: "Publish" },
+      ];
 
   return (
     <aside className="project-inspector rounded-[24px] border border-[#e4e1d9] bg-white shadow-[0_18px_50px_rgba(24,24,22,.07)]">
@@ -96,18 +101,20 @@ export function ProjectInspector({
               Refine this version
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={() => setRegenerateOpen((open) => !open)}
-            aria-expanded={regenerateOpen}
-            className="grid size-9 place-items-center rounded-full border border-[#dedbd3] text-[#5f5c55] transition hover:bg-[#f5f3ee]"
-            title="Regenerate options"
-          >
-            <RefreshCw size={16} />
-            <span className="sr-only">Regenerate options</span>
-          </button>
+          {!isVideo && (
+            <button
+              type="button"
+              onClick={() => setRegenerateOpen((open) => !open)}
+              aria-expanded={regenerateOpen}
+              className="grid size-9 place-items-center rounded-full border border-[#dedbd3] text-[#5f5c55] transition hover:bg-[#f5f3ee]"
+              title="Regenerate options"
+            >
+              <RefreshCw size={16} />
+              <span className="sr-only">Regenerate options</span>
+            </button>
+          )}
         </div>
-        {regenerateOpen && (
+        {!isVideo && regenerateOpen && (
           <div className="mt-4 grid gap-2 rounded-2xl bg-[#f7f6f2] p-3">
             <form
               action={regenerateCreative.bind(
@@ -162,7 +169,7 @@ export function ProjectInspector({
       </div>
 
       <div
-        className="grid grid-cols-3 gap-1 border-b border-[#ece9e2] px-4 py-3 sm:px-5"
+        className={`${isVideo ? "grid-cols-1" : "grid-cols-3"} grid gap-1 border-b border-[#ece9e2] px-4 py-3 sm:px-5`}
         role="tablist"
         aria-label="Post editor sections"
       >
@@ -181,7 +188,7 @@ export function ProjectInspector({
       </div>
 
       <div className="project-inspector-scroll px-5 py-5 sm:px-6">
-        {tab === "copy" && (
+        {tab === "copy" && !isVideo && (
           <form
             action={saveCreativeEdit.bind(null, projectId)}
             className="grid gap-5"
@@ -234,7 +241,7 @@ export function ProjectInspector({
           </form>
         )}
 
-        {tab === "design" && (
+        {tab === "design" && !isVideo && (
           <>
             {supportingVisualNotice && (
               <p

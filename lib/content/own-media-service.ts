@@ -243,3 +243,154 @@ export async function createOwnMediaPost(input: {
     throw error;
   }
 }
+
+/** Turns a finished BrandForge/Remotion Reel into its own publishable post. */
+export async function createPostFromAiReel(input: {
+  userId: string;
+  sourceProjectId: string;
+  videoJobId: string;
+}) {
+  const admin = createSupabaseAdminClient();
+  const { data: sourceProject, error: sourceProjectError } = await admin
+    .from("creative_projects")
+    .select("id,workspace_id,brand_id,title,objective,offer")
+    .eq("id", input.sourceProjectId)
+    .single();
+  if (sourceProjectError) throw sourceProjectError;
+  await requireWorkspaceAccess(input.userId, sourceProject.workspace_id, [
+    "OWNER",
+    "ADMIN",
+    "EDITOR",
+  ]);
+  const [{ data: videoJob, error: videoError }, { data: sourceVersion, error: versionError }] =
+    await Promise.all([
+      admin
+        .from("ai_video_jobs")
+        .select("id,status,product_type,output_asset_id")
+        .eq("id", input.videoJobId)
+        .eq("project_id", sourceProject.id)
+        .single(),
+      admin
+        .from("creative_versions")
+        .select("headline,caption,hashtags")
+        .eq("project_id", sourceProject.id)
+        .order("version_number", { ascending: false })
+        .limit(1)
+        .single(),
+    ]);
+  if (videoError) throw videoError;
+  if (versionError) throw versionError;
+  if (
+    videoJob.status !== "SUCCEEDED" ||
+    videoJob.product_type !== "REEL" ||
+    !videoJob.output_asset_id
+  )
+    throw new Error("This Reel is not ready to post yet.");
+  const { data: videoAsset, error: assetError } = await admin
+    .from("assets")
+    .select("id,mime_type")
+    .eq("id", videoJob.output_asset_id)
+    .eq("workspace_id", sourceProject.workspace_id)
+    .single();
+  if (assetError) throw assetError;
+  if (!videoAsset.mime_type.startsWith("video/"))
+    throw new Error("The finished Reel file is unavailable.");
+
+  const { data: existingPost, error: existingPostError } = await admin
+    .from("social_posts")
+    .select("id,project_id")
+    .eq("workspace_id", sourceProject.workspace_id)
+    .contains("metadata", { sourceVideoJobId: videoJob.id })
+    .not("status", "eq", "CANCELLED")
+    .limit(1)
+    .maybeSingle();
+  if (existingPostError) throw existingPostError;
+  if (existingPost)
+    return { projectId: existingPost.project_id, postId: existingPost.id };
+
+  const projectId = randomUUID();
+  const versionId = randomUUID();
+  const title = `${sourceProject.title.slice(0, 75)} Reel`;
+  const { error: projectError } = await admin.from("creative_projects").insert({
+    id: projectId,
+    workspace_id: sourceProject.workspace_id,
+    brand_id: sourceProject.brand_id,
+    title,
+    objective: sourceProject.objective,
+    offer: sourceProject.offer,
+    output_format: "INSTAGRAM_STORY",
+    creative_type: "SHORT_REEL",
+    platform: "INSTAGRAM",
+    status: "READY",
+    created_by_user_id: input.userId,
+  });
+  if (projectError) throw projectError;
+  const { error: createdVersionError } = await admin
+    .from("creative_versions")
+    .insert({
+      id: versionId,
+      project_id: projectId,
+      version_number: 1,
+      change_type: "AI_REEL_EXPORT",
+      headline: sourceVersion.headline,
+      supporting_copy: null,
+      call_to_action: "See more",
+      caption: sourceVersion.caption,
+      hashtags: sourceVersion.hashtags,
+      creative_brief: { source: "brandforge_remotion_reel" },
+      template_key: "bold-headline",
+      source_image_asset_id: videoAsset.id,
+      final_asset_id: videoAsset.id,
+      output_asset_ids: [videoAsset.id],
+      generation_provider: "remotion",
+      created_by_user_id: input.userId,
+    });
+  if (createdVersionError) throw createdVersionError;
+  const { error: currentVersionError } = await admin
+    .from("creative_projects")
+    .update({ current_version_id: versionId })
+    .eq("id", projectId);
+  if (currentVersionError) throw currentVersionError;
+
+  const [settings, connectionResult] = await Promise.all([
+    getOrCreateWorkspaceSettings(sourceProject.workspace_id),
+    admin
+      .from("social_connections")
+      .select("id")
+      .eq("workspace_id", sourceProject.workspace_id)
+      .eq("provider", "INSTAGRAM")
+      .eq("status", "ACTIVE")
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  if (connectionResult.error) throw connectionResult.error;
+  const status = settings.approval_required ? "NEEDS_APPROVAL" : "APPROVED";
+  const { data: post, error: postError } = await admin
+    .from("social_posts")
+    .insert({
+      workspace_id: sourceProject.workspace_id,
+      project_id: projectId,
+      version_id: versionId,
+      connection_id: connectionResult.data?.id ?? null,
+      status,
+      caption: sourceVersion.caption,
+      hashtags: sourceVersion.hashtags,
+      is_autopilot: false,
+      metadata: {
+        directMedia: {
+          mediaType: "VIDEO",
+          platform: "INSTAGRAM",
+          assetId: videoAsset.id,
+          source: "BRANDFORGE_REMOTION_REEL",
+        },
+        sourceProjectId: sourceProject.id,
+        sourceVideoJobId: videoJob.id,
+      },
+      created_by_user_id: input.userId,
+    })
+    .select("id")
+    .single();
+  if (postError) throw postError;
+  return { projectId, postId: post.id };
+}

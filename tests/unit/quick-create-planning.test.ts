@@ -49,8 +49,13 @@ describe("Quick Create Q3 planning", () => {
     expect(action).toContain("createQuickCreateProposal");
   });
 
-  it("creates in one action and shows progress inside the Instagram preview", () => {
+  it("creates in one action and provides platform-accurate preview mockups", () => {
     expect(dialog).toContain("InstagramPostMockup");
+    expect(dialog).toContain("FacebookPostMockup");
+    expect(dialog).toContain("TikTokPostMockup");
+    expect(dialog).toContain("TwitterPostMockup");
+    expect(dialog).toContain("Preview on");
+    expect(dialog).toContain("Mockup only");
     expect(dialog).toContain("Creating your post…");
     expect(dialog).toContain("Create post");
     expect(dialog).toContain("BrandForge recommends");

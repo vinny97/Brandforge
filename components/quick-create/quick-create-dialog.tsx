@@ -2,15 +2,18 @@
 
 import Image from "next/image";
 import {
+  AtSign,
   AlertTriangle,
   ArrowLeft,
   Bookmark,
+  Camera,
   CalendarClock,
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
   Coins,
   ExternalLink,
+  Music2,
   Images,
   LayoutGrid,
   LoaderCircle,
@@ -20,7 +23,10 @@ import {
   RectangleHorizontal,
   Sparkles,
   RefreshCw,
+  Repeat2,
   Send,
+  Share2,
+  ThumbsUp,
   Type,
   Upload,
   Video,
@@ -51,6 +57,39 @@ import type { QuickCreateStructuredRevision } from "@/lib/quick-create/revision-
 type QuickCreateRevision =
   | QuickCreateStructuredRevision
   | { kind: "FOLLOW_UP"; command: string };
+
+type PreviewPlatform = "INSTAGRAM" | "FACEBOOK" | "TIKTOK" | "TWITTER";
+
+const previewPlatforms: Array<{
+  id: PreviewPlatform;
+  label: string;
+  icon: typeof Sparkles;
+}> = [
+  { id: "INSTAGRAM", label: "Instagram", icon: Camera },
+  { id: "FACEBOOK", label: "Facebook", icon: ThumbsUp },
+  { id: "TIKTOK", label: "TikTok", icon: Music2 },
+  { id: "TWITTER", label: "X (Twitter)", icon: AtSign },
+];
+
+function getPreviewPlatform(session: QuickCreateSession): PreviewPlatform {
+  if (session.format === "SLIDESHOW") return "TIKTOK";
+  if (session.platform === "FACEBOOK") return "FACEBOOK";
+  if (session.platform === "TIKTOK") return "TIKTOK";
+  if (["TWITTER", "X"].includes(session.platform)) return "TWITTER";
+  return "INSTAGRAM";
+}
+
+function previewFormatLabel(
+  platform: PreviewPlatform,
+  format: QuickCreateFormat,
+) {
+  if (format === "REEL") return "Reel 9:16";
+  if (format === "SLIDESHOW") return "Slideshow 9:16";
+  if (format === "CAROUSEL") return "Carousel 4:5";
+  if (platform === "FACEBOOK") return "Feed 4:5";
+  if (platform === "TWITTER") return "Post 16:9";
+  return "Portrait 4:5";
+}
 
 const formats: Array<{
   id: QuickCreateFormat;
@@ -319,6 +358,292 @@ function InstagramPostMockup({
   );
 }
 
+function MockupArtwork({
+  session,
+  state,
+  aspectClass,
+  alt,
+}: {
+  session: QuickCreateSession;
+  state: "DRAFT" | "CREATING" | "READY";
+  aspectClass: string;
+  alt: string;
+}) {
+  const selectedAsset = session.selectedAssetIds
+    .map((id) => session.assets.find((asset) => asset.id === id))
+    .find(Boolean);
+  const isVideo =
+    session.result?.mediaType === "VIDEO" ||
+    session.proposal?.format === "REEL" ||
+    session.format === "REEL";
+  const imageUrl = session.result?.imageUrl ?? selectedAsset?.url;
+  const headline =
+    session.result?.headline ??
+    session.proposal?.headlineDirection ??
+    "Your post will appear here";
+
+  return (
+    <div
+      className={`relative overflow-hidden bg-gradient-to-br from-[#eadcf0] via-[#f6e8dd] to-[#d7c4df] ${aspectClass}`}
+    >
+      {state === "READY" && isVideo && session.result?.videoUrl ? (
+        <video
+          src={session.result.videoUrl}
+          poster={session.result.imageUrl}
+          controls
+          autoPlay
+          muted
+          loop
+          playsInline
+          className="size-full object-cover"
+        />
+      ) : imageUrl ? (
+        <Image
+          src={imageUrl}
+          alt={alt}
+          fill
+          unoptimized
+          priority={state === "READY"}
+          sizes="410px"
+          className={`object-cover ${state === "CREATING" ? "scale-[1.03] opacity-45 blur-[2px]" : ""}`}
+        />
+      ) : null}
+      {!imageUrl && state !== "CREATING" && (
+        <div className="absolute inset-0 flex flex-col justify-end bg-[#201a1d]/10 p-7 text-[#352b38]">
+          <Sparkles size={22} className="text-[#81529a]" />
+          <p className="mt-4 text-3xl font-semibold leading-9 tracking-[-.05em]">
+            {headline}
+          </p>
+        </div>
+      )}
+      {state === "CREATING" && (
+        <div className="absolute inset-0 grid place-items-center bg-[#2a242b]/22 p-8 text-center text-white backdrop-blur-[2px]">
+          <div>
+            <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-white/95 text-[#75479a] shadow-lg">
+              <LoaderCircle
+                size={20}
+                className="animate-spin motion-reduce:animate-none"
+              />
+            </span>
+            <p className="mt-3 text-sm font-bold">Creating your post…</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FacebookPostMockup({
+  session,
+  state,
+}: {
+  session: QuickCreateSession;
+  state: "DRAFT" | "CREATING" | "READY";
+}) {
+  const brandName = session.brandIdentity?.brandName?.trim() || "Your brand";
+  const brandInitial = brandName.charAt(0).toLocaleUpperCase() || "B";
+  const caption = session.result?.caption ?? session.prompt.trim();
+
+  return (
+    <div className="mx-auto w-full max-w-[330px] overflow-hidden rounded-2xl border border-[#d8dde6] bg-white shadow-[0_22px_65px_rgba(35,25,37,.15)]">
+      <div className="flex items-center gap-2.5 px-4 pb-2 pt-3">
+        <ConnectedAccountAvatar
+          accountName={session.brandIdentity?.instagramAccountName}
+          metadata={
+            session.brandIdentity?.profileImageUrl
+              ? { profileImageUrl: session.brandIdentity.profileImageUrl }
+              : undefined
+          }
+          fallback={brandInitial}
+          className="grid size-9 place-items-center rounded-full bg-[#1877f2] text-[11px] font-black text-white"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xs font-bold text-[#242526]">
+            {brandName}
+          </p>
+          <p className="text-[10px] text-[#65676b]">Sponsored · 🌐</p>
+        </div>
+        <MoreHorizontal size={19} className="text-[#65676b]" />
+      </div>
+      <div className="px-4 pb-3 text-xs leading-5 text-[#242526]">
+        {caption || "Your promotion will appear here."}
+      </div>
+      <MockupArtwork
+        session={session}
+        state={state}
+        aspectClass="aspect-[4/5]"
+        alt={`${brandName} Facebook post`}
+      />
+      <div className="px-4 py-3 text-[#65676b]">
+        <div className="flex items-center justify-between border-b border-[#e4e6eb] pb-2 text-[10px]">
+          <span className="inline-flex items-center gap-1">
+            <span className="grid size-4 place-items-center rounded-full bg-[#1877f2] text-[9px] text-white">
+              ♥
+            </span>{" "}
+            You and others
+          </span>
+          <span>12 comments · 4 shares</span>
+        </div>
+        <div className="mt-2 grid grid-cols-3 text-center text-xs font-semibold">
+          <span className="inline-flex items-center justify-center gap-1">
+            <ThumbsUp size={15} /> Like
+          </span>
+          <span className="inline-flex items-center justify-center gap-1">
+            <MessageCircle size={15} /> Comment
+          </span>
+          <span className="inline-flex items-center justify-center gap-1">
+            <Share2 size={15} /> Share
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TikTokPostMockup({
+  session,
+  state,
+}: {
+  session: QuickCreateSession;
+  state: "DRAFT" | "CREATING" | "READY";
+}) {
+  const brandName = session.brandIdentity?.brandName?.trim() || "Your brand";
+  const brandInitial = brandName.charAt(0).toLocaleUpperCase() || "B";
+  const caption = session.result?.caption ?? session.prompt.trim();
+
+  return (
+    <div className="mx-auto w-full max-w-[300px] overflow-hidden rounded-[22px] border border-[#302b30] bg-[#121112] shadow-[0_22px_65px_rgba(35,25,37,.22)]">
+      <div className="relative">
+        <MockupArtwork
+          session={session}
+          state={state}
+          aspectClass="aspect-[9/16]"
+          alt={`${brandName} TikTok post`}
+        />
+        <div className="absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/45 to-transparent px-4 py-3 text-[10px] font-bold text-white">
+          <span>Following</span>
+          <span className="rounded-full border border-white/70 px-2 py-0.5">
+            For You
+          </span>
+        </div>
+        <div className="absolute bottom-4 left-4 right-14 text-white drop-shadow-[0_1px_3px_rgba(0,0,0,.7)]">
+          <p className="text-xs font-bold">
+            @{brandName.replaceAll(/\s+/g, "").toLocaleLowerCase()}
+          </p>
+          <p className="mt-1 line-clamp-3 text-[11px] leading-4">
+            {caption || "Your video caption will appear here."}
+          </p>
+          <p className="mt-2 text-[10px]">♫ Original sound · {brandName}</p>
+        </div>
+        <div className="absolute bottom-4 right-3 flex flex-col items-center gap-4 text-white drop-shadow-[0_1px_3px_rgba(0,0,0,.7)]">
+          <ConnectedAccountAvatar
+            accountName={session.brandIdentity?.instagramAccountName}
+            metadata={
+              session.brandIdentity?.profileImageUrl
+                ? { profileImageUrl: session.brandIdentity.profileImageUrl }
+                : undefined
+            }
+            fallback={brandInitial}
+            className="grid size-8 place-items-center rounded-full border-2 border-white bg-[#1d1a1f] text-[10px] font-black"
+          />
+          <span className="grid justify-items-center gap-0.5">
+            <Heart size={21} fill="currentColor" />
+            <small className="text-[9px]">1.2K</small>
+          </span>
+          <span className="grid justify-items-center gap-0.5">
+            <MessageCircle size={21} fill="currentColor" />
+            <small className="text-[9px]">48</small>
+          </span>
+          <span className="grid justify-items-center gap-0.5">
+            <Bookmark size={20} fill="currentColor" />
+            <small className="text-[9px]">Save</small>
+          </span>
+          <Send size={21} fill="currentColor" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TwitterPostMockup({
+  session,
+  state,
+}: {
+  session: QuickCreateSession;
+  state: "DRAFT" | "CREATING" | "READY";
+}) {
+  const brandName = session.brandIdentity?.brandName?.trim() || "Your brand";
+  const brandInitial = brandName.charAt(0).toLocaleUpperCase() || "B";
+  const caption = session.result?.caption ?? session.prompt.trim();
+
+  return (
+    <div className="mx-auto w-full max-w-[330px] overflow-hidden rounded-2xl border border-[#dfe3e6] bg-white p-4 shadow-[0_22px_65px_rgba(35,25,37,.15)]">
+      <div className="flex gap-3">
+        <ConnectedAccountAvatar
+          accountName={session.brandIdentity?.instagramAccountName}
+          metadata={
+            session.brandIdentity?.profileImageUrl
+              ? { profileImageUrl: session.brandIdentity.profileImageUrl }
+              : undefined
+          }
+          fallback={brandInitial}
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-[#171717] text-xs font-black text-white"
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1 text-xs">
+            <p className="truncate font-bold text-[#0f1419]">{brandName}</p>
+            <span className="truncate text-[#536471]">
+              @{brandName.replaceAll(/\s+/g, "").toLocaleLowerCase()} · now
+            </span>
+            <MoreHorizontal
+              size={16}
+              className="ml-auto shrink-0 text-[#536471]"
+            />
+          </div>
+          <p className="mt-2 line-clamp-4 text-xs leading-5 text-[#0f1419]">
+            {caption || "Your post copy will appear here."}
+          </p>
+          <div className="mt-3 overflow-hidden rounded-xl border border-[#cfd9de]">
+            <MockupArtwork
+              session={session}
+              state={state}
+              aspectClass="aspect-[16/9]"
+              alt={`${brandName} X post`}
+            />
+          </div>
+          <div className="mt-3 flex items-center justify-between pr-4 text-[#536471]">
+            <MessageCircle size={17} />
+            <Repeat2 size={17} />
+            <Heart size={17} />
+            <Share2 size={17} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SocialPreviewMockup({
+  session,
+  state,
+  platform,
+}: {
+  session: QuickCreateSession;
+  state: "DRAFT" | "CREATING" | "READY";
+  platform: PreviewPlatform;
+}) {
+  if (platform === "FACEBOOK") {
+    return <FacebookPostMockup session={session} state={state} />;
+  }
+  if (platform === "TIKTOK") {
+    return <TikTokPostMockup session={session} state={state} />;
+  }
+  if (platform === "TWITTER") {
+    return <TwitterPostMockup session={session} state={state} />;
+  }
+  return <InstagramPostMockup session={session} state={state} />;
+}
+
 export function QuickCreateDialog({
   session,
   dispatch,
@@ -367,6 +692,17 @@ export function QuickCreateDialog({
   });
   const [followUpCommand, setFollowUpCommand] = useState("");
   const [imageChoicesOpen, setImageChoicesOpen] = useState(false);
+  const [previewPlatform, setPreviewPlatform] = useState<PreviewPlatform>(() =>
+    getPreviewPlatform(session),
+  );
+
+  useEffect(() => {
+    setPreviewPlatform(getPreviewPlatform(session));
+  }, [session.id]);
+
+  useEffect(() => {
+    if (session.format === "SLIDESHOW") setPreviewPlatform("TIKTOK");
+  }, [session.format]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -1177,7 +1513,56 @@ export function QuickCreateDialog({
                   </section>
                 )}
 
-                <section className="pb-6 pt-6">
+                <section
+                  className="pb-6 pt-6"
+                  aria-labelledby="preview-platform-heading"
+                >
+                  <div className="flex items-end justify-between gap-3">
+                    <div>
+                      <h2
+                        id="preview-platform-heading"
+                        className="text-sm font-semibold"
+                      >
+                        Preview on
+                      </h2>
+                      <p className="mt-0.5 text-xs text-[#817981]">
+                        See how this creative will feel in each social feed.
+                      </p>
+                    </div>
+                    <span className="text-[11px] font-semibold text-[#817981]">
+                      Mockup only
+                    </span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {previewPlatforms.map((platform) => {
+                      const Icon = platform.icon;
+                      const selected = previewPlatform === platform.id;
+                      return (
+                        <button
+                          key={platform.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setPreviewPlatform(platform.id)}
+                          className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold ring-1 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff5c35] ${
+                            selected
+                              ? "bg-[#2a242b] text-white ring-[#2a242b]"
+                              : "bg-white text-[#4e464e] ring-[#e6dfe3] hover:bg-[#faf7fa]"
+                          }`}
+                        >
+                          <Icon
+                            size={16}
+                            className={
+                              selected ? "text-[#f3c9ff]" : "text-[#81529a]"
+                            }
+                          />
+                          {platform.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="pb-6">
                   <div className="flex items-end justify-between gap-3">
                     <div>
                       <h2 className="text-sm font-semibold">Format</h2>
@@ -1186,15 +1571,12 @@ export function QuickCreateDialog({
                       </p>
                     </div>
                     <span className="text-xs font-semibold text-[#756d75]">
-                      {session.format === "SLIDESHOW" ? "TikTok" : "Instagram"}{" "}
-                      ·{" "}
-                      {session.format === "REEL"
-                        ? "Reel 9:16"
-                        : session.format === "SLIDESHOW"
-                          ? "Slideshow 9:16"
-                          : session.format === "CAROUSEL"
-                            ? "Carousel 4:5"
-                            : "Portrait 4:5"}
+                      {
+                        previewPlatforms.find(
+                          (platform) => platform.id === previewPlatform,
+                        )?.label
+                      }{" "}
+                      · {previewFormatLabel(previewPlatform, session.format)}
                     </span>
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
@@ -1317,24 +1699,23 @@ export function QuickCreateDialog({
                         Live preview
                       </p>
                       <p className="mt-1 text-sm font-semibold">
-                        {session.format === "SLIDESHOW"
-                          ? "TikTok"
-                          : "Instagram"}{" "}
-                        ·{" "}
-                        {session.format === "REEL"
-                          ? "Reel 9:16"
-                          : session.format === "SLIDESHOW"
-                            ? "Slideshow 9:16"
-                            : session.format === "CAROUSEL"
-                              ? "Carousel 4:5"
-                              : "Portrait 4:5"}
+                        {
+                          previewPlatforms.find(
+                            (platform) => platform.id === previewPlatform,
+                          )?.label
+                        }{" "}
+                        · {previewFormatLabel(previewPlatform, session.format)}
                       </p>
                     </div>
                     <span className="rounded-full bg-white px-3 py-1 text-[10px] font-bold text-[#766e76] shadow-sm">
                       Draft
                     </span>
                   </div>
-                  <InstagramPostMockup session={session} state="DRAFT" />
+                  <SocialPreviewMockup
+                    session={session}
+                    state="DRAFT"
+                    platform={previewPlatform}
+                  />
                 </div>
               </aside>
             </div>
@@ -1358,9 +1739,13 @@ export function QuickCreateDialog({
                   disabled={
                     !proposalEnabled ||
                     session.prompt.trim().length < 3 ||
-                    !["AUTO", "IMAGE", "CAROUSEL", "SLIDESHOW", "REEL"].includes(
-                      session.format,
-                    )
+                    ![
+                      "AUTO",
+                      "IMAGE",
+                      "CAROUSEL",
+                      "SLIDESHOW",
+                      "REEL",
+                    ].includes(session.format)
                   }
                   onClick={onCreatePost}
                   aria-describedby="quick-create-planning-note"
