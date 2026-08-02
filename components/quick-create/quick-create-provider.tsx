@@ -106,7 +106,13 @@ export function QuickCreateProvider({
     async (context: {
       workspaceId: string;
       prompt: string;
-      format: "AUTO" | "IMAGE" | "CAROUSEL" | "REEL" | "UPLOAD_VIDEO";
+      format:
+        | "AUTO"
+        | "IMAGE"
+        | "CAROUSEL"
+        | "SLIDESHOW"
+        | "REEL"
+        | "UPLOAD_VIDEO";
     }) => {
       if (!inlineMediaEnabled) return;
       dispatch({ type: "MEDIA_LOADING" });

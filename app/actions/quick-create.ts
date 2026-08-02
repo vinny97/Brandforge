@@ -48,7 +48,7 @@ const mediaRequestSchema = z.object({
   workspaceId: z.string().uuid(),
   prompt: z.string().max(500).default(""),
   format: z
-    .enum(["AUTO", "IMAGE", "CAROUSEL", "REEL", "UPLOAD_VIDEO"])
+    .enum(["AUTO", "IMAGE", "CAROUSEL", "SLIDESHOW", "REEL", "UPLOAD_VIDEO"])
     .default("AUTO"),
 });
 
@@ -65,7 +65,14 @@ const planRequestSchema = z.object({
   ]),
   prompt: z.string().trim().min(3).max(500),
   platform: z.string().trim().min(2).max(40),
-  format: z.enum(["AUTO", "IMAGE", "CAROUSEL", "REEL", "UPLOAD_VIDEO"]),
+  format: z.enum([
+    "AUTO",
+    "IMAGE",
+    "CAROUSEL",
+    "SLIDESHOW",
+    "REEL",
+    "UPLOAD_VIDEO",
+  ]),
   visualPreferenceOverride: z
     .enum(["workspace_default", "real_assets", "balanced", "general_images"])
     .default("workspace_default"),
@@ -165,14 +172,33 @@ export async function planQuickCreate(
   const requestedOverride = isSlideshowPerPostVisualOverrideEnabled()
     ? input.visualPreferenceOverride
     : "workspace_default";
+  const isTikTokSlideshow = input.format === "SLIDESHOW";
+  const planningFormat:
+    | "AUTO"
+    | "IMAGE"
+    | "CAROUSEL"
+    | "REEL"
+    | "UPLOAD_VIDEO" =
+    input.format === "SLIDESHOW" ? "CAROUSEL" : input.format;
   const proposal = await createQuickCreateProposal({
     ...input,
+    platform: isTikTokSlideshow ? "INSTAGRAM" : input.platform,
+    format: planningFormat,
     userId: user.id,
   });
   const database = createSupabaseAdminClient();
   const { error } = await database
     .from("quick_create_proposals")
-    .update({ visual_preference_override: requestedOverride })
+    .update({
+      visual_preference_override: requestedOverride,
+      ...(isTikTokSlideshow
+        ? {
+            platform: "TIKTOK",
+            requested_format: "SLIDESHOW",
+            output_format: "INSTAGRAM_STORY",
+          }
+        : {}),
+    })
     .eq("id", proposal.id)
     .eq("workspace_id", input.workspaceId)
     .eq("created_by_user_id", user.id);
@@ -191,7 +217,15 @@ export async function planQuickCreate(
     });
     if (event.error) throw event.error;
   }
-  return proposal;
+  return isTikTokSlideshow
+    ? {
+        ...proposal,
+        platform: "TIKTOK" as const,
+        format: "SLIDESHOW" as const,
+        outputFormat: "INSTAGRAM_STORY" as const,
+        dimensions: { width: 1080, height: 1920 },
+      }
+    : proposal;
 }
 
 const generationStatusSchema = z.object({
@@ -341,7 +375,13 @@ export async function reviseQuickCreateResult(
 export async function loadQuickCreateMedia(input: {
   workspaceId: string;
   prompt?: string;
-  format?: "AUTO" | "IMAGE" | "CAROUSEL" | "REEL" | "UPLOAD_VIDEO";
+  format?:
+    | "AUTO"
+    | "IMAGE"
+    | "CAROUSEL"
+    | "SLIDESHOW"
+    | "REEL"
+    | "UPLOAD_VIDEO";
 }) {
   const parsed = mediaRequestSchema.parse(input);
   const user = await requireUser();

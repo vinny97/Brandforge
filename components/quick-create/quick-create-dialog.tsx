@@ -77,6 +77,12 @@ const formats: Array<{
     icon: LayoutGrid,
   },
   {
+    id: "SLIDESHOW",
+    title: "Slideshow",
+    detail: "A vertical TikTok photo-mode story.",
+    icon: Images,
+  },
+  {
     id: "REEL",
     title: "Reel",
     detail: "A short branded motion post.",
@@ -146,8 +152,8 @@ function InstagramPostMockup({
   const carouselSlideUrls = session.result?.carouselSlideUrls ?? [];
   const isCarousel =
     session.result?.mediaType === "CAROUSEL" ||
-    session.proposal?.format === "CAROUSEL" ||
-    session.format === "CAROUSEL";
+    ["CAROUSEL", "SLIDESHOW"].includes(session.proposal?.format ?? "") ||
+    ["CAROUSEL", "SLIDESHOW"].includes(session.format);
   const isReel =
     session.result?.mediaType === "VIDEO" ||
     session.proposal?.format === "REEL" ||
@@ -457,9 +463,11 @@ export function QuickCreateDialog({
                   Creating your{" "}
                   {session.format === "REEL"
                     ? "Reel"
-                    : session.format === "CAROUSEL"
-                      ? "carousel"
-                      : "Instagram post"}
+                    : session.format === "SLIDESHOW"
+                      ? "TikTok slideshow"
+                      : session.format === "CAROUSEL"
+                        ? "carousel"
+                        : "Instagram post"}
                 </h1>
                 <p
                   id="quick-create-description"
@@ -523,12 +531,15 @@ export function QuickCreateDialog({
                   id="quick-create-title"
                   className="mt-2 text-3xl font-semibold tracking-[-.05em]"
                 >
-                  Instagram{" "}
-                  {session.proposal.format === "REEL"
-                    ? "Reel"
-                    : session.proposal.format === "CAROUSEL"
-                      ? "carousel"
-                      : "portrait image"}
+                  {session.proposal.format === "SLIDESHOW"
+                    ? "TikTok slideshow"
+                    : `Instagram ${
+                        session.proposal.format === "REEL"
+                          ? "Reel"
+                          : session.proposal.format === "CAROUSEL"
+                            ? "carousel"
+                            : "portrait image"
+                      }`}
                 </h1>
                 <p
                   id="quick-create-description"
@@ -724,9 +735,11 @@ export function QuickCreateDialog({
                   Version {session.result.versionNumber} ·{" "}
                   {session.result.mediaType === "VIDEO"
                     ? "Instagram Reel"
-                    : session.result.mediaType === "CAROUSEL"
-                      ? `${session.result.carouselSlideUrls?.length ?? 5}-slide carousel`
-                      : "Instagram portrait"}
+                    : session.proposal?.format === "SLIDESHOW"
+                      ? `${session.result.carouselSlideUrls?.length ?? 5}-slide TikTok slideshow`
+                      : session.result.mediaType === "CAROUSEL"
+                        ? `${session.result.carouselSlideUrls?.length ?? 5}-slide carousel`
+                        : "Instagram portrait"}
                 </p>
                 {session.result.carouselSlides?.length ? (
                   <div className="mt-4 rounded-2xl bg-white p-4">
@@ -1068,9 +1081,13 @@ export function QuickCreateDialog({
                         if (
                           proposalEnabled &&
                           session.prompt.trim().length >= 3 &&
-                          ["AUTO", "IMAGE", "CAROUSEL", "REEL"].includes(
-                            session.format,
-                          )
+                          [
+                            "AUTO",
+                            "IMAGE",
+                            "CAROUSEL",
+                            "SLIDESHOW",
+                            "REEL",
+                          ].includes(session.format)
                         )
                           onCreatePost();
                       }
@@ -1167,12 +1184,15 @@ export function QuickCreateDialog({
                       </p>
                     </div>
                     <span className="text-xs font-semibold text-[#756d75]">
-                      Instagram ·{" "}
+                      {session.format === "SLIDESHOW" ? "TikTok" : "Instagram"}{" "}
+                      ·{" "}
                       {session.format === "REEL"
                         ? "Reel 9:16"
-                        : session.format === "CAROUSEL"
-                          ? "Carousel 4:5"
-                          : "Portrait 4:5"}
+                        : session.format === "SLIDESHOW"
+                          ? "Slideshow 9:16"
+                          : session.format === "CAROUSEL"
+                            ? "Carousel 4:5"
+                            : "Portrait 4:5"}
                     </span>
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
@@ -1183,6 +1203,7 @@ export function QuickCreateDialog({
                         "AUTO",
                         "IMAGE",
                         "CAROUSEL",
+                        "SLIDESHOW",
                         "REEL",
                       ].includes(format.id);
                       return (
@@ -1230,6 +1251,7 @@ export function QuickCreateDialog({
                   </div>
                 </section>
                 {(session.format === "CAROUSEL" ||
+                  session.format === "SLIDESHOW" ||
                   session.format === "AUTO") && (
                   <section
                     className="pb-6"
@@ -1293,12 +1315,17 @@ export function QuickCreateDialog({
                         Live preview
                       </p>
                       <p className="mt-1 text-sm font-semibold">
-                        Instagram ·{" "}
+                        {session.format === "SLIDESHOW"
+                          ? "TikTok"
+                          : "Instagram"}{" "}
+                        ·{" "}
                         {session.format === "REEL"
                           ? "Reel 9:16"
-                          : session.format === "CAROUSEL"
-                            ? "Carousel 4:5"
-                            : "Portrait 4:5"}
+                          : session.format === "SLIDESHOW"
+                            ? "Slideshow 9:16"
+                            : session.format === "CAROUSEL"
+                              ? "Carousel 4:5"
+                              : "Portrait 4:5"}
                       </p>
                     </div>
                     <span className="rounded-full bg-white px-3 py-1 text-[10px] font-bold text-[#766e76] shadow-sm">
@@ -1322,7 +1349,7 @@ export function QuickCreateDialog({
                 disabled={
                   !proposalEnabled ||
                   session.prompt.trim().length < 3 ||
-                  !["AUTO", "IMAGE", "CAROUSEL", "REEL"].includes(
+                  !["AUTO", "IMAGE", "CAROUSEL", "SLIDESHOW", "REEL"].includes(
                     session.format,
                   )
                 }

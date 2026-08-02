@@ -7,6 +7,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth/require-user";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { regenerateTikTokSlideshowSlideSource } from "@/lib/creatives/tiktok-slideshow/produce-slide-sources";
+import { rerenderTikTokSlideshowSlide } from "@/lib/creatives/tiktok-slideshow/production";
 import { tikTokSlideshowStrategySchema } from "@/lib/creatives/tiktok-slideshow/schema";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -120,6 +121,13 @@ export async function replaceSlideshowSlideSource(
       project.slideshow_visual_override ?? "workspace_default",
     ),
     slideSourcePreference: input.sourcePreference,
+  });
+  await rerenderTikTokSlideshowSlide({
+    workspaceId: project.workspace_id,
+    brandId: project.brand_id,
+    projectId: project.id,
+    creativeVersionId: version.id,
+    slideNumber: slide.slide_number,
   });
   const event = await database.from("usage_events").insert({
     workspace_id: project.workspace_id,

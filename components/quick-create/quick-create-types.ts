@@ -27,6 +27,7 @@ export const quickCreateFormats = [
   "AUTO",
   "IMAGE",
   "CAROUSEL",
+  "SLIDESHOW",
   "REEL",
   "UPLOAD_VIDEO",
 ] as const;
@@ -84,8 +85,8 @@ export type QuickCreateProposal = {
   id: string;
   expiresAt: string;
   interpretedGoal: string;
-  platform: "INSTAGRAM";
-  format: "IMAGE" | "CAROUSEL" | "REEL";
+  platform: "INSTAGRAM" | "TIKTOK";
+  format: "IMAGE" | "CAROUSEL" | "SLIDESHOW" | "REEL";
   outputFormat: "INSTAGRAM_PORTRAIT" | "INSTAGRAM_STORY";
   dimensions: { width: number; height: number };
   selectedAssetIds: string[];

@@ -75,6 +75,7 @@ import {
   TemplateRenderQaError,
 } from "@/lib/templates/render-qa";
 import { isInternalTestWorkspace } from "@/lib/internal-testing/billing";
+import { produceInitialTikTokSlideshow } from "@/lib/creatives/tiktok-slideshow/production";
 
 type GenerateMode =
   | "INITIAL"
@@ -1825,7 +1826,20 @@ export async function runCreativeGeneration(input: {
       .select("id")
       .single();
     if (versionError) throw versionError;
-    if (project.creative_type === "CAROUSEL")
+    if (project.creative_type === "TIKTOK_SLIDESHOW")
+      await produceInitialTikTokSlideshow({
+        workspaceId: project.workspace_id,
+        brand,
+        projectId: project.id,
+        creativeVersionId: createdVersion.id,
+        creativeStrategyId: persistedStrategy?.id,
+        brief,
+        userId: input.userId,
+        idempotencyKey: `${effectiveIdempotencyKey}:tiktok-slideshow`,
+        visualPreferenceOverride:
+          project.slideshow_visual_override ?? "workspace_default",
+      });
+    else if (project.creative_type === "CAROUSEL")
       await persistCarouselSlides({
         workspaceId: project.workspace_id,
         brandId: brand.id,

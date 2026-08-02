@@ -58,12 +58,23 @@ export async function confirmQuickCreateProposal(input: {
       offer: proposal.prompt,
       output_format: proposal.output_format,
       creative_type:
-        proposal.requested_format === "CAROUSEL"
-          ? "CAROUSEL"
-          : proposal.requested_format === "REEL"
-            ? "SHORT_REEL"
-            : "IMAGE_POST",
-      platform: "INSTAGRAM",
+        proposal.requested_format === "SLIDESHOW"
+          ? "TIKTOK_SLIDESHOW"
+          : proposal.requested_format === "CAROUSEL"
+            ? "CAROUSEL"
+            : proposal.requested_format === "REEL"
+              ? "SHORT_REEL"
+              : "IMAGE_POST",
+      platform:
+        proposal.requested_format === "SLIDESHOW" ? "TIKTOK" : "INSTAGRAM",
+      platform_output_format:
+        proposal.requested_format === "SLIDESHOW"
+          ? "tiktok_slideshow"
+          : proposal.requested_format === "CAROUSEL"
+            ? "instagram_carousel"
+            : proposal.requested_format === "REEL"
+              ? "reel"
+              : "single_image",
       status: "DRAFT",
       campaign_id: context.campaignId ?? null,
       opportunity_id: context.opportunityId ?? null,
@@ -82,10 +93,11 @@ export async function confirmQuickCreateProposal(input: {
       workspaceId: proposal.workspace_id,
       userId: input.userId,
       idempotencyKey: `quick-create:${proposal.id}:initial`,
-      creditAction:
-        proposal.requested_format === "CAROUSEL"
-          ? "CAROUSEL_GENERATION"
-          : undefined,
+      creditAction: ["CAROUSEL", "SLIDESHOW"].includes(
+        proposal.requested_format,
+      )
+        ? "CAROUSEL_GENERATION"
+        : undefined,
       payload: {
         mode: "INITIAL",
         editedBrief: brief,
@@ -254,7 +266,7 @@ export async function getQuickCreateGenerationStatus(input: {
       }>
     | undefined;
   let videoUrl: string | undefined;
-  if (proposal.requested_format === "CAROUSEL") {
+  if (["CAROUSEL", "SLIDESHOW"].includes(proposal.requested_format)) {
     const { data: slides, error: slidesError } = await database
       .from("carousel_slides")
       .select(
