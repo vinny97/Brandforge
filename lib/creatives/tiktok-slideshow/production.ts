@@ -20,12 +20,18 @@ import { persistTikTokSlideshowStrategy } from "./persistence";
 import { produceTikTokSlideshowSlideSources } from "./produce-slide-sources";
 import { tikTokSlideshowStrategySchema } from "./schema";
 
-async function downloadAsset(assetId: string) {
+async function downloadAsset(input: {
+  assetId: string;
+  workspaceId: string;
+  brandId: string;
+}) {
   const database = createSupabaseAdminClient();
   const { data: asset, error } = await database
     .from("assets")
     .select("storage_bucket,storage_path")
-    .eq("id", assetId)
+    .eq("id", input.assetId)
+    .eq("workspace_id", input.workspaceId)
+    .eq("brand_id", input.brandId)
     .single();
   if (error) throw error;
   const { data, error: downloadError } = await database.storage
@@ -129,7 +135,11 @@ export async function produceInitialTikTokSlideshow(input: {
   if ((slides ?? []).length !== strategy.slideCount)
     throw new Error("The slideshow source plan is incomplete.");
   const logo = input.brand.logo_asset_id
-    ? await downloadAsset(input.brand.logo_asset_id)
+    ? await downloadAsset({
+        assetId: input.brand.logo_asset_id,
+        workspaceId: input.workspaceId,
+        brandId: input.brand.id,
+      })
     : undefined;
   const storage = new SupabaseAssetStorage();
   const outputAssetIds: string[] = [];
@@ -143,7 +153,11 @@ export async function produceInitialTikTokSlideshow(input: {
       hashtags: strategy.caption.hashtags,
     });
     const sourceImage = slide.source_asset_id
-      ? await downloadAsset(slide.source_asset_id)
+      ? await downloadAsset({
+          assetId: slide.source_asset_id,
+          workspaceId: input.workspaceId,
+          brandId: input.brand.id,
+        })
       : Buffer.from(
           (
             await renderStructuredVisual({
@@ -274,7 +288,11 @@ export async function rerenderTikTokSlideshowSlide(input: {
     hashtags: strategy.caption.hashtags,
   });
   const sourceImage = slide.source_asset_id
-    ? await downloadAsset(slide.source_asset_id)
+    ? await downloadAsset({
+        assetId: slide.source_asset_id,
+        workspaceId: input.workspaceId,
+        brandId: input.brandId,
+      })
     : Buffer.from(
         (
           await renderStructuredVisual({
@@ -295,7 +313,11 @@ export async function rerenderTikTokSlideshowSlide(input: {
         ).bytes,
       );
   const logo = brand.logo_asset_id
-    ? await downloadAsset(brand.logo_asset_id)
+    ? await downloadAsset({
+        assetId: brand.logo_asset_id,
+        workspaceId: input.workspaceId,
+        brandId: input.brandId,
+      })
     : undefined;
   const rendered = await new TemplateStaticCreativeRenderer().render({
     brand,

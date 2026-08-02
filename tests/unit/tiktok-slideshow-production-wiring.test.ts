@@ -32,5 +32,7 @@ describe("customer TikTok slideshow production wiring", () => {
     expect(action).toContain("rerenderTikTokSlideshowSlide");
     expect(production).toContain("replacement: true");
     expect(production).toContain("output_asset_ids: outputAssetIds");
+    expect(production).toContain('.eq("workspace_id", input.workspaceId)');
+    expect(production).toContain('.eq("brand_id", input.brandId)');
   });
 });
