@@ -118,7 +118,7 @@ export function createDeterministicCreativeStrategy(
     formatReasoning:
       creativeFormat === "typography"
         ? "Typography is selected for a concise announcement or conversion message, not because an image is missing."
-        : `This format best supports the ${contentGoal} goal with the available evidence.${businessModel ? ` The brand's ${businessModel.replaceAll("_", " ")} model also informed this choice.` : ""}${strategyPack ? ` Strategy pack: ${strategyPack.id}.` : ""}`,
+        : `This format best supports the ${contentGoal} goal with the available evidence.${input.evidenceSummary?.pageAwareAssetCount ? ` ${input.evidenceSummary.pageAwareAssetCount} approved page-aware assets are available.` : ""}${businessModel ? ` The brand's ${businessModel.replaceAll("_", " ")} model also informed this choice.` : ""}${strategyPack ? ` Strategy pack: ${strategyPack.id}.` : ""}`,
     preferredAssetTypes: hasScreenshot
       ? ["app_screenshot"]
       : hasAsset

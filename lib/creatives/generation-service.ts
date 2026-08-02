@@ -21,10 +21,15 @@ import {
   isCreativeHistoryEnabled,
   isBrandKnowledgeV2Enabled,
   isBusinessModelClassificationEnabled,
+  isAdaptiveContentIntelligenceEnabled,
   isStrategyPackEngineEnabled,
   isTemplateImagePipelineV1Enabled,
 } from "@/lib/config/features";
 import { BusinessClassificationService } from "@/lib/content-intelligence/classification-service";
+import {
+  BrandEvidenceService,
+  evidenceSummaryForStrategy,
+} from "@/lib/content-intelligence/brand-evidence";
 import { resolveBusinessStrategyPack } from "@/lib/content-intelligence/strategy-packs";
 import {
   generateCreativeStrategy,
@@ -674,8 +679,17 @@ async function generateAndPersistCreativeStrategy(input: {
   ]);
   if (assetsError) throw assetsError;
   if (recentError) throw recentError;
+  const adaptiveEvidence = isAdaptiveContentIntelligenceEnabled()
+    ? await new BrandEvidenceService(admin).get({
+        workspaceId: input.project.workspace_id,
+        brandId: input.project.brand_id,
+      })
+    : null;
   const classification = isBusinessModelClassificationEnabled()
-    ? await new BusinessClassificationService(admin).get(input.project.brand_id)
+    ? (adaptiveEvidence?.classification ??
+      (await new BusinessClassificationService(admin).get(
+        input.project.brand_id,
+      )))
     : null;
   const strategyPack = isStrategyPackEngineEnabled()
     ? resolveBusinessStrategyPack(classification?.businessModel)
@@ -714,6 +728,9 @@ async function generateAndPersistCreativeStrategy(input: {
           formatPriorities: strategyPack.formatPriorities,
           guidance: strategyPack.guidance,
         }
+      : null,
+    evidenceSummary: adaptiveEvidence
+      ? evidenceSummaryForStrategy(adaptiveEvidence)
       : null,
     availableAssets,
     recentFormats: (recent ?? [])
