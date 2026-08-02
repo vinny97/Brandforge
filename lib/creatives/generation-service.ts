@@ -245,26 +245,28 @@ async function generateAndStoreSupportingBackground(input: {
     mimeType: generated.mimeType,
     fileName: ".png",
   });
-  const { error } = await createSupabaseAdminClient().from("assets").insert({
-    id: assetId,
-    workspace_id: input.workspaceId,
-    brand_id: input.brandId,
-    type: "GENERATED_IMAGE",
-    source: "AI_GENERATED",
-    storage_bucket: stored.bucket,
-    storage_path: stored.path,
-    mime_type: generated.mimeType,
-    width: generated.width,
-    height: generated.height,
-    file_size_bytes: generated.imageBuffer.byteLength,
-    metadata: {
-      provider: generated.provider,
-      model: generated.providerModel,
-      ...(input.strategyId ? { strategyId: input.strategyId } : {}),
-      latencyMs: generated.latencyMs,
-      ...generated.metadata,
-    },
-  });
+  const { error } = await createSupabaseAdminClient()
+    .from("assets")
+    .insert({
+      id: assetId,
+      workspace_id: input.workspaceId,
+      brand_id: input.brandId,
+      type: "GENERATED_IMAGE",
+      source: "AI_GENERATED",
+      storage_bucket: stored.bucket,
+      storage_path: stored.path,
+      mime_type: generated.mimeType,
+      width: generated.width,
+      height: generated.height,
+      file_size_bytes: generated.imageBuffer.byteLength,
+      metadata: {
+        provider: generated.provider,
+        model: generated.providerModel,
+        ...(input.strategyId ? { strategyId: input.strategyId } : {}),
+        latencyMs: generated.latencyMs,
+        ...generated.metadata,
+      },
+    });
   if (error) throw error;
   return { assetId, generated };
 }
@@ -283,12 +285,15 @@ async function loadStructuredBackgroundAsset(input: {
     requestedFormat: input.requestedFormat,
     requiredImageCount: 1,
     preferredAspectRatios: ["4:5", "1:1", "9:16"],
+    allowFlexibleAspectRatio: true,
     relevanceTags: input.relevanceTags,
     requestedPostType: input.requestedPostType,
     requireRelevantAsset: true,
   });
   const selected = input.requestedSourceAssetId
-    ? selection.assets.find((asset) => asset.id === input.requestedSourceAssetId)
+    ? selection.assets.find(
+        (asset) => asset.id === input.requestedSourceAssetId,
+      )
     : selection.assets[0];
   if (input.requestedSourceAssetId && !selected)
     throw new Error(
@@ -424,6 +429,7 @@ function buildProductionSourceCandidates(input: {
       minimumWidth: 600,
       minimumHeight: 600,
       preferredAspectRatios: ["1:1", "4:5", "9:16"],
+      allowFlexibleAspectRatio: true,
       allowedSourceTypes: [
         "CUSTOMER_UPLOAD",
         "WEBSITE",
@@ -1109,6 +1115,7 @@ export async function runCreativeGeneration(input: {
         requestedFormat: project.output_format,
         requiredImageCount: 1,
         preferredAspectRatios: ["4:5", "1:1", "9:16"],
+        allowFlexibleAspectRatio: true,
         relevanceTags: creativeRelevanceTags(project, brief),
         requestedPostType: templateCategoryForObjective(project.objective),
         requireRelevantAsset: true,
@@ -1229,7 +1236,12 @@ export async function runCreativeGeneration(input: {
       )
     ) {
       let structuredBackground:
-        | { assetId: string; bytes: Uint8Array; provider: string; model: string }
+        | {
+            assetId: string;
+            bytes: Uint8Array;
+            provider: string;
+            model: string;
+          }
         | undefined;
       if (project.creative_type === "IMAGE_POST") {
         await admin
@@ -1255,18 +1267,19 @@ export async function runCreativeGeneration(input: {
             throw new Error(
               "BrandForge needs an approved image because AI supporting visuals are disabled for this workspace.",
             );
-          const generatedBackground = await generateAndStoreSupportingBackground({
-            workspaceId: project.workspace_id,
-            brandId: brand.id,
-            projectId: project.id,
-            strategyId: persistedStrategy!.id,
-            idempotencyKey: `${effectiveIdempotencyKey}:structured-background`,
-            objective: project.objective,
-            outputFormat: project.output_format,
-            brand,
-            settings: productionSettings,
-            restrictions: nonFactualBackgroundRestrictions,
-          });
+          const generatedBackground =
+            await generateAndStoreSupportingBackground({
+              workspaceId: project.workspace_id,
+              brandId: brand.id,
+              projectId: project.id,
+              strategyId: persistedStrategy!.id,
+              idempotencyKey: `${effectiveIdempotencyKey}:structured-background`,
+              objective: project.objective,
+              outputFormat: project.output_format,
+              brand,
+              settings: productionSettings,
+              restrictions: nonFactualBackgroundRestrictions,
+            });
           structuredBackground = {
             assetId: generatedBackground.assetId,
             bytes: generatedBackground.generated.imageBuffer,
@@ -1291,7 +1304,8 @@ export async function runCreativeGeneration(input: {
       });
       rendered = structured;
       imageProvider = structuredBackground?.provider ?? "structured-visual-v1";
-      imageModel = structuredBackground?.model ?? creativeStrategy.creativeFormat;
+      imageModel =
+        structuredBackground?.model ?? creativeStrategy.creativeFormat;
       templateRenderMetadata = {
         rendererVersion: "structured-visual-v1",
         creativeFormat: creativeStrategy.creativeFormat,
@@ -1540,6 +1554,7 @@ export async function runCreativeGeneration(input: {
             minimumWidth: 600,
             minimumHeight: 600,
             preferredAspectRatios: ["1:1", "4:5", "9:16"],
+            allowFlexibleAspectRatio: true,
             allowedSourceTypes: [
               "CUSTOMER_UPLOAD",
               "WEBSITE",
@@ -1575,6 +1590,7 @@ export async function runCreativeGeneration(input: {
             minimumWidth: 600,
             minimumHeight: 600,
             preferredAspectRatios: ["1:1", "4:5", "9:16"],
+            allowFlexibleAspectRatio: true,
             allowedSourceTypes: [
               "CUSTOMER_UPLOAD",
               "WEBSITE",
@@ -1760,6 +1776,9 @@ export async function runCreativeGeneration(input: {
           foregroundColour: brand.light_background_colour,
         },
         ...(imageBytes ? { approvedImages: imageBytes } : {}),
+        ...(selectedAssetRecord?.type === "SCREENSHOT"
+          ? { imageFit: "contain" as const }
+          : {}),
         ...(logo ? { logo } : {}),
       });
       templateQa = await runTemplateRenderQa({

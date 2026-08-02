@@ -3,13 +3,18 @@ import { ArrowRight } from "lucide-react";
 
 import { BrandImageLibrary } from "@/components/brand/brand-image-library";
 import { DiscoveredWebsiteAssets } from "@/components/brand/discovered-website-assets";
+import { refreshWebsiteAssets } from "@/app/actions/asset-management";
 import { VisualReadinessCard } from "@/components/brand/visual-readiness-card";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { getBrandLibraryData } from "@/lib/brand-library/data";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { assessBrandVisualReadiness } from "@/lib/creatives/assets";
-import { isWebsiteAssetApprovalEnabled } from "@/lib/config/features";
+import {
+  isAdaptiveVisualSelectionEnabled,
+  isFirecrawlAssetDiscoveryEnabled,
+  isWebsiteAssetApprovalEnabled,
+} from "@/lib/config/features";
 
 export default async function BrandAssetsPage({
   searchParams,
@@ -23,7 +28,7 @@ export default async function BrandAssetsPage({
   const database = createSupabaseAdminClient();
   let brandQuery = database
     .from("brands")
-    .select("id,name,industry")
+    .select("id,name,industry,website_url")
     .eq("workspace_id", membership.workspace_id);
   if (query.brandId) brandQuery = brandQuery.eq("id", query.brandId);
   const { data: brands, error } = await brandQuery
@@ -37,6 +42,10 @@ export default async function BrandAssetsPage({
     brandId: brand.id,
   });
   const websiteAssetApprovalEnabled = isWebsiteAssetApprovalEnabled();
+  const canRefreshWebsiteAssets =
+    Boolean(brand.website_url) &&
+    isFirecrawlAssetDiscoveryEnabled() &&
+    isAdaptiveVisualSelectionEnabled();
   const [
     { data: discoveredRows, error: discoveredError },
     { count: offeringCount },
@@ -101,6 +110,14 @@ export default async function BrandAssetsPage({
           ).length
         }
       />
+      {canRefreshWebsiteAssets && (
+        <form action={refreshWebsiteAssets} className="mb-7">
+          <input type="hidden" name="brandId" value={brand.id} />
+          <button className="rounded-full border border-[#dedbd3] bg-white px-4 py-2 text-sm font-semibold text-[#4d4942] shadow-sm transition hover:border-[#75479a] hover:text-[#75479a]">
+            Refresh website images
+          </button>
+        </form>
+      )}
       {websiteAssetApprovalEnabled && (
         <DiscoveredWebsiteAssets brandId={brand.id} assets={discoveredAssets} />
       )}

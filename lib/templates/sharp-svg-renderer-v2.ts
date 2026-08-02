@@ -42,6 +42,8 @@ export type TemplateRenderV2Input = {
   approvedImageAssetIds?: string[];
   logoAssetId?: string;
   focalPosition?: { x: number; y: number };
+  /** Keep evidence screenshots intact within the template image region. */
+  imageFit?: "cover" | "contain";
   variant?: "WARM" | "NIGHT" | "TRANSPARENT_PRODUCT";
   output?: "png" | "jpeg";
 };
@@ -690,41 +692,59 @@ export class SharpSvgTemplateRendererV2 {
       const sourceMetadata = await source.metadata();
       if (!sourceMetadata.width || !sourceMetadata.height)
         throw new Error("Approved image dimensions could not be determined.");
-      const scale = Math.max(
-        width / sourceMetadata.width,
-        imageHeight / sourceMetadata.height,
-      );
-      const resizedWidth = Math.max(
-        width,
-        Math.round(sourceMetadata.width * scale),
-      );
-      const resizedHeight = Math.max(
-        imageHeight,
-        Math.round(sourceMetadata.height * scale),
-      );
-      const cropLeft = Math.round(
-        Math.max(
-          0,
-          Math.min(
-            resizedWidth - width,
-            focalPosition.x * (resizedWidth - width),
-          ),
-        ),
-      );
-      const cropTop = Math.round(
-        Math.max(
-          0,
-          Math.min(
-            resizedHeight - imageHeight,
-            focalPosition.y * (resizedHeight - imageHeight),
-          ),
-        ),
-      );
-      const image = await source
-        .resize(resizedWidth, resizedHeight)
-        .extract({ left: cropLeft, top: cropTop, width, height: imageHeight })
-        .png()
-        .toBuffer();
+      const image =
+        input.imageFit === "contain"
+          ? await source
+              .resize({
+                width,
+                height: imageHeight,
+                fit: "contain",
+                background,
+              })
+              .png()
+              .toBuffer()
+          : await (async () => {
+              const scale = Math.max(
+                width / sourceMetadata.width,
+                imageHeight / sourceMetadata.height,
+              );
+              const resizedWidth = Math.max(
+                width,
+                Math.round(sourceMetadata.width * scale),
+              );
+              const resizedHeight = Math.max(
+                imageHeight,
+                Math.round(sourceMetadata.height * scale),
+              );
+              const cropLeft = Math.round(
+                Math.max(
+                  0,
+                  Math.min(
+                    resizedWidth - width,
+                    focalPosition.x * (resizedWidth - width),
+                  ),
+                ),
+              );
+              const cropTop = Math.round(
+                Math.max(
+                  0,
+                  Math.min(
+                    resizedHeight - imageHeight,
+                    focalPosition.y * (resizedHeight - imageHeight),
+                  ),
+                ),
+              );
+              return source
+                .resize(resizedWidth, resizedHeight)
+                .extract({
+                  left: cropLeft,
+                  top: cropTop,
+                  width,
+                  height: imageHeight,
+                })
+                .png()
+                .toBuffer();
+            })();
       composites.push({ input: image, top: 0, left: 0 });
     }
     composites.push({ input: Buffer.from(svg), top: 0, left: 0 });

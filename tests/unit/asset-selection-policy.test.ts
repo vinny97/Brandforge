@@ -128,6 +128,58 @@ describe("asset selection policy", () => {
     expect(result.assets.map((item) => item.id)).toEqual(["testimonial"]);
   });
 
+  it("uses the page context from a website asset to select product evidence", () => {
+    const result = selectAssetsForRequest(
+      [
+        asset({
+          id: "signal-dashboard",
+          source: "WEBSITE_IMPORT",
+          type: "SCREENSHOT",
+          width: 1600,
+          height: 900,
+          subject_tags: ["product_screenshot"],
+          metadata: {
+            sourcePageUrl: "https://influocial.co.uk/signal",
+            sourcePageTitle: "Signal | Influocial",
+            sourcePageHeading: "See the creators behind the campaign",
+            relatedProductOrService: "Signal",
+          },
+        }),
+      ],
+      {
+        ...input,
+        allowedSourceTypes: ["WEBSITE", "SCREENSHOT"],
+        requiredImageCount: 1,
+        relevanceTags: ["Promote Signal creator insights"],
+        requireRelevantAsset: true,
+        allowFlexibleAspectRatio: true,
+      },
+    );
+    expect(result.assets.map((item) => item.id)).toEqual(["signal-dashboard"]);
+    expect(result.selectionReasonCodes).toContain("RELEVANCE_MATCH");
+  });
+
+  it("permits a real wide screenshot when the renderer can frame it safely", () => {
+    const result = selectAssetsForRequest(
+      [
+        asset({
+          id: "wide-screenshot",
+          source: "WEBSITE_IMPORT",
+          type: "SCREENSHOT",
+          width: 1600,
+          height: 900,
+        }),
+      ],
+      {
+        ...input,
+        allowedSourceTypes: ["WEBSITE", "SCREENSHOT"],
+        requiredImageCount: 1,
+        allowFlexibleAspectRatio: true,
+      },
+    );
+    expect(result.assets.map((item) => item.id)).toEqual(["wide-screenshot"]);
+  });
+
   it("avoids a recently used asset when an equally relevant alternative exists", () => {
     const result = selectAssetsForRequest(
       [

@@ -21,6 +21,7 @@ export type AssetSelectionRequest = {
   requestedPostType?: string;
   requireRelevantAsset?: boolean;
   recentAssetIds?: string[];
+  allowFlexibleAspectRatio?: boolean;
 };
 
 export type AssetSelectionResult = {
@@ -76,6 +77,7 @@ export class AssetSelectionService {
       requestedPostType: input.requestedPostType,
       requireRelevantAsset: input.requireRelevantAsset,
       recentAssetIds: input.recentAssetIds,
+      allowFlexibleAspectRatio: input.allowFlexibleAspectRatio,
       requiredImageCount: input.requiredImageCount,
     });
     return result;

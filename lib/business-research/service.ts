@@ -5,8 +5,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { normaliseWebsiteUrl } from "@/lib/brandforge/url-safety";
 import { getBusinessResearchProvider } from "./provider-registry";
 import { storeBusinessResearchAssets } from "./private-assets";
+import { importEligibleWebsiteAssets } from "./website-assets";
 import { publicBusinessProfileUrls } from "./social-profiles";
 import {
+  isAdaptiveVisualSelectionEnabled,
   isBusinessModelClassificationEnabled,
   isFirecrawlAssetDiscoveryEnabled,
 } from "@/lib/config/features";
@@ -243,6 +245,7 @@ export class BusinessResearchService {
     brandId: string;
     userId: string;
     requestedUrl: string;
+    forceVersion?: string;
   }) {
     const canonicalUrl = normaliseWebsiteUrl(input.requestedUrl);
     const key = idempotencyKey({
@@ -251,6 +254,7 @@ export class BusinessResearchService {
       scanType: "DEEP_SCAN",
       pageBudget: businessResearchPageBudgets.DEEP_SCAN.default,
       pageSelectionVersion,
+      forceVersion: input.forceVersion,
     });
     const existing = await this.database
       .from("business_research_runs")
@@ -456,7 +460,7 @@ export class BusinessResearchService {
     });
     const assets = stored.assets;
     if (assets.length) {
-      const { error: assetError } = await this.database
+      const { data: researchAssets, error: assetError } = await this.database
         .from("business_research_assets")
         .upsert(
           assets.map((asset) => ({
@@ -500,8 +504,18 @@ export class BusinessResearchService {
             },
           })),
           { onConflict: "research_run_id,candidate_url,candidate_type" },
-        );
+        )
+        .select("id,candidate_url,candidate_type");
       if (assetError) throw assetError;
+      if (isAdaptiveVisualSelectionEnabled()) {
+        await importEligibleWebsiteAssets({
+          database: this.database,
+          workspaceId: String(run.workspace_id),
+          brandId: String(run.brand_id),
+          assets,
+          researchAssets: researchAssets ?? [],
+        });
+      }
     }
     const classificationWarnings: string[] = [];
     if (isBusinessModelClassificationEnabled()) {

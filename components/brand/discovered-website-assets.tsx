@@ -67,8 +67,8 @@ export function DiscoveredWebsiteAssets({
             Images found on your website
           </h2>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-[#6c6962]">
-            These are private review copies. BrandForge will not use a newly
-            found image until you approve it.
+            These are private copies from pages on your confirmed website. You
+            can review, prefer, or exclude each one at any time.
           </p>
         </div>
         {pendingCount > 0 && (

@@ -120,6 +120,8 @@ export function policyReasonForAsset(
     preferredAspectRatios: string[];
     allowedSourceTypes: AssetSourceType[];
     requiredTags?: string[];
+    /** Permit a renderer to letterbox a real asset instead of replacing it. */
+    allowFlexibleAspectRatio?: boolean;
   },
 ): AssetSelectionReasonCode | null {
   if (asset.do_not_use) return "ASSET_DO_NOT_USE";
@@ -134,7 +136,10 @@ export function policyReasonForAsset(
     asset.height < input.minimumHeight
   )
     return "ASSET_TOO_SMALL";
-  if (!matchesPreferredAspectRatio(asset, input.preferredAspectRatios))
+  if (
+    !input.allowFlexibleAspectRatio &&
+    !matchesPreferredAspectRatio(asset, input.preferredAspectRatios)
+  )
     return "ASSET_WRONG_ASPECT_RATIO";
   if (!input.allowedSourceTypes.includes(sourceTypeForAsset(asset)))
     return "NO_APPROVED_ASSETS";
@@ -194,6 +199,11 @@ function assetRelevanceText(asset: AssetPolicyRecord) {
     metadata.sourceUrl,
     metadata.original_url,
     metadata.originalUrl,
+    metadata.sourcePageUrl,
+    metadata.sourcePageTitle,
+    metadata.sourcePageHeading,
+    metadata.sourcePageText,
+    metadata.relatedProductOrService,
   ]
     .filter((value): value is string => typeof value === "string")
     .join(" ");

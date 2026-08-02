@@ -17,6 +17,8 @@ import {
   type BrandAssetLibraryCategory,
 } from "@/lib/assets/library-categories";
 import { isWebsiteAssetApprovalEnabled } from "@/lib/config/features";
+import { websiteAssetSubjectTags } from "@/lib/business-research/website-assets";
+import { BusinessResearchService } from "@/lib/business-research/service";
 
 const websiteAssetClassifications = [
   "product_photo",
@@ -57,6 +59,41 @@ function assetTypeForClassification(classification: string) {
   if (classification === "location_photo") return "LOCATION";
   if (["founder_photo", "team_photo"].includes(classification)) return "TEAM";
   return "WEBSITE_IMAGE";
+}
+
+const refreshWebsiteAssetsSchema = z.object({ brandId: z.string().uuid() });
+
+/** Queues a fresh, versioned scan so old research can gain page-aware images. */
+export async function refreshWebsiteAssets(formData: FormData) {
+  const user = await requireUser();
+  const { brandId } = refreshWebsiteAssetsSchema.parse({
+    brandId: formData.get("brandId"),
+  });
+  const database = createSupabaseAdminClient();
+  const { data: brand, error } = await database
+    .from("brands")
+    .select("id,workspace_id,website_url")
+    .eq("id", brandId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!brand?.website_url)
+    throw new Error(
+      "Add a website to this brand before refreshing website images.",
+    );
+  await requireWorkspaceAccess(user.id, brand.workspace_id, [
+    "OWNER",
+    "ADMIN",
+    "EDITOR",
+  ]);
+  await new BusinessResearchService(database).startDeepScan({
+    workspaceId: brand.workspace_id,
+    brandId: brand.id,
+    userId: user.id,
+    requestedUrl: brand.website_url,
+    forceVersion: "page-aware-website-assets-v1",
+  });
+  revalidatePath("/app/brand/assets");
+  revalidatePath("/app/brand/business-intelligence");
 }
 
 async function ownedAsset(assetId: string, brandId: string, userId: string) {
@@ -158,7 +195,7 @@ export async function reviewDiscoveredWebsiteAsset(formData: FormData) {
   const { data: candidate, error: candidateError } = await database
     .from("business_research_assets")
     .select(
-      "id,workspace_id,brand_id,candidate_url,source_url,candidate_type,approval_status,inferred_asset_type,inferred_subjects,classification,is_preferred,do_not_use,decorative_only,source_fingerprint,width,height,mime_type,file_size_bytes,metadata,imported_asset_id",
+      "id,workspace_id,brand_id,candidate_url,source_url,candidate_type,approval_status,inferred_asset_type,inferred_subjects,classification,is_preferred,do_not_use,decorative_only,source_fingerprint,width,height,mime_type,file_size_bytes,metadata,imported_asset_id,page_url,page_title,alt_text,nearby_heading,nearby_text,related_product_or_service",
     )
     .eq("id", input.candidateId)
     .eq("brand_id", input.brandId)
@@ -223,14 +260,24 @@ export async function reviewDiscoveredWebsiteAsset(formData: FormData) {
           is_preferred: candidate.is_preferred,
           do_not_use: false,
           source_fingerprint: candidate.source_fingerprint,
-          subject_tags: [
-            classification,
-            ...((candidate.inferred_subjects as string[] | null) ?? []),
-          ].slice(0, 20),
+          subject_tags: websiteAssetSubjectTags({
+            inferredAssetType: classification,
+            inferredSubjects:
+              (candidate.inferred_subjects as string[] | null) ?? [],
+            pageUrl: candidate.page_url ?? candidate.source_url,
+            pageTitle: candidate.page_title,
+            nearbyHeading: candidate.nearby_heading,
+            relatedProductOrService: candidate.related_product_or_service,
+          }),
           metadata: {
             ...candidateMetadata,
             classification,
-            sourcePageUrl: candidate.source_url,
+            sourcePageUrl: candidate.page_url ?? candidate.source_url,
+            sourcePageTitle: candidate.page_title ?? null,
+            sourcePageHeading: candidate.nearby_heading ?? null,
+            sourcePageText: candidate.nearby_text ?? null,
+            relatedProductOrService:
+              candidate.related_product_or_service ?? null,
             sourceProvenance: "FIRECRAWL_CONFIRMED_DOMAIN",
             researchAssetId: candidate.id,
           },

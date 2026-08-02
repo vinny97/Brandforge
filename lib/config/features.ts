@@ -132,6 +132,18 @@ export function isBusinessModelClassificationEnabled() {
   );
 }
 
+/**
+ * Enables evidence-first website visual selection. This remains opt-in while
+ * existing workspaces are migrated, so a scan can never silently change a
+ * customer's approved media library.
+ */
+export function isAdaptiveVisualSelectionEnabled() {
+  return (
+    isAdaptiveContentIntelligenceEnabled() &&
+    process.env.ADAPTIVE_VISUAL_SELECTION === "true"
+  );
+}
+
 export function isAssetVariationsEnabled() {
   return process.env.ASSET_VARIATIONS_ENABLED === "true";
 }
