@@ -15,6 +15,7 @@ import {
   type BusinessCharacteristic,
   type BusinessModel,
 } from "@/lib/content-intelligence/types";
+import type { BusinessStrategyPack } from "@/lib/content-intelligence/strategy-packs";
 
 const label = (value: string) =>
   value
@@ -26,10 +27,12 @@ export function BusinessClassificationCard({
   brandId,
   initialClassification,
   canEdit,
+  strategyPack,
 }: {
   brandId: string;
   initialClassification: BusinessClassification | null;
   canEdit: boolean;
+  strategyPack: BusinessStrategyPack | null;
 }) {
   const [classification, setClassification] = useState(initialClassification);
   const [businessModel, setBusinessModel] = useState<BusinessModel>(
@@ -174,6 +177,24 @@ export function BusinessClassificationCard({
               website page
               {classification.sourceEvidence.length === 1 ? "" : "s"}.
             </p>
+          )}
+          {strategyPack && (
+            <div className="rounded-2xl border border-[#e6e0ed] bg-[#faf7fd] p-4">
+              <p className="text-sm font-semibold">{strategyPack.label}</p>
+              <p className="mt-1 text-sm leading-6 text-[#67625a]">
+                {strategyPack.guidance}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {strategyPack.contentPillars.map((pillar) => (
+                  <span
+                    key={pillar}
+                    className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[#6f4694]"
+                  >
+                    {pillar}
+                  </span>
+                ))}
+              </div>
+            </div>
           )}
           <div className="flex flex-wrap gap-3">
             <Button disabled={!canEdit || isPending} onClick={confirm}>

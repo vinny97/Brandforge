@@ -17,6 +17,7 @@ import { getOpportunityReport } from "@/lib/opportunities/reporting";
 import { isBusinessModelClassificationEnabled } from "@/lib/config/features";
 import { BusinessClassificationService } from "@/lib/content-intelligence/classification-service";
 import { BusinessClassificationCard } from "@/components/business-intelligence/business-classification-card";
+import { resolveBusinessStrategyPack } from "@/lib/content-intelligence/strategy-packs";
 
 export default async function BusinessIntelligencePage() {
   const context = await requireOpportunityContext();
@@ -57,6 +58,9 @@ export default async function BusinessIntelligencePage() {
     .eq("user_id", context.user.id)
     .maybeSingle();
   const canManage = ["OWNER", "ADMIN"].includes(membership?.role ?? "");
+  const strategyPack = classification
+    ? resolveBusinessStrategyPack(classification.businessModel)
+    : null;
   return (
     <div className="mx-auto max-w-6xl pb-12">
       <p className="eyebrow mb-3">Business Intelligence</p>
@@ -145,6 +149,7 @@ export default async function BusinessIntelligencePage() {
             brandId={context.brand.id}
             initialClassification={classification}
             canEdit={canManage}
+            strategyPack={strategyPack}
           />
         </section>
       )}
