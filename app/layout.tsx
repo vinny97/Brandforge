@@ -70,6 +70,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
+      <head>
+        <script
+          defer
+          src="http://vinnyrpi4:3002/script.js"
+          data-website-id="e2cd096b-f9be-494c-992e-0591b1d1ef72"
+        />
+      </head>
       <body className={dmSans.variable}>
         {children}
         <AppToaster />
