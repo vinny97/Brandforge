@@ -146,7 +146,9 @@ async function measuredTextLayer(input: {
     font: font.serverFontIdentifier,
     weight: input.weight,
     maximumWidth:
-      input.role === "CTA" ? Math.round(input.bounds.width * 0.82) : input.bounds.width,
+      input.role === "CTA"
+        ? Math.round(input.bounds.width * 0.82)
+        : input.bounds.width,
     maximumHeight: input.bounds.height,
     maximumLines: input.maximumLines,
     minimumFontSize: input.minimumFontSize,
@@ -181,9 +183,7 @@ async function measuredTextLayer(input: {
       allowedFontTokens: [input.fontToken],
       allowedColourTokens: [
         input.colourToken,
-        ...(input.backgroundColourToken
-          ? [input.backgroundColourToken]
-          : []),
+        ...(input.backgroundColourToken ? [input.backgroundColourToken] : []),
       ],
     }),
     binding: {
@@ -215,6 +215,7 @@ async function measuredTextLayer(input: {
 }
 
 export async function resolvePedestalTemplateLayout(input: {
+  templateId?: string;
   templateVersion: number;
   format: OutputFormat;
   platform?: SocialProvider;
@@ -225,24 +226,49 @@ export async function resolvePedestalTemplateLayout(input: {
   focalPoint?: { x: number; y: number };
   variant?: "WARM" | "NIGHT" | "TRANSPARENT_PRODUCT";
 }): Promise<ResolvedCreativeLayoutV1> {
+  const templateId = input.templateId ?? PEDESTAL_TEMPLATE_ID;
   if (input.templateVersion !== PEDESTAL_TEMPLATE_VERSION)
     throw new Error(
       `Unsupported pedestal template version ${input.templateVersion}.`,
     );
   const template = pilotTemplateDefinitions.find(
     (candidate) =>
-      candidate.id === PEDESTAL_TEMPLATE_ID &&
+      candidate.id === templateId &&
       candidate.version === input.templateVersion,
   );
   if (!template)
-    throw new Error("The pedestal template definition is unavailable.");
+    throw new Error("The product-feature template definition is unavailable.");
   if (!template.supportedFormats.includes(input.format))
     throw new Error(`The pedestal pilot does not support ${input.format}.`);
   const configuredRegions = template.layout.textRegions?.find(
     (regions) => regions.format === input.format,
-  );
-  if (!configuredRegions)
-    throw new Error(`The pedestal pilot has no geometry for ${input.format}.`);
+  ) ?? {
+    format: input.format,
+    headline: {
+      x: 0.075,
+      y: 0.555,
+      width: 0.85,
+      height: 0.15,
+      minimumFontSize: 54,
+      maximumFontSize: 76,
+    },
+    supportingText: {
+      x: 0.075,
+      y: 0.72,
+      width: 0.85,
+      height: 0.105,
+      minimumFontSize: 26,
+      maximumFontSize: 32,
+    },
+    cta: {
+      x: 0.075,
+      y: 0.865,
+      width: 0.32,
+      height: 0.06,
+      minimumFontSize: 16,
+      maximumFontSize: 22,
+    },
+  };
   const copyValidation = validateCopyForTemplate({
     template,
     copy: input.copy,
@@ -282,11 +308,7 @@ export async function resolvePedestalTemplateLayout(input: {
     "brand.foreground": input.brand.foregroundColour.toUpperCase(),
     "fixed.white": "#FFFFFF",
   };
-  const id = (
-    role: string,
-    key: string,
-    occurrenceIndex = 0,
-  ) =>
+  const id = (role: string, key: string, occurrenceIndex = 0) =>
     stableLayerId({
       templateId: template.id,
       templateVersion: template.version,

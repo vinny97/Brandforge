@@ -173,9 +173,13 @@ function assertSupportedVisualContract(
   value: ResolvedCreativeLayoutV1 | EditableCreativeDocumentV1,
 ) {
   const isPedestal =
-    value.template.id === PEDESTAL_TEMPLATE_ID &&
     value.template.version === PEDESTAL_TEMPLATE_VERSION &&
-    value.template.rendererKey === "pedestal_product";
+    value.template.rendererKey === "pedestal_product" &&
+    pilotTemplateDefinitions.some(
+      (candidate) =>
+        candidate.id === value.template.id &&
+        candidate.version === value.template.version,
+    );
   const isBenefitChecklist =
     value.template.id === BENEFIT_CHECKLIST_TEMPLATE_ID &&
     value.template.version === BENEFIT_CHECKLIST_TEMPLATE_VERSION &&

@@ -418,7 +418,7 @@ export class SharpSvgTemplateRendererV2 {
         },
       };
     }
-    if (input.template.id === "pedestal-product-pilot") {
+    if (input.template.layout.rendererKey === "pedestal_product") {
       const sourceBytes = input.approvedImages?.[0];
       if (!sourceBytes)
         throw new Error("The pedestal pilot requires one approved image.");
@@ -440,6 +440,7 @@ export class SharpSvgTemplateRendererV2 {
         };
       }
       const layout = await resolvePedestalTemplateLayout({
+        templateId: input.template.id,
         templateVersion: input.template.version,
         format: input.format,
         platform: input.platform,
