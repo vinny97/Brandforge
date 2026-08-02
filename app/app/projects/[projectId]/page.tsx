@@ -22,6 +22,7 @@ import { relationOne } from "@/lib/supabase/relations";
 import { ProjectInspector } from "@/components/projects/project-inspector";
 import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
 import { SlideshowSourceControls } from "@/components/projects/slideshow-source-controls";
+import { isAdaptiveOutcomeFeedbackEnabled } from "@/lib/config/features";
 
 function templateIdFromRenderRecipe(metadata: unknown) {
   if (!metadata || typeof metadata !== "object") return null;
@@ -299,6 +300,7 @@ export default async function ProjectPage({
           approvalRequired={settings?.approval_required !== false}
           scheduledNotice={pageState.post === "scheduled"}
           supportingVisualNotice={pageState.supportingVisual === "queued"}
+          showOutcomeFeedback={isAdaptiveOutcomeFeedbackEnabled()}
           mediaType={isVideoCreative ? "VIDEO" : "IMAGE"}
         />
       </div>

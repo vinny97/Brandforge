@@ -20,6 +20,7 @@ describe("adaptive brand evidence", () => {
           relatedProductOrService: "Signal",
         },
       ],
+      outcomeLearning: null,
       summary: {
         approvedAssetCount: 1,
         pageAwareAssetCount: 1,

@@ -176,6 +176,14 @@ export function isAdaptiveAutopilotPolicyEnabled() {
   );
 }
 
+/** Lets repeated customer-reported post outcomes inform future recommendations. */
+export function isAdaptiveOutcomeFeedbackEnabled() {
+  return (
+    isAdaptiveContentIntelligenceEnabled() &&
+    process.env.ADAPTIVE_OUTCOME_FEEDBACK === "true"
+  );
+}
+
 export function isAssetVariationsEnabled() {
   return process.env.ASSET_VARIATIONS_ENABLED === "true";
 }

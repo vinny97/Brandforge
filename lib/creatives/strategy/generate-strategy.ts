@@ -75,6 +75,16 @@ export function createDeterministicCreativeStrategy(
       (businessModel === "saas" && hasScreenshot))
   )
     creativeFormat = preferredPackFormat;
+  const learnedFormat =
+    input.evidenceSummary?.outcomeLearning?.preferredFormats.find((format) =>
+      format === "product_screenshot"
+        ? hasScreenshot
+        : !["asset_led", "website_capture", "screenshot_walkthrough"].includes(
+            format,
+          ) || hasAsset,
+    );
+  if (learnedFormat && creativeFormat === "ai_supporting_visual")
+    creativeFormat = learnedFormat;
   if (
     creativeFormat === "ai_supporting_visual" &&
     (!input.aiVisualPolicy.supportingVisualsEnabled ||
@@ -107,7 +117,10 @@ export function createDeterministicCreativeStrategy(
     version: 1,
     contentGoal,
     creativeFormat,
-    contentPillar: strategyPack?.contentPillars[0] ?? input.objective,
+    contentPillar:
+      input.evidenceSummary?.outcomeLearning?.preferredPillars[0] ??
+      strategyPack?.contentPillars[0] ??
+      input.objective,
     visualSubject: input.offer || input.brand.name,
     visualConcept:
       creativeFormat === "ai_supporting_visual"
@@ -118,7 +131,7 @@ export function createDeterministicCreativeStrategy(
     formatReasoning:
       creativeFormat === "typography"
         ? "Typography is selected for a concise announcement or conversion message, not because an image is missing."
-        : `This format best supports the ${contentGoal} goal with the available evidence.${input.evidenceSummary?.pageAwareAssetCount ? ` ${input.evidenceSummary.pageAwareAssetCount} approved page-aware assets are available.` : ""}${businessModel ? ` The brand's ${businessModel.replaceAll("_", " ")} model also informed this choice.` : ""}${strategyPack ? ` Strategy pack: ${strategyPack.id}.` : ""}`,
+        : `This format best supports the ${contentGoal} goal with the available evidence.${input.evidenceSummary?.pageAwareAssetCount ? ` ${input.evidenceSummary.pageAwareAssetCount} approved page-aware assets are available.` : ""}${businessModel ? ` The brand's ${businessModel.replaceAll("_", " ")} model also informed this choice.` : ""}${strategyPack ? ` Strategy pack: ${strategyPack.id}.` : ""}${input.evidenceSummary?.outcomeLearning?.guidance.length ? " Repeated customer-reported post outcomes also informed this recommendation." : ""}`,
     preferredAssetTypes: hasScreenshot
       ? ["app_screenshot"]
       : hasAsset

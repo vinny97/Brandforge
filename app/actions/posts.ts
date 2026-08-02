@@ -10,6 +10,12 @@ import { publishSocialPost } from "@/lib/social/instagram-publisher";
 import { scheduleProjectPostForUser } from "@/lib/content/manual-post-service";
 import { recordOpportunityProjectOutcome } from "@/lib/opportunities/lifecycle";
 import {
+  CONTENT_OUTCOMES,
+  recordContentOutcomeFeedback,
+  type ContentOutcome,
+} from "@/lib/content-intelligence/outcome-feedback";
+import { isAdaptiveOutcomeFeedbackEnabled } from "@/lib/config/features";
+import {
   approveCampaignPost,
   cancelCampaignPost,
 } from "@/lib/campaigns/approval-service";
@@ -155,6 +161,86 @@ export async function savePostCopy(postId: string, formData: FormData) {
     .eq("id", post.id);
   if (error) throw error;
   refreshPostViews(post.project_id);
+}
+
+function metricValue(value: FormDataEntryValue | null) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 1_000_000_000)
+    throw new Error("Performance metrics must be whole, non-negative numbers.");
+  return parsed;
+}
+
+export async function recordPostOutcome(postId: string, formData: FormData) {
+  if (!isAdaptiveOutcomeFeedbackEnabled())
+    throw new Error(
+      "Post outcome feedback is not enabled for this workspace yet.",
+    );
+  const { user, admin, post } = await accessiblePost(postId);
+  if (post.status !== "PUBLISHED")
+    throw new Error("Record an outcome after the post has been published.");
+  const outcome = String(formData.get("outcome") ?? "") as ContentOutcome;
+  if (!CONTENT_OUTCOMES.includes(outcome))
+    throw new Error("Choose how this post performed.");
+  const notes = String(formData.get("notes") ?? "").trim();
+  if (notes.length > 1000)
+    throw new Error("Notes must be 1,000 characters or fewer.");
+  const metrics = Object.fromEntries(
+    ["reach", "impressions", "engagements", "clicks"]
+      .map((key) => [key, metricValue(formData.get(key))] as const)
+      .filter((entry): entry is readonly [string, number] => entry[1] !== null),
+  );
+  const [
+    { data: project, error: projectError },
+    { data: version, error: versionError },
+  ] = await Promise.all([
+    admin
+      .from("creative_projects")
+      .select("brand_id")
+      .eq("id", post.project_id)
+      .eq("workspace_id", post.workspace_id)
+      .single(),
+    admin
+      .from("creative_versions")
+      .select("creative_brief,template_key")
+      .eq("id", post.version_id)
+      .single(),
+  ]);
+  if (projectError) throw projectError;
+  if (versionError) throw versionError;
+  const brief =
+    version.creative_brief && typeof version.creative_brief === "object"
+      ? (version.creative_brief as Record<string, unknown>)
+      : {};
+  const textField = (key: string) =>
+    typeof brief[key] === "string" ? brief[key] : null;
+  await recordContentOutcomeFeedback({
+    database: admin,
+    workspaceId: post.workspace_id,
+    brandId: project.brand_id,
+    socialPostId: post.id,
+    projectId: post.project_id,
+    creativeVersionId: post.version_id,
+    outcome,
+    metrics,
+    notes: notes || null,
+    contentGoal: textField("contentGoal"),
+    contentPillar: textField("contentPillar"),
+    creativeFormat: textField("creativeFormat"),
+    templateKey: version.template_key,
+    userId: user.id,
+  });
+  await admin.from("brand_learning_events").insert({
+    brand_id: project.brand_id,
+    project_id: post.project_id,
+    creative_version_id: post.version_id,
+    event_type: "PERFORMANCE_RECORDED",
+    reason: notes || null,
+    metadata: { outcome, metrics, socialPostId: post.id },
+    created_by_user_id: user.id,
+  });
+  refreshPostViews(post.project_id, post.campaign_id);
 }
 
 export async function publishPostNow(postId: string) {

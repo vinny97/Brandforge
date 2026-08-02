@@ -22,6 +22,7 @@ import {
   isBrandKnowledgeV2Enabled,
   isBusinessModelClassificationEnabled,
   isAdaptiveContentIntelligenceEnabled,
+  isAdaptiveOutcomeFeedbackEnabled,
   isStrategyPackEngineEnabled,
   isTemplateImagePipelineV1Enabled,
 } from "@/lib/config/features";
@@ -683,6 +684,7 @@ async function generateAndPersistCreativeStrategy(input: {
     ? await new BrandEvidenceService(admin).get({
         workspaceId: input.project.workspace_id,
         brandId: input.project.brand_id,
+        includeOutcomeFeedback: isAdaptiveOutcomeFeedbackEnabled(),
       })
     : null;
   const classification = isBusinessModelClassificationEnabled()

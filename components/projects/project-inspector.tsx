@@ -20,6 +20,7 @@ import {
 import {
   approvePost,
   publishPostNow,
+  recordPostOutcome,
   rejectPost,
   savePostCopy,
   scheduleProjectPost,
@@ -67,6 +68,7 @@ export function ProjectInspector({
   approvalRequired,
   scheduledNotice,
   supportingVisualNotice,
+  showOutcomeFeedback = false,
   mediaType = "IMAGE",
 }: {
   projectId: string;
@@ -78,6 +80,7 @@ export function ProjectInspector({
   approvalRequired: boolean;
   scheduledNotice: boolean;
   supportingVisualNotice: boolean;
+  showOutcomeFeedback?: boolean;
   mediaType?: "IMAGE" | "VIDEO";
 }) {
   const isVideo = mediaType === "VIDEO";
@@ -508,6 +511,82 @@ export function ProjectInspector({
                 </a>
               )}
             </div>
+            {showOutcomeFeedback && post?.status === "PUBLISHED" && (
+              <form
+                action={recordPostOutcome.bind(null, post.id)}
+                className="grid gap-3 border-t border-[#e5e2da] pt-5"
+              >
+                <div>
+                  <p className="text-sm font-semibold">
+                    How did this post perform?
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-[#77736b]">
+                    Your feedback helps BrandForge test future content choices.
+                    A single result will not change your plan.
+                  </p>
+                </div>
+                <select
+                  name="outcome"
+                  required
+                  defaultValue=""
+                  className="h-11 rounded-xl border border-[#d9d7d0] bg-white px-3 text-sm"
+                >
+                  <option value="" disabled>
+                    Choose an outcome
+                  </option>
+                  <option value="OUTPERFORMED">
+                    Outperformed our usual posts
+                  </option>
+                  <option value="ON_TARGET">Performed about as expected</option>
+                  <option value="UNDERPERFORMED">
+                    Underperformed our usual posts
+                  </option>
+                </select>
+                <div className="grid grid-cols-2 gap-3">
+                  <Input
+                    name="reach"
+                    type="number"
+                    min="0"
+                    inputMode="numeric"
+                    placeholder="Reach (optional)"
+                  />
+                  <Input
+                    name="impressions"
+                    type="number"
+                    min="0"
+                    inputMode="numeric"
+                    placeholder="Impressions (optional)"
+                  />
+                  <Input
+                    name="engagements"
+                    type="number"
+                    min="0"
+                    inputMode="numeric"
+                    placeholder="Engagements (optional)"
+                  />
+                  <Input
+                    name="clicks"
+                    type="number"
+                    min="0"
+                    inputMode="numeric"
+                    placeholder="Clicks (optional)"
+                  />
+                </div>
+                <Textarea
+                  name="notes"
+                  maxLength={1000}
+                  placeholder="Optional context, such as what you think worked."
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="outline"
+                  className="w-fit"
+                >
+                  Save outcome
+                </Button>
+              </form>
+            )}
             {!post && (
               <p className="text-sm leading-6 text-[#6c6962]">
                 Save or schedule this creative to create its publishing record.

@@ -2,6 +2,10 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BusinessClassificationService } from "./classification-service";
+import {
+  getOutcomeLearning,
+  type OutcomeLearningSummary,
+} from "./outcome-feedback";
 import type { BusinessClassification } from "./types";
 
 export type BrandEvidenceAsset = {
@@ -18,6 +22,7 @@ export type AdaptiveBrandEvidence = {
   classification: BusinessClassification | null;
   sources: Array<{ url: string; type: string }>;
   assets: BrandEvidenceAsset[];
+  outcomeLearning: OutcomeLearningSummary | null;
   summary: {
     approvedAssetCount: number;
     pageAwareAssetCount: number;
@@ -43,33 +48,49 @@ function text(value: unknown) {
 export class BrandEvidenceService {
   constructor(private readonly database: SupabaseClient) {}
 
-  async get(input: { workspaceId: string; brandId: string }) {
-    const [classification, assetsResult, sourcesResult, offeringsResult] =
-      await Promise.all([
-        new BusinessClassificationService(this.database).get(input.brandId),
-        this.database
-          .from("assets")
-          .select("id,type,subject_tags,metadata")
-          .eq("workspace_id", input.workspaceId)
-          .eq("brand_id", input.brandId)
-          .eq("approval_status", "APPROVED")
-          .eq("eligibility_status", "READY_TO_USE")
-          .eq("do_not_use", false)
-          .limit(150),
-        this.database
-          .from("business_source_records")
-          .select("source_url,source_type")
-          .eq("workspace_id", input.workspaceId)
-          .eq("brand_id", input.brandId)
-          .eq("status", "ACTIVE")
-          .limit(80),
-        this.database
-          .from("products_services")
-          .select("name")
-          .eq("brand_id", input.brandId)
-          .eq("is_active", true)
-          .limit(80),
-      ]);
+  async get(input: {
+    workspaceId: string;
+    brandId: string;
+    includeOutcomeFeedback?: boolean;
+  }) {
+    const [
+      classification,
+      assetsResult,
+      sourcesResult,
+      offeringsResult,
+      outcomeLearning,
+    ] = await Promise.all([
+      new BusinessClassificationService(this.database).get(input.brandId),
+      this.database
+        .from("assets")
+        .select("id,type,subject_tags,metadata")
+        .eq("workspace_id", input.workspaceId)
+        .eq("brand_id", input.brandId)
+        .eq("approval_status", "APPROVED")
+        .eq("eligibility_status", "READY_TO_USE")
+        .eq("do_not_use", false)
+        .limit(150),
+      this.database
+        .from("business_source_records")
+        .select("source_url,source_type")
+        .eq("workspace_id", input.workspaceId)
+        .eq("brand_id", input.brandId)
+        .eq("status", "ACTIVE")
+        .limit(80),
+      this.database
+        .from("products_services")
+        .select("name")
+        .eq("brand_id", input.brandId)
+        .eq("is_active", true)
+        .limit(80),
+      input.includeOutcomeFeedback
+        ? getOutcomeLearning({
+            database: this.database,
+            workspaceId: input.workspaceId,
+            brandId: input.brandId,
+          })
+        : Promise.resolve(null),
+    ]);
     for (const result of [assetsResult, sourcesResult, offeringsResult])
       if (result.error) throw result.error;
     const assets = (assetsResult.data ?? []).map((asset) => {
@@ -95,6 +116,7 @@ export class BrandEvidenceService {
         type: source.source_type,
       })),
       assets,
+      outcomeLearning,
       summary: {
         approvedAssetCount: assets.length,
         pageAwareAssetCount: assets.filter((asset) => asset.sourcePageUrl)
@@ -113,5 +135,15 @@ export function evidenceSummaryForStrategy(evidence: AdaptiveBrandEvidence) {
     pageAwareAssetCount: evidence.summary.pageAwareAssetCount,
     productsOrServices: evidence.summary.productsOrServices.slice(0, 12),
     sourceCount: evidence.sources.length,
+    ...(evidence.outcomeLearning
+      ? {
+          outcomeLearning: {
+            reportedCount: evidence.outcomeLearning.reportedCount,
+            guidance: evidence.outcomeLearning.guidance,
+            preferredFormats: evidence.outcomeLearning.preferredFormats,
+            preferredPillars: evidence.outcomeLearning.preferredPillars,
+          },
+        }
+      : {}),
   };
 }

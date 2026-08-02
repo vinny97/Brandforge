@@ -119,6 +119,12 @@ export type CreativeStrategyInput = {
     pageAwareAssetCount: number;
     productsOrServices: string[];
     sourceCount: number;
+    outcomeLearning?: {
+      reportedCount: number;
+      guidance: string[];
+      preferredFormats: CreativeFormat[];
+      preferredPillars: string[];
+    };
   } | null;
   availableAssets: AvailableAssetSummary;
   recentFormats: CreativeFormat[];
