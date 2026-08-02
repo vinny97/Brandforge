@@ -29,6 +29,24 @@ create policy asset_variations_write_editor
   using (public.has_workspace_role(workspace_id, array['OWNER','ADMIN','EDITOR']::public.workspace_role[]))
   with check (public.has_workspace_role(workspace_id, array['OWNER','ADMIN','EDITOR']::public.workspace_role[]));
 
+create or replace function public.enforce_workspace_brand_tenant()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if not exists (
+    select 1
+    from public.brands brand
+    where brand.id = new.brand_id
+      and brand.workspace_id = new.workspace_id
+  ) then
+    raise exception 'workspace_brand_tenant_mismatch';
+  end if;
+  return new;
+end;
+$$;
+
 create trigger asset_variations_tenant_check
 before insert or update on public.asset_variations
 for each row execute function public.enforce_workspace_brand_tenant();
