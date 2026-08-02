@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import type { BusinessClassification } from "@/lib/content-intelligence/types";
+import { businessModelFit } from "./business-model-fit";
 import type {
   CandidateOpportunity,
   OpportunityPriority,
@@ -39,7 +41,14 @@ export function opportunityFingerprint(candidate: CandidateOpportunity) {
 }
 
 export class OpportunityScoringService {
-  score(candidate: CandidateOpportunity, now = new Date()): ScoredOpportunity {
+  score(
+    candidate: CandidateOpportunity,
+    now = new Date(),
+    classification?: Pick<
+      BusinessClassification,
+      "businessModel" | "businessModelConfidence" | "customerConfirmed"
+    > | null,
+  ): ScoredOpportunity {
     const reasons = [...(candidate.reasons ?? [])];
     const add = (
       matched: boolean | undefined,
@@ -126,6 +135,20 @@ export class OpportunityScoringService {
       "Supports an active campaign",
       25,
     );
+    const modelFit = businessModelFit({
+      category: candidate.category,
+      classification,
+    });
+    if (modelFit)
+      reasons.push(
+        reason(
+          "BUSINESS_MODEL_FIT",
+          "Especially relevant to this business model",
+          modelFit.points,
+          "BUSINESS_CLASSIFICATION",
+          modelFit.evidence,
+        ),
+      );
     if (candidate.confidence >= 0.8)
       reasons.push(
         reason(
@@ -159,9 +182,16 @@ export class OpportunityScoringService {
     };
   }
 
-  rank(candidates: CandidateOpportunity[], now = new Date()) {
+  rank(
+    candidates: CandidateOpportunity[],
+    now = new Date(),
+    classification?: Pick<
+      BusinessClassification,
+      "businessModel" | "businessModelConfidence" | "customerConfirmed"
+    > | null,
+  ) {
     return candidates
-      .map((candidate) => this.score(candidate, now))
+      .map((candidate) => this.score(candidate, now, classification))
       .sort(
         (a, b) =>
           b.score - a.score ||

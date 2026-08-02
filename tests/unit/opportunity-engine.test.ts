@@ -84,6 +84,40 @@ describe("Opportunity scoring", () => {
     expect(priorityForScore(100)).toBe("HIGH");
   });
 
+  it("adds explainable business-model fit without weakening eligibility", () => {
+    const scored = new OpportunityScoringService().score(
+      candidate({ category: "PRODUCT" }),
+      now,
+      {
+        businessModel: "saas",
+        businessModelConfidence: 0.8,
+        customerConfirmed: false,
+      },
+    );
+    expect(scored.reasons).toContainEqual(
+      expect.objectContaining({
+        code: "BUSINESS_MODEL_FIT",
+        points: 10,
+        source: "BUSINESS_CLASSIFICATION",
+      }),
+    );
+  });
+
+  it("does not add a model-fit boost to an unrelated category", () => {
+    const scored = new OpportunityScoringService().score(
+      candidate({ category: "WEATHER" }),
+      now,
+      {
+        businessModel: "saas",
+        businessModelConfidence: 1,
+        customerConfirmed: true,
+      },
+    );
+    expect(scored.reasons.map((item) => item.code)).not.toContain(
+      "BUSINESS_MODEL_FIT",
+    );
+  });
+
   it("awards this-week points only outside the first 24 hours", () => {
     const service = new OpportunityScoringService();
     const soon = service.score(candidate(), now);
@@ -324,7 +358,12 @@ describe("Opportunity provider isolation", () => {
       knowledge: {
         ...input.knowledge,
         products: [
-          { id: "product-1", type: "PRODUCT", name: "Outdoor table package", provenance: "INFERRED" },
+          {
+            id: "product-1",
+            type: "PRODUCT",
+            name: "Outdoor table package",
+            provenance: "INFERRED",
+          },
         ],
       },
     });
@@ -339,7 +378,12 @@ describe("Opportunity provider isolation", () => {
       knowledge: {
         ...input.knowledge,
         products: [
-          { id: "product-1", type: "PRODUCT", name: "Outdoor table package", provenance: "CONFIRMED" },
+          {
+            id: "product-1",
+            type: "PRODUCT",
+            name: "Outdoor table package",
+            provenance: "CONFIRMED",
+          },
         ],
       },
     });
@@ -366,7 +410,12 @@ describe("Campaign opportunities", () => {
           detailedDescription: null,
           websiteUrl: null,
         },
-        voice: { summary: null, guidelines: null, requiredPhrases: [], prohibitedWords: [] },
+        voice: {
+          summary: null,
+          guidelines: null,
+          requiredPhrases: [],
+          prohibitedWords: [],
+        },
         audience: { description: null },
         goals: [],
         contextPreferences: [],
@@ -375,23 +424,35 @@ describe("Campaign opportunities", () => {
         seasonalProducts: [],
         operatingHours: [],
         localEvents: [],
-        assets: { logoAssetId: null, primaryColour: "#000000", secondaryColour: "#ffffff", accentColour: "#ff0000", visualStyle: null },
+        assets: {
+          logoAssetId: null,
+          primaryColour: "#000000",
+          secondaryColour: "#ffffff",
+          accentColour: "#ff0000",
+          visualStyle: null,
+        },
         products: [],
         services: [],
       },
       signals: [],
-      campaigns: [{
-        id: "campaign-1",
-        name: "Summer lunch launch",
-        objective: "Increase bookings",
-        offer: "New weekday lunch menu",
-        startDate: "2026-07-26",
-        endDate: "2026-08-15",
-      }],
+      campaigns: [
+        {
+          id: "campaign-1",
+          name: "Summer lunch launch",
+          objective: "Increase bookings",
+          offer: "New weekday lunch menu",
+          startDate: "2026-07-26",
+          endDate: "2026-08-15",
+        },
+      ],
     });
     expect(result[0].supports).toEqual([
       { type: "CAMPAIGN", id: "campaign-1", label: "Summer lunch launch" },
     ]);
-    expect(isEligibleOpportunity(new OpportunityScoringService().score(result[0], now))).toBe(true);
+    expect(
+      isEligibleOpportunity(
+        new OpportunityScoringService().score(result[0], now),
+      ),
+    ).toBe(true);
   });
 });

@@ -152,6 +152,14 @@ export function isStrategyPackEngineEnabled() {
   );
 }
 
+/** Adds customer-confirmed business-model fit to existing opportunity ranking. */
+export function isAdaptiveOpportunitiesEnabled() {
+  return (
+    isAdaptiveContentIntelligenceEnabled() &&
+    process.env.ADAPTIVE_OPPORTUNITIES === "true"
+  );
+}
+
 export function isAssetVariationsEnabled() {
   return process.env.ASSET_VARIATIONS_ENABLED === "true";
 }
