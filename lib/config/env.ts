@@ -160,6 +160,7 @@ const serverEnvironmentSchema = z.object({
   ADAPTIVE_CONTENT_INTELLIGENCE: z.enum(["true", "false"]).default("false"),
   BUSINESS_MODEL_CLASSIFICATION: z.enum(["true", "false"]).default("false"),
   ADAPTIVE_VISUAL_SELECTION: z.enum(["true", "false"]).default("false"),
+  STRATEGY_PACK_ENGINE: z.enum(["true", "false"]).default("false"),
   FEATURE_UNIFIED_CAMPAIGNS_DOMAIN: z.enum(["true", "false"]).default("false"),
   FEATURE_RIVERFLOW_PROVIDER: z.enum(["true", "false"]).default("false"),
   FEATURE_RIVERFLOW_ADMIN_TESTING: z.enum(["true", "false"]).default("false"),

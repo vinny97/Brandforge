@@ -108,6 +108,12 @@ export type CreativeStrategyInput = {
     characteristics: string[];
     customerConfirmed: boolean;
   } | null;
+  strategyPack?: {
+    id: string;
+    contentPillars: string[];
+    formatPriorities: CreativeFormat[];
+    guidance: string;
+  } | null;
   availableAssets: AvailableAssetSummary;
   recentFormats: CreativeFormat[];
   aiVisualPolicy: AiVisualPolicy;

@@ -38,6 +38,7 @@ export function createDeterministicCreativeStrategy(
   input: CreativeStrategyInput,
 ): CreativeStrategy {
   const contentGoal = contentGoalForObjective(input.objective);
+  const strategyPack = input.strategyPack;
   const hasScreenshot = hasAssetType(
     input,
     /screenshot|interface|dashboard|app/i,
@@ -61,6 +62,19 @@ export function createDeterministicCreativeStrategy(
     ["announce", "convert"].includes(contentGoal)
   )
     creativeFormat = "asset_led";
+  const preferredPackFormat = strategyPack?.formatPriorities.find((format) =>
+    format === "product_screenshot"
+      ? hasScreenshot
+      : !["asset_led", "website_capture", "screenshot_walkthrough"].includes(
+          format,
+        ) || hasAsset,
+  );
+  if (
+    preferredPackFormat &&
+    (creativeFormat === "ai_supporting_visual" ||
+      (businessModel === "saas" && hasScreenshot))
+  )
+    creativeFormat = preferredPackFormat;
   if (
     creativeFormat === "ai_supporting_visual" &&
     (!input.aiVisualPolicy.supportingVisualsEnabled ||
@@ -93,7 +107,7 @@ export function createDeterministicCreativeStrategy(
     version: 1,
     contentGoal,
     creativeFormat,
-    contentPillar: input.objective,
+    contentPillar: strategyPack?.contentPillars[0] ?? input.objective,
     visualSubject: input.offer || input.brand.name,
     visualConcept:
       creativeFormat === "ai_supporting_visual"
@@ -104,7 +118,7 @@ export function createDeterministicCreativeStrategy(
     formatReasoning:
       creativeFormat === "typography"
         ? "Typography is selected for a concise announcement or conversion message, not because an image is missing."
-        : `This format best supports the ${contentGoal} goal with the available evidence.${businessModel ? ` The brand's ${businessModel.replaceAll("_", " ")} model also informed this choice.` : ""}`,
+        : `This format best supports the ${contentGoal} goal with the available evidence.${businessModel ? ` The brand's ${businessModel.replaceAll("_", " ")} model also informed this choice.` : ""}${strategyPack ? ` Strategy pack: ${strategyPack.id}.` : ""}`,
     preferredAssetTypes: hasScreenshot
       ? ["app_screenshot"]
       : hasAsset

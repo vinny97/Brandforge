@@ -144,6 +144,14 @@ export function isAdaptiveVisualSelectionEnabled() {
   );
 }
 
+/** Enables model-aware content pillars and format priorities. */
+export function isStrategyPackEngineEnabled() {
+  return (
+    isAdaptiveContentIntelligenceEnabled() &&
+    process.env.STRATEGY_PACK_ENGINE === "true"
+  );
+}
+
 export function isAssetVariationsEnabled() {
   return process.env.ASSET_VARIATIONS_ENABLED === "true";
 }
