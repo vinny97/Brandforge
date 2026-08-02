@@ -101,6 +101,13 @@ export type CreativeStrategyInput = {
     description?: string | null;
     visualStyle?: string | null;
   };
+  /** Confirmed classifications guide format choice without replacing evidence. */
+  businessClassification?: {
+    businessModel: string;
+    industry: string | null;
+    characteristics: string[];
+    customerConfirmed: boolean;
+  } | null;
   availableAssets: AvailableAssetSummary;
   recentFormats: CreativeFormat[];
   aiVisualPolicy: AiVisualPolicy;

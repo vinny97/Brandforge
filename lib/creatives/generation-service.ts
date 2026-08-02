@@ -20,8 +20,10 @@ import {
   isCreativeSourceResolverProductionEnabled,
   isCreativeHistoryEnabled,
   isBrandKnowledgeV2Enabled,
+  isBusinessModelClassificationEnabled,
   isTemplateImagePipelineV1Enabled,
 } from "@/lib/config/features";
+import { BusinessClassificationService } from "@/lib/content-intelligence/classification-service";
 import {
   generateCreativeStrategy,
   persistCreativeStrategy,
@@ -670,6 +672,9 @@ async function generateAndPersistCreativeStrategy(input: {
   ]);
   if (assetsError) throw assetsError;
   if (recentError) throw recentError;
+  const classification = isBusinessModelClassificationEnabled()
+    ? await new BusinessClassificationService(admin).get(input.project.brand_id)
+    : null;
   const availableAssets = summariseAvailableAssets(assets ?? []);
   const generatedStrategy = await generateCreativeStrategy({
     workspaceId: input.project.workspace_id,
@@ -689,6 +694,14 @@ async function generateAndPersistCreativeStrategy(input: {
       description: input.brand.short_description,
       visualStyle: input.brand.visual_style,
     },
+    businessClassification: classification
+      ? {
+          businessModel: classification.businessModel,
+          industry: classification.industry,
+          characteristics: classification.characteristics,
+          customerConfirmed: classification.customerConfirmed,
+        }
+      : null,
     availableAssets,
     recentFormats: (recent ?? [])
       .map((item) => item.creative_format)

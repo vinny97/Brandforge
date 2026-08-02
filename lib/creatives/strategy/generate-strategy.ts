@@ -48,6 +48,19 @@ export function createDeterministicCreativeStrategy(
     hasScreenshot,
     hasAsset,
   );
+  const businessModel = input.businessClassification?.businessModel;
+  if (
+    businessModel === "saas" &&
+    hasScreenshot &&
+    ["demonstrate", "educate"].includes(contentGoal)
+  )
+    creativeFormat = "product_screenshot";
+  if (
+    businessModel === "ecommerce" &&
+    hasAsset &&
+    ["announce", "convert"].includes(contentGoal)
+  )
+    creativeFormat = "asset_led";
   if (
     creativeFormat === "ai_supporting_visual" &&
     (!input.aiVisualPolicy.supportingVisualsEnabled ||
@@ -91,7 +104,7 @@ export function createDeterministicCreativeStrategy(
     formatReasoning:
       creativeFormat === "typography"
         ? "Typography is selected for a concise announcement or conversion message, not because an image is missing."
-        : `This format best supports the ${contentGoal} goal with the available evidence.`,
+        : `This format best supports the ${contentGoal} goal with the available evidence.${businessModel ? ` The brand's ${businessModel.replaceAll("_", " ")} model also informed this choice.` : ""}`,
     preferredAssetTypes: hasScreenshot
       ? ["app_screenshot"]
       : hasAsset

@@ -47,6 +47,37 @@ describe("creative strategy foundation", () => {
     expect(strategy.aiGeneration.allowed).toBe(false);
   });
 
+  it("uses a confirmed SaaS model to prioritise a real product screenshot", () => {
+    const strategy = createDeterministicCreativeStrategy({
+      ...input,
+      objective: "Demonstrate our campaign analytics feature",
+      businessClassification: {
+        businessModel: "saas",
+        industry: "marketing software",
+        characteristics: ["business_to_business", "online"],
+        customerConfirmed: true,
+      },
+      availableAssets: {
+        totalApprovedAssets: 1,
+        byType: { SCREENSHOT: 1 },
+        strongCandidates: [
+          {
+            id: "signal-dashboard",
+            type: "SCREENSHOT",
+            description: "Signal campaign analytics dashboard",
+            width: 1600,
+            height: 900,
+            qualityScore: 1,
+            relevanceTags: ["signal", "analytics"],
+            recentUsageCount: 0,
+          },
+        ],
+      },
+    });
+    expect(strategy.creativeFormat).toBe("product_screenshot");
+    expect(strategy.formatReasoning).toContain("saas model");
+  });
+
   it("rejects an AI visual that would represent a factual interface", () => {
     const candidate = {
       ...createDeterministicCreativeStrategy({
