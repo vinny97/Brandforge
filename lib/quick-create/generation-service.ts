@@ -309,7 +309,7 @@ export async function getQuickCreateGenerationStatus(input: {
     }));
     mediaType = "CAROUSEL";
   } else if (proposal.requested_format === "REEL") {
-    let { data: videoJob, error: videoJobError } = await database
+    const { data: videoJob, error: videoJobError } = await database
       .from("ai_video_jobs")
       .select(
         "id,status,safe_failure_code,output_asset_id,assets!ai_video_jobs_output_asset_id_fkey(storage_path)",

@@ -7,6 +7,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { listWorkspacePosts } from "@/lib/content/post-query";
 import { formatDateKey, monthGrid } from "@/lib/content/scheduling";
 import { CampaignContext } from "@/components/campaigns/campaign-context";
+import { OwnMediaDialog } from "@/components/calendar/own-media-dialog";
 import { QuickCreateTrigger } from "@/components/quick-create/quick-create-trigger";
 import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
 
@@ -39,19 +40,32 @@ function monthHref(year: number, monthIndex: number) {
 export default async function CalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string }>;
+  searchParams: Promise<{
+    month?: string;
+    ownMedia?: string;
+    ownPost?: string;
+  }>;
 }) {
   const user = await requireUser();
   const membership = await getCurrentWorkspace(user.id);
-  const { year, monthIndex } = parseMonth((await searchParams).month);
+  const params = await searchParams;
+  const { year, monthIndex } = parseMonth(params.month);
   const admin = createSupabaseAdminClient();
-  const { data: settings } = membership
-    ? await admin
-        .from("workspace_settings")
-        .select("timezone")
-        .eq("workspace_id", membership.workspace_id)
-        .maybeSingle()
-    : { data: null };
+  const [{ data: settings }, { data: brands }] = membership
+    ? await Promise.all([
+        admin
+          .from("workspace_settings")
+          .select("timezone")
+          .eq("workspace_id", membership.workspace_id)
+          .maybeSingle(),
+        admin
+          .from("brands")
+          .select("id,name")
+          .eq("workspace_id", membership.workspace_id)
+          .in("onboarding_status", ["REVIEW_REQUIRED", "COMPLETE"])
+          .order("updated_at", { ascending: false }),
+      ])
+    : [{ data: null }, { data: [] }];
   const timezone = settings?.timezone ?? "Europe/London";
   const posts = membership
     ? await listWorkspacePosts(membership.workspace_id)
@@ -67,6 +81,7 @@ export default async function CalendarPage({
   }
   const days = monthGrid(year, monthIndex);
   const today = formatDateKey(new Date(), timezone);
+  const calendarPath = `/app/calendar?month=${String(year)}-${String(monthIndex + 1).padStart(2, "0")}`;
   return (
     <div className="lg:h-full">
       <div className="overflow-x-auto bg-white lg:flex lg:h-full lg:flex-col">
@@ -101,12 +116,11 @@ export default async function CalendarPage({
             >
               Today
             </Link>
-            <Link
-              href={`/app/post-your-own?returnTo=${encodeURIComponent(`/app/calendar?month=${String(year)}-${String(monthIndex + 1).padStart(2, "0")}`)}`}
-              className="rounded-full border border-[#dedbd4] px-4 py-2 text-sm font-semibold"
-            >
-              Post your own
-            </Link>
+            <OwnMediaDialog
+              brands={brands ?? []}
+              calendarPath={calendarPath}
+              initialOpen={params.ownMedia === "1"}
+            />
             {membership && (
               <QuickCreateTrigger
                 context={{
@@ -164,8 +178,8 @@ export default async function CalendarPage({
                       <span
                         className={`h-8 w-1 shrink-0 rounded-full ${calendarStatus[post.status]}`}
                       />
-                      {post.imageUrl && (
-                        post.mediaType === "VIDEO" ? (
+                      {post.imageUrl &&
+                        (post.mediaType === "VIDEO" ? (
                           <video
                             src={post.imageUrl}
                             muted
@@ -180,8 +194,7 @@ export default async function CalendarPage({
                             alt=""
                             className="hidden size-7 shrink-0 rounded-md object-cover xl:block"
                           />
-                        )
-                      )}
+                        ))}
                       <span className="block min-w-0 truncate text-[10px] font-semibold sm:text-xs">
                         {post.title}
                       </span>

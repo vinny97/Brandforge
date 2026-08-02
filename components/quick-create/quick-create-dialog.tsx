@@ -692,17 +692,21 @@ export function QuickCreateDialog({
   });
   const [followUpCommand, setFollowUpCommand] = useState("");
   const [imageChoicesOpen, setImageChoicesOpen] = useState(false);
-  const [previewPlatform, setPreviewPlatform] = useState<PreviewPlatform>(() =>
-    getPreviewPlatform(session),
-  );
-
-  useEffect(() => {
-    setPreviewPlatform(getPreviewPlatform(session));
-  }, [session.id]);
-
-  useEffect(() => {
-    if (session.format === "SLIDESHOW") setPreviewPlatform("TIKTOK");
-  }, [session.format]);
+  const [previewSelection, setPreviewSelection] = useState<{
+    sessionId: string;
+    platform: PreviewPlatform;
+  }>(() => ({
+    sessionId: session.id,
+    platform: getPreviewPlatform(session),
+  }));
+  const previewPlatform =
+    session.format === "SLIDESHOW"
+      ? "TIKTOK"
+      : previewSelection.sessionId === session.id
+        ? previewSelection.platform
+        : getPreviewPlatform(session);
+  const setPreviewPlatform = (platform: PreviewPlatform) =>
+    setPreviewSelection({ sessionId: session.id, platform });
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -1728,7 +1732,7 @@ export function QuickCreateDialog({
               </p>
               <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
                 <a
-                  href="/app/post-your-own"
+                  href="/app/calendar?ownMedia=1"
                   className="inline-flex h-11 items-center justify-center rounded-full border border-[#d8d0d8] bg-white px-4 text-sm font-semibold text-[#4f4550] hover:bg-[#f8f3f8]"
                 >
                   <Upload size={16} /> Post your own
