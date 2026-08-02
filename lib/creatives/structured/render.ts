@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import sharp, { type OverlayOptions } from "sharp";
 import { outputDimensions, type OutputFormat } from "@/lib/domain/types";
 import { structuredVisualSchema } from "./schema";
 import type { StructuredVisualBrand } from "./types";
@@ -31,6 +31,12 @@ export async function renderStructuredVisual(input: {
   visual: unknown;
   brand: StructuredVisualBrand;
   format: OutputFormat;
+  /**
+   * A real or AI-generated supporting image. Structured copy remains the
+   * subject of the post; the image gives the design depth without being used
+   * as factual evidence.
+   */
+  backgroundImage?: Uint8Array;
 }) {
   const visual = structuredVisualSchema.parse(input.visual);
   const { width, height } = outputDimensions[input.format];
@@ -58,12 +64,34 @@ export async function renderStructuredVisual(input: {
   const cta = visual.cta
     ? `<text x="72" y="${height - 58}" font-family="Arial" font-size="24" font-weight="700" fill="${input.brand.accentColour}">${escapeXml(visual.cta)}</text>`
     : "";
-  const svg = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="${input.brand.backgroundColour}"/>${headline}${content}${cta}</svg>`;
+  const svg = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="${input.brand.backgroundColour}" opacity="${input.backgroundImage ? "0.82" : "1"}"/>${headline}${content}${cta}</svg>`;
+  const composites: OverlayOptions[] = [];
+  if (input.backgroundImage) {
+    const background = await sharp(input.backgroundImage)
+      .rotate()
+      .resize(width, height, { fit: "cover", position: "attention" })
+      .modulate({ brightness: 0.58, saturation: 0.8 })
+      .png()
+      .toBuffer();
+    composites.push({ input: background, top: 0, left: 0 });
+  }
+  composites.push({ input: Buffer.from(svg), top: 0, left: 0 });
   return {
-    bytes: await sharp(Buffer.from(svg)).png().toBuffer(),
+    bytes: await sharp({
+      create: {
+        width,
+        height,
+        channels: 4,
+        background: input.brand.backgroundColour,
+      },
+    })
+      .composite(composites)
+      .png()
+      .toBuffer(),
     width,
     height,
     mimeType: "image/png" as const,
     visual,
+    backgroundImageUsed: Boolean(input.backgroundImage),
   };
 }

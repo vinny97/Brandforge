@@ -171,6 +171,142 @@ function aiSupportingBackgroundPrompt(input: {
     .join(" ");
 }
 
+const nonFactualBackgroundRestrictions = [
+  "Create an abstract supporting background only.",
+  "Do not generate logos, product interfaces, dashboards, screenshots, devices, charts, metrics, testimonials, reviews, customers, employees, or text.",
+  "Do not use the image as evidence for the post's claims.",
+];
+
+async function generateAndStoreSupportingBackground(input: {
+  workspaceId: string;
+  brandId: string;
+  projectId: string;
+  strategyId?: string;
+  idempotencyKey: string;
+  objective: string;
+  outputFormat: OutputFormat;
+  brand: {
+    name: string;
+    visual_style: string | null;
+    primary_colour: string;
+    accent_colour: string;
+  };
+  settings: ProductionCreativeSettings;
+  restrictions?: string[];
+}) {
+  const dimensions = outputDimensions[input.outputFormat];
+  const environment = process.env;
+  const primaryProvider =
+    input.settings.ai_image_primary_provider === "openai"
+      ? createOpenAiProductionAdapter()
+      : createRiverflowProductionAdapter();
+  const fallbackProvider =
+    input.settings.ai_image_fallback_provider === "openai"
+      ? createOpenAiProductionAdapter()
+      : input.settings.ai_image_fallback_provider === "riverflow"
+        ? createRiverflowProductionAdapter()
+        : undefined;
+  validateProductionImageProviderConfig({
+    primary: primaryProvider.name,
+    fallback: fallbackProvider?.name,
+    riverflowModel: environment.RIVERFLOW_STANDARD_MODEL,
+    openRouterApiKey: environment.OPENROUTER_API_KEY,
+    openAiApiKey: environment.OPENAI_API_KEY,
+  });
+  const generated = await generateProductionImage({
+    request: {
+      workspaceId: input.workspaceId,
+      brandId: input.brandId,
+      prompt: aiSupportingBackgroundPrompt({
+        objective: input.objective,
+        brandName: input.brand.name,
+        visualStyle: input.brand.visual_style,
+        primaryColour: input.brand.primary_colour,
+        accentColour: input.brand.accent_colour,
+      }),
+      restrictions: input.restrictions ?? nonFactualBackgroundRestrictions,
+      width: dimensions.width,
+      height: dimensions.height,
+      aspectRatio: `${dimensions.width}:${dimensions.height}`,
+      purpose: "conceptual_metaphor",
+      idempotencyKey: input.idempotencyKey,
+    },
+    primary: primaryProvider,
+    fallback: fallbackProvider,
+  });
+  const assetId = randomUUID();
+  const storage = new SupabaseAssetStorage();
+  const stored = await storage.upload({
+    workspaceId: input.workspaceId,
+    projectId: input.projectId,
+    assetId,
+    kind: "generated",
+    bytes: generated.imageBuffer,
+    mimeType: generated.mimeType,
+    fileName: ".png",
+  });
+  const { error } = await createSupabaseAdminClient().from("assets").insert({
+    id: assetId,
+    workspace_id: input.workspaceId,
+    brand_id: input.brandId,
+    type: "GENERATED_IMAGE",
+    source: "AI_GENERATED",
+    storage_bucket: stored.bucket,
+    storage_path: stored.path,
+    mime_type: generated.mimeType,
+    width: generated.width,
+    height: generated.height,
+    file_size_bytes: generated.imageBuffer.byteLength,
+    metadata: {
+      provider: generated.provider,
+      model: generated.providerModel,
+      ...(input.strategyId ? { strategyId: input.strategyId } : {}),
+      latencyMs: generated.latencyMs,
+      ...generated.metadata,
+    },
+  });
+  if (error) throw error;
+  return { assetId, generated };
+}
+
+async function loadStructuredBackgroundAsset(input: {
+  workspaceId: string;
+  brandId: string;
+  requestedSourceAssetId?: string;
+  requestedFormat: OutputFormat;
+  relevanceTags: string[];
+  requestedPostType: ReturnType<typeof templateCategoryForObjective>;
+}) {
+  const selection = await new AssetSelectionService().select({
+    workspaceId: input.workspaceId,
+    brandId: input.brandId,
+    requestedFormat: input.requestedFormat,
+    requiredImageCount: 1,
+    preferredAspectRatios: ["4:5", "1:1", "9:16"],
+    relevanceTags: input.relevanceTags,
+    requestedPostType: input.requestedPostType,
+    requireRelevantAsset: true,
+  });
+  const selected = input.requestedSourceAssetId
+    ? selection.assets.find((asset) => asset.id === input.requestedSourceAssetId)
+    : selection.assets[0];
+  if (input.requestedSourceAssetId && !selected)
+    throw new Error(
+      "The selected image does not satisfy this post's approval, relevance, or evidence rules.",
+    );
+  if (!selected) return null;
+  const { data, error } = await createSupabaseAdminClient()
+    .from("assets")
+    .select("storage_path")
+    .eq("id", selected.id)
+    .eq("workspace_id", input.workspaceId)
+    .eq("brand_id", input.brandId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data?.storage_path) return null;
+  return { assetId: selected.id, bytes: await fetchAsset(data.storage_path) };
+}
+
 function copyInstructionsForStrategy(strategy: CreativeStrategy) {
   return [
     `Content goal: ${strategy.contentGoal}.`,
@@ -1092,7 +1228,54 @@ export async function runCreativeGeneration(input: {
         creativeStrategy.creativeFormat,
       )
     ) {
-      sourceAssetId = null;
+      let structuredBackground:
+        | { assetId: string; bytes: Uint8Array; provider: string; model: string }
+        | undefined;
+      if (project.creative_type === "IMAGE_POST") {
+        await admin
+          .from("creative_projects")
+          .update({ status: "GENERATING_IMAGE" })
+          .eq("id", project.id);
+        const approvedBackground = await loadStructuredBackgroundAsset({
+          workspaceId: project.workspace_id,
+          brandId: brand.id,
+          requestedSourceAssetId: input.requestedSourceAssetId,
+          requestedFormat: project.output_format,
+          relevanceTags: creativeRelevanceTags(project, brief),
+          requestedPostType: templateCategoryForObjective(project.objective),
+        });
+        if (approvedBackground) {
+          structuredBackground = {
+            ...approvedBackground,
+            provider: "approved-brand-asset",
+            model: "approved-brand-asset",
+          };
+        } else {
+          if (productionSettings.ai_visual_mode === "disabled")
+            throw new Error(
+              "BrandForge needs an approved image because AI supporting visuals are disabled for this workspace.",
+            );
+          const generatedBackground = await generateAndStoreSupportingBackground({
+            workspaceId: project.workspace_id,
+            brandId: brand.id,
+            projectId: project.id,
+            strategyId: persistedStrategy!.id,
+            idempotencyKey: `${effectiveIdempotencyKey}:structured-background`,
+            objective: project.objective,
+            outputFormat: project.output_format,
+            brand,
+            settings: productionSettings,
+            restrictions: nonFactualBackgroundRestrictions,
+          });
+          structuredBackground = {
+            assetId: generatedBackground.assetId,
+            bytes: generatedBackground.generated.imageBuffer,
+            provider: generatedBackground.generated.provider,
+            model: generatedBackground.generated.providerModel,
+          };
+        }
+      }
+      sourceAssetId = structuredBackground?.assetId ?? null;
       const structured = await renderStructuredVisual({
         visual: structuredVisualFromBrief(creativeStrategy, brief),
         brand: {
@@ -1102,19 +1285,35 @@ export async function runCreativeGeneration(input: {
           foregroundColour: brand.light_background_colour,
         },
         format: project.output_format,
+        ...(structuredBackground
+          ? { backgroundImage: structuredBackground.bytes }
+          : {}),
       });
       rendered = structured;
-      imageProvider = "structured-visual-v1";
-      imageModel = creativeStrategy.creativeFormat;
+      imageProvider = structuredBackground?.provider ?? "structured-visual-v1";
+      imageModel = structuredBackground?.model ?? creativeStrategy.creativeFormat;
       templateRenderMetadata = {
         rendererVersion: "structured-visual-v1",
         creativeFormat: creativeStrategy.creativeFormat,
         strategyId: persistedStrategy!.id,
+        backgroundImage: structured.backgroundImageUsed
+          ? {
+              assetId: sourceAssetId,
+              provider: structuredBackground?.provider,
+              role: "supporting_background",
+            }
+          : null,
       };
       renderRecipeContext = {
         strategyId: persistedStrategy!.id,
         creativeFormat: creativeStrategy.creativeFormat,
-        sourceSelection: { type: "structured_visual" },
+        sourceSelection: structuredBackground
+          ? {
+              type: "structured_visual_with_background",
+              assetId: sourceAssetId,
+              provider: structuredBackground.provider,
+            }
+          : { type: "structured_visual" },
         sourceResolution: sourceResolutionRenderMetadata(
           productionSourceResolution,
         ),
@@ -1124,84 +1323,22 @@ export async function runCreativeGeneration(input: {
         .from("creative_projects")
         .update({ status: "GENERATING_IMAGE" })
         .eq("id", project.id);
-      const dimensions =
-        outputDimensions[project.output_format as OutputFormat];
-      const environment = process.env;
-      const primaryProvider =
-        productionSettings.ai_image_primary_provider === "openai"
-          ? createOpenAiProductionAdapter()
-          : createRiverflowProductionAdapter();
-      const fallbackProvider =
-        productionSettings.ai_image_fallback_provider === "openai"
-          ? createOpenAiProductionAdapter()
-          : productionSettings.ai_image_fallback_provider === "riverflow"
-            ? createRiverflowProductionAdapter()
-            : undefined;
-      validateProductionImageProviderConfig({
-        primary: primaryProvider.name,
-        fallback: fallbackProvider?.name,
-        riverflowModel: environment.RIVERFLOW_STANDARD_MODEL,
-        openRouterApiKey: environment.OPENROUTER_API_KEY,
-        openAiApiKey: environment.OPENAI_API_KEY,
+      const generatedBackground = await generateAndStoreSupportingBackground({
+        workspaceId: project.workspace_id,
+        brandId: brand.id,
+        projectId: project.id,
+        strategyId: persistedStrategy!.id,
+        idempotencyKey: `${effectiveIdempotencyKey}:supporting-visual`,
+        objective: project.objective,
+        outputFormat: project.output_format,
+        brand,
+        settings: productionSettings,
+        restrictions: creativeStrategy.aiGeneration.restrictions,
       });
-      const generated = await generateProductionImage({
-        request: {
-          workspaceId: project.workspace_id,
-          brandId: brand.id,
-          prompt: aiSupportingBackgroundPrompt({
-            objective: project.objective,
-            brandName: brand.name,
-            visualStyle: brand.visual_style,
-            primaryColour: brand.primary_colour,
-            accentColour: brand.accent_colour,
-          }),
-          restrictions: creativeStrategy.aiGeneration.restrictions,
-          width: dimensions.width,
-          height: dimensions.height,
-          aspectRatio: `${dimensions.width}:${dimensions.height}`,
-          purpose:
-            creativeStrategy.aiGeneration.role === "none"
-              ? "supporting_scene"
-              : creativeStrategy.aiGeneration.role,
-          idempotencyKey: `${effectiveIdempotencyKey}:supporting-visual`,
-        },
-        primary: primaryProvider,
-        fallback: fallbackProvider,
-      });
+      const generated = generatedBackground.generated;
       imageProvider = generated.provider;
       imageModel = generated.providerModel;
-      sourceAssetId = randomUUID();
-      const storage = new SupabaseAssetStorage();
-      const stored = await storage.upload({
-        workspaceId: project.workspace_id,
-        projectId: project.id,
-        assetId: sourceAssetId,
-        kind: "generated",
-        bytes: generated.imageBuffer,
-        mimeType: generated.mimeType,
-        fileName: ".png",
-      });
-      const { error: generatedAssetError } = await admin.from("assets").insert({
-        id: sourceAssetId,
-        workspace_id: project.workspace_id,
-        brand_id: brand.id,
-        type: "GENERATED_IMAGE",
-        source: "AI_GENERATED",
-        storage_bucket: stored.bucket,
-        storage_path: stored.path,
-        mime_type: generated.mimeType,
-        width: generated.width,
-        height: generated.height,
-        file_size_bytes: generated.imageBuffer.byteLength,
-        metadata: {
-          provider: generated.provider,
-          model: generated.providerModel,
-          strategyId: persistedStrategy!.id,
-          latencyMs: generated.latencyMs,
-          ...generated.metadata,
-        },
-      });
-      if (generatedAssetError) throw generatedAssetError;
+      sourceAssetId = generatedBackground.assetId;
       const templates = qualifiedDefinitions(
         internalTemplateDefinitions,
         qualifyTemplateDefinitions(internalTemplateDefinitions),

@@ -38,6 +38,13 @@ describe("creative strategy production wiring", () => {
     );
   });
 
+  it("requires a real or generated background for every structured image post", () => {
+    expect(generation).toContain('project.creative_type === "IMAGE_POST"');
+    expect(generation).toContain("loadStructuredBackgroundAsset");
+    expect(generation).toContain("generateAndStoreSupportingBackground");
+    expect(generation).toContain("structured_visual_with_background");
+  });
+
   it("chooses and persists strategy before generating new copy", () => {
     const strategy = generation.indexOf(
       "const persistedStrategy = productionSettings.creative_strategy_enabled",

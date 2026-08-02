@@ -32,6 +32,35 @@ describe("structured visual MVP", () => {
     });
   });
 
+  it("keeps a darkened supporting image behind structured content", async () => {
+    const backgroundImage = await sharp({
+      create: {
+        width: 40,
+        height: 40,
+        channels: 3,
+        background: "#ff3b30",
+      },
+    })
+      .png()
+      .toBuffer();
+    const rendered = await renderStructuredVisual({
+      visual: {
+        type: "checklist",
+        headline: "Launch checklist",
+        items: ["Set a clear goal", "Choose a truthful visual"],
+      },
+      brand,
+      format: "INSTAGRAM_SQUARE",
+      backgroundImage,
+    });
+    expect(rendered.backgroundImageUsed).toBe(true);
+    const pixel = await sharp(rendered.bytes).raw().toBuffer();
+    // The original bright red image is deliberately darkened, while remaining
+    // visible beneath the legible structured copy.
+    expect(pixel[0]).toBeGreaterThan(pixel[1]);
+    expect(pixel[0]).toBeLessThan(255);
+  });
+
   it("rejects free-form comparison content beyond a bounded column", () => {
     expect(() =>
       structuredVisualSchema.parse({
