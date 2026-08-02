@@ -69,7 +69,7 @@ export async function loadCreativeEditor(input: {
       fallbackPath,
     };
   await requireWorkspaceAccess(input.userId, project.workspace_id);
-  if (!(await isCreativeEditorRouteAvailable(project.workspace_id)))
+  if (!isCreativeEditorRouteAvailable())
     return {
       available: false,
       eligibility: unsupportedEditorEligibility("EDITOR_LEGACY_CREATIVE"),

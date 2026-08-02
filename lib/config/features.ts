@@ -149,14 +149,6 @@ export function isCreativeEditorEnabled() {
   return process.env.FEATURE_CREATIVE_EDITOR === "true";
 }
 
-/**
- * Restricts the editor rollout to active, publishing-disabled internal test
- * workspaces. This flag never enables the editor by itself.
- */
-export function isCreativeEditorInternalTestingEnabled() {
-  return process.env.FEATURE_CREATIVE_EDITOR_INTERNAL_TESTING === "true";
-}
-
 /** Reserved for E3. Exposed server-side so hidden controls cannot be enabled by clients. */
 export function isCreativeEditorDirectManipulationEnabled() {
   return process.env.FEATURE_CREATIVE_EDITOR_DIRECT_MANIPULATION === "true";

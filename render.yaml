@@ -85,6 +85,8 @@ services:
         value: "true"
       - key: FEATURE_QUICK_CREATE_FOLLOW_UP
         value: "true"
+      - key: FEATURE_CREATIVE_EDITOR
+        value: "true"
       - key: OPEN_METEO_API_KEY
         sync: false
       - key: OPEN_METEO_BASE_URL

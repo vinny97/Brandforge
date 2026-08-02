@@ -1,19 +1,12 @@
 import "server-only";
 
-import {
-  isCreativeEditorEnabled,
-  isCreativeEditorInternalTestingEnabled,
-} from "@/lib/config/features";
-import { getInternalTestWorkspaceForWorkspace } from "@/lib/internal-testing/access";
+import { isCreativeEditorEnabled } from "@/lib/config/features";
 
-export async function isCreativeEditorRouteAvailable(workspaceId: string) {
-  if (!isCreativeEditorEnabled()) return false;
-  if (!isCreativeEditorInternalTestingEnabled()) return true;
-  const internalWorkspace =
-    await getInternalTestWorkspaceForWorkspace(workspaceId);
-  return Boolean(
-    internalWorkspace?.status === "ACTIVE" &&
-    internalWorkspace.billing_mode === "INTERNAL_TEST" &&
-    internalWorkspace.publishing_disabled,
-  );
+/**
+ * The editor is available to every workspace when its production feature flag
+ * is enabled. Individual creatives are still checked for a safe, supported
+ * structured document by the editor loader.
+ */
+export function isCreativeEditorRouteAvailable() {
+  return isCreativeEditorEnabled();
 }
