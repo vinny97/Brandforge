@@ -160,6 +160,22 @@ export function isAdaptiveOpportunitiesEnabled() {
   );
 }
 
+/** Prefills onboarding only from reviewable classification evidence. */
+export function isAdaptiveOnboardingEnabled() {
+  return (
+    isAdaptiveContentIntelligenceEnabled() &&
+    process.env.ADAPTIVE_ONBOARDING === "true"
+  );
+}
+
+/** Adds a conservative approval policy to new adaptive Autopilot plans. */
+export function isAdaptiveAutopilotPolicyEnabled() {
+  return (
+    isAdaptiveContentIntelligenceEnabled() &&
+    process.env.ADAPTIVE_AUTOPILOT_POLICY === "true"
+  );
+}
+
 export function isAssetVariationsEnabled() {
   return process.env.ASSET_VARIATIONS_ENABLED === "true";
 }
