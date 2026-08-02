@@ -8,7 +8,7 @@
   "qualification": {
     "templateId": "pedestal-product-pilot",
     "version": 1,
-    "fingerprint": "94ad7b5e432be98a8bdb10bc3286a27a4f91ac83e3de5c37634da5d3d4c0a3c6",
+    "fingerprint": "c112fdbb2ca98d493653f7c8604b60f4ebd03ecc7530b9f8182575e914ca5535",
     "status": "QUALIFIED",
     "rendererKey": "pedestal_product",
     "issues": [
@@ -68,8 +68,8 @@
           "headline": {
             "x": 81,
             "y": 599,
-            "width": 741,
-            "height": 82,
+            "width": 744,
+            "height": 71,
             "maximumWidth": 918,
             "maximumHeight": 167,
             "fontSize": 76
@@ -77,8 +77,8 @@
           "supportingText": {
             "x": 81,
             "y": 778,
-            "width": 843,
-            "height": 86,
+            "width": 835,
+            "height": 73.2,
             "maximumWidth": 918,
             "maximumHeight": 113,
             "fontSize": 32
@@ -86,8 +86,8 @@
           "cta": {
             "x": 81,
             "y": 934,
-            "width": 187,
-            "height": 22,
+            "width": 189,
+            "height": 16,
             "maximumWidth": 284,
             "maximumHeight": 65,
             "fontSize": 22
@@ -146,8 +146,8 @@
           "headline": {
             "x": 81,
             "y": 749,
-            "width": 780,
-            "height": 86,
+            "width": 783,
+            "height": 75,
             "maximumWidth": 918,
             "maximumHeight": 196,
             "fontSize": 80
@@ -155,8 +155,8 @@
           "supportingText": {
             "x": 81,
             "y": 959,
-            "width": 886,
-            "height": 92,
+            "width": 887,
+            "height": 77.9,
             "maximumWidth": 918,
             "maximumHeight": 142,
             "fontSize": 34
@@ -164,8 +164,8 @@
           "cta": {
             "x": 81,
             "y": 1175,
-            "width": 187,
-            "height": 22,
+            "width": 189,
+            "height": 16,
             "maximumWidth": 284,
             "maximumHeight": 74,
             "fontSize": 22
@@ -226,8 +226,8 @@
           "headline": {
             "x": 81,
             "y": 749,
-            "width": 899,
-            "height": 172,
+            "width": 900,
+            "height": 161.4,
             "maximumWidth": 918,
             "maximumHeight": 196,
             "fontSize": 80
@@ -235,8 +235,8 @@
           "supportingText": {
             "x": 81,
             "y": 959,
-            "width": 810,
-            "height": 138,
+            "width": 812,
+            "height": 123.80000000000001,
             "maximumWidth": 918,
             "maximumHeight": 142,
             "fontSize": 34
@@ -244,8 +244,8 @@
           "cta": {
             "x": 81,
             "y": 1175,
-            "width": 163,
-            "height": 22,
+            "width": 164,
+            "height": 20,
             "maximumWidth": 284,
             "maximumHeight": 74,
             "fontSize": 22
@@ -303,8 +303,8 @@
           "headline": {
             "x": 81,
             "y": 749,
-            "width": 906,
-            "height": 86,
+            "width": 909,
+            "height": 74,
             "maximumWidth": 918,
             "maximumHeight": 196,
             "fontSize": 80
@@ -312,8 +312,8 @@
           "supportingText": {
             "x": 81,
             "y": 959,
-            "width": 623,
-            "height": 46,
+            "width": 624,
+            "height": 32,
             "maximumWidth": 918,
             "maximumHeight": 142,
             "fontSize": 34
@@ -322,7 +322,7 @@
             "x": 81,
             "y": 1175,
             "width": 129,
-            "height": 22,
+            "height": 20,
             "maximumWidth": 284,
             "maximumHeight": 74,
             "fontSize": 22
@@ -382,7 +382,7 @@
             "x": 81,
             "y": 749,
             "width": 682,
-            "height": 172,
+            "height": 161.4,
             "maximumWidth": 918,
             "maximumHeight": 196,
             "fontSize": 80
@@ -390,8 +390,8 @@
           "supportingText": {
             "x": 81,
             "y": 959,
-            "width": 643,
-            "height": 46,
+            "width": 645,
+            "height": 32,
             "maximumWidth": 918,
             "maximumHeight": 142,
             "fontSize": 34
@@ -399,8 +399,8 @@
           "cta": {
             "x": 81,
             "y": 1175,
-            "width": 137,
-            "height": 22,
+            "width": 138,
+            "height": 20,
             "maximumWidth": 284,
             "maximumHeight": 74,
             "fontSize": 22

@@ -252,7 +252,8 @@ function effectiveSafeBounds(
   if (
     explicit &&
     (layer.constraints.movable || layer.constraints.resizable) &&
-    document.template.rendererKey === "pedestal_product"
+    document.template.rendererKey === "pedestal_product" &&
+    layer.type === "TEXT"
   )
     return document.policy.safeArea;
   return (

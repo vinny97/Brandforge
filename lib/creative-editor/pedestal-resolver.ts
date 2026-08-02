@@ -321,15 +321,25 @@ export async function resolvePedestalTemplateLayout(input: {
       semanticRole: "PRODUCT_IMAGE",
       type: "IMAGE",
       name: "Product image",
-      geometry: geometry({ x: 0, y: 0, width, height: imageHeight }),
+      geometry: geometry({
+        x: safe,
+        y: 0,
+        width: width - safe * 2,
+        height: imageHeight,
+      }),
       zIndex: 1,
       visible: true,
       locked: false,
       constraints: constraints({
-        movable: false,
-        resizable: false,
+        movable: true,
+        resizable: true,
         replaceable: true,
-        safeBounds: { x: 0, y: 0, width, height: imageHeight },
+        safeBounds: {
+          x: 0,
+          y: 0,
+          width,
+          height: Math.round(height * 0.52),
+        },
       }),
       binding: {
         templateElementKey: "primaryProduct",
@@ -486,10 +496,12 @@ export async function resolvePedestalTemplateLayout(input: {
       }),
       zIndex: 8,
       visible: true,
-      locked: true,
+      locked: false,
       constraints: constraints({
-        permanentlyLocked: true,
-        replaceable: false,
+        movable: true,
+        resizable: true,
+        replaceable: true,
+        safeBounds: safeArea,
       }),
       binding: {
         templateElementKey: "logoAsset",
@@ -503,7 +515,7 @@ export async function resolvePedestalTemplateLayout(input: {
         focalPoint: { x: 0.5, y: 0.5 },
         clipShape: "RECTANGLE",
         opacity: 1,
-        replacementPolicy: "NOT_REPLACEABLE",
+        replacementPolicy: "APPROVED_OR_PENDING_DRAFT_ONLY",
       },
     });
 

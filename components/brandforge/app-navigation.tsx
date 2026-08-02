@@ -7,6 +7,7 @@ import {
   FolderOpen,
   Home,
   Lightbulb,
+  LayoutTemplate,
   Megaphone,
   FlaskConical,
   Palette,
@@ -31,6 +32,7 @@ const icons = {
   testing: FlaskConical,
   intelligence: Sparkles,
   account: UserRound,
+  templates: LayoutTemplate,
 };
 
 function isActive(pathname: string, href: string) {
@@ -58,7 +60,9 @@ export function AppNavigation({
       <nav className="flex gap-1 overflow-x-auto" aria-label="Application">
         {[
           ...appNavigation
-            .filter((item) => intelligenceEnabled || item.icon !== "intelligence")
+            .filter(
+              (item) => intelligenceEnabled || item.icon !== "intelligence",
+            )
             .slice(0, 5),
           ...(isInternalTestAdmin
             ? [
@@ -104,6 +108,12 @@ export function AppNavigation({
                       href: "/app/testing",
                       label: "Testing Centre",
                       icon: "testing",
+                      section: "business" as const,
+                    },
+                    {
+                      href: "/app/admin/template-references",
+                      label: "Template Library",
+                      icon: "templates",
                       section: "business" as const,
                     },
                   ]

@@ -145,6 +145,59 @@ describe("E3 structured edit operations", () => {
     ).toBe(headline.geometry.width - 20);
   });
 
+  it("moves and resizes the product image as a template object", async () => {
+    const source = await document();
+    const product = source.layers.find(
+      (layer) => layer.semanticRole === "PRODUCT_IMAGE",
+    );
+    if (!product || product.type !== "IMAGE")
+      throw new Error("Missing product image.");
+
+    expect(product.locked).toBe(false);
+    expect(product.constraints).toMatchObject({
+      movable: true,
+      resizable: true,
+      replaceable: true,
+    });
+
+    const moved = applyCreativeEditOperation(source, {
+      ...operationBase(product.id, "DIRECT_CANVAS"),
+      type: "MOVE_LAYER",
+      previousValue: { x: product.geometry.x, y: product.geometry.y },
+      requestedValue: { x: product.geometry.x - 24, y: product.geometry.y + 18 },
+    });
+    const movedProduct = moved.layers.find((layer) => layer.id === product.id);
+    if (!movedProduct || movedProduct.type !== "IMAGE")
+      throw new Error("Missing moved product image.");
+    expect(movedProduct.geometry).toMatchObject({
+      x: product.geometry.x - 24,
+      y: product.geometry.y + 18,
+    });
+
+    const resized = applyCreativeEditOperation(moved, {
+      ...operationBase(product.id, "DIRECT_CANVAS"),
+      type: "RESIZE_LAYER",
+      previousValue: {
+        x: movedProduct.geometry.x,
+        y: movedProduct.geometry.y,
+        width: movedProduct.geometry.width,
+        height: movedProduct.geometry.height,
+      },
+      requestedValue: {
+        x: movedProduct.geometry.x,
+        y: movedProduct.geometry.y,
+        width: movedProduct.geometry.width - 54,
+        height: movedProduct.geometry.height - 38,
+      },
+    });
+    expect(
+      resized.layers.find((layer) => layer.id === product.id)!.geometry,
+    ).toMatchObject({
+      width: product.geometry.width - 54,
+      height: product.geometry.height - 38,
+    });
+  });
+
   it("rejects stale operations, unsafe bounds, locked layers and rotation", async () => {
     const source = await document();
     const headline = source.layers.find(
