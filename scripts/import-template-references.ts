@@ -124,8 +124,25 @@ async function main() {
     },
   );
   const storage = database.storage.from("template-references");
+  const sourcePaths = records.map(
+    (record) => importRecordForAuditedReference(record).source_path,
+  );
+  const { data: existingRecords, error: existingRecordsError } = await database
+    .from("template_references")
+    .select("source_path")
+    .in("source_path", sourcePaths);
+  if (existingRecordsError) throw existingRecordsError;
+  const existingSourcePaths = new Set(
+    (existingRecords ?? []).map((record) => record.source_path),
+  );
+  const pendingRecords = records.filter(
+    (record) =>
+      !existingSourcePaths.has(
+        importRecordForAuditedReference(record).source_path,
+      ),
+  );
   let imported = 0;
-  for (const record of records) {
+  for (const record of pendingRecords) {
     const importedRecord = importRecordForAuditedReference(record);
     const stored = await uploadReference(storage, record);
     const { data, error } = await database
@@ -157,11 +174,12 @@ async function main() {
       if (tagError) throw tagError;
     }
     imported += 1;
-    if (imported % 25 === 0 || imported === records.length)
+    if (imported % 25 === 0 || imported === pendingRecords.length)
       console.log(
         JSON.stringify({
           offset,
           imported,
+          alreadyPresent: existingSourcePaths.size,
           total: records.length,
           completeThrough: offset + imported,
           remainingReferenceCount: Math.max(
