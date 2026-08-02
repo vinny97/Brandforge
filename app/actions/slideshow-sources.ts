@@ -113,6 +113,7 @@ export async function replaceSlideshowSlideSource(
     creativeVersionId: version.id,
     creativeStrategyId: creativeStrategy.id,
     strategy,
+    userId: user.id,
     idempotencyKey: `slide-source-replacement:${slide.id}:${randomUUID()}`,
     slideIndex: slide.slide_number - 1,
     visualPreferenceOverride: visualPreferenceOverrideSchema.parse(

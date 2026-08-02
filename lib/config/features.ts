@@ -102,11 +102,14 @@ export function isCreativeHistoryEnabled() {
 }
 
 export function isSlideshowVisualPreferencesEnabled() {
-  return process.env.SLIDESHOW_VISUAL_PREFERENCES_ENABLED === "true";
+  return process.env.SLIDESHOW_VISUAL_PREFERENCES_ENABLED !== "false";
 }
 
 export function isSlideshowPerPostVisualOverrideEnabled() {
-  return process.env.SLIDESHOW_PER_POST_VISUAL_OVERRIDE_ENABLED === "true";
+  return (
+    isSlideshowVisualPreferencesEnabled() &&
+    process.env.SLIDESHOW_PER_POST_VISUAL_OVERRIDE_ENABLED !== "false"
+  );
 }
 
 export function isFirecrawlAssetDiscoveryEnabled() {

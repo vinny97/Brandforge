@@ -15,6 +15,7 @@ import {
   createInternalTestSession,
   enterInternalTestWorkspace,
 } from "@/app/actions/internal-testing";
+import { updateSlideshowTestControls } from "@/app/actions/slideshow-testing";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/require-user";
@@ -22,6 +23,8 @@ import { requireInternalTestWorkspaceAccess } from "@/lib/internal-testing/acces
 import { getSimulatedCreditBalance } from "@/lib/internal-testing/billing";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getQuickCreateRolloutMetrics } from "@/lib/quick-create/rollout-metrics";
+import { getCreativeSourceDiagnostics } from "@/lib/creatives/sources/admin-read-model";
+import { getSlideshowSourceMetrics } from "@/lib/creatives/tiktok-slideshow/analytics";
 
 export default async function TestWorkspacePage({
   params,
@@ -59,6 +62,30 @@ export default async function TestWorkspacePage({
     ]);
   if (brandResult.error) throw brandResult.error;
   const brand = brandResult.data;
+  const [sourceDiagnostics, slideshowMetrics, visualSettingsResult] =
+    await Promise.all([
+      getCreativeSourceDiagnostics({
+        workspaceId: testWorkspace.workspace_id,
+        limit: 8,
+      }),
+      getSlideshowSourceMetrics(testWorkspace.workspace_id),
+      database
+        .from("workspace_settings")
+        .select(
+          "slideshow_visual_preference,allow_stock_supporting_images,allow_ai_supporting_images,slideshow_test_controls",
+        )
+        .eq("workspace_id", testWorkspace.workspace_id)
+        .maybeSingle(),
+    ]);
+  if (visualSettingsResult.error) throw visualSettingsResult.error;
+  const testControls =
+    visualSettingsResult.data?.slideshow_test_controls &&
+    typeof visualSettingsResult.data.slideshow_test_controls === "object"
+      ? (visualSettingsResult.data.slideshow_test_controls as Record<
+          string,
+          unknown
+        >)
+      : {};
   const isArchived = testWorkspace.status === "ARCHIVED";
   return (
     <div className="pb-10">
@@ -271,6 +298,179 @@ export default async function TestWorkspacePage({
             </div>
           ))}
         </dl>
+      </Card>
+      <Card className="mt-4 p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[.14em] text-[#75479a]">
+              Last 30 days
+            </p>
+            <h2 className="mt-2 text-xl font-semibold">
+              Slideshow source performance
+            </h2>
+            <p className="mt-1 text-sm text-[#67625a]">
+              Selection mix, replacement behaviour and missing-asset requests.
+            </p>
+          </div>
+          <span className="rounded-full bg-[#eee4f5] px-4 py-2 text-sm font-bold text-[#75479a]">
+            {slideshowMetrics.replacementRate}% replaced
+          </span>
+        </div>
+        <dl className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ["Source plans", slideshowMetrics.plans],
+            ["Real assets", slideshowMetrics.realAssets],
+            ["Website assets", slideshowMetrics.websiteAssets],
+            ["Licensed stock", slideshowMetrics.stockAssets],
+            ["AI visuals", slideshowMetrics.aiAssets],
+            ["Branded graphics", slideshowMetrics.structuredVisuals],
+            ["Replacements", slideshowMetrics.replacements],
+            ["Asset requests", slideshowMetrics.assetRequests],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-2xl bg-[#f7f4f8] p-4">
+              <dt className="text-xs text-[#777078]">{label}</dt>
+              <dd className="mt-2 text-2xl font-semibold">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
+      <Card className="mt-4 p-6">
+        <div className="grid gap-7 lg:grid-cols-[.85fr_1.15fr]">
+          <form
+            action={updateSlideshowTestControls.bind(null, testWorkspaceId)}
+          >
+            <p className="eyebrow mb-3">Resolver test controls</p>
+            <h2 className="text-xl font-semibold">
+              Simulate source conditions
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-[#67625a]">
+              These controls only affect this isolated, publishing-disabled test
+              workspace.
+            </p>
+            <label className="mt-5 block text-sm font-semibold">
+              Force visual preference
+              <select
+                name="forcedPreference"
+                defaultValue={String(
+                  testControls.forcedPreference ?? "workspace_default",
+                )}
+                className="mt-2 h-11 w-full rounded-xl border border-[#d9d4cc] bg-white px-3 text-sm font-normal"
+              >
+                <option value="workspace_default">Workspace default</option>
+                <option value="real_assets">Real assets</option>
+                <option value="balanced">Balanced</option>
+                <option value="general_images">General images</option>
+              </select>
+            </label>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              {[
+                ["disableStock", "Disable stock"],
+                ["disableAi", "Disable AI"],
+                ["simulateNoRealAssets", "No real assets"],
+                ["simulateNoStockResults", "No stock results"],
+                ["simulateEvidenceRequired", "Evidence required"],
+                ["simulateDiscoveredAsset", "Discovered asset"],
+                ["simulateUnapprovedAsset", "Unapproved asset"],
+              ].map(([name, label]) => (
+                <label
+                  key={name}
+                  className="flex items-center gap-2 rounded-xl bg-[#f7f4f8] px-3 py-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    name={name}
+                    defaultChecked={testControls[name] === true}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <Button type="submit" className="mt-4">
+              Save test controls
+            </Button>
+          </form>
+          <div>
+            <p className="eyebrow mb-3">Latest decisions</p>
+            <h2 className="text-xl font-semibold">Source diagnostics</h2>
+            <p className="mt-2 text-sm text-[#67625a]">
+              Workspace preference:{" "}
+              {visualSettingsResult.data?.slideshow_visual_preference ??
+                "balanced"}
+              {" · "}Stock{" "}
+              {visualSettingsResult.data?.allow_stock_supporting_images
+                ? "on"
+                : "off"}
+              {" · "}AI{" "}
+              {visualSettingsResult.data?.allow_ai_supporting_images
+                ? "on"
+                : "off"}
+            </p>
+            <div className="mt-4 space-y-2">
+              {sourceDiagnostics.length ? (
+                sourceDiagnostics.map((diagnostic) => (
+                  <div
+                    key={diagnostic.strategyId}
+                    className="rounded-2xl border border-[#e5e0e6] bg-white p-4 text-sm"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong>
+                        {diagnostic.selected?.sourceType?.replaceAll(
+                          "_",
+                          " ",
+                        ) ?? "No source selected"}
+                      </strong>
+                      <span className="rounded-full bg-[#f2ebf5] px-2 py-1 text-xs">
+                        {diagnostic.effectivePreference ?? "default"}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-xs leading-5 text-[#706a70]">
+                      Override: {diagnostic.slideshowOverride ?? "none"} ·
+                      Evidence override:{" "}
+                      {diagnostic.evidenceOverride ? "yes" : "no"} · Provider:{" "}
+                      {diagnostic.selected?.provider ?? "internal"} · Score:{" "}
+                      {diagnostic.selected?.score?.toFixed(2) ?? "—"}
+                    </p>
+                    {diagnostic.selected?.fallbackReason ? (
+                      <p className="mt-1 text-xs text-[#96351f]">
+                        Fallback:{" "}
+                        {diagnostic.selected.fallbackReason.replaceAll(
+                          "_",
+                          " ",
+                        )}
+                      </p>
+                    ) : null}
+                    {diagnostic.alternatives.length ? (
+                      <details className="mt-2 text-xs text-[#706a70]">
+                        <summary className="cursor-pointer font-semibold">
+                          {diagnostic.alternatives.length} scored alternative
+                          {diagnostic.alternatives.length === 1 ? "" : "s"}
+                        </summary>
+                        <ul className="mt-2 space-y-1 pl-4">
+                          {diagnostic.alternatives.map((alternative, index) => (
+                            <li
+                              key={`${alternative.sourceType}-${alternative.sourceId ?? index}`}
+                            >
+                              {alternative.sourceType.replaceAll("_", " ")} ·{" "}
+                              {alternative.score?.toFixed(2) ?? "—"} ·{" "}
+                              {alternative.rejectionReason?.replaceAll(
+                                "_",
+                                " ",
+                              ) ?? "lower score"}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : null}
+                  </div>
+                ))
+              ) : (
+                <p className="rounded-2xl bg-[#f7f4f8] p-4 text-sm text-[#706a70]">
+                  No slideshow source decisions have been recorded yet.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
       </Card>
       <Card className="mt-4 overflow-hidden border-[#d9c9e5] bg-[#fbf8fd] p-6">
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">

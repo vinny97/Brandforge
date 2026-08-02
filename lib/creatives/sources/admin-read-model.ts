@@ -8,6 +8,10 @@ export type CreativeSourceDiagnostic = {
   createdAt: string;
   requestedFormat: string;
   resolvedFormat: string;
+  workspacePreference: string | null;
+  slideshowOverride: string | null;
+  effectivePreference: string | null;
+  evidenceOverride: boolean;
   selected: {
     sourceType: string;
     sourceId: string | null;
@@ -16,12 +20,15 @@ export type CreativeSourceDiagnostic = {
     provider: string | null;
     providerModel: string | null;
     fallbackApplied: boolean;
+    fallbackReason: string | null;
+    metadata: Record<string, unknown>;
   } | null;
   alternatives: Array<{
     sourceType: string;
     sourceId: string | null;
     score: number | null;
     rejectionReason: string | null;
+    metadata: Record<string, unknown>;
   }>;
 };
 
@@ -34,7 +41,7 @@ export async function getCreativeSourceDiagnostics(input: {
   const { data: selections, error } = await database
     .from("creative_source_selections")
     .select(
-      "creative_strategy_id,requested_creative_format,resolved_creative_format,source_type,source_id,candidate_score,selected,selection_reason,rejection_reason,fallback_applied,provider,provider_model,created_at",
+      "creative_strategy_id,requested_creative_format,resolved_creative_format,source_type,source_id,candidate_score,selected,selection_reason,rejection_reason,fallback_applied,fallback_reason,provider,provider_model,workspace_visual_preference,slideshow_visual_override,effective_visual_preference,evidence_override,metadata,created_at",
     )
     .eq("workspace_id", input.workspaceId)
     .order("created_at", { ascending: false })
@@ -64,6 +71,10 @@ export async function getCreativeSourceDiagnostics(input: {
       createdAt: rows[0]?.created_at ?? new Date(0).toISOString(),
       requestedFormat: rows[0]?.requested_creative_format ?? "unknown",
       resolvedFormat: rows[0]?.resolved_creative_format ?? "unknown",
+      workspacePreference: selected?.workspace_visual_preference ?? null,
+      slideshowOverride: selected?.slideshow_visual_override ?? null,
+      effectivePreference: selected?.effective_visual_preference ?? null,
+      evidenceOverride: selected?.evidence_override ?? false,
       selected: selected
         ? {
             sourceType: selected.source_type,
@@ -73,6 +84,11 @@ export async function getCreativeSourceDiagnostics(input: {
             provider: selected.provider,
             providerModel: selected.provider_model,
             fallbackApplied: selected.fallback_applied,
+            fallbackReason: selected.fallback_reason,
+            metadata:
+              selected.metadata && typeof selected.metadata === "object"
+                ? (selected.metadata as Record<string, unknown>)
+                : {},
           }
         : null,
       alternatives: rows
@@ -82,6 +98,10 @@ export async function getCreativeSourceDiagnostics(input: {
           sourceId: row.source_id,
           score: row.candidate_score,
           rejectionReason: row.rejection_reason,
+          metadata:
+            row.metadata && typeof row.metadata === "object"
+              ? (row.metadata as Record<string, unknown>)
+              : {},
         })),
     };
   });

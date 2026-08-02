@@ -68,6 +68,7 @@ export async function produceTikTokSlideshowSlideSources(input: {
   onlySlideIndex?: number;
   minimumScore?: number;
   visualPreferenceOverride?: SlideshowVisualPreferenceOverride;
+  userId?: string;
   slideSourcePreference?:
     | "automatic"
     | "real_asset"
@@ -83,7 +84,7 @@ export async function produceTikTokSlideshowSlideSources(input: {
       admin
         .from("workspace_settings")
         .select(
-          "ai_image_primary_provider,ai_image_fallback_provider,slideshow_visual_preference,allow_stock_supporting_images,allow_ai_supporting_images",
+          "ai_image_primary_provider,ai_image_fallback_provider,slideshow_visual_preference,allow_stock_supporting_images,allow_ai_supporting_images,slideshow_test_controls",
         )
         .eq("workspace_id", input.workspaceId)
         .maybeSingle(),
@@ -113,21 +114,41 @@ export async function produceTikTokSlideshowSlideSources(input: {
   if (assetsResult.error) throw assetsResult.error;
   if (versionResult.error) throw versionResult.error;
   const workspaceVisualSettings = parseCreativeVisualSettingsRow(settings);
+  const testControls =
+    settings?.slideshow_test_controls &&
+    typeof settings.slideshow_test_controls === "object"
+      ? (settings.slideshow_test_controls as Record<string, unknown>)
+      : {};
+  const forcedPreference = [
+    "real_assets",
+    "balanced",
+    "general_images",
+  ].includes(String(testControls.forcedPreference))
+    ? (testControls.forcedPreference as SlideshowVisualPreferenceOverride)
+    : undefined;
   const resolvedVisualSettings = resolveSlideshowGenerationSettings({
     workspace: workspaceVisualSettings,
-    override: input.visualPreferenceOverride,
+    override: forcedPreference ?? input.visualPreferenceOverride,
   });
   resolvedVisualSettings.stockAllowed =
-    resolvedVisualSettings.stockAllowed && isLicensedStockImagesEnabled();
+    resolvedVisualSettings.stockAllowed &&
+    isLicensedStockImagesEnabled() &&
+    testControls.disableStock !== true;
   resolvedVisualSettings.aiAllowed =
-    resolvedVisualSettings.aiAllowed && isAiSupportingImagesEnabled();
-  const approvedAssets = assetsResult.data ?? [];
+    resolvedVisualSettings.aiAllowed &&
+    isAiSupportingImagesEnabled() &&
+    testControls.disableAi !== true;
+  const approvedAssets =
+    testControls.simulateNoRealAssets === true ? [] : (assetsResult.data ?? []);
   const sourcePlan = createSlideshowSourcePlan({
     strategy: input.strategy,
     effectivePreference: resolvedVisualSettings.effectivePreference,
     stockAllowed: resolvedVisualSettings.stockAllowed,
     aiAllowed: resolvedVisualSettings.aiAllowed,
-    approvedRealAssetCount: assetsResult.count ?? approvedAssets.length,
+    approvedRealAssetCount:
+      testControls.simulateNoRealAssets === true
+        ? 0
+        : (assetsResult.count ?? approvedAssets.length),
     screenshotAvailable: approvedAssets.some(
       (asset) => asset.type === "SCREENSHOT",
     ),
@@ -150,6 +171,22 @@ export async function produceTikTokSlideshowSlideSources(input: {
     })
     .eq("id", input.creativeVersionId);
   if (planPersistenceError) throw planPersistenceError;
+  if (input.userId && input.onlySlideIndex === undefined) {
+    const event = await admin.from("usage_events").insert({
+      workspace_id: input.workspaceId,
+      user_id: input.userId,
+      project_id: input.projectId,
+      event_type: "slideshow.source_plan_created",
+      quantity: 1,
+      metadata: {
+        effective_preference: resolvedVisualSettings.effectivePreference,
+        narrative_type: input.strategy.narrativeType,
+        slide_count: input.strategy.slideCount,
+        source_mix: sourcePlan.targetMix,
+      },
+    });
+    if (event.error) throw event.error;
+  }
   const { data: slideRows, error: slidesError } = await admin
     .from("carousel_slides")
     .select("id,slide_number,source_asset_id,selected_source_type,metadata")
@@ -186,6 +223,52 @@ export async function produceTikTokSlideshowSlideSources(input: {
       sourcePlan,
       businessType: brandResult.data.industry,
     }));
+  if (testControls.simulateNoRealAssets === true)
+    candidatesBySlide = candidatesBySlide.map((candidates) =>
+      candidates.filter((candidate) =>
+        [
+          "licensed_stock",
+          "structured_visual",
+          "typography",
+          "ai_supporting_visual",
+        ].includes(candidate.type),
+      ),
+    );
+  if (testControls.simulateNoStockResults === true)
+    candidatesBySlide = candidatesBySlide.map((candidates) =>
+      candidates.filter((candidate) => candidate.type !== "licensed_stock"),
+    );
+  if (testControls.simulateEvidenceRequired === true)
+    candidatesBySlide = candidatesBySlide.map((candidates, slideIndex) =>
+      slideIndex === Math.min(1, input.strategy.slideCount - 1)
+        ? candidates.filter((candidate) =>
+            ["product_screenshot", "website_capture"].includes(candidate.type),
+          )
+        : candidates,
+    );
+  if (testControls.simulateDiscoveredAsset === true)
+    candidatesBySlide = candidatesBySlide.map((candidates) =>
+      candidates.filter(
+        (candidate) =>
+          candidate.type !== "approved_website_asset" ||
+          candidate.metadata?.approvalStatus === "APPROVED",
+      ),
+    );
+  if (testControls.simulateUnapprovedAsset === true)
+    candidatesBySlide = candidatesBySlide.map((candidates) =>
+      candidates.map((candidate) =>
+        candidate.type === "approved_website_asset"
+          ? {
+              ...candidate,
+              policyRejectionReason: "approval_required",
+              metadata: {
+                ...candidate.metadata,
+                approvalStatus: "PENDING",
+              },
+            }
+          : candidate,
+      ),
+    );
   if (
     input.onlySlideIndex !== undefined &&
     input.slideSourcePreference &&
@@ -240,6 +323,23 @@ export async function produceTikTokSlideshowSlideSources(input: {
         .from("carousel_slides")
         .update({ status: "failed" })
         .eq("id", row.id);
+      if (input.userId) {
+        const assetRequestEvent = await admin.from("usage_events").insert({
+          workspace_id: input.workspaceId,
+          user_id: input.userId,
+          project_id: input.projectId,
+          event_type: "slideshow.asset_request_shown",
+          quantity: 1,
+          metadata: {
+            creative_version_id: input.creativeVersionId,
+            slide_number: item.slideIndex + 1,
+            evidence_required:
+              sourcePlan.slideAssignments[item.slideIndex]?.evidenceRequired ??
+              false,
+          },
+        });
+        if (assetRequestEvent.error) throw assetRequestEvent.error;
+      }
       throw new Error(
         `Slide ${item.slideIndex + 1} needs an approved source before it can be rendered.`,
       );
@@ -385,6 +485,36 @@ export async function produceTikTokSlideshowSlideSources(input: {
           false,
       },
     });
+    if (input.userId) {
+      const selectedEventType: Record<string, string> = {
+        brand_asset: "slideshow.real_asset_selected",
+        customer_upload: "slideshow.real_asset_selected",
+        asset_variation: "slideshow.real_asset_selected",
+        product_screenshot: "slideshow.real_asset_selected",
+        approved_website_asset: "slideshow.website_asset_selected",
+        website_capture: "slideshow.website_asset_selected",
+        licensed_stock: "slideshow.stock_asset_selected",
+        ai_supporting_visual: "slideshow.ai_asset_selected",
+        structured_visual: "slideshow.structured_visual_selected",
+        typography: "slideshow.structured_visual_selected",
+      };
+      const event = await admin.from("usage_events").insert({
+        workspace_id: input.workspaceId,
+        user_id: input.userId,
+        project_id: input.projectId,
+        event_type:
+          selectedEventType[selected.type] ?? "slideshow.real_asset_selected",
+        quantity: 1,
+        metadata: {
+          creative_version_id: input.creativeVersionId,
+          slide_number: item.slideIndex + 1,
+          source_type: selected.type,
+          effective_preference: resolvedVisualSettings.effectivePreference,
+          narrative_type: input.strategy.narrativeType,
+        },
+      });
+      if (event.error) throw event.error;
+    }
   }
   return resolutions;
 }
