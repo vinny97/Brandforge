@@ -21,8 +21,8 @@ create table if not exists public.stock_asset_usages (
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
   brand_id uuid not null references public.brands(id) on delete cascade,
   stock_asset_id uuid not null references public.stock_assets(id) on delete restrict,
-  slideshow_id uuid references public.tiktok_slideshows(id) on delete set null,
-  slideshow_slide_id uuid references public.tiktok_slideshow_slides(id) on delete set null,
+  slideshow_id uuid references public.creative_versions(id) on delete set null,
+  slideshow_slide_id uuid references public.carousel_slides(id) on delete set null,
   intended_usage text not null check (intended_usage in (
     'hook', 'background', 'conceptual_support', 'educational_support', 'lifestyle_context'
   )),

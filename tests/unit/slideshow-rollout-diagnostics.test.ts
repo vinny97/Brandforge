@@ -49,4 +49,13 @@ describe("slideshow diagnostics and rollout", () => {
       expect(production).toContain(event);
     expect(replacement).toContain("slideshow.source_replaced");
   });
+
+  it("uses the shared carousel tables for licensed stock usage", () => {
+    const migration = read(
+      "supabase/migrations/202608010012_licensed_stock_assets.sql",
+    );
+    expect(migration).toContain("references public.creative_versions(id)");
+    expect(migration).toContain("references public.carousel_slides(id)");
+    expect(migration).not.toContain("public.tiktok_slideshows");
+  });
 });
