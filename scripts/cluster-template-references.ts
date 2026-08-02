@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+
 import { createClient } from "@supabase/supabase-js";
 
 import {
@@ -6,6 +8,8 @@ import {
 } from "../lib/templates/reference-clustering";
 
 const apply = process.argv.includes("--apply");
+const require = createRequire(import.meta.url);
+const NodeWebSocket = require("ws");
 
 function environment(name: string) {
   const value = process.env[name];
@@ -23,7 +27,12 @@ async function main() {
   const database = createClient(
     environment("NEXT_PUBLIC_SUPABASE_URL"),
     environment("SUPABASE_SERVICE_ROLE_KEY"),
-    { auth: { autoRefreshToken: false, persistSession: false } },
+    {
+      auth: { autoRefreshToken: false, persistSession: false },
+      realtime: {
+        transport: NodeWebSocket as unknown as typeof globalThis.WebSocket,
+      },
+    },
   );
   const { data, error } = await database
     .from("template_references")
