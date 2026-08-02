@@ -13,6 +13,15 @@ import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { providerLabels, type AutopilotProvider } from "@/lib/autopilot/plans";
 import {
+  isAdaptiveAutopilotPolicyEnabled,
+  isAdaptiveOnboardingEnabled,
+} from "@/lib/config/features";
+import { BusinessClassificationService } from "@/lib/content-intelligence/classification-service";
+import {
+  adaptiveAutopilotApprovalPolicy,
+  suggestedAutopilotBusinessType,
+} from "@/lib/content-intelligence/autopilot-policy";
+import {
   activateAutopilotPlan,
   savePlanBusiness,
   savePlanCadence,
@@ -64,6 +73,11 @@ function stepNumber(value: string | undefined) {
   return Math.min(5, Math.max(1, Number(value ?? 1) || 1));
 }
 
+function businessModelLabel(model: string) {
+  if (model === "saas") return "SaaS";
+  return model.replaceAll("_", " ");
+}
+
 export default async function AutopilotSetupPage({
   searchParams,
 }: {
@@ -112,7 +126,9 @@ export default async function AutopilotSetupPage({
       </div>
     );
   const step = stepNumber(params.step);
-  const [{ data: connections }, { data: selectedPlatforms }] =
+  const adaptiveOnboardingEnabled = isAdaptiveOnboardingEnabled();
+  const adaptiveAutopilotPolicyEnabled = isAdaptiveAutopilotPolicyEnabled();
+  const [{ data: connections }, { data: selectedPlatforms }, classification] =
     await Promise.all([
       admin
         .from("social_connections")
@@ -127,7 +143,16 @@ export default async function AutopilotSetupPage({
         .from("autopilot_plan_platforms")
         .select("provider")
         .eq("plan_id", plan.id),
+      adaptiveOnboardingEnabled || adaptiveAutopilotPolicyEnabled
+        ? new BusinessClassificationService(admin).get(plan.brand_id)
+        : Promise.resolve(null),
     ]);
+  const suggestedBusinessType = adaptiveOnboardingEnabled
+    ? suggestedAutopilotBusinessType(classification)
+    : null;
+  const approvalPolicy = adaptiveAutopilotPolicyEnabled
+    ? adaptiveAutopilotApprovalPolicy(classification)
+    : null;
   const selected = new Set(
     (selectedPlatforms ?? []).map((item) => item.provider),
   );
@@ -182,6 +207,23 @@ export default async function AutopilotSetupPage({
                 <legend className="text-lg font-semibold">
                   What type of business are you?
                 </legend>
+                {classification && suggestedBusinessType && (
+                  <div className="mt-4 rounded-xl border border-[#e4d7eb] bg-[#fcf8fd] p-4 text-sm text-[#514b59]">
+                    <p className="font-semibold text-[#302c36]">
+                      Suggested from your website:{" "}
+                      {businessModelLabel(classification.businessModel)}
+                    </p>
+                    <p className="mt-1 leading-5">
+                      We found this across{" "}
+                      {classification.sourceEvidence.length} website{" "}
+                      {classification.sourceEvidence.length === 1
+                        ? "page"
+                        : "pages"}
+                      . It is preselected below, and you can change it at any
+                      time.
+                    </p>
+                  </div>
+                )}
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   {businessTypes.map((option) => (
                     <label
@@ -193,7 +235,11 @@ export default async function AutopilotSetupPage({
                         type="radio"
                         name="businessType"
                         value={option}
-                        defaultChecked={plan.business_type === option}
+                        defaultChecked={
+                          plan.business_type === option ||
+                          (!plan.business_type &&
+                            suggestedBusinessType === option)
+                        }
                       />
                       {option}
                     </label>
@@ -399,26 +445,41 @@ export default async function AutopilotSetupPage({
               action={savePlanPublishing.bind(null, plan.id)}
               className="grid gap-4"
             >
+              {approvalPolicy?.requiresApproval && (
+                <div className="rounded-xl border border-[#f1d6c8] bg-[#fff7f1] p-4 text-sm text-[#70402e]">
+                  <p className="font-semibold">
+                    Review every post is required for now.
+                  </p>
+                  <p className="mt-1 leading-5">{approvalPolicy.reason}</p>
+                </div>
+              )}
               <label className="cursor-pointer rounded-2xl border border-[#ded9e1] p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4]">
                 <input
                   className="mr-3 accent-[#ff5c35]"
                   type="radio"
                   name="approvalRequired"
                   value="true"
-                  defaultChecked={plan.approval_required}
+                  defaultChecked={
+                    approvalPolicy?.requiresApproval || plan.approval_required
+                  }
                 />
                 <strong>Review every post</strong>
                 <span className="mt-2 block text-sm text-[#6c6962]">
                   We&apos;ll create everything. You approve before publishing.
                 </span>
               </label>
-              <label className="cursor-pointer rounded-2xl border border-[#ded9e1] p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4]">
+              <label
+                className={`rounded-2xl border border-[#ded9e1] p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4] ${approvalPolicy?.requiresApproval ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
+              >
                 <input
                   className="mr-3 accent-[#ff5c35]"
                   type="radio"
                   name="approvalRequired"
                   value="false"
-                  defaultChecked={!plan.approval_required}
+                  defaultChecked={
+                    !approvalPolicy?.requiresApproval && !plan.approval_required
+                  }
+                  disabled={approvalPolicy?.requiresApproval}
                 />
                 <strong>Publish automatically</strong>
                 <span className="mt-2 block text-sm text-[#6c6962]">
@@ -476,9 +537,11 @@ export default async function AutopilotSetupPage({
               <div>
                 <dt className="text-[#777382]">Approval</dt>
                 <dd className="mt-1 font-semibold">
-                  {plan.approval_required
-                    ? "Required"
-                    : "Automatic where available"}
+                  {approvalPolicy?.requiresApproval
+                    ? "Required while your business profile is being confirmed"
+                    : plan.approval_required
+                      ? "Required"
+                      : "Automatic where available"}
                 </dd>
               </div>
             </dl>
