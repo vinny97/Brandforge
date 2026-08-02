@@ -1,5 +1,5 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getServerEnvironment } from "@/lib/config/env";
 import { BrandNotReadyError } from "@/lib/domain/errors";
@@ -213,18 +213,20 @@ async function generateAndStoreSupportingBackground(input: {
     openRouterApiKey: environment.OPENROUTER_API_KEY,
     openAiApiKey: environment.OPENAI_API_KEY,
   });
+  const prompt = aiSupportingBackgroundPrompt({
+    objective: input.objective,
+    brandName: input.brand.name,
+    visualStyle: input.brand.visual_style,
+    primaryColour: input.brand.primary_colour,
+    accentColour: input.brand.accent_colour,
+  });
+  const restrictions = input.restrictions ?? nonFactualBackgroundRestrictions;
   const generated = await generateProductionImage({
     request: {
       workspaceId: input.workspaceId,
       brandId: input.brandId,
-      prompt: aiSupportingBackgroundPrompt({
-        objective: input.objective,
-        brandName: input.brand.name,
-        visualStyle: input.brand.visual_style,
-        primaryColour: input.brand.primary_colour,
-        accentColour: input.brand.accent_colour,
-      }),
-      restrictions: input.restrictions ?? nonFactualBackgroundRestrictions,
+      prompt,
+      restrictions,
       width: dimensions.width,
       height: dimensions.height,
       aspectRatio: `${dimensions.width}:${dimensions.height}`,
@@ -264,6 +266,11 @@ async function generateAndStoreSupportingBackground(input: {
         model: generated.providerModel,
         ...(input.strategyId ? { strategyId: input.strategyId } : {}),
         latencyMs: generated.latencyMs,
+        promptVersion: "supporting-background-v1",
+        promptHash: createHash("sha256").update(prompt).digest("hex"),
+        restrictionsHash: createHash("sha256")
+          .update(restrictions.join("\n"))
+          .digest("hex"),
         ...generated.metadata,
       },
     });
@@ -1103,6 +1110,7 @@ export async function runCreativeGeneration(input: {
       });
 
     let aiBackgroundFallbackApplied = false;
+    let earlyFallbackResolution: CreativeSourceResolution | undefined;
     if (
       creativeStrategy &&
       creativeStrategy.creativeFormat !== "ai_supporting_visual" &&
@@ -1121,12 +1129,41 @@ export async function runCreativeGeneration(input: {
         requireRelevantAsset: true,
       });
       if (!availableImage.assets.length) {
+        const originalRequestedFormat = creativeStrategy.creativeFormat;
         creativeStrategy = aiBackgroundFallbackStrategy(creativeStrategy);
         aiBackgroundFallbackApplied = true;
+        earlyFallbackResolution = {
+          selectedSources: [
+            {
+              type: "ai_supporting_visual",
+              relevance: 1,
+              quality: 1,
+              formatFit: 1,
+              aspectRatioFit: 1,
+              evidenceFit: 0.5,
+              freshness: 1,
+              brandFit: 1,
+              metadata: {
+                trigger: "no_eligible_relevant_approved_asset",
+                rejectedAssetReasonCodes: availableImage.reasonCodes,
+                excludedAssetCount: availableImage.excluded.length,
+              },
+            },
+          ],
+          candidates: [],
+          rejectedCandidates: [],
+          selectedFormat: "ai_supporting_visual",
+          originalRequestedFormat,
+          fallbackApplied: true,
+          fallbackReason: "preferred_asset_unavailable",
+          requiresApproval: false,
+          requiresUserInput: false,
+        };
       }
     }
 
-    let productionSourceResolution: CreativeSourceResolution | undefined;
+    let productionSourceResolution: CreativeSourceResolution | undefined =
+      earlyFallbackResolution;
     let productionAssetData: GenerationAssetRecord[] | undefined;
     let productionRecentAssetIds: string[] = [];
     if (

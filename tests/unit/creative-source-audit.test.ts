@@ -56,6 +56,15 @@ describe("creative source audit persistence", () => {
     expect(generation).toContain("isCreativeSourceAuditEnabled()");
   });
 
+  it("records an early AI fallback instead of leaving it outside the audit trail", () => {
+    expect(generation).toContain("earlyFallbackResolution");
+    expect(generation).toContain("no_eligible_relevant_approved_asset");
+    expect(generation).toContain("rejectedAssetReasonCodes");
+    expect(generation).toContain(
+      'fallbackReason: "preferred_asset_unavailable"',
+    );
+  });
+
   it("provides an admin-oriented grouped diagnostic read model", () => {
     expect(readModel).toContain("getCreativeSourceDiagnostics");
     expect(readModel).toContain('from("creative_source_selections")');
