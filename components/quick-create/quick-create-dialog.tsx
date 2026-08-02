@@ -158,6 +158,8 @@ function InstagramPostMockup({
     session.result?.mediaType === "VIDEO" ||
     session.proposal?.format === "REEL" ||
     session.format === "REEL";
+  const isTikTokSlideshow =
+    session.proposal?.format === "SLIDESHOW" || session.format === "SLIDESHOW";
   const imageUrl =
     carouselSlideUrls[activeSlide] ??
     session.result?.imageUrl ??
@@ -200,7 +202,7 @@ function InstagramPostMockup({
         <MoreHorizontal size={19} className="text-[#4b464b]" />
       </div>
       <div
-        className={`relative overflow-hidden bg-gradient-to-br from-[#eadcf0] via-[#f6e8dd] to-[#d7c4df] ${isReel ? "aspect-[9/16]" : "aspect-[4/5]"}`}
+        className={`relative overflow-hidden bg-gradient-to-br from-[#eadcf0] via-[#f6e8dd] to-[#d7c4df] ${isReel || isTikTokSlideshow ? "aspect-[9/16]" : "aspect-[4/5]"}`}
       >
         {state === "READY" && isReel && session.result?.videoUrl ? (
           <video
@@ -1195,7 +1197,7 @@ export function QuickCreateDialog({
                             : "Portrait 4:5"}
                     </span>
                   </div>
-                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
                     {formats.map((format) => {
                       const Icon = format.icon;
                       const selected = session.format === format.id;
