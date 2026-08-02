@@ -101,6 +101,12 @@ export default async function CalendarPage({
             >
               Today
             </Link>
+            <Link
+              href={`/app/post-your-own?returnTo=${encodeURIComponent(`/app/calendar?month=${String(year)}-${String(monthIndex + 1).padStart(2, "0")}`)}`}
+              className="rounded-full border border-[#dedbd4] px-4 py-2 text-sm font-semibold"
+            >
+              Post your own
+            </Link>
             {membership && (
               <QuickCreateTrigger
                 context={{
@@ -159,11 +165,22 @@ export default async function CalendarPage({
                         className={`h-8 w-1 shrink-0 rounded-full ${calendarStatus[post.status]}`}
                       />
                       {post.imageUrl && (
-                        <img
-                          src={post.imageUrl}
-                          alt=""
-                          className="hidden size-7 shrink-0 rounded-md object-cover xl:block"
-                        />
+                        post.mediaType === "VIDEO" ? (
+                          <video
+                            src={post.imageUrl}
+                            muted
+                            playsInline
+                            preload="metadata"
+                            className="hidden size-7 shrink-0 rounded-md object-cover xl:block"
+                            aria-label="Video post"
+                          />
+                        ) : (
+                          <img
+                            src={post.imageUrl}
+                            alt=""
+                            className="hidden size-7 shrink-0 rounded-md object-cover xl:block"
+                          />
+                        )
                       )}
                       <span className="block min-w-0 truncate text-[10px] font-semibold sm:text-xs">
                         {post.title}

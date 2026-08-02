@@ -6,7 +6,9 @@ import {
   createInstagramCarouselItem,
   createInstagramMediaContainer,
   createInstagramReelContainer,
+  getTikTokPublishStatus,
   getInstagramMediaPermalink,
+  publishTikTokVideo,
   publishFacebookPhoto,
   publishInstagramMediaContainer,
   waitForInstagramContainer,
@@ -19,6 +21,35 @@ function messageFromError(error: unknown) {
   return error instanceof Error
     ? error.message.slice(0, 900)
     : "Instagram publishing failed.";
+}
+
+type DirectMedia = {
+  mediaType: "IMAGE" | "VIDEO";
+  platform: "INSTAGRAM" | "TIKTOK";
+  assetId: string;
+};
+
+function directMediaFromMetadata(value: unknown): DirectMedia | null {
+  if (!value || typeof value !== "object") return null;
+  const media = (value as { directMedia?: unknown }).directMedia;
+  if (!media || typeof media !== "object") return null;
+  const item = media as Record<string, unknown>;
+  if (
+    (item.mediaType !== "IMAGE" && item.mediaType !== "VIDEO") ||
+    (item.platform !== "INSTAGRAM" && item.platform !== "TIKTOK") ||
+    typeof item.assetId !== "string"
+  )
+    return null;
+  return item as DirectMedia;
+}
+
+function tiktokPublishState(response: unknown) {
+  const encoded = JSON.stringify(response).toUpperCase();
+  if (encoded.includes("PUBLISH_COMPLETE") || encoded.includes("SUCCESS"))
+    return "PUBLISHED" as const;
+  if (encoded.includes("FAIL") || encoded.includes("REJECT"))
+    return "FAILED" as const;
+  return "PUBLISHING" as const;
 }
 
 async function recordAutopilotPostActivity(
@@ -52,9 +83,19 @@ export async function publishSocialPost(postId: string) {
   if (post.status === "PUBLISHED") return post;
   if (!["APPROVED", "SCHEDULED", "FAILED", "PUBLISHING"].includes(post.status))
     throw new Error("Approve this post before publishing it.");
+  const currentMetadata =
+    post.metadata && typeof post.metadata === "object"
+      ? (post.metadata as Record<string, unknown>)
+      : {};
+  const directMedia = directMediaFromMetadata(currentMetadata);
 
   let connection = relationOne(post.social_connections);
-  if (connection && !["INSTAGRAM", "FACEBOOK"].includes(connection.provider))
+  if (
+    connection &&
+    !["INSTAGRAM", "FACEBOOK", ...(directMedia ? ["TIKTOK"] : [])].includes(
+      connection.provider,
+    )
+  )
     throw new Error(
       "Automatic publishing is not available for this platform yet.",
     );
@@ -63,7 +104,7 @@ export async function publishSocialPost(postId: string) {
       .from("social_connections")
       .select("id,status,account_external_id,composio_connected_account_id")
       .eq("workspace_id", post.workspace_id)
-      .eq("provider", "INSTAGRAM")
+      .eq("provider", directMedia?.platform ?? "INSTAGRAM")
       .eq("status", "ACTIVE")
       .order("updated_at", { ascending: false })
       .limit(1)
@@ -84,7 +125,90 @@ export async function publishSocialPost(postId: string) {
   const project = relationOne(post.creative_projects);
   const asset = relationOne(version?.assets);
   if (!asset?.storage_path)
-    throw new Error("This post has no publishable image.");
+    throw new Error("This post has no publishable media.");
+
+  if (connection.provider === "TIKTOK") {
+    if (!directMedia || directMedia.mediaType !== "VIDEO")
+      throw new Error("TikTok publishing requires an uploaded video.");
+    const existingPublishId = currentMetadata.tiktokPublishId;
+    if (post.status === "PUBLISHING" && typeof existingPublishId === "string") {
+      const response = await getTikTokPublishStatus({
+        workspaceId: post.workspace_id,
+        connectedAccountId: connection.composio_connected_account_id,
+        publishId: existingPublishId,
+      });
+      const status = tiktokPublishState(response);
+      const { data, error: updateError } = await admin
+        .from("social_posts")
+        .update({
+          status,
+          published_at: status === "PUBLISHED" ? new Date().toISOString() : null,
+          failure_reason:
+            status === "FAILED"
+              ? "TikTok did not complete this publishing request."
+              : null,
+          metadata: { ...currentMetadata, tiktokPublishResponse: response },
+        })
+        .eq("id", post.id)
+        .select("*")
+        .single();
+      if (updateError) throw updateError;
+      return data;
+    }
+    const videoUrl = await new SupabaseAssetStorage().createSignedUrl({
+      path: asset.storage_path,
+      expiresIn: 60 * 60,
+    });
+    const { error: startError } = await admin
+      .from("social_posts")
+      .update({
+        status: "PUBLISHING",
+        scheduled_for: post.scheduled_for ?? new Date().toISOString(),
+        connection_id: connection.id,
+        publish_attempts: post.publish_attempts + 1,
+        failure_reason: null,
+      })
+      .eq("id", post.id);
+    if (startError) throw startError;
+    try {
+      const published = await publishTikTokVideo({
+        workspaceId: post.workspace_id,
+        connectedAccountId: connection.composio_connected_account_id,
+        videoUrl,
+        caption: [post.caption, ...(post.hashtags ?? [])]
+          .filter(Boolean)
+          .join("\n\n"),
+        privacyLevel: "PUBLIC_TO_EVERYONE",
+        disableComment: false,
+        disableDuet: false,
+        disableStitch: false,
+      });
+      const { data, error: updateError } = await admin
+        .from("social_posts")
+        .update({
+          external_post_id: published.publishId,
+          metadata: {
+            ...currentMetadata,
+            tiktokPublishId: published.publishId,
+            tiktokPublishResponse: published.response,
+          },
+        })
+        .eq("id", post.id)
+        .select("*")
+        .single();
+      if (updateError) throw updateError;
+      return data;
+    } catch (publishError) {
+      await admin
+        .from("social_posts")
+        .update({
+          status: "FAILED",
+          failure_reason: messageFromError(publishError),
+        })
+        .eq("id", post.id);
+      throw publishError;
+    }
+  }
 
   if (connection.provider === "FACEBOOK") {
     if (project?.creative_type !== "IMAGE_POST")
@@ -147,7 +271,6 @@ export async function publishSocialPost(postId: string) {
     }
   }
 
-  const currentMetadata = (post.metadata ?? {}) as Record<string, unknown>;
   let containerId =
     typeof currentMetadata.instagramContainerId === "string"
       ? currentMetadata.instagramContainerId
@@ -211,6 +334,17 @@ export async function publishSocialPost(postId: string) {
           connectedAccountId: connection.composio_connected_account_id,
           instagramUserId: connection.account_external_id,
           childContainerIds,
+          caption,
+        });
+      } else if (directMedia?.mediaType === "VIDEO") {
+        const videoUrl = await new SupabaseAssetStorage().createSignedUrl({
+          path: asset.storage_path,
+          expiresIn: 60 * 60,
+        });
+        containerId = await createInstagramReelContainer({
+          connectedAccountId: connection.composio_connected_account_id,
+          instagramUserId: connection.account_external_id,
+          videoUrl,
           caption,
         });
       } else if (project?.creative_type === "SHORT_REEL") {
@@ -336,7 +470,7 @@ export async function publishSocialPost(postId: string) {
 
 export async function publishDueSocialPosts(limit = 10) {
   const admin = createSupabaseAdminClient();
-  const { data, error } = await admin
+  const { data: scheduled, error } = await admin
     .from("social_posts")
     .select(
       "id,metadata,campaign_id,campaign_channel_id,social_connections(provider),campaigns(status),campaign_channels(status)",
@@ -346,8 +480,27 @@ export async function publishDueSocialPosts(limit = 10) {
     .order("scheduled_for", { ascending: true })
     .limit(limit);
   if (error) throw error;
+  const { data: processing, error: processingError } = await admin
+    .from("social_posts")
+    .select(
+      "id,metadata,campaign_id,campaign_channel_id,social_connections(provider),campaigns(status),campaign_channels(status)",
+    )
+    .eq("status", "PUBLISHING")
+    .order("updated_at", { ascending: true })
+    .limit(limit);
+  if (processingError) throw processingError;
   const results = [];
-  for (const post of data ?? []) {
+  const posts = [
+    ...(scheduled ?? []),
+    ...(processing ?? []).filter((post) => {
+      const metadata =
+        post.metadata && typeof post.metadata === "object"
+          ? (post.metadata as Record<string, unknown>)
+          : {};
+      return directMediaFromMetadata(metadata)?.platform === "TIKTOK";
+    }),
+  ].slice(0, limit);
+  for (const post of posts) {
     const metadata = (post.metadata ?? {}) as Record<string, unknown>;
     const connection = relationOne(post.social_connections) as {
       provider?: string;
@@ -363,9 +516,11 @@ export async function publishDueSocialPosts(limit = 10) {
       results.push({ id: post.id, status: "paused" });
       continue;
     }
+    const directMedia = directMediaFromMetadata(metadata);
     if (
       connection?.provider &&
-      !["INSTAGRAM", "FACEBOOK"].includes(connection.provider)
+      !["INSTAGRAM", "FACEBOOK"].includes(connection.provider) &&
+      !(connection.provider === "TIKTOK" && directMedia?.mediaType === "VIDEO")
     ) {
       results.push({ id: post.id, status: "awaiting_platform_publisher" });
       continue;

@@ -28,6 +28,7 @@ export type WorkspacePost = {
   brandName: string;
   headline: string;
   imageUrl: string | null;
+  mediaType: "IMAGE" | "VIDEO";
   provider: string;
   campaignName: string | null;
   campaignStatus: string | null;
@@ -40,7 +41,7 @@ export async function listWorkspacePosts(workspaceId: string, limit = 250) {
   const { data, error } = await createSupabaseAdminClient()
     .from("social_posts")
     .select(
-      "id,workspace_id,project_id,version_id,campaign_id,campaign_channel_id,status,caption,hashtags,scheduled_for,published_at,approved_at,external_permalink,failure_reason,is_autopilot,created_at,updated_at,social_connections(provider),campaigns(id,name,status),campaign_channels(provider),creative_projects(title,output_format,status,brands(id,name)),creative_versions(headline,assets!creative_versions_final_asset_id_fkey(storage_path))",
+      "id,workspace_id,project_id,version_id,campaign_id,campaign_channel_id,status,caption,hashtags,scheduled_for,published_at,approved_at,external_permalink,failure_reason,is_autopilot,created_at,updated_at,social_connections(provider),campaigns(id,name,status),campaign_channels(provider),creative_projects(title,output_format,status,brands(id,name)),creative_versions(headline,assets!creative_versions_final_asset_id_fkey(storage_path,mime_type))",
     )
     .eq("workspace_id", workspaceId)
     .order("updated_at", { ascending: false })
@@ -94,6 +95,9 @@ export async function listWorkspacePosts(workspaceId: string, limit = 250) {
               expiresIn: 3600,
             })
           : null,
+        mediaType: asset?.mime_type?.startsWith("video/")
+          ? "VIDEO"
+          : "IMAGE",
       } as WorkspacePost;
     }),
   );

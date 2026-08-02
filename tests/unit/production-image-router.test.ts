@@ -23,7 +23,7 @@ describe("production image router", () => {
     expect(() =>
       validateProductionImageProviderConfig({ primary: "riverflow" }),
     ).toThrow(/explicit model/i));
-  it("only falls back for transient provider failures", async () => {
+  it("falls back when the primary provider is temporarily unavailable", async () => {
     const primary: ProductionImageProvider = {
       name: "riverflow",
       generate: async () => {
@@ -48,6 +48,34 @@ describe("production image router", () => {
       primary,
       fallback,
     });
+    expect(result.metadata.idempotencyKey).toBe("request-1:fallback:openai");
+  });
+
+  it("falls back when the primary provider has a non-retryable operational failure such as exhausted credits", async () => {
+    const primary: ProductionImageProvider = {
+      name: "riverflow",
+      generate: async () => {
+        throw new ProductionImageProviderError(
+          "FAILED",
+          "OpenRouter has insufficient credits for this image request.",
+        );
+      },
+    };
+    const fallback: ProductionImageProvider = {
+      name: "openai",
+      generate: async (input) => ({
+        provider: "openai",
+        providerModel: "gpt-image-2",
+        imageBuffer: Buffer.from("x"),
+        mimeType: "image/png",
+        width: 1,
+        height: 1,
+        latencyMs: 1,
+        metadata: { idempotencyKey: input.idempotencyKey },
+      }),
+    };
+    const result = await generateProductionImage({ request, primary, fallback });
+    expect(result.provider).toBe("openai");
     expect(result.metadata.idempotencyKey).toBe("request-1:fallback:openai");
   });
 });

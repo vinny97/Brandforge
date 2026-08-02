@@ -1345,22 +1345,30 @@ export function QuickCreateDialog({
                   ? "Your post will be created as a draft for review."
                   : "Planning is not enabled for this workspace yet."}
               </p>
-              <Button
-                type="button"
-                size="lg"
-                disabled={
-                  !proposalEnabled ||
-                  session.prompt.trim().length < 3 ||
-                  !["AUTO", "IMAGE", "CAROUSEL", "SLIDESHOW", "REEL"].includes(
-                    session.format,
-                  )
-                }
-                onClick={onCreatePost}
-                aria-describedby="quick-create-planning-note"
-                className="w-full sm:w-auto"
-              >
-                <Sparkles size={17} /> Create post
-              </Button>
+              <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                <a
+                  href="/app/post-your-own"
+                  className="inline-flex h-11 items-center justify-center rounded-full border border-[#d8d0d8] bg-white px-4 text-sm font-semibold text-[#4f4550] hover:bg-[#f8f3f8]"
+                >
+                  <Upload size={16} /> Post your own
+                </a>
+                <Button
+                  type="button"
+                  size="lg"
+                  disabled={
+                    !proposalEnabled ||
+                    session.prompt.trim().length < 3 ||
+                    !["AUTO", "IMAGE", "CAROUSEL", "SLIDESHOW", "REEL"].includes(
+                      session.format,
+                    )
+                  }
+                  onClick={onCreatePost}
+                  aria-describedby="quick-create-planning-note"
+                  className="w-full sm:w-auto"
+                >
+                  <Sparkles size={17} /> Create post
+                </Button>
+              </div>
               <span id="quick-create-planning-note" className="sr-only">
                 Creates a reviewable draft using the selected format.
               </span>

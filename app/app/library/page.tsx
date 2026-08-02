@@ -137,11 +137,22 @@ export default async function LibraryPage({
               className="block overflow-hidden bg-[#e7e4dc]"
             >
               {post.imageUrl ? (
-                <img
-                  className="aspect-square w-full object-cover transition duration-500 group-hover:scale-[1.015]"
-                  src={post.imageUrl}
-                  alt={post.headline}
-                />
+                post.mediaType === "VIDEO" ? (
+                  <video
+                    className="aspect-square w-full object-cover transition duration-500 group-hover:scale-[1.015]"
+                    src={post.imageUrl}
+                    muted
+                    playsInline
+                    preload="metadata"
+                    aria-label={post.headline}
+                  />
+                ) : (
+                  <img
+                    className="aspect-square w-full object-cover transition duration-500 group-hover:scale-[1.015]"
+                    src={post.imageUrl}
+                    alt={post.headline}
+                  />
+                )
               ) : (
                 <div className="grid aspect-square place-items-center px-8 text-center">
                   {isPostGenerating(post) ? (

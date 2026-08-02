@@ -59,6 +59,13 @@ function isModerationError(payload: unknown) {
   );
 }
 
+function isInsufficientCreditError(payload: unknown) {
+  const upstream = safeUpstreamError(payload);
+  return /insufficient\s+(?:credit|fund|balance)|no\s+(?:credit|fund)|credit.*(?:exhausted|balance)/i.test(
+    `${upstream.code ?? ""} ${upstream.message ?? ""}`,
+  );
+}
+
 export function normalizeOpenRouterHttpError(input: {
   status: number;
   payload?: unknown;
@@ -74,6 +81,12 @@ export function normalizeOpenRouterHttpError(input: {
     return riverflowError(
       "MODERATION_REJECTED",
       "The provider rejected the request under its content policy.",
+      { ...details, retryable: false },
+    );
+  if (input.status === 402 || isInsufficientCreditError(input.payload))
+    return riverflowError(
+      "PROVIDER_COST_UNAVAILABLE",
+      "OpenRouter has insufficient credits for this image request.",
       { ...details, retryable: false },
     );
   if (input.status === 401 || input.status === 403)

@@ -792,6 +792,7 @@ describe("OpenRouter client errors and adapter integration", () => {
   it.each([
     [401, "OPENROUTER_AUTH_FAILED", false],
     [403, "OPENROUTER_AUTH_FAILED", false],
+    [402, "PROVIDER_COST_UNAVAILABLE", false],
     [400, "OPENROUTER_BAD_REQUEST", false],
     [500, "OPENROUTER_PROVIDER_UNAVAILABLE", true],
     [503, "OPENROUTER_PROVIDER_UNAVAILABLE", true],

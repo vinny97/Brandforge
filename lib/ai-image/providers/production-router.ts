@@ -42,7 +42,7 @@ export async function generateProductionImage(input: {
   } catch (error) {
     if (
       !(error instanceof ProductionImageProviderError) ||
-      error.code !== "TRANSIENT" ||
+      !["TRANSIENT", "FAILED"].includes(error.code) ||
       !input.fallback ||
       input.fallback.name === input.primary.name
     )

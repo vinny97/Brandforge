@@ -66,7 +66,9 @@ export function createRiverflowProductionAdapter(
           );
         throw new ProductionImageProviderError(
           "FAILED",
-          "Riverflow generation failed.",
+          error instanceof Error && error.message
+            ? `Riverflow generation failed: ${error.message}`
+            : "Riverflow generation failed.",
         );
       }
     },
