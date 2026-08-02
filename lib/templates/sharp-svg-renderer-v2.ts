@@ -9,6 +9,7 @@ import type { SocialProvider } from "@/lib/social/capability-types";
 import { createHash as createAssetHash } from "node:crypto";
 
 import { fontTokenIdForServerIdentifier } from "@/lib/creative-editor/font-registry";
+import { resolveBenefitChecklistTemplateLayout } from "@/lib/creative-editor/benefit-checklist-resolver";
 import { resolvePedestalTemplateLayout } from "@/lib/creative-editor/pedestal-resolver";
 import {
   editableDocumentToSharpRenderSpec,
@@ -329,6 +330,94 @@ function assertRenderable(input: TemplateRenderV2Input) {
 export class SharpSvgTemplateRendererV2 {
   async render(input: TemplateRenderV2Input): Promise<TemplateRenderV2Result> {
     const copy = assertRenderable(input);
+    if (input.template.id === "benefit-checklist-pilot") {
+      const layout = await resolveBenefitChecklistTemplateLayout({
+        templateVersion: input.template.version,
+        format: input.format,
+        platform: input.platform,
+        copy: copy.copy,
+        brand: {
+          name: input.brand.name,
+          primaryColour: input.brand.primaryColour,
+          accentColour: input.brand.accentColour,
+          backgroundColour: input.brand.backgroundColour,
+          foregroundColour: input.brand.foregroundColour,
+          headingFontToken: fontTokenIdForServerIdentifier(
+            input.brand.headingFont,
+          ),
+          bodyFontToken: fontTokenIdForServerIdentifier(input.brand.bodyFont),
+        },
+      });
+      const rendered = await renderSharpCreativeSpec({
+        spec: editableDocumentToSharpRenderSpec(layout, input.output ?? "png"),
+        assets: new Map(),
+      });
+      const textLayers = layout.layers.filter((layer) => layer.type === "TEXT");
+      const textFor = (key: string) => {
+        const layer = textLayers.find(
+          (candidate) => candidate.binding.templateElementKey === key,
+        );
+        if (!layer || layer.type !== "TEXT")
+          throw new Error(`Benefit checklist layout is missing ${key}.`);
+        return layer;
+      };
+      const headline = textFor("headline");
+      const supporting = textFor("proofPoint0");
+      const cta = textFor("cta");
+      return {
+        ...rendered,
+        metadata: {
+          rendererVersion: "sharp-svg-v2",
+          templateId: input.template.id,
+          templateVersion: input.template.version,
+          format: input.format,
+          platform: input.platform,
+          width: rendered.width,
+          height: rendered.height,
+          outputMimeType: rendered.mimeType,
+          copyHash: hash(JSON.stringify(copy.copy)),
+          imageHashes: [],
+          textLines: {
+            headline: { lines: headline.text.measuredLines, overflow: false },
+            supportingText: {
+              lines: supporting.text.measuredLines,
+              overflow: false,
+            },
+            cta: { lines: cta.text.measuredLines, overflow: false },
+          },
+          textBoxes: {
+            headline: {
+              x: headline.geometry.x,
+              y: headline.geometry.y,
+              width: headline.text.measuredWidth,
+              height: headline.text.measuredHeight,
+              maximumWidth: headline.geometry.width,
+              maximumHeight: headline.geometry.height,
+              fontSize: headline.text.fontSize,
+            },
+            supportingText: {
+              x: supporting.geometry.x,
+              y: supporting.geometry.y,
+              width: supporting.text.measuredWidth,
+              height: supporting.text.measuredHeight,
+              maximumWidth: supporting.geometry.width,
+              maximumHeight: supporting.geometry.height,
+              fontSize: supporting.text.fontSize,
+            },
+            cta: {
+              x: cta.geometry.x,
+              y: cta.geometry.y,
+              width: cta.text.measuredWidth,
+              height: cta.text.measuredHeight,
+              maximumWidth: cta.geometry.width,
+              maximumHeight: cta.geometry.height,
+              fontSize: cta.text.fontSize,
+            },
+          },
+          focalPosition: { x: 0.5, y: 0.5 },
+        },
+      };
+    }
     if (input.template.id === "pedestal-product-pilot") {
       const sourceBytes = input.approvedImages?.[0];
       if (!sourceBytes)

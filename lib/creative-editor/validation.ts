@@ -13,6 +13,10 @@ import {
 import { canonicalSerialize } from "./checksum";
 import { requireFontToken } from "./font-registry";
 import {
+  BENEFIT_CHECKLIST_TEMPLATE_ID,
+  BENEFIT_CHECKLIST_TEMPLATE_VERSION,
+} from "./benefit-checklist-resolver";
+import {
   PEDESTAL_TEMPLATE_ID,
   PEDESTAL_TEMPLATE_VERSION,
 } from "./pedestal-resolver";
@@ -33,6 +37,19 @@ const PEDESTAL_COLOUR_TOKENS = new Set([
   "brand.background",
   "brand.foreground",
   "fixed.white",
+]);
+const BENEFIT_CHECKLIST_REQUIRED_ELEMENTS = new Set([
+  "canvasBackground",
+  "accentBand",
+  "brandName",
+  "headline",
+  "proofMarker0",
+  "proofPoint0",
+  "proofMarker1",
+  "proofPoint1",
+  "proofMarker2",
+  "proofPoint2",
+  "cta",
 ]);
 
 function contained(
@@ -56,7 +73,9 @@ function effectiveLayerSafeBounds(
   if (
     safeBounds &&
     (layer.constraints.movable || layer.constraints.resizable) &&
-    value.template.rendererKey === "pedestal_product" &&
+    ["pedestal_product", "benefit_checklist"].includes(
+      value.template.rendererKey,
+    ) &&
     layer.type === "TEXT"
   )
     return value.policy.safeArea;
@@ -141,7 +160,11 @@ function assertLayerSet(
           );
     }
   }
-  for (const required of PEDESTAL_REQUIRED_ELEMENTS)
+  const requiredElements =
+    value.template.rendererKey === "benefit_checklist"
+      ? BENEFIT_CHECKLIST_REQUIRED_ELEMENTS
+      : PEDESTAL_REQUIRED_ELEMENTS;
+  for (const required of requiredElements)
     if (!elementKeys.has(required))
       throw new Error(`Required pedestal layer ${required} is missing.`);
 }
@@ -149,15 +172,25 @@ function assertLayerSet(
 function assertSupportedVisualContract(
   value: ResolvedCreativeLayoutV1 | EditableCreativeDocumentV1,
 ) {
-  if (
-    value.template.id !== PEDESTAL_TEMPLATE_ID ||
-    value.template.version !== PEDESTAL_TEMPLATE_VERSION ||
-    value.template.rendererKey !== "pedestal_product"
-  )
+  const isPedestal =
+    value.template.id === PEDESTAL_TEMPLATE_ID &&
+    value.template.version === PEDESTAL_TEMPLATE_VERSION &&
+    value.template.rendererKey === "pedestal_product";
+  const isBenefitChecklist =
+    value.template.id === BENEFIT_CHECKLIST_TEMPLATE_ID &&
+    value.template.version === BENEFIT_CHECKLIST_TEMPLATE_VERSION &&
+    value.template.rendererKey === "benefit_checklist";
+  if (!isPedestal && !isBenefitChecklist)
     throw new Error(
       `Unsupported editable template ${value.template.id} v${value.template.version}.`,
     );
-  const template = pilotTemplateDefinitions[0]!;
+  const template = pilotTemplateDefinitions.find(
+    (candidate) =>
+      candidate.id === value.template.id &&
+      candidate.version === value.template.version,
+  );
+  if (!template)
+    throw new Error("Editable template definition is unavailable.");
   if (!template.supportedFormats.includes(value.format.key))
     throw new Error(`Unsupported editable format ${value.format.key}.`);
   const expected = outputDimensions[value.format.key];

@@ -5,6 +5,7 @@ import { BrandForgeError } from "./errors";
 export const templateFamilies = [
   "editorial_split",
   "pedestal_product",
+  "benefit_checklist",
   "bold_frame",
   "quiet_luxury",
   "product_stage",
