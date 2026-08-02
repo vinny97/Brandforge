@@ -42,4 +42,10 @@ export const appNavigation = [
     section: "business",
   },
   { href: "/app/team", label: "Team", icon: "team", section: "business" },
+  {
+    href: "/app/settings/account",
+    label: "Account",
+    icon: "account",
+    section: "settings",
+  },
 ] as const;

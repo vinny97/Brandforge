@@ -1,101 +1,163 @@
-import { CreditCard, ShieldCheck } from "lucide-react";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
-import {
-  getBillingPresentation,
-  getWorkspaceBilling,
-} from "@/lib/billing/stripe";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getWorkspaceBilling } from "@/lib/billing/stripe";
+import { getWorkspaceCreditBalance } from "@/lib/billing/credits";
+import { isPlanKey, PLAN_CONFIG } from "@/lib/billing/plans";
+import { AccountSettings } from "@/components/settings/account-settings";
 
-export default async function AccountSettingsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ billing?: string }>;
-}) {
+const notificationTypes = [
+  "PUBLISHING_FAILURES",
+  "APPROVAL_REQUESTS",
+  "SOCIAL_ACCOUNT_DISCONNECTED",
+  "AUTOPILOT_PAUSED",
+  "CAMPAIGN_COMPLETED",
+  "CREDITS_RUNNING_LOW",
+  "WEEKLY_PERFORMANCE_SUMMARY",
+  "NEW_CONTENT_OPPORTUNITIES",
+  "PRODUCT_UPDATES",
+];
+
+export default async function AccountSettingsPage() {
   const user = await requireUser();
   const membership = await getCurrentWorkspace(user.id);
-  const billing = membership
-    ? await getWorkspaceBilling(membership.workspace_id)
-    : null;
-  const presentation = getBillingPresentation();
-  const params = await searchParams;
+  const admin = createSupabaseAdminClient();
+  const workspaceId = membership?.workspace_id;
+
+  const [
+    profileResult,
+    billingResult,
+    creditResult,
+    transactionsResult,
+    preferencesResult,
+  ] = await Promise.allSettled([
+    admin
+      .from("profiles")
+      .select("display_name, timezone, locale")
+      .eq("id", user.id)
+      .maybeSingle(),
+    workspaceId ? getWorkspaceBilling(workspaceId) : Promise.resolve(null),
+    workspaceId
+      ? getWorkspaceCreditBalance(workspaceId)
+      : Promise.resolve(null),
+    workspaceId
+      ? admin
+          .from("credit_transactions")
+          .select(
+            "id, description, transaction_type, amount, monthly_balance_after, purchased_balance_after, created_at",
+          )
+          .eq("workspace_id", workspaceId)
+          .order("created_at", { ascending: false })
+          .limit(5)
+      : Promise.resolve({ data: [] }),
+    workspaceId
+      ? admin
+          .from("user_notification_preferences")
+          .select("notification_type, email_enabled, in_app_enabled")
+          .eq("user_id", user.id)
+          .eq("workspace_id", workspaceId)
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  const profile =
+    profileResult.status === "fulfilled" ? profileResult.value.data : null;
+  const billing =
+    billingResult.status === "fulfilled" ? billingResult.value : null;
+  const creditBalance =
+    creditResult.status === "fulfilled" ? creditResult.value : null;
+  const transactions =
+    transactionsResult.status === "fulfilled"
+      ? (transactionsResult.value.data ?? [])
+      : [];
+  const storedPreferences =
+    preferencesResult.status === "fulfilled"
+      ? (preferencesResult.value.data ?? [])
+      : [];
+  const billingPlan: unknown = billing?.plan;
+  const plan = isPlanKey(billingPlan) ? billingPlan : "FREE";
+  const canManage = membership
+    ? ["OWNER", "ADMIN"].includes(membership.role)
+    : false;
 
   return (
-    <div>
-      {params.billing === "success" && (
-        <p
-          role="status"
-          className="mb-5 rounded-2xl border border-[#d7e8db] bg-[#eff8f1] px-5 py-4 text-sm text-[#265f39]"
-        >
-          Your Stripe subscription is ready.
-        </p>
-      )}
-      {params.billing === "portal_error" && (
-        <p
-          role="alert"
-          className="mb-5 rounded-2xl border border-[#f0cbc1] bg-[#fff1ed] px-5 py-4 text-sm text-[#9f3219]"
-        >
-          The billing portal could not be opened. Please try again.
-        </p>
-      )}
-
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Card className="p-6">
-          <p className="text-xs font-bold uppercase tracking-wider text-[#8a867e]">
-            Email
-          </p>
-          <p className="mt-2 font-semibold">{user.email}</p>
-          <p className="mt-4 text-sm text-[#6c6962]">
-            Password reset and email verification are managed securely by
-            Supabase Auth.
-          </p>
-        </Card>
-
-        <Card className="p-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[#8a867e]">
-                Billing
-              </p>
-              <h2 className="mt-2 text-2xl font-semibold tracking-[-.04em]">
-                {presentation.planName}
-              </h2>
-            </div>
-            <CreditCard className="text-[#ff5c35]" />
-          </div>
-          <p className="mt-3 text-sm text-[#6c6962]">
-            {billing?.status === "trialing"
-              ? `Free trial${billing.trial_ends_at ? ` until ${new Date(billing.trial_ends_at).toLocaleDateString("en-GB")}` : ""}`
-              : billing?.status === "active"
-                ? `Active · ${presentation.priceDisplay}`
-                : billing?.status
-                  ? `Status: ${String(billing.status).replaceAll("_", " ")}`
-                  : "No Stripe subscription is connected."}
-          </p>
-          {billing?.cancel_at_period_end && (
-            <p className="mt-3 rounded-xl bg-[#fff8e7] px-4 py-3 text-sm text-[#795b18]">
-              Your plan will cancel at the end of the current billing period.
-            </p>
-          )}
-          <div className="mt-5 flex items-center gap-2 text-xs text-[#77736b]">
-            <ShieldCheck size={15} className="text-[#ff5c35]" />
-            Card and invoice details are managed securely by Stripe.
-          </div>
-          {membership && billing?.stripe_customer_id && (
-            <form action="/api/stripe/portal" method="post" className="mt-5">
-              <input
-                type="hidden"
-                name="workspaceId"
-                value={membership.workspace_id}
-              />
-              <Button type="submit" variant="outline">
-                Manage plan and invoices
-              </Button>
-            </form>
-          )}
-        </Card>
-      </div>
-    </div>
+    <AccountSettings
+      email={user.email ?? ""}
+      emailConfirmed={Boolean(user.email_confirmed_at)}
+      displayName={
+        profile?.display_name ||
+        (typeof user.user_metadata?.display_name === "string"
+          ? user.user_metadata.display_name
+          : user.email?.split("@")[0] || "")
+      }
+      timezone={profile?.timezone || "Europe/London"}
+      locale={profile?.locale || "en-GB"}
+      workspace={
+        membership
+          ? {
+              id: membership.workspace_id,
+              name: membership.workspaces[0]?.name ?? "Workspace",
+              role: membership.role,
+            }
+          : null
+      }
+      subscription={
+        billingResult.status === "rejected"
+          ? null
+          : {
+              planName: PLAN_CONFIG[plan].name,
+              price:
+                billing?.billing_interval === "ANNUAL"
+                  ? `${PLAN_CONFIG[plan].priceDisplay.replace(" per month", "")} annually`
+                  : PLAN_CONFIG[plan].priceDisplay,
+              status: billing?.status
+                ? String(billing.status).replaceAll("_", " ")
+                : plan === "FREE"
+                  ? "Free"
+                  : "No active subscription",
+              periodEndsAt: billing?.current_period_ends_at ?? null,
+              cancelAtPeriodEnd: Boolean(billing?.cancel_at_period_end),
+              hasPortal: Boolean(billing?.stripe_customer_id),
+              canManage,
+            }
+      }
+      credits={
+        creditBalance
+          ? {
+              total:
+                creditBalance.monthly_credits_remaining +
+                creditBalance.purchased_credits_remaining,
+              allowance: creditBalance.monthly_credits_allowance,
+              remainingMonthly: creditBalance.monthly_credits_remaining,
+              nextRefresh: creditBalance.billing_period_end ?? null,
+              transactions: transactions.map((transaction) => ({
+                id: transaction.id,
+                description: transaction.description,
+                type: transaction.transaction_type,
+                amount: transaction.amount,
+                balance:
+                  transaction.monthly_balance_after +
+                  transaction.purchased_balance_after,
+                createdAt: transaction.created_at,
+              })),
+            }
+          : null
+      }
+      preferences={notificationTypes.map((notificationType) => {
+        const existing = storedPreferences.find(
+          (preference) => preference.notification_type === notificationType,
+        );
+        return {
+          notificationType,
+          inAppEnabled: existing?.in_app_enabled ?? true,
+          emailEnabled:
+            existing?.email_enabled ??
+            [
+              "PUBLISHING_FAILURES",
+              "SOCIAL_ACCOUNT_DISCONNECTED",
+              "AUTOPILOT_PAUSED",
+            ].includes(notificationType),
+        };
+      })}
+    />
   );
 }

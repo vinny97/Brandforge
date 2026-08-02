@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bell, ChevronDown, Settings, UserRound } from "lucide-react";
+import { Bell, ChevronDown, CreditCard, Settings, UserRound } from "lucide-react";
 import { signOut } from "@/app/actions/auth";
 import {
   markAllNotificationsRead,
@@ -123,9 +123,11 @@ export function NotificationsMenu({
 export function AccountMenu({
   displayName,
   userEmail,
+  canManageWorkspace = false,
 }: {
   displayName?: string;
   userEmail?: string;
+  canManageWorkspace?: boolean;
 }) {
   const label = displayName?.trim() || userEmail?.split("@")[0] || "Account";
 
@@ -150,14 +152,23 @@ export function AccountMenu({
           className="mt-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-[#4b4650] hover:bg-[#f7f5f8]"
         >
           <UserRound size={17} />
-          Account
+          Account settings
         </Link>
+        {canManageWorkspace && (
+          <Link
+            href="/app/settings"
+            className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-[#4b4650] hover:bg-[#f7f5f8]"
+          >
+            <Settings size={17} />
+            Workspace settings
+          </Link>
+        )}
         <Link
-          href="/app/settings"
+          href="/app/settings/billing"
           className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-[#4b4650] hover:bg-[#f7f5f8]"
         >
-          <Settings size={17} />
-          Settings
+          <CreditCard size={17} />
+          Billing
         </Link>
         <form action={signOut} className="mt-1 border-t border-[#efedf3] pt-1">
           <Button

@@ -30,6 +30,7 @@ export function AppShell({
   currentWorkspaceId,
   workspaceOptions = [],
   isCurrentWorkspaceInternalTest = false,
+  canManageWorkspace = false,
   quickCreateEnabled = false,
   quickCreateInlineMediaEnabled = false,
   quickCreateProposalEnabled = false,
@@ -47,6 +48,7 @@ export function AppShell({
   currentWorkspaceId?: string;
   workspaceOptions?: WorkspaceSwitcherOption[];
   isCurrentWorkspaceInternalTest?: boolean;
+  canManageWorkspace?: boolean;
   quickCreateEnabled?: boolean;
   quickCreateInlineMediaEnabled?: boolean;
   quickCreateProposalEnabled?: boolean;
@@ -136,19 +138,8 @@ export function AppShell({
                   <strong>{credits}</strong>
                 </Link>
               )}
-              <div className="mt-3 border-t border-[#e4e1d9] pt-4">
-                <p className="truncate px-3 text-xs text-[#77736b]">
-                  {userEmail}
-                </p>
-                <form action={signOut} className="mt-2">
-                  <Button
-                    variant="ghost"
-                    className="w-full justify-start"
-                    type="submit"
-                  >
-                    Sign out
-                  </Button>
-                </form>
+              <div className="mt-3 border-t border-[#e4e1d9] pt-3">
+                <AccountMenu displayName={displayName} userEmail={userEmail} canManageWorkspace={canManageWorkspace} />
               </div>
             </div>
           </aside>
@@ -186,7 +177,7 @@ export function AppShell({
                   <SlidersHorizontal size={18} />
                 </Link>
                 <NotificationsMenu notifications={notifications ?? []} />
-                <AccountMenu displayName={displayName} userEmail={userEmail} />
+                <AccountMenu displayName={displayName} userEmail={userEmail} canManageWorkspace={canManageWorkspace} />
                 {hasConfirmedBrand &&
                 quickCreateEnabled &&
                 currentWorkspaceId ? (

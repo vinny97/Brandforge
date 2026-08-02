@@ -14,6 +14,7 @@ import {
   UsersRound,
   Zap,
   Sparkles,
+  UserRound,
 } from "lucide-react";
 import { appNavigation } from "@/lib/config/product";
 
@@ -29,6 +30,7 @@ const icons = {
   campaigns: Megaphone,
   testing: FlaskConical,
   intelligence: Sparkles,
+  account: UserRound,
 };
 
 function isActive(pathname: string, href: string) {
@@ -82,10 +84,14 @@ export function AppNavigation({
 
   return (
     <nav className="mt-7" aria-label="Application">
-      {(["main", "business"] as const).map((section) => (
+      {(["main", "business", "settings"] as const).map((section) => (
         <div key={section} className="mb-6">
           <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[.18em] text-[#a19dab]">
-            {section === "main" ? "Workspace" : "Business"}
+            {section === "main"
+              ? "Workspace"
+              : section === "business"
+                ? "Business"
+                : "Settings"}
           </p>
           <div className="grid gap-1">
             {[

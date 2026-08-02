@@ -170,6 +170,9 @@ export default async function AuthenticatedLayout({
           };
         })}
       isCurrentWorkspaceInternalTest={Boolean(currentTestWorkspace)}
+      canManageWorkspace={Boolean(
+        membership && ["OWNER", "ADMIN"].includes(membership.role),
+      )}
       quickCreateEnabled={
         quickCreateInternalRollout || isQuickCreateModalEnabled()
       }
