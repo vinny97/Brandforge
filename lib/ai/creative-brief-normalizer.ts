@@ -16,6 +16,16 @@ function fitAtWordBoundary(
   return `${fitted}${suffix}`;
 }
 
+function normaliseHashtag(value: unknown) {
+  if (typeof value !== "string") return value;
+  const tag = value
+    .trim()
+    .replace(/^#+/, "")
+    .normalize("NFKC")
+    .replace(/[^\p{L}\p{N}_]/gu, "");
+  return tag ? `#${tag}` : "";
+}
+
 /**
  * Structured output guarantees the response shape, not presentation limits.
  * Fit bounded display copy before the domain schema validates the brief so a
@@ -27,6 +37,7 @@ export function normaliseCreativeBrief(value: unknown) {
     supportingCopy?: unknown;
     callToAction?: unknown;
     caption?: unknown;
+    hashtags?: unknown;
   };
   return {
     ...value,
@@ -41,5 +52,12 @@ export function normaliseCreativeBrief(value: unknown) {
             .replace(/[ \t]+\n/g, "\n")
             .trim()
         : brief.caption,
+    hashtags: Array.isArray(brief.hashtags)
+      ? brief.hashtags
+          .map(normaliseHashtag)
+          .filter(
+            (tag): tag is string => typeof tag === "string" && tag.length > 1,
+          )
+      : brief.hashtags,
   };
 }

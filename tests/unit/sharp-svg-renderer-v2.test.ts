@@ -37,7 +37,10 @@ describe("Sharp SVG template renderer v2", () => {
     expect(first.metadata).toEqual(second.metadata);
     expect(first.metadata.imageHashes).toHaveLength(1);
     expect(first.metadata.logoHash).toBeDefined();
-    expect(first.metadata.textLines.headline.lines).toEqual(["Made for everyday rituals"]);
+    expect(first.metadata.textLines.headline.lines.join(" ")).toBe(
+      "Made for everyday rituals",
+    );
+    expect(first.metadata.textLines.headline.overflow).toBe(false);
   });
 
   it("rejects drafts, unsupported formats, and copy that does not fit", async () => {

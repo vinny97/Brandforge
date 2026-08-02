@@ -34,7 +34,7 @@ describe("typography-led fallback", () => {
     });
 
     expect(plan.kind).toBe("TYPOGRAPHY");
-    expect(plan.template?.id).toBe("kinetic-type");
+    expect(plan.template?.id).toBe("modernist-grid");
     expect(plan.template?.requirements.supportsNoImage).toBe(true);
     expect(plan.selectionReason).toBe("STRATEGY_SELECTED");
   });

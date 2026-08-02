@@ -144,14 +144,6 @@ export const internalTemplateDefinitions: CreativeTemplateDefinition[] = [
     supportedCreativeFormats: ["quote_proof", "typography"],
   }),
   definition({
-    id: "kinetic-type",
-    name: "Kinetic type",
-    category: "QUOTE",
-    supportsNoImage: true,
-    minImages: 0,
-    supportedCreativeFormats: ["typography"],
-  }),
-  definition({
     id: "photo-window",
     name: "Photo window",
     category: "NEW_PRODUCT",

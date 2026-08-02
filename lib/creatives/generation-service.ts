@@ -75,6 +75,7 @@ import {
   TemplateRenderQaError,
 } from "@/lib/templates/render-qa";
 import { isInternalTestWorkspace } from "@/lib/internal-testing/billing";
+import { AssetSelectionService } from "@/lib/assets/asset-selection-service";
 import { produceInitialTikTokSlideshow } from "@/lib/creatives/tiktok-slideshow/production";
 
 type GenerateMode =
@@ -127,6 +128,47 @@ function boundedCopy(value: string, maximum: number) {
   if (value.length <= maximum) return value;
   const boundary = value.lastIndexOf(" ", maximum - 1);
   return `${value.slice(0, boundary > 0 ? boundary : maximum - 1).trimEnd()}…`;
+}
+
+function aiBackgroundFallbackStrategy(strategy: CreativeStrategy) {
+  return {
+    ...strategy,
+    creativeFormat: "ai_supporting_visual" as const,
+    formatReasoning: `${strategy.formatReasoning} No relevant approved image is available, so a non-factual AI background was selected instead of a typography-only post.`,
+    aiGeneration: {
+      allowed: true,
+      role: "conceptual_metaphor" as const,
+      restrictions: [
+        "Create an abstract supporting background only.",
+        "Do not generate logos, product interfaces, dashboards, screenshots, devices, charts, metrics, testimonials, reviews, customers, employees, or text.",
+        "Do not use the image as evidence for the post's claims.",
+      ],
+    },
+    layoutRequirements: {
+      ...strategy.layoutRequirements,
+      assetCountMin: 1,
+      assetCountMax: 1,
+      requiresAnnotations: false,
+    },
+  } satisfies CreativeStrategy;
+}
+
+function aiSupportingBackgroundPrompt(input: {
+  objective: string;
+  brandName: string;
+  visualStyle: string | null;
+  primaryColour: string;
+  accentColour: string;
+}) {
+  return [
+    `Create a premium, abstract editorial background for a ${input.brandName} social post about ${input.objective}.`,
+    "Use layered translucent forms, subtle network-like connections and directional light to suggest discovery, momentum and collaboration.",
+    `Use a restrained palette inspired by ${input.primaryColour} and ${input.accentColour}.`,
+    input.visualStyle ? `Brand mood: ${input.visualStyle}.` : "",
+    "This is an illustrative background only. Do not depict people, products, devices, interfaces, dashboards, charts, logos, words, letters, numbers, calls to action or watermarks.",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 function copyInstructionsForStrategy(strategy: CreativeStrategy) {
@@ -918,10 +960,37 @@ export async function runCreativeGeneration(input: {
           .join("\n"),
       });
 
+    let aiBackgroundFallbackApplied = false;
+    if (
+      creativeStrategy &&
+      creativeStrategy.creativeFormat !== "ai_supporting_visual" &&
+      productionSettings.ai_visual_mode !== "disabled" &&
+      !input.requestedSourceAssetId
+    ) {
+      const availableImage = await new AssetSelectionService().select({
+        workspaceId: project.workspace_id,
+        brandId: brand.id,
+        requestedFormat: project.output_format,
+        requiredImageCount: 1,
+        preferredAspectRatios: ["4:5", "1:1", "9:16"],
+        relevanceTags: creativeRelevanceTags(project, brief),
+        requestedPostType: templateCategoryForObjective(project.objective),
+        requireRelevantAsset: true,
+      });
+      if (!availableImage.assets.length) {
+        creativeStrategy = aiBackgroundFallbackStrategy(creativeStrategy);
+        aiBackgroundFallbackApplied = true;
+      }
+    }
+
     let productionSourceResolution: CreativeSourceResolution | undefined;
     let productionAssetData: GenerationAssetRecord[] | undefined;
     let productionRecentAssetIds: string[] = [];
-    if (creativeStrategy && isCreativeSourceResolverProductionEnabled()) {
+    if (
+      creativeStrategy &&
+      !aiBackgroundFallbackApplied &&
+      isCreativeSourceResolverProductionEnabled()
+    ) {
       const [assetsResult, brandProjectsResult] = await Promise.all([
         admin
           .from("assets")
@@ -1079,7 +1148,13 @@ export async function runCreativeGeneration(input: {
         request: {
           workspaceId: project.workspace_id,
           brandId: brand.id,
-          prompt: brief.imagePrompt,
+          prompt: aiSupportingBackgroundPrompt({
+            objective: project.objective,
+            brandName: brand.name,
+            visualStyle: brand.visual_style,
+            primaryColour: brand.primary_colour,
+            accentColour: brand.accent_colour,
+          }),
           restrictions: creativeStrategy.aiGeneration.restrictions,
           width: dimensions.width,
           height: dimensions.height,
@@ -1414,6 +1489,10 @@ export async function runCreativeGeneration(input: {
           selectionReasonCodes: ["PRESERVED_FROM_PREVIOUS_VERSION"],
         };
       }
+      if (!selectedAssets.length && project.creative_type === "IMAGE_POST")
+        throw new Error(
+          "BrandForge needs a real image or an enabled AI supporting visual for this post.",
+        );
       const templates = qualifiedDefinitions(
         internalTemplateDefinitions,
         qualifyTemplateDefinitions(internalTemplateDefinitions),

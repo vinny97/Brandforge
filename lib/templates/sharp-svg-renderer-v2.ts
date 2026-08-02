@@ -337,9 +337,7 @@ export class SharpSvgTemplateRendererV2 {
       const sourceAssetId =
         input.approvedImageAssetIds?.[0] ??
         stableRenderOnlyAssetId(sourceBytes);
-      let logoAsset:
-        | { id: string; width: number; height: number }
-        | undefined;
+      let logoAsset: { id: string; width: number; height: number } | undefined;
       if (input.logo) {
         const logoMetadata = await sharp(input.logo).rotate().metadata();
         if (!logoMetadata.width || !logoMetadata.height)
@@ -386,9 +384,7 @@ export class SharpSvgTemplateRendererV2 {
           : []),
       ]);
       const rendered = await renderSharpCreativeSpec({ spec, assets });
-      const textForRole = (
-        role: "HEADLINE" | "BODY_TEXT" | "CTA",
-      ) => {
+      const textForRole = (role: "HEADLINE" | "BODY_TEXT" | "CTA") => {
         const layer = layout.layers.find(
           (candidate) =>
             candidate.type === "TEXT" && candidate.semanticRole === role,
@@ -470,10 +466,6 @@ export class SharpSvgTemplateRendererV2 {
     const headlineY = imageHeight
       ? imageHeight + safe + headlineSize
       : height * 0.37;
-    const supportingY =
-      headlineY +
-      copy.wrapped.headline.lines.length * headlineSize * 1.07 +
-      supportingSize * 1.4;
     const ctaWidth = Math.round(width * 0.24);
     const ctaHeight = Math.round(height * 0.053);
     const ctaX = safe;
@@ -484,32 +476,106 @@ export class SharpSvgTemplateRendererV2 {
     const configuredRegions = input.template.layout.textRegions?.find(
       (regions) => regions.format === input.format,
     );
-    let renderedLines = copy.wrapped;
-    let textBoxes: TemplateRenderMetadata["textBoxes"];
+    const defaultTextWidth = width - safe * 2;
+    const defaultHeadline = await fitMeasuredText({
+      value: copy.copy.headline,
+      font: headingFont,
+      weight: 750,
+      maximumWidth: defaultTextWidth,
+      maximumHeight: Math.round((ctaY - headlineY) * 0.55),
+      maximumLines: input.template.textConstraints.headlineMaxLines,
+      minimumFontSize: Math.max(28, Math.round(headlineSize * 0.5)),
+      maximumFontSize: headlineSize,
+      lineHeightMultiplier: 1.08,
+    });
+    const defaultSupportingY =
+      headlineY + defaultHeadline.height + Math.round(supportingSize * 1.25);
+    const defaultSupporting = await fitMeasuredText({
+      value: copy.copy.supportingText ?? "",
+      font: bodyFont,
+      weight: 400,
+      maximumWidth: defaultTextWidth,
+      maximumHeight: Math.max(0, ctaY - defaultSupportingY - supportingSize),
+      maximumLines: input.template.textConstraints.supportingTextMaxLines,
+      minimumFontSize: Math.max(18, Math.round(supportingSize * 0.72)),
+      maximumFontSize: supportingSize,
+      lineHeightMultiplier: 1.35,
+    });
+    const defaultCta = await fitMeasuredText({
+      value: copy.copy.cta ?? "",
+      font: bodyFont,
+      weight: 700,
+      maximumWidth: Math.round(ctaWidth * 0.82),
+      maximumHeight: ctaHeight,
+      maximumLines: 1,
+      minimumFontSize: Math.max(14, Math.round(ctaHeight * 0.22)),
+      maximumFontSize: Math.round(ctaHeight * 0.35),
+      lineHeightMultiplier: 1,
+    });
+    let renderedLines = {
+      headline: {
+        lines: defaultHeadline.lines,
+        overflow: defaultHeadline.overflow,
+      },
+      supportingText: {
+        lines: defaultSupporting.lines,
+        overflow: defaultSupporting.overflow,
+      },
+      cta: { lines: defaultCta.lines, overflow: defaultCta.overflow },
+    };
+    let textBoxes: TemplateRenderMetadata["textBoxes"] = {
+      headline: {
+        x: safe,
+        y: headlineY,
+        width: defaultHeadline.width,
+        height: defaultHeadline.height,
+        maximumWidth: defaultTextWidth,
+        maximumHeight: Math.round((ctaY - headlineY) * 0.55),
+        fontSize: defaultHeadline.fontSize,
+      },
+      supportingText: {
+        x: safe,
+        y: defaultSupportingY,
+        width: defaultSupporting.width,
+        height: defaultSupporting.height,
+        maximumWidth: defaultTextWidth,
+        maximumHeight: Math.max(0, ctaY - defaultSupportingY - supportingSize),
+        fontSize: defaultSupporting.fontSize,
+      },
+      cta: {
+        x: ctaX,
+        y: ctaY,
+        width: defaultCta.width,
+        height: defaultCta.height,
+        maximumWidth: Math.round(ctaWidth * 0.82),
+        maximumHeight: ctaHeight,
+        fontSize: defaultCta.fontSize,
+      },
+    };
     let headlineLayer = textLayer({
-      lines: copy.wrapped.headline.lines,
+      lines: defaultHeadline.lines,
       x: safe,
       y: headlineY,
-      size: headlineSize,
-      lineHeight: Math.round(headlineSize * 1.07),
+      size: defaultHeadline.fontSize,
+      lineHeight: defaultHeadline.lineHeight,
       colour: foreground,
       font: headingFont,
       weight: 750,
     });
-    let supportingLayer = copy.wrapped.supportingText.lines.length
+    let supportingLayer = defaultSupporting.lines.length
       ? textLayer({
-          lines: copy.wrapped.supportingText.lines,
+          lines: defaultSupporting.lines,
           x: safe,
-          y: supportingY,
-          size: supportingSize,
-          lineHeight: Math.round(supportingSize * 1.35),
+          y: defaultSupportingY,
+          size: defaultSupporting.fontSize,
+          lineHeight: defaultSupporting.lineHeight,
           colour: foreground,
           font: bodyFont,
           weight: 400,
         })
       : "";
-    let ctaLayer = copy.wrapped.cta.lines.length
-      ? `<rect x="${ctaX}" y="${ctaY}" width="${ctaWidth}" height="${ctaHeight}" rx="${ctaHeight / 2}" fill="${input.brand.primaryColour}"/>${textLayer({ lines: copy.wrapped.cta.lines, x: ctaX + ctaWidth / 2, y: ctaY + ctaHeight * 0.64, size: Math.round(ctaHeight * 0.35), lineHeight: 1, colour: "#FFFFFF", font: bodyFont, weight: 700, anchor: "middle" })}`
+    let ctaLayer = defaultCta.lines.length
+      ? `<rect x="${ctaX}" y="${ctaY}" width="${ctaWidth}" height="${ctaHeight}" rx="${ctaHeight / 2}" fill="${input.brand.primaryColour}"/>${textLayer({ lines: defaultCta.lines, x: ctaX + ctaWidth / 2, y: ctaY + ctaHeight * 0.64, size: defaultCta.fontSize, lineHeight: defaultCta.lineHeight, colour: "#FFFFFF", font: bodyFont, weight: 700, anchor: "middle" })}`
       : "";
     if (configuredRegions) {
       const toPixels = (region: typeof configuredRegions.headline) => ({

@@ -43,7 +43,7 @@ describe("template selection", () => {
   it("only returns typography-compatible no-image templates when no asset is available", () => {
     const result = selectTemplate(templates, { ...request, assetCount: 0 });
 
-    expect(result.template?.id).toBe("kinetic-type");
+    expect(result.template?.id).not.toBe("kinetic-type");
     expect(result.template?.requirements.supportsNoImage).toBe(true);
   });
 

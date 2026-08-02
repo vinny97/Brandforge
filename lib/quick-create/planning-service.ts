@@ -225,10 +225,16 @@ export async function createQuickCreateProposal(
   );
   const template = selectTemplate(templates, {
     category: categoryForObjective(objective),
-    assetCount: selectedAssetIds.length,
+    // When no approved asset is available, generation uses the AI supporting
+    // visual fallback. Plan an image-capable template rather than a text-only
+    // layout so the proposal and final render stay aligned.
+    assetCount: selectedAssetIds.length || 1,
     tone: "EDITORIAL",
     format: outputFormat,
     platform: "INSTAGRAM",
+    ...(selectedAssetIds.length
+      ? {}
+      : { creativeFormat: "ai_supporting_visual" as const }),
   }).template;
   if (!template)
     throw new Error(

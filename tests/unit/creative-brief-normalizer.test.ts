@@ -36,4 +36,16 @@ describe("creative brief normalizer", () => {
     );
     expect(result.caption).not.toContain("—");
   });
+
+  it("repairs model hashtags before the strict brief schema validates them", () => {
+    const result = normaliseCreativeBrief({
+      hashtags: ["#Creator-Marketing", "#Ecommerce Growth", "###Signal!"],
+    }) as { hashtags: string[] };
+
+    expect(result.hashtags).toEqual([
+      "#CreatorMarketing",
+      "#EcommerceGrowth",
+      "#Signal",
+    ]);
+  });
 });

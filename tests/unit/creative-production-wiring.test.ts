@@ -29,6 +29,15 @@ describe("creative strategy production wiring", () => {
     expect(generation).toContain("forceApproval:");
   });
 
+  it("uses an abstract AI background instead of a text-only fallback when no relevant asset is available", () => {
+    expect(generation).toContain("aiBackgroundFallbackStrategy");
+    expect(generation).toContain("new AssetSelectionService().select");
+    expect(generation).toContain("aiSupportingBackgroundPrompt");
+    expect(generation).toContain(
+      "No relevant approved image is available, so a non-factual AI background was selected",
+    );
+  });
+
   it("chooses and persists strategy before generating new copy", () => {
     const strategy = generation.indexOf(
       "const persistedStrategy = productionSettings.creative_strategy_enabled",
