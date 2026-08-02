@@ -6,7 +6,11 @@ import { normaliseWebsiteUrl } from "@/lib/brandforge/url-safety";
 import { getBusinessResearchProvider } from "./provider-registry";
 import { storeBusinessResearchAssets } from "./private-assets";
 import { publicBusinessProfileUrls } from "./social-profiles";
-import { isFirecrawlAssetDiscoveryEnabled } from "@/lib/config/features";
+import {
+  isBusinessModelClassificationEnabled,
+  isFirecrawlAssetDiscoveryEnabled,
+} from "@/lib/config/features";
+import { BusinessClassificationService } from "@/lib/content-intelligence/classification-service";
 import {
   assertBusinessResearchRequest,
   businessResearchPageBudgets,
@@ -499,6 +503,34 @@ export class BusinessResearchService {
         );
       if (assetError) throw assetError;
     }
-    return stored.warnings;
+    const classificationWarnings: string[] = [];
+    if (isBusinessModelClassificationEnabled()) {
+      try {
+        const { data: brand, error: brandError } = await this.database
+          .from("brands")
+          .select(
+            "name,website_url,industry,short_description,detailed_description",
+          )
+          .eq("id", run.brand_id)
+          .eq("workspace_id", run.workspace_id)
+          .single();
+        if (brandError) throw brandError;
+        await new BusinessClassificationService(
+          this.database,
+        ).proposeFromWebsite({
+          workspaceId: String(run.workspace_id),
+          brandId: String(run.brand_id),
+          brand,
+          pages: result.pages.map((page) => ({
+            url: page.finalUrl,
+            title: page.title,
+            content: page.markdown,
+          })),
+        });
+      } catch {
+        classificationWarnings.push("BUSINESS_CLASSIFICATION_PROPOSAL_FAILED");
+      }
+    }
+    return [...stored.warnings, ...classificationWarnings];
   }
 }

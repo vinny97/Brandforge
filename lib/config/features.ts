@@ -120,6 +120,18 @@ export function isWebsiteAssetApprovalEnabled() {
   return process.env.WEBSITE_ASSET_APPROVAL_ENABLED === "true";
 }
 
+/** Enables the reviewable business-model proposal layer. */
+export function isAdaptiveContentIntelligenceEnabled() {
+  return process.env.ADAPTIVE_CONTENT_INTELLIGENCE === "true";
+}
+
+export function isBusinessModelClassificationEnabled() {
+  return (
+    isAdaptiveContentIntelligenceEnabled() &&
+    process.env.BUSINESS_MODEL_CLASSIFICATION === "true"
+  );
+}
+
 export function isAssetVariationsEnabled() {
   return process.env.ASSET_VARIATIONS_ENABLED === "true";
 }
