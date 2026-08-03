@@ -17,7 +17,12 @@ const brand = {
 
 describe("release pilot families", () => {
   it("qualifies the seasonal and offer variants", () => {
-    for (const id of ["seasonal-callout-pilot", "offer-callout-pilot"]) {
+    for (const id of [
+      "seasonal-callout-pilot",
+      "offer-callout-pilot",
+      "proof-quote-pilot",
+      "launch-signal-pilot",
+    ]) {
       const template = pilotTemplateDefinitions.find((item) => item.id === id)!;
       expect(qualifyTemplateDefinition(template).status).toBe("QUALIFIED");
     }
@@ -35,6 +40,12 @@ describe("release pilot families", () => {
     const offer = pilotTemplateDefinitions.find(
       (item) => item.id === "offer-callout-pilot",
     )!;
+    const proof = pilotTemplateDefinitions.find(
+      (item) => item.id === "proof-quote-pilot",
+    )!;
+    const launch = pilotTemplateDefinitions.find(
+      (item) => item.id === "launch-signal-pilot",
+    )!;
     const common = {
       format: "INSTAGRAM_SQUARE" as const,
       platform: "INSTAGRAM" as const,
@@ -47,19 +58,31 @@ describe("release pilot families", () => {
       },
     };
     const renderer = new SharpSvgTemplateRendererV2();
-    const [seasonalResult, offerResult] = await Promise.all([
-      renderer.render({
-        ...common,
-        template: { ...seasonal, status: "QUALIFIED" },
-        approvedImages: [image],
-      }),
-      renderer.render({
-        ...common,
-        template: { ...offer, status: "QUALIFIED" },
-      }),
-    ]);
+    const [seasonalResult, offerResult, proofResult, launchResult] =
+      await Promise.all([
+        renderer.render({
+          ...common,
+          template: { ...seasonal, status: "QUALIFIED" },
+          approvedImages: [image],
+        }),
+        renderer.render({
+          ...common,
+          template: { ...offer, status: "QUALIFIED" },
+        }),
+        renderer.render({
+          ...common,
+          template: { ...proof, status: "QUALIFIED" },
+        }),
+        renderer.render({
+          ...common,
+          template: { ...launch, status: "QUALIFIED" },
+          approvedImages: [image],
+        }),
+      ]);
     expect(seasonalResult.metadata.imageHashes).toHaveLength(1);
     expect(offerResult.metadata.imageHashes).toHaveLength(0);
+    expect(proofResult.metadata.imageHashes).toHaveLength(0);
+    expect(launchResult.metadata.imageHashes).toHaveLength(1);
     expect(
       Object.values(offerResult.metadata.textLines).every(
         (item) => !item.overflow,
