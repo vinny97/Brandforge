@@ -6,11 +6,12 @@ import type { TemplateCopy } from "@/lib/templates/copy-contract";
 
 import { documentIdentityChecksum, visualContentChecksum } from "./checksum";
 import { layoutToEditableDocument } from "./document";
+import { resolveBenefitChecklistTemplateLayout } from "./benefit-checklist-resolver";
 import { resolvePedestalTemplateLayout } from "./pedestal-resolver";
 import { editableDocumentToSharpRenderSpec } from "./sharp-render-spec";
 import { validateEditableCreativeDocument } from "./validation";
 
-export async function createPedestalGeneratedDocument(input: {
+type GeneratedTemplateDocumentInput = {
   documentId: string;
   workspaceId: string;
   brandId: string;
@@ -21,7 +22,8 @@ export async function createPedestalGeneratedDocument(input: {
   format: OutputFormat;
   platform: SocialProvider;
   copy: TemplateCopy;
-  selectedAsset: { id: string; width: number; height: number };
+  templateId?: string;
+  selectedAsset?: { id: string; width: number; height: number };
   logoAsset?: { id: string; width: number; height: number };
   brand: {
     name: string;
@@ -34,18 +36,33 @@ export async function createPedestalGeneratedDocument(input: {
   };
   focalPoint?: { x: number; y: number };
   variant?: "WARM" | "NIGHT" | "TRANSPARENT_PRODUCT";
-}) {
-  const layout = await resolvePedestalTemplateLayout({
+};
+
+export async function createTemplateGeneratedDocument(
+  input: GeneratedTemplateDocumentInput,
+) {
+  const noImage = ["benefit-checklist-pilot", "offer-callout-pilot"].includes(
+    input.templateId ?? "pedestal-product-pilot",
+  );
+  if (!noImage && !input.selectedAsset)
+    throw new Error("This template requires a selected approved asset.");
+  const shared = {
     templateVersion: 1,
+    ...(input.templateId ? { templateId: input.templateId } : {}),
     format: input.format,
     platform: input.platform,
     copy: input.copy,
-    selectedAsset: input.selectedAsset,
-    ...(input.logoAsset ? { logoAsset: input.logoAsset } : {}),
     brand: input.brand,
-    focalPoint: input.focalPoint,
-    variant: input.variant,
-  });
+  };
+  const layout = noImage
+    ? await resolveBenefitChecklistTemplateLayout(shared)
+    : await resolvePedestalTemplateLayout({
+        ...shared,
+        selectedAsset: input.selectedAsset!,
+        ...(input.logoAsset ? { logoAsset: input.logoAsset } : {}),
+        focalPoint: input.focalPoint,
+        variant: input.variant,
+      });
   const document = validateEditableCreativeDocument(
     layoutToEditableDocument({
       layout,
@@ -69,4 +86,13 @@ export async function createPedestalGeneratedDocument(input: {
     documentChecksum: documentIdentityChecksum(document),
     visualChecksum: visualContentChecksum(document),
   };
+}
+
+/** Backward-compatible product-template entry point. */
+export async function createPedestalGeneratedDocument(
+  input: Omit<GeneratedTemplateDocumentInput, "selectedAsset"> & {
+    selectedAsset: { id: string; width: number; height: number };
+  },
+) {
+  return createTemplateGeneratedDocument(input);
 }

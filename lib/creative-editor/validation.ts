@@ -181,9 +181,13 @@ function assertSupportedVisualContract(
         candidate.version === value.template.version,
     );
   const isBenefitChecklist =
-    value.template.id === BENEFIT_CHECKLIST_TEMPLATE_ID &&
     value.template.version === BENEFIT_CHECKLIST_TEMPLATE_VERSION &&
-    value.template.rendererKey === "benefit_checklist";
+    value.template.rendererKey === "benefit_checklist" &&
+    pilotTemplateDefinitions.some(
+      (candidate) =>
+        candidate.id === value.template.id &&
+        candidate.version === value.template.version,
+    );
   if (!isPedestal && !isBenefitChecklist)
     throw new Error(
       `Unsupported editable template ${value.template.id} v${value.template.version}.`,

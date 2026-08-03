@@ -11,7 +11,7 @@ import { isBrandKnowledgeV2Enabled } from "@/lib/config/features";
 import { generatedCreativeBriefSchema } from "@/lib/domain/schemas";
 import { outputDimensions, type OutputFormat } from "@/lib/domain/types";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { internalTemplateDefinitions } from "@/lib/templates/internal-template-definitions";
+import { productionTemplateDefinitions } from "@/lib/templates/production-template-definitions";
 import {
   qualifiedDefinitions,
   qualifyTemplateDefinitions,
@@ -220,8 +220,8 @@ export async function createQuickCreateProposal(
   ).slice(0, 1);
 
   const templates = qualifiedDefinitions(
-    internalTemplateDefinitions,
-    qualifyTemplateDefinitions(internalTemplateDefinitions),
+    productionTemplateDefinitions,
+    qualifyTemplateDefinitions(productionTemplateDefinitions),
   );
   const template = selectTemplate(templates, {
     category: categoryForObjective(objective),

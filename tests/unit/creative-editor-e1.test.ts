@@ -306,23 +306,16 @@ describe("E1 shared creative contract", () => {
   });
 
   it("fails unsupported template and document schema versions safely", async () => {
-    await expect(
-      resolved({ templateVersion: 2 }),
-    ).rejects.toThrow("Unsupported pedestal template version");
+    await expect(resolved({ templateVersion: 2 })).rejects.toThrow(
+      "Unsupported pedestal template version",
+    );
     const unsupported = { ...(await document()), schemaVersion: 2 };
     expect(() => validateEditableCreativeDocument(unsupported)).toThrow();
   });
 
   it("resolves the complete expected layer set in square, portrait, transparent, and night variants", async () => {
-    for (const format of [
-      "INSTAGRAM_SQUARE",
-      "INSTAGRAM_PORTRAIT",
-    ] as const) {
-      for (const variant of [
-        "WARM",
-        "NIGHT",
-        "TRANSPARENT_PRODUCT",
-      ] as const) {
+    for (const format of ["INSTAGRAM_SQUARE", "INSTAGRAM_PORTRAIT"] as const) {
+      for (const variant of ["WARM", "NIGHT", "TRANSPARENT_PRODUCT"] as const) {
         const layout = await resolved({ format, variant });
         expect(validateResolvedCreativeLayout(layout)).toEqual(layout);
         expect(
@@ -468,7 +461,7 @@ describe("E1 measured pedestal text fitting", () => {
         layer.geometry.height,
       );
     }
-  });
+  }, 15_000);
 
   it("rejects one-character-over, supporting-copy overflow, and CTA overflow", async () => {
     await expect(

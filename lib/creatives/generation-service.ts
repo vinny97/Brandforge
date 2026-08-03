@@ -67,7 +67,7 @@ import {
   selectAssetsForRequest,
   type AssetPolicyRecord,
 } from "@/lib/assets/asset-policy";
-import { internalTemplateDefinitions } from "@/lib/templates/internal-template-definitions";
+import { productionTemplateDefinitions } from "@/lib/templates/production-template-definitions";
 import {
   qualifiedDefinitions,
   qualifyTemplateDefinitions,
@@ -1019,7 +1019,13 @@ export async function runCreativeGeneration(input: {
     .eq("workspace_id", project.workspace_id)
     .single();
   if (brandError) throw brandError;
-  if (!["REVIEW_REQUIRED", "COMPLETE"].includes(brand.onboarding_status))
+  const isEvidenceBoundOnboardingPreview = String(
+    project.content_fingerprint ?? "",
+  ).startsWith("onboarding-preview:");
+  if (
+    !["REVIEW_REQUIRED", "COMPLETE"].includes(brand.onboarding_status) &&
+    !isEvidenceBoundOnboardingPreview
+  )
     throw new BrandNotReadyError();
   const brandKnowledge = isBrandKnowledgeV2Enabled()
     ? await new BrandService(admin).getBrandKnowledge(brand.id)
@@ -1436,8 +1442,8 @@ export async function runCreativeGeneration(input: {
       imageModel = generated.providerModel;
       sourceAssetId = generatedBackground.assetId;
       const templates = qualifiedDefinitions(
-        internalTemplateDefinitions,
-        qualifyTemplateDefinitions(internalTemplateDefinitions),
+        productionTemplateDefinitions,
+        qualifyTemplateDefinitions(productionTemplateDefinitions),
       );
       const selectedTemplate = selectTemplate(templates, {
         category: templateCategoryForObjective(project.objective),
@@ -1729,8 +1735,8 @@ export async function runCreativeGeneration(input: {
           "BrandForge needs a real image or an enabled AI supporting visual for this post.",
         );
       const templates = qualifiedDefinitions(
-        internalTemplateDefinitions,
-        qualifyTemplateDefinitions(internalTemplateDefinitions),
+        productionTemplateDefinitions,
+        qualifyTemplateDefinitions(productionTemplateDefinitions),
       );
       const previousTemplateId = templateIdFromRecipe(
         previous?.generation_metadata,

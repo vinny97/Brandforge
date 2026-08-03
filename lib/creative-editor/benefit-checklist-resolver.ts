@@ -179,17 +179,19 @@ function proofPoints(copy: TemplateCopy) {
 }
 
 export async function resolveBenefitChecklistTemplateLayout(input: {
+  templateId?: string;
   templateVersion: number;
   format: OutputFormat;
   platform?: SocialProvider;
   copy: TemplateCopy;
   brand: BrandTokens;
 }): Promise<ResolvedCreativeLayoutV1> {
+  const templateId = input.templateId ?? BENEFIT_CHECKLIST_TEMPLATE_ID;
   if (input.templateVersion !== BENEFIT_CHECKLIST_TEMPLATE_VERSION)
     throw new Error("Unsupported benefit checklist template version.");
   const template = pilotTemplateDefinitions.find(
     (candidate) =>
-      candidate.id === BENEFIT_CHECKLIST_TEMPLATE_ID &&
+      candidate.id === templateId &&
       candidate.version === input.templateVersion,
   );
   if (!template || !template.supportedFormats.includes(input.format))

@@ -330,8 +330,9 @@ function assertRenderable(input: TemplateRenderV2Input) {
 export class SharpSvgTemplateRendererV2 {
   async render(input: TemplateRenderV2Input): Promise<TemplateRenderV2Result> {
     const copy = assertRenderable(input);
-    if (input.template.id === "benefit-checklist-pilot") {
+    if (input.template.layout.rendererKey === "benefit_checklist") {
       const layout = await resolveBenefitChecklistTemplateLayout({
+        templateId: input.template.id,
         templateVersion: input.template.version,
         format: input.format,
         platform: input.platform,

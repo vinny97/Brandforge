@@ -327,9 +327,16 @@ export async function runEditorSaveQa(input: {
   const bodyToken = document.layers.find(
     (layer) => layer.type === "TEXT" && layer.semanticRole === "BODY_TEXT",
   );
+  const template = pilotTemplateDefinitions.find(
+    (candidate) =>
+      candidate.id === document.template.id &&
+      candidate.version === document.template.version,
+  );
+  if (!template)
+    throw new Error(`No QA definition exists for ${document.template.id}.`);
   const base = await runTemplateRenderQa({
     rendered,
-    template: pilotTemplateDefinitions[0]!,
+    template,
     brand: {
       name: document.brandTokens.name,
       primaryColour: document.brandTokens.colours["brand.primary"]!,

@@ -1,10 +1,7 @@
 import type { EditableCreativeDocumentV1 } from "./contracts";
 import { EDITABLE_DOCUMENT_SCHEMA_VERSION } from "./contracts";
 import { fontTokenRegistry } from "./font-registry";
-import {
-  PEDESTAL_TEMPLATE_ID,
-  PEDESTAL_TEMPLATE_VERSION,
-} from "./pedestal-resolver";
+import { pilotTemplateDefinitions } from "@/lib/templates/pilot-template-definitions";
 
 export const creativeEditorFailureReasons = [
   "EDITOR_DOCUMENT_MISSING",
@@ -66,9 +63,12 @@ export function evaluateCreativeEditorEligibility(input: {
   if (document.rendererVersion !== "sharp-svg-v2")
     return unsupportedEditorEligibility("EDITOR_RENDERER_UNSUPPORTED");
   if (
-    document.template.id !== PEDESTAL_TEMPLATE_ID ||
-    document.template.version !== PEDESTAL_TEMPLATE_VERSION ||
-    document.template.rendererKey !== "pedestal_product"
+    !pilotTemplateDefinitions.some(
+      (template) =>
+        template.id === document.template.id &&
+        template.version === document.template.version &&
+        template.layout.rendererKey === document.template.rendererKey,
+    )
   )
     return unsupportedEditorEligibility("EDITOR_TEMPLATE_NOT_QUALIFIED");
 
