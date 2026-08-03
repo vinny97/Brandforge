@@ -7,6 +7,7 @@ import { z } from "zod";
 import { getServerEnvironment } from "@/lib/config/env";
 import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { ApifyMetaAdProvider } from "./meta-ad-provider";
 import type { CreativeAnalysisResult, NormalizedMetaAd } from "./types";
 
 const analysisSchema = z.object({
@@ -353,91 +354,114 @@ export async function collectMetaAds(sourceId: string, maxAds = 50) {
     .eq("id", sourceId)
     .single();
   if (error) throw error;
-  const env = getServerEnvironment();
-  if (!env.APIFY_TOKEN || !env.APIFY_META_ADS_ACTOR_ID)
-    throw new Error(
-      "Meta Ad Library collection is not configured. Add the Apify token and actor ID before refreshing a source.",
-    );
+  if (!source.is_active || !source.collection_enabled)
+    return { skipped: "collection-disabled" };
+
+  const startedAt = new Date().toISOString();
+  const { data: run, error: runError } = await database
+    .from("creative_collection_runs")
+    .insert({
+      workspace_id: source.workspace_id,
+      brand_id: source.brand_id,
+      source_id: source.id,
+      provider: "APIFY",
+      status: "RUNNING",
+      started_at: startedAt,
+    })
+    .select("id")
+    .single();
+  if (runError) throw runError;
   await database
     .from("creative_sources")
-    .update({ last_refresh_status: "RUNNING" })
+    .update({
+      last_refresh_status: "RUNNING",
+      collection_status: "RUNNING",
+      last_collection_started_at: startedAt,
+      last_collection_error: null,
+      collection_run_id: run.id,
+    })
     .eq("id", sourceId);
-  const input =
-    source.source_type === "META_KEYWORD"
-      ? {
-          searchTerms: [source.keyword],
-          country: source.country_code,
-          maxResults: maxAds,
-        }
-      : {
-          searchTerms: [
-            source.competitor_name ??
-              source.competitor_instagram_handle ??
-              source.competitor_page_url,
-          ],
-          country: source.country_code,
-          maxResults: maxAds,
-        };
-  const endpoint = `https://api.apify.com/v2/acts/${encodeURIComponent(env.APIFY_META_ADS_ACTOR_ID.replace("/", "~"))}/run-sync-get-dataset-items?token=${encodeURIComponent(env.APIFY_TOKEN)}`;
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(input),
-    signal: AbortSignal.timeout(120_000),
-  });
-  if (!response.ok)
-    throw new Error(`Apify collection failed with HTTP ${response.status}.`);
-  const payload = await response.json();
-  const ads = (Array.isArray(payload) ? payload : [])
-    .map((item) => normalizeMetaAd(item, source.country_code ?? undefined))
-    .filter((item): item is NormalizedMetaAd => Boolean(item))
-    .slice(0, maxAds);
-  let saved = 0;
-  for (const ad of ads) {
-    const dedupeHash = createHash("sha256")
-      .update(
-        [
-          ad.externalAdId ?? "",
-          ad.sourceUrl,
-          ad.mediaUrls.join("|"),
-          ad.bodyText ?? "",
-          ad.headline ?? "",
-        ].join("\n"),
+  try {
+    const result = await new ApifyMetaAdProvider().collectAds({
+      pageId: source.meta_page_id ?? undefined,
+      libraryUrl: source.competitor_page_url ?? undefined,
+      searchTerm:
+        source.source_type === "META_KEYWORD"
+          ? (source.keyword ?? undefined)
+          : (source.competitor_name ??
+            source.competitor_instagram_handle ??
+            undefined),
+      country: source.country_code ?? undefined,
+      activeStatus: "ALL",
+      mediaTypes: ["IMAGE", "CAROUSEL"],
+      maxResults: maxAds,
+    });
+    const ads = result.records
+      .map((item) => normalizeMetaAd(item, source.country_code ?? undefined))
+      .filter((item): item is NormalizedMetaAd => Boolean(item))
+      .filter(
+        (item) =>
+          (item.mediaType === "IMAGE" || item.mediaType === "CAROUSEL") &&
+          item.mediaUrls.length > 0,
       )
-      .digest("hex");
-    const { data: creative, error: upsertError } = await database
-      .from("discovered_creatives")
-      .upsert(
-        {
-          workspace_id: source.workspace_id,
-          brand_id: source.brand_id,
-          source_id: source.id,
-          external_provider: "APIFY",
-          external_ad_id: ad.externalAdId,
-          advertiser_name: ad.advertiserName,
-          advertiser_page_name: ad.advertiserPageName,
-          advertiser_page_url: ad.advertiserPageUrl,
-          source_url: ad.sourceUrl,
-          destination_url: ad.destinationUrl,
-          country_code: ad.countryCode,
-          platforms: ad.platforms,
-          media_type: ad.mediaType,
-          media_urls: ad.mediaUrls,
-          body_text: ad.bodyText,
-          headline: ad.headline,
-          cta: ad.cta,
-          start_date: ad.startDate,
-          end_date: ad.endDate,
-          is_active: ad.isActive,
-          raw_payload: ad.rawPayload,
-          dedupe_hash: dedupeHash,
-        },
-        { onConflict: "source_id,dedupe_hash", ignoreDuplicates: true },
-      )
-      .select("id")
-      .maybeSingle();
-    if (upsertError) throw upsertError;
-    if (creative?.id) {
+      .slice(0, maxAds);
+    let saved = 0;
+    const seenAt = new Date().toISOString();
+    for (const ad of ads) {
+      const dedupeHash = createHash("sha256")
+        .update(
+          [
+            ad.externalAdId ?? "",
+            ad.sourceUrl,
+            ad.mediaUrls.join("|"),
+            ad.bodyText ?? "",
+            ad.headline ?? "",
+          ].join("\n"),
+        )
+        .digest("hex");
+      const { data: creative, error: upsertError } = await database
+        .from("discovered_creatives")
+        .upsert(
+          {
+            workspace_id: source.workspace_id,
+            brand_id: source.brand_id,
+            source_id: source.id,
+            external_provider: "APIFY",
+            external_ad_id: ad.externalAdId,
+            advertiser_name: ad.advertiserName,
+            advertiser_page_name: ad.advertiserPageName,
+            advertiser_page_url: ad.advertiserPageUrl,
+            source_url: ad.sourceUrl,
+            destination_url: ad.destinationUrl,
+            country_code: ad.countryCode,
+            platforms: ad.platforms,
+            media_type: ad.mediaType,
+            media_urls: ad.mediaUrls,
+            body_text: ad.bodyText,
+            headline: ad.headline,
+            cta: ad.cta,
+            start_date: ad.startDate,
+            end_date: ad.endDate,
+            is_active: ad.isActive,
+            raw_payload: ad.rawPayload,
+            dedupe_hash: dedupeHash,
+            first_seen_at: seenAt,
+            last_seen_at: seenAt,
+          },
+          { onConflict: "source_id,dedupe_hash", ignoreDuplicates: true },
+        )
+        .select("id")
+        .maybeSingle();
+      if (upsertError) throw upsertError;
+      if (!creative?.id) {
+        const { error: lastSeenError } = await database
+          .from("discovered_creatives")
+          .update({ last_seen_at: seenAt })
+          .eq("source_id", source.id)
+          .eq("dedupe_hash", dedupeHash);
+        if (lastSeenError) throw lastSeenError;
+        continue;
+      }
       saved += 1;
       await queueCreativeJob({
         workspaceId: source.workspace_id,
@@ -447,15 +471,56 @@ export async function collectMetaAds(sourceId: string, maxAds = 50) {
         inputPayload: { creativeId: creative.id },
       });
     }
+    const finishedAt = new Date().toISOString();
+    await Promise.all([
+      database
+        .from("creative_sources")
+        .update({
+          last_refreshed_at: finishedAt,
+          last_refresh_status: "SUCCEEDED",
+          collection_status: "COMPLETE",
+          last_collection_finished_at: finishedAt,
+          first_collection_found_no_ads:
+            !source.last_collection_finished_at && ads.length === 0,
+        })
+        .eq("id", sourceId),
+      database
+        .from("creative_collection_runs")
+        .update({
+          status: "COMPLETE",
+          provider_run_id: result.providerRunId ?? null,
+          ads_found: ads.length,
+          ads_created: saved,
+          finished_at: finishedAt,
+        })
+        .eq("id", run.id),
+    ]);
+    return { found: ads.length, saved };
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Unknown collection failure.";
+    const finishedAt = new Date().toISOString();
+    await Promise.all([
+      database
+        .from("creative_sources")
+        .update({
+          last_refresh_status: "FAILED",
+          collection_status: "FAILED",
+          last_collection_finished_at: finishedAt,
+          last_collection_error: message.slice(0, 1_000),
+        })
+        .eq("id", sourceId),
+      database
+        .from("creative_collection_runs")
+        .update({
+          status: "FAILED",
+          error_message: message.slice(0, 2_000),
+          finished_at: finishedAt,
+        })
+        .eq("id", run.id),
+    ]);
+    throw error;
   }
-  await database
-    .from("creative_sources")
-    .update({
-      last_refreshed_at: new Date().toISOString(),
-      last_refresh_status: "SUCCEEDED",
-    })
-    .eq("id", sourceId);
-  return { found: ads.length, saved };
 }
 
 export async function analyzeDiscoveredCreative(creativeId: string) {
@@ -512,7 +577,11 @@ export async function analyzeDiscoveredCreative(creativeId: string) {
   if (saveError) throw saveError;
   await database
     .from("discovered_creatives")
-    .update({ fetch_status: "ANALYZED" })
+    .update({
+      fetch_status: "ANALYZED",
+      analysis_status: "COMPLETE",
+      analysis_error: null,
+    })
     .eq("id", creativeId);
   await queueCreativeJob({
     workspaceId: creative.workspace_id,
@@ -803,16 +872,27 @@ export async function queueCreativeJob(input: {
 /** Schedules weekly source refreshes without making a customer-facing request wait. */
 export async function queueDueCreativeSourceRefreshes() {
   const database = createSupabaseAdminClient();
-  const dueBefore = new Date(Date.now() - 7 * 86400000).toISOString();
   const { data: sources, error } = await database
     .from("creative_sources")
-    .select("id,workspace_id,brand_id")
+    .select(
+      "id,workspace_id,brand_id,collection_frequency_days,last_collection_finished_at",
+    )
     .eq("is_active", true)
-    .or(`last_refreshed_at.is.null,last_refreshed_at.lt.${dueBefore}`)
-    .limit(100);
+    .eq("collection_enabled", true)
+    .limit(500);
   if (error) throw error;
+  const now = Date.now();
+  const dueSources = (sources ?? []).filter((source) => {
+    if (!source.last_collection_finished_at) return true;
+    const frequencyDays = source.collection_frequency_days ?? 7;
+    return (
+      new Date(source.last_collection_finished_at).getTime() +
+        frequencyDays * 86_400_000 <=
+      now
+    );
+  });
   await Promise.all(
-    (sources ?? []).map(async (source) => {
+    dueSources.map(async (source) => {
       await queueCreativeJob({
         workspaceId: source.workspace_id,
         brandId: source.brand_id,
@@ -822,9 +902,9 @@ export async function queueDueCreativeSourceRefreshes() {
       });
       await database
         .from("creative_sources")
-        .update({ last_refresh_status: "QUEUED" })
+        .update({ last_refresh_status: "QUEUED", collection_status: "QUEUED" })
         .eq("id", source.id);
     }),
   );
-  return { queued: sources?.length ?? 0 };
+  return { queued: dueSources.length };
 }

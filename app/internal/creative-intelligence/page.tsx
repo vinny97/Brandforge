@@ -1,21 +1,271 @@
 import { reviewCreativePattern } from "@/app/actions/internal-creative-intelligence";
 import { requireInternalAdmin } from "@/lib/brandforge/page-context";
 
+function statusClass(status?: string | null) {
+  if (status === "FAILED") return "bg-[#5a2626] text-[#ffd5cd]";
+  if (status === "COMPLETE" || status === "SUCCEEDED")
+    return "bg-[#274732] text-[#d4f2db]";
+  return "bg-white/10 text-white/75";
+}
+
 export default async function InternalCreativeIntelligencePage() {
   const { database } = await requireInternalAdmin();
-  const [{ data: patterns }, { data: creatives }] = await Promise.all([
-    database.from("creative_patterns").select("id,name,description,format,objective,hook_formula,narrative_structure,visual_structure,business_types,required_assets,quality_score,originality_guidelines,forbidden_reuse_rules,status,created_at").in("status", ["PROPOSED", "APPROVED"]).order("created_at", { ascending: false }).limit(80),
-    database.from("discovered_creatives").select("id,advertiser_name,source_url,body_text,headline,media_type,fetch_status,created_at").order("created_at", { ascending: false }).limit(30),
+  const [
+    { data: patterns },
+    { data: sources },
+    { data: runs },
+    { data: creatives },
+  ] = await Promise.all([
+    database
+      .from("creative_patterns")
+      .select(
+        "id,name,description,format,objective,hook_formula,narrative_structure,visual_structure,business_types,required_assets,quality_score,originality_guidelines,forbidden_reuse_rules,status,created_at",
+      )
+      .in("status", ["PROPOSED", "APPROVED"])
+      .order("created_at", { ascending: false })
+      .limit(80),
+    database
+      .from("creative_sources")
+      .select(
+        "id,label,competitor_name,meta_page_id,competitor_page_url,collection_status,last_collection_started_at,last_collection_finished_at,last_collection_error,first_collection_found_no_ads,brands(name)",
+      )
+      .order("updated_at", { ascending: false })
+      .limit(40),
+    database
+      .from("creative_collection_runs")
+      .select(
+        "id,source_id,status,ads_found,ads_created,error_message,started_at,finished_at,creative_sources(label)",
+      )
+      .order("created_at", { ascending: false })
+      .limit(20),
+    database
+      .from("discovered_creatives")
+      .select(
+        "id,advertiser_name,source_url,body_text,headline,media_type,fetch_status,analysis_status,created_at",
+      )
+      .order("created_at", { ascending: false })
+      .limit(30),
   ]);
-  return <div>
-    <p className="text-sm font-bold uppercase tracking-wider text-[#ff7c5b]">Creative Intelligence</p>
-    <h1 className="mt-3 text-4xl font-semibold">Pattern review</h1>
-    <p className="mt-2 max-w-2xl text-sm leading-6 text-white/60">Approve abstractions only. Never approve a pattern that includes source copy, identity, assets, a specific claim, or a near-replica composition.</p>
-    <div className="mt-8 grid gap-4">
-      {patterns?.length ? patterns.map((pattern) => <article key={pattern.id} className="rounded-2xl bg-white/5 p-5"><div className="flex flex-col justify-between gap-4 sm:flex-row"><div><div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-semibold">{pattern.name}</h2><span className="rounded-full bg-white/10 px-2 py-1 text-[11px] font-bold">{pattern.status}</span><span className="rounded-full bg-[#274732] px-2 py-1 text-[11px] font-bold">{Math.round(Number(pattern.quality_score) * 100)} quality</span></div><p className="mt-3 max-w-3xl text-sm leading-6 text-white/70">{pattern.description}</p><dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-white/45">Hook formula</dt><dd className="mt-1">{pattern.hook_formula}</dd></div><div><dt className="text-white/45">Structure</dt><dd className="mt-1">{(pattern.narrative_structure ?? []).join(" → ")}</dd></div><div><dt className="text-white/45">Visual treatment</dt><dd className="mt-1">{(pattern.visual_structure ?? []).join(", ") || "Not specified"}</dd></div><div><dt className="text-white/45">Required assets</dt><dd className="mt-1">{(pattern.required_assets ?? []).join(", ") || "None"}</dd></div></dl><div className="mt-4 rounded-xl border border-[#c4e5cd]/20 bg-[#193224] p-3 text-xs leading-5 text-[#d4f2db]"><strong>Originality guardrails:</strong> {(pattern.originality_guidelines ?? []).join(" ")}</div></div>{pattern.status === "PROPOSED" && <div className="flex shrink-0 gap-2"><form action={reviewCreativePattern.bind(null, pattern.id, "REJECTED")}><button className="h-10 rounded-full border border-white/20 px-4 text-sm font-semibold">Reject</button></form><form action={reviewCreativePattern.bind(null, pattern.id, "APPROVED")}><button className="h-10 rounded-full bg-[#ff6d4a] px-4 text-sm font-semibold text-white">Approve pattern</button></form></div>}</div></article>) : <p className="rounded-2xl bg-white/5 p-8 text-white/60">No proposed patterns yet.</p>}
+
+  return (
+    <div>
+      <p className="text-sm font-bold uppercase tracking-wider text-[#ff7c5b]">
+        Creative Intelligence
+      </p>
+      <h1 className="mt-3 text-4xl font-semibold">
+        Collection and pattern review
+      </h1>
+      <p className="mt-2 max-w-2xl text-sm leading-6 text-white/60">
+        Source ads are scoped to their collecting workspace. Approve only
+        abstractions: never source copy, identity, assets, claims or a
+        near-replica composition.
+      </p>
+
+      <h2 className="mt-10 text-2xl font-semibold">Competitor sources</h2>
+      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+        {sources?.length ? (
+          sources.map((source) => {
+            const brand = Array.isArray(source.brands)
+              ? source.brands[0]
+              : source.brands;
+            return (
+              <article key={source.id} className="rounded-2xl bg-white/5 p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-semibold">{source.label}</h3>
+                    <p className="mt-1 text-xs text-white/50">
+                      {source.competitor_name ?? "Meta source"}
+                      {brand?.name ? ` · ${brand.name}` : ""}
+                    </p>
+                  </div>
+                  <span
+                    className={`rounded-full px-2 py-1 text-[11px] font-bold ${statusClass(source.collection_status)}`}
+                  >
+                    {source.collection_status}
+                  </span>
+                </div>
+                <dl className="mt-4 grid gap-2 text-xs text-white/60 sm:grid-cols-2">
+                  <div>
+                    <dt className="text-white/40">Meta page ID</dt>
+                    <dd className="mt-1 text-white/80">
+                      {source.meta_page_id ?? "Not resolved"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-white/40">Last completed</dt>
+                    <dd className="mt-1 text-white/80">
+                      {source.last_collection_finished_at
+                        ? new Date(
+                            source.last_collection_finished_at,
+                          ).toLocaleString("en-GB")
+                        : "Never"}
+                    </dd>
+                  </div>
+                </dl>
+                {source.last_collection_error && (
+                  <p className="mt-3 text-xs leading-5 text-[#ffd5cd]">
+                    {source.last_collection_error}
+                  </p>
+                )}
+                {source.first_collection_found_no_ads && (
+                  <p className="mt-3 text-xs text-white/55">
+                    No eligible ads were found on the first check.
+                  </p>
+                )}
+              </article>
+            );
+          })
+        ) : (
+          <p className="rounded-2xl bg-white/5 p-6 text-sm text-white/60">
+            No competitor sources have been added.
+          </p>
+        )}
+      </div>
+
+      <h2 className="mt-10 text-2xl font-semibold">Recent collection runs</h2>
+      <div className="mt-4 overflow-hidden rounded-2xl bg-white/5">
+        {runs?.length ? (
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-white/10 text-xs uppercase tracking-wide text-white/45">
+              <tr>
+                <th className="px-4 py-3">Source</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Found</th>
+                <th className="px-4 py-3">New</th>
+                <th className="px-4 py-3">Finished</th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((run) => {
+                const source = Array.isArray(run.creative_sources)
+                  ? run.creative_sources[0]
+                  : run.creative_sources;
+                return (
+                  <tr
+                    key={run.id}
+                    className="border-b border-white/5 last:border-0"
+                  >
+                    <td className="px-4 py-3">
+                      {source?.label ?? "Deleted source"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`rounded-full px-2 py-1 text-[11px] font-bold ${statusClass(run.status)}`}
+                      >
+                        {run.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">{run.ads_found}</td>
+                    <td className="px-4 py-3">{run.ads_created}</td>
+                    <td className="px-4 py-3 text-white/60">
+                      {run.finished_at
+                        ? new Date(run.finished_at).toLocaleString("en-GB")
+                        : "Running"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : (
+          <p className="p-6 text-sm text-white/60">No collection runs yet.</p>
+        )}
+      </div>
+
+      <h2 className="mt-12 text-2xl font-semibold">Pattern review</h2>
+      <div className="mt-4 grid gap-4">
+        {patterns?.length ? (
+          patterns.map((pattern) => (
+            <article key={pattern.id} className="rounded-2xl bg-white/5 p-5">
+              <div className="flex flex-col justify-between gap-4 sm:flex-row">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-lg font-semibold">{pattern.name}</h3>
+                    <span className="rounded-full bg-white/10 px-2 py-1 text-[11px] font-bold">
+                      {pattern.status}
+                    </span>
+                    <span className="rounded-full bg-[#274732] px-2 py-1 text-[11px] font-bold">
+                      {Math.round(Number(pattern.quality_score) * 100)} quality
+                    </span>
+                  </div>
+                  <p className="mt-3 max-w-3xl text-sm leading-6 text-white/70">
+                    {pattern.description}
+                  </p>
+                  <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+                    <div>
+                      <dt className="text-white/45">Hook formula</dt>
+                      <dd className="mt-1">{pattern.hook_formula}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-white/45">Structure</dt>
+                      <dd className="mt-1">
+                        {(pattern.narrative_structure ?? []).join(" → ")}
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="mt-4 rounded-xl border border-[#c4e5cd]/20 bg-[#193224] p-3 text-xs leading-5 text-[#d4f2db]">
+                    <strong>Originality guardrails:</strong>{" "}
+                    {(pattern.originality_guidelines ?? []).join(" ")}
+                  </div>
+                </div>
+                {pattern.status === "PROPOSED" && (
+                  <div className="flex shrink-0 gap-2">
+                    <form
+                      action={reviewCreativePattern.bind(
+                        null,
+                        pattern.id,
+                        "REJECTED",
+                      )}
+                    >
+                      <button className="h-10 rounded-full border border-white/20 px-4 text-sm font-semibold">
+                        Reject
+                      </button>
+                    </form>
+                    <form
+                      action={reviewCreativePattern.bind(
+                        null,
+                        pattern.id,
+                        "APPROVED",
+                      )}
+                    >
+                      <button className="h-10 rounded-full bg-[#ff6d4a] px-4 text-sm font-semibold text-white">
+                        Approve pattern
+                      </button>
+                    </form>
+                  </div>
+                )}
+              </div>
+            </article>
+          ))
+        ) : (
+          <p className="rounded-2xl bg-white/5 p-8 text-white/60">
+            No proposed patterns yet.
+          </p>
+        )}
+      </div>
+
+      <h2 className="mt-12 text-2xl font-semibold">Recent source records</h2>
+      <p className="mt-2 text-sm text-white/60">
+        Visible here only for extraction-quality review; customer screens never
+        use these records as generation assets.
+      </p>
+      <div className="mt-4 grid gap-2">
+        {creatives?.map((creative) => (
+          <div key={creative.id} className="rounded-xl bg-white/5 p-4 text-sm">
+            <div className="flex justify-between gap-4">
+              <strong>
+                {creative.advertiser_name ?? "Unknown advertiser"}
+              </strong>
+              <span className="text-white/50">
+                {creative.fetch_status} · {creative.analysis_status}
+              </span>
+            </div>
+            <p className="mt-2 line-clamp-2 text-white/60">
+              {creative.headline ?? creative.body_text ?? "No copy captured"}
+            </p>
+          </div>
+        ))}
+      </div>
     </div>
-    <h2 className="mt-12 text-2xl font-semibold">Recent source records</h2>
-    <p className="mt-2 text-sm text-white/60">Visible here only for extraction-quality review; customer screens never use these records as generation assets.</p>
-    <div className="mt-4 grid gap-2">{creatives?.map((creative) => <div key={creative.id} className="rounded-xl bg-white/5 p-4 text-sm"><div className="flex justify-between gap-4"><strong>{creative.advertiser_name ?? "Unknown advertiser"}</strong><span className="text-white/50">{creative.fetch_status}</span></div><p className="mt-2 line-clamp-2 text-white/60">{creative.headline ?? creative.body_text ?? "No copy captured"}</p></div>)}</div>
-  </div>;
+  );
 }

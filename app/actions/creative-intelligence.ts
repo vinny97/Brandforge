@@ -24,6 +24,7 @@ const sourceSchema = z.object({
   competitorName: z.string().trim().max(120).optional(),
   competitorInstagramHandle: z.string().trim().max(100).optional(),
   competitorPageUrl: z.string().url().max(500).optional(),
+  metaPageId: z.string().trim().max(120).optional(),
   keyword: z.string().trim().max(160).optional(),
   countryCode: z
     .string()
@@ -57,6 +58,7 @@ export async function addCreativeSource(formData: FormData) {
     competitorInstagramHandle:
       formData.get("competitorInstagramHandle") || undefined,
     competitorPageUrl: formData.get("competitorPageUrl") || undefined,
+    metaPageId: formData.get("metaPageId") || undefined,
     keyword: formData.get("keyword") || undefined,
     countryCode: formData.get("countryCode") || undefined,
   });
@@ -64,7 +66,8 @@ export async function addCreativeSource(formData: FormData) {
     input.sourceType === "META_COMPETITOR" &&
     !input.competitorName &&
     !input.competitorInstagramHandle &&
-    !input.competitorPageUrl
+    !input.competitorPageUrl &&
+    !input.metaPageId
   )
     throw new Error(
       "Add a competitor name, Instagram handle, or Meta page URL.",
@@ -98,6 +101,7 @@ export async function addCreativeSource(formData: FormData) {
         "",
       ),
       competitor_page_url: input.competitorPageUrl,
+      meta_page_id: input.metaPageId,
       keyword: input.keyword,
       country_code: input.countryCode ?? "GB",
     })
@@ -113,7 +117,7 @@ export async function addCreativeSource(formData: FormData) {
   });
   await database
     .from("creative_sources")
-    .update({ last_refresh_status: "QUEUED" })
+    .update({ last_refresh_status: "QUEUED", collection_status: "QUEUED" })
     .eq("id", source.id);
   refresh();
 }
@@ -143,7 +147,7 @@ export async function refreshCreativeSource(sourceId: string) {
   });
   await database
     .from("creative_sources")
-    .update({ last_refresh_status: "QUEUED" })
+    .update({ last_refresh_status: "QUEUED", collection_status: "QUEUED" })
     .eq("id", id);
   refresh();
 }
@@ -169,7 +173,11 @@ export async function setCreativeSourceActive(
   ]);
   const { error: updateError } = await database
     .from("creative_sources")
-    .update({ is_active: active })
+    .update({
+      is_active: active,
+      collection_enabled: active,
+      collection_status: "IDLE",
+    })
     .eq("id", id);
   if (updateError) throw updateError;
   refresh();

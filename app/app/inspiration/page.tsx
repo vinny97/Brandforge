@@ -67,7 +67,7 @@ export default async function InspirationPage({
     database
       .from("creative_sources")
       .select(
-        "id,label,source_type,competitor_name,keyword,country_code,is_active,last_refreshed_at,last_refresh_status,discovered_creatives(count)",
+        "id,label,source_type,competitor_name,keyword,country_code,is_active,collection_enabled,collection_status,last_refreshed_at,last_refresh_status,last_collection_error,first_collection_found_no_ads,discovered_creatives(count)",
       )
       .eq("brand_id", brand.id)
       .order("created_at", { ascending: false }),
@@ -277,6 +277,17 @@ export default async function InspirationPage({
                 className="h-10 rounded-xl border border-[#dedbe4] px-3 text-sm"
               />
               <input
+                name="competitorPageUrl"
+                type="url"
+                placeholder="Meta Ad Library URL (optional)"
+                className="h-10 rounded-xl border border-[#dedbe4] px-3 text-sm"
+              />
+              <input
+                name="metaPageId"
+                placeholder="Meta page ID (optional)"
+                className="h-10 rounded-xl border border-[#dedbe4] px-3 text-sm"
+              />
+              <input
                 name="keyword"
                 placeholder="Keyword (for keyword search)"
                 className="h-10 rounded-xl border border-[#dedbe4] px-3 text-sm"
@@ -327,6 +338,18 @@ export default async function InspirationPage({
                           ? ` · ${source.last_refresh_status.toLowerCase()}`
                           : ""}
                       </p>
+                      {source.first_collection_found_no_ads && (
+                        <p className="mt-1 text-xs text-[#777382]">
+                          No current image or carousel ads yet. We’ll keep
+                          checking.
+                        </p>
+                      )}
+                      {source.last_collection_error && (
+                        <p className="mt-1 text-xs text-[#b24d3e]">
+                          Last refresh needs attention:{" "}
+                          {source.last_collection_error}
+                        </p>
+                      )}
                       <div className="mt-3 flex gap-2">
                         <form
                           action={refreshCreativeSource.bind(null, source.id)}
