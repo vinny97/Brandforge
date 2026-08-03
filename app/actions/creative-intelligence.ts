@@ -108,7 +108,7 @@ export async function addCreativeSource(formData: FormData) {
     .select("id")
     .single();
   if (error) throw error;
-  await queueCreativeJob({
+  const collectionTaskId = await queueCreativeJob({
     workspaceId: membership.workspace_id,
     brandId: input.brandId,
     jobType: "COLLECT_META_ADS",
@@ -117,7 +117,11 @@ export async function addCreativeSource(formData: FormData) {
   });
   await database
     .from("creative_sources")
-    .update({ last_refresh_status: "QUEUED", collection_status: "QUEUED" })
+    .update({
+      last_refresh_status: "QUEUED",
+      collection_status: "QUEUED",
+      collection_task_id: collectionTaskId ?? null,
+    })
     .eq("id", source.id);
   refresh();
 }
@@ -138,7 +142,7 @@ export async function refreshCreativeSource(sourceId: string) {
     "ADMIN",
     "EDITOR",
   ]);
-  await queueCreativeJob({
+  const collectionTaskId = await queueCreativeJob({
     workspaceId: source.workspace_id,
     brandId: source.brand_id,
     jobType: "COLLECT_META_ADS",
@@ -147,7 +151,11 @@ export async function refreshCreativeSource(sourceId: string) {
   });
   await database
     .from("creative_sources")
-    .update({ last_refresh_status: "QUEUED", collection_status: "QUEUED" })
+    .update({
+      last_refresh_status: "QUEUED",
+      collection_status: "QUEUED",
+      collection_task_id: collectionTaskId ?? null,
+    })
     .eq("id", id);
   refresh();
 }

@@ -1,4 +1,11 @@
-import { reviewCreativePattern } from "@/app/actions/internal-creative-intelligence";
+import Link from "next/link";
+
+import {
+  queueInternalBrandRefresh,
+  queueInternalCreativeSourceRefresh,
+  queueInternalWorkspaceRefresh,
+  reviewCreativePattern,
+} from "@/app/actions/internal-creative-intelligence";
 import { requireInternalAdmin } from "@/lib/brandforge/page-context";
 
 function statusClass(status?: string | null) {
@@ -27,7 +34,7 @@ export default async function InternalCreativeIntelligencePage() {
     database
       .from("creative_sources")
       .select(
-        "id,label,competitor_name,meta_page_id,competitor_page_url,collection_status,last_collection_started_at,last_collection_finished_at,last_collection_error,first_collection_found_no_ads,brands(name)",
+        "id,workspace_id,brand_id,label,competitor_name,meta_page_id,competitor_page_url,collection_status,last_collection_started_at,last_collection_finished_at,last_collection_error,first_collection_found_no_ads,brands(name)",
       )
       .order("updated_at", { ascending: false })
       .limit(40),
@@ -112,6 +119,38 @@ export default async function InternalCreativeIntelligencePage() {
                     No eligible ads were found on the first check.
                   </p>
                 )}
+                <div className="mt-4 flex gap-4">
+                  <form
+                    action={queueInternalCreativeSourceRefresh.bind(
+                      null,
+                      source.id,
+                    )}
+                  >
+                    <button className="text-xs font-semibold text-[#ffb39f]">
+                      Queue source
+                    </button>
+                  </form>
+                  <form
+                    action={queueInternalBrandRefresh.bind(
+                      null,
+                      source.brand_id,
+                    )}
+                  >
+                    <button className="text-xs font-semibold text-white/65">
+                      Queue brand
+                    </button>
+                  </form>
+                  <form
+                    action={queueInternalWorkspaceRefresh.bind(
+                      null,
+                      source.workspace_id,
+                    )}
+                  >
+                    <button className="text-xs font-semibold text-white/45">
+                      Queue workspace
+                    </button>
+                  </form>
+                </div>
               </article>
             );
           })
@@ -251,7 +290,11 @@ export default async function InternalCreativeIntelligencePage() {
       </p>
       <div className="mt-4 grid gap-2">
         {creatives?.map((creative) => (
-          <div key={creative.id} className="rounded-xl bg-white/5 p-4 text-sm">
+          <Link
+            key={creative.id}
+            href={`/internal/creative-intelligence/${creative.id}`}
+            className="rounded-xl bg-white/5 p-4 text-sm transition hover:bg-white/10"
+          >
             <div className="flex justify-between gap-4">
               <strong>
                 {creative.advertiser_name ?? "Unknown advertiser"}
@@ -263,7 +306,7 @@ export default async function InternalCreativeIntelligencePage() {
             <p className="mt-2 line-clamp-2 text-white/60">
               {creative.headline ?? creative.body_text ?? "No copy captured"}
             </p>
-          </div>
+          </Link>
         ))}
       </div>
     </div>

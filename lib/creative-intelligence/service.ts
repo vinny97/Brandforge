@@ -79,6 +79,40 @@ function strings(...values: unknown[]) {
     .filter((value): value is string => Boolean(value));
 }
 
+function mediaStrings(...values: unknown[]): string[] {
+  return values.flatMap((value) => {
+    if (Array.isArray(value)) return mediaStrings(...value);
+    if (typeof value === "string") return [value];
+    if (!value || typeof value !== "object") return [];
+    const record = value as Record<string, unknown>;
+    return mediaStrings(
+      record.url,
+      record.src,
+      record.imageUrl,
+      record.image_url,
+      record.thumbnailUrl,
+      record.thumbnail_url,
+      record.mediaUrl,
+      record.media_url,
+    );
+  });
+}
+
+export function dedupeHashForMetaAd(ad: NormalizedMetaAd) {
+  return createHash("sha256")
+    .update(
+      [
+        ad.externalAdId ?? "",
+        ad.sourceUrl,
+        ad.advertiserPageUrl ?? "",
+        [...ad.mediaUrls].sort().join("|"),
+        ad.bodyText ?? "",
+        ad.headline ?? "",
+      ].join("\n"),
+    )
+    .digest("hex");
+}
+
 /** Normalizes a deliberately broad set of Apify actor response shapes. */
 export function normalizeMetaAd(
   raw: unknown,
@@ -86,7 +120,7 @@ export function normalizeMetaAd(
 ): NormalizedMetaAd | null {
   if (!raw || typeof raw !== "object") return null;
   const ad = raw as Record<string, unknown>;
-  const mediaUrls = strings(
+  const mediaUrls = mediaStrings(
     ad.mediaUrls,
     ad.media_urls,
     ad.images,
@@ -94,16 +128,27 @@ export function normalizeMetaAd(
     ad.creativeUrls,
     ad.creative_urls,
     ad.videoUrls,
+    ad.cards,
+    ad.carousel,
+    ad.carouselCards,
+    ad.carousel_cards,
+    ad.creative,
   )
     .map(publicHttpsUrl)
     .filter((value): value is string => Boolean(value))
+    .filter((value, index, values) => values.indexOf(value) === index)
     .slice(0, 10);
   const sourceUrl =
     publicHttpsUrl(ad.adUrl) ??
     publicHttpsUrl(ad.ad_url) ??
     publicHttpsUrl(ad.url) ??
     publicHttpsUrl(ad.libraryUrl) ??
-    publicHttpsUrl(ad.library_url);
+    publicHttpsUrl(ad.library_url) ??
+    publicHttpsUrl(
+      typeof ad.snapshot === "object" && ad.snapshot
+        ? (ad.snapshot as Record<string, unknown>).url
+        : undefined,
+    );
   if (!sourceUrl) return null;
   const rawType = safeText(
     ad.mediaType ?? ad.media_type ?? ad.type,
@@ -143,9 +188,11 @@ export function normalizeMetaAd(
         ad.adText ??
         ad.ad_text ??
         ad.primaryText ??
-        ad.primary_text,
+        ad.primary_text ??
+        ad.adCreativeBody ??
+        ad.ad_creative_body,
     ),
-    headline: safeText(ad.headline ?? ad.title),
+    headline: safeText(ad.headline ?? ad.title ?? ad.adCreativeLinkTitle),
     cta: safeText(ad.cta ?? ad.callToAction ?? ad.call_to_action, 120),
     startDate: safeText(
       ad.startDate ?? ad.start_date ?? ad.adDeliveryStartTime,
@@ -408,17 +455,7 @@ export async function collectMetaAds(sourceId: string, maxAds = 50) {
     let saved = 0;
     const seenAt = new Date().toISOString();
     for (const ad of ads) {
-      const dedupeHash = createHash("sha256")
-        .update(
-          [
-            ad.externalAdId ?? "",
-            ad.sourceUrl,
-            ad.mediaUrls.join("|"),
-            ad.bodyText ?? "",
-            ad.headline ?? "",
-          ].join("\n"),
-        )
-        .digest("hex");
+      const dedupeHash = dedupeHashForMetaAd(ad);
       const { data: creative, error: upsertError } = await database
         .from("discovered_creatives")
         .upsert(
@@ -853,7 +890,7 @@ export async function queueCreativeJob(input: {
 }) {
   if (!isCreativeIntelligenceEnabled())
     throw new Error("Creative intelligence is disabled for this environment.");
-  const { error } = await createSupabaseAdminClient()
+  const { data, error } = await createSupabaseAdminClient()
     .from("generation_jobs")
     .upsert(
       {
@@ -865,8 +902,11 @@ export async function queueCreativeJob(input: {
         input_payload: input.inputPayload,
       },
       { onConflict: "idempotency_key", ignoreDuplicates: true },
-    );
+    )
+    .select("id")
+    .maybeSingle();
   if (error) throw error;
+  return data?.id;
 }
 
 /** Schedules weekly source refreshes without making a customer-facing request wait. */
@@ -893,7 +933,7 @@ export async function queueDueCreativeSourceRefreshes() {
   });
   await Promise.all(
     dueSources.map(async (source) => {
-      await queueCreativeJob({
+      const taskId = await queueCreativeJob({
         workspaceId: source.workspace_id,
         brandId: source.brand_id,
         jobType: "COLLECT_META_ADS",
@@ -902,7 +942,11 @@ export async function queueDueCreativeSourceRefreshes() {
       });
       await database
         .from("creative_sources")
-        .update({ last_refresh_status: "QUEUED", collection_status: "QUEUED" })
+        .update({
+          last_refresh_status: "QUEUED",
+          collection_status: "QUEUED",
+          collection_task_id: taskId ?? null,
+        })
         .eq("id", source.id);
     }),
   );
