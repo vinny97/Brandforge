@@ -14,14 +14,16 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const { data: run, error } = await database.from("business_research_runs").select("id,brand_id,status,canonical_url,pages_processed,result_summary,failure_code,warning_codes,started_at,completed_at").eq("id", id).eq("workspace_id", membership.workspace_id).maybeSingle();
   if (error) throw error;
   if (!run) return NextResponse.json({ error: "Scan not found." }, { status: 404 });
-  const [{ data: assets, error: assetsError }, { data: onboarding, error: onboardingError }, { data: synthesisJob, error: synthesisError }] = await Promise.all([
+  const [{ data: assets, error: assetsError }, { data: onboarding, error: onboardingError }, { data: synthesisJob, error: synthesisError }, { data: previewBatch, error: previewError }] = await Promise.all([
     database.from("business_research_assets").select("candidate_url,candidate_type,confidence").eq("research_run_id", id).order("created_at").limit(12),
     database.from("workspace_onboarding").select("status").eq("workspace_id", membership.workspace_id).maybeSingle(),
     database.from("generation_jobs").select("status,error_code").eq("workspace_id", membership.workspace_id).eq("job_type", "BUSINESS_PROFILE_SYNTHESIS").contains("input_payload", { runId: id }).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    database.from("onboarding_preview_batches").select("id").eq("brand_id", run.brand_id).in("status", ["READY", "UNLOCKED"]).limit(1).maybeSingle(),
   ]);
   if (assetsError) throw assetsError;
   if (onboardingError) throw onboardingError;
   if (synthesisError) throw synthesisError;
+  if (previewError) throw previewError;
   const storage = new SupabaseAssetStorage(database);
   const previews = await Promise.all(
     (assets ?? []).map(async (asset) => ({
@@ -32,7 +34,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   return NextResponse.json({
     ...run,
     assets: previews,
-    profile_ready: onboarding?.status === "REVIEW_REQUIRED",
+    profile_ready: ["REVIEW_REQUIRED", "PREVIEW_READY", "AWAITING_UPGRADE", "DEEP_SCAN_QUEUED", "DEEP_SCAN_RUNNING", "CORE_COMPLETE", "COMPLETE"].includes(onboarding?.status ?? ""),
+    preview_ready: Boolean(previewBatch),
     profile_synthesis_status: synthesisJob?.status ?? null,
     profile_synthesis_error: synthesisJob?.error_code ?? null,
   });

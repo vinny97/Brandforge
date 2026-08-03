@@ -20,6 +20,7 @@ import {
   ensureWorkspaceBilling,
   setPlanAllowance,
 } from "@/lib/billing/credits";
+import { OnboardingPreviewService } from "@/lib/onboarding/preview-service";
 
 let stripeClient: Stripe | undefined;
 
@@ -190,7 +191,10 @@ export async function syncStripeSubscription(
         existingPlan === "FREE" ||
         PLAN_CONFIG[plan].monthlyCredits <
           PLAN_CONFIG[existingPlan ?? "FREE"].monthlyCredits,
-    });
+      });
+  }
+  if (["trialing", "active"].includes(subscription.status)) {
+    await new OnboardingPreviewService(admin).unlockForWorkspace(workspaceId);
   }
 }
 

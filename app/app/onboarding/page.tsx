@@ -56,6 +56,8 @@ import {
   meaningfulOfferingCandidates,
 } from "@/lib/business-research/synthesis";
 import { ConnectedAccountAvatar } from "@/components/social/connected-account-avatar";
+import { ContentPreview } from "@/components/onboarding/content-preview";
+import { listOnboardingPreview } from "@/lib/onboarding/preview-service";
 
 export const metadata: Metadata = { title: "Set up BrandForge" };
 
@@ -142,6 +144,7 @@ function stepIndex(step: string) {
   if (step === "workspace") return 0;
   if (step === "analyse" || step === "scan") return 1;
   if (step === "review") return 2;
+  if (step === "preview") return 3;
   if (step === "generate") return 3;
   if (step === "channels") return 4;
   return 5;
@@ -199,6 +202,8 @@ export default async function OnboardingPage({
     description: string | null;
   }> = [];
   let suggestedBusinessDescription: string | null = null;
+  let contentPreview: Awaited<ReturnType<typeof listOnboardingPreview>> =
+    null;
 
   if (params.brandId) {
     const result = await admin
@@ -291,6 +296,10 @@ export default async function OnboardingPage({
               post.title.startsWith("Why choose ")),
         )
         .slice(0, 3);
+    }
+
+    if (step === "preview") {
+      contentPreview = await listOnboardingPreview(admin, result.data.id);
     }
   }
 
@@ -646,6 +655,13 @@ export default async function OnboardingPage({
           started={
             params.generation === "started" || starterPreviews.length > 0
           }
+        />
+      )}
+
+      {step === "preview" && brand && (
+        <ContentPreview
+          brandId={String(brand.id)}
+          preview={contentPreview}
         />
       )}
 

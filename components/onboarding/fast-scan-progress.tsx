@@ -20,6 +20,7 @@ type Scan = {
   result_summary: Record<string, unknown>;
   failure_code: string | null;
   profile_ready: boolean;
+  preview_ready: boolean;
   profile_synthesis_status: string | null;
   assets: Array<{
     candidate_url: string;
@@ -117,10 +118,14 @@ export function FastScanProgress({
         0,
       );
   const reviewUrl = useMemo(() => {
-    const params = new URLSearchParams({ brandId, step: "review", runId });
+    const params = new URLSearchParams({
+      brandId,
+      step: scan?.preview_ready ? "preview" : "review",
+      runId,
+    });
     if (returnTo) params.set("returnTo", returnTo);
     return `/app/onboarding?${params.toString()}`;
-  }, [brandId, returnTo, runId]);
+  }, [brandId, returnTo, runId, scan?.preview_ready]);
   const failedReviewUrl = useMemo(() => {
     const params = new URLSearchParams({
       brandId,
@@ -237,7 +242,11 @@ export function FastScanProgress({
               href={complete ? reviewUrl : failedReviewUrl}
               className="inline-flex rounded-full bg-[#171716] px-5 py-3 font-semibold text-white"
             >
-              {complete ? "Review your profile" : "Continue manually"}
+              {complete
+                ? scan?.preview_ready
+                  ? "See your content plan"
+                  : "Review your profile"
+                : "Continue manually"}
             </Link>
           </div>
         )}

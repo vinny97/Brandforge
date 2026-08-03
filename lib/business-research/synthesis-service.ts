@@ -9,6 +9,9 @@ import {
   validateBusinessDescription,
 } from "./synthesis";
 import { extractBusinessFacts } from "./extraction";
+import { isOnboardingPreviewPostsEnabled } from "@/lib/config/features";
+import { OnboardingPreviewService } from "@/lib/onboarding/preview-service";
+import { BusinessResearchService } from "./service";
 
 export class BusinessProfileSynthesisService {
   constructor(private readonly database: SupabaseClient) {}
@@ -143,6 +146,34 @@ export class BusinessProfileSynthesisService {
       .from("workspace_onboarding")
       .update({ status: "REVIEW_REQUIRED", brand_id: run.brand_id })
       .eq("workspace_id", run.workspace_id);
-    return { runId, description: validation.valid ? validation.description : null, needsManualDescription: !validation.valid };
+    let previewBatchId: string | null = null;
+    if (isOnboardingPreviewPostsEnabled() && validation.valid) {
+      // Deep enrichment is intentionally best-effort: a failed secondary scan
+      // must never take the customer back to an empty onboarding experience.
+      if (run.requested_url && run.created_by_user_id) {
+        try {
+          await new BusinessResearchService(this.database).startDeepScan({
+            workspaceId: run.workspace_id,
+            brandId: run.brand_id,
+            userId: run.created_by_user_id,
+            requestedUrl: run.requested_url,
+          });
+        } catch {
+          // The quick scan and its preview remain useful without deep research.
+        }
+      }
+      const preview = await new OnboardingPreviewService(this.database).prepare({
+        runId,
+        workspaceId: run.workspace_id,
+        brandId: run.brand_id,
+      });
+      previewBatchId = preview.batchId;
+    }
+    return {
+      runId,
+      description: validation.valid ? validation.description : null,
+      needsManualDescription: !validation.valid,
+      previewBatchId,
+    };
   }
 }

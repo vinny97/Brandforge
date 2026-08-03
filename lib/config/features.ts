@@ -38,6 +38,11 @@ export function isOnboardingVisualScanEnabled() {
   return process.env.FEATURE_ONBOARDING_VISUAL_SCAN === "true";
 }
 
+/** Releases quick-scan content previews independently from legacy onboarding. */
+export function isOnboardingPreviewPostsEnabled() {
+  return process.env.FEATURE_ONBOARDING_PREVIEW_POSTS_V1 === "true";
+}
+
 export function isOnboardingSourceConfirmationEnabled() {
   return process.env.FEATURE_ONBOARDING_SOURCE_CONFIRMATION === "true";
 }

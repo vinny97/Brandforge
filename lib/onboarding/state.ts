@@ -9,6 +9,10 @@ export const workspaceOnboardingStates = [
   "BASIC_DETAILS_REQUIRED",
   "FAST_SCAN_QUEUED",
   "FAST_SCAN_RUNNING",
+  "CREATING_CONTENT_PLAN",
+  "GENERATING_PREVIEW_POSTS",
+  "PREVIEW_READY",
+  "AWAITING_UPGRADE",
   "REVIEW_REQUIRED",
   "CORE_COMPLETE",
   "DEEP_SCAN_QUEUED",
@@ -29,6 +33,8 @@ export type WorkspaceOnboardingRecord = {
 };
 
 const dashboardStates = new Set<WorkspaceOnboardingState>([
+  "PREVIEW_READY",
+  "AWAITING_UPGRADE",
   "CORE_COMPLETE",
   "DEEP_SCAN_QUEUED",
   "DEEP_SCAN_RUNNING",
@@ -40,6 +46,7 @@ const onboardingSteps = new Set([
   "analyse",
   "scan",
   "review",
+  "preview",
   "generate",
   "channels",
   "mode",
@@ -61,10 +68,16 @@ function defaultStepForOnboarding(status: WorkspaceOnboardingState) {
   if (
     status === "FAST_SCAN_QUEUED" ||
     status === "FAST_SCAN_RUNNING" ||
+    status === "CREATING_CONTENT_PLAN" ||
+    status === "GENERATING_PREVIEW_POSTS" ||
+    status === "PREVIEW_READY" ||
+    status === "AWAITING_UPGRADE" ||
     status === "REVIEW_REQUIRED" ||
     status === "FAILED_RECOVERABLE"
   ) {
-    return "review";
+    return status === "PREVIEW_READY" || status === "AWAITING_UPGRADE"
+      ? "preview"
+      : "review";
   }
   return "workspace";
 }
