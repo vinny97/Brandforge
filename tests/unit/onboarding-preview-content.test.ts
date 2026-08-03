@@ -19,12 +19,19 @@ describe("onboarding preview content", () => {
 
     expect(plan.businessType).toBe("SAAS");
     expect(ranked).toHaveLength(12);
-    expect(ranked.filter((item) => item.accessState === "FREE_PREVIEW").map((item) => item.itemKey).sort()).toEqual([
-      "education",
-      "promotion",
-      "spotlight",
-    ]);
-    expect(new Set(ranked.filter((item) => item.accessState === "FREE_PREVIEW").map((item) => item.contentPillar)).size).toBe(3);
+    expect(
+      ranked
+        .filter((item) => item.accessState === "FREE_PREVIEW")
+        .map((item) => item.itemKey)
+        .sort(),
+    ).toEqual(["education", "promotion", "spotlight"]);
+    expect(
+      new Set(
+        ranked
+          .filter((item) => item.accessState === "FREE_PREVIEW")
+          .map((item) => item.contentPillar),
+      ).size,
+    ).toBe(3);
     expect(ranked.some((item) => item.platform === "LINKEDIN")).toBe(true);
   });
 
@@ -32,8 +39,22 @@ describe("onboarding preview content", () => {
     expect(previewBusinessType({ industry: "Local plumbing service" })).toBe(
       "LOCAL_SERVICE",
     );
-    expect(previewBusinessType({ description: "Independent creative practice" })).toBe(
-      "OTHER",
-    );
+    expect(
+      previewBusinessType({ description: "Independent creative practice" }),
+    ).toBe("OTHER");
+  });
+
+  it("keeps the free previews useful when locked content is disabled", () => {
+    const plan = buildPreviewContent({
+      name: "Pulseboard",
+      industry: "SaaS",
+      offerings: ["Campaign workspace"],
+      includeLocked: false,
+    });
+
+    expect(plan.items).toHaveLength(3);
+    expect(
+      plan.items.every((item) => item.accessState === "FREE_PREVIEW"),
+    ).toBe(true);
   });
 });

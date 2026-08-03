@@ -23,6 +23,12 @@ export const appNavigation = [
   { href: "/app/library", label: "Posts", icon: "posts", section: "main" },
   { href: "/app/ideas", label: "Ideas", icon: "ideas", section: "main" },
   {
+    href: "/app/inspiration",
+    label: "Instagram inspiration",
+    icon: "inspiration",
+    section: "main",
+  },
+  {
     href: "/app/campaigns",
     label: "Campaigns",
     icon: "campaigns",

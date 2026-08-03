@@ -301,6 +301,7 @@ export function QuickCreateProvider({
           opportunityId: session.opportunityId,
           suggestedDate: session.suggestedDate,
           productOrServiceId: session.productOrServiceId,
+          creativePatternId: session.creativePatternId,
         },
       });
       proposalCreated = true;

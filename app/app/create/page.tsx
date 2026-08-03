@@ -15,6 +15,7 @@ export default async function CreatePage({
     ideaId?: string;
     opportunityId?: string;
     prompt?: string;
+    pattern?: string;
   }>;
 }) {
   const user = await requireUser();
@@ -58,16 +59,48 @@ export default async function CreatePage({
           .gt("expires_at", new Date().toISOString())
           .maybeSingle()
       : { data: null };
+  const { data: selectedPattern } = query.pattern
+    ? await database
+        .from("creative_patterns")
+        .select(
+          "id,name,description,hook_formula,narrative_structure,originality_guidelines,format",
+        )
+        .eq("id", query.pattern)
+        .eq("status", "APPROVED")
+        .maybeSingle()
+    : { data: null };
+  const { data: selectedPatternMatch } = selectedPattern
+    ? await database
+        .from("pattern_matches")
+        .select("creative_pattern_id")
+        .eq("workspace_id", membership.workspace_id)
+        .eq("brand_id", primary.id)
+        .eq("creative_pattern_id", selectedPattern.id)
+        .maybeSingle()
+    : { data: null };
 
   const opportunityMetadata = selectedOpportunity?.metadata as
     | { reasons?: Array<{ label: string }> }
     | undefined;
 
+  const patternPrompt =
+    selectedPattern && selectedPatternMatch
+      ? [
+          `Create an original Instagram ${selectedPattern.format === "CAROUSEL" ? "carousel" : "post"} using the approved ${selectedPattern.name} pattern.`,
+          `Structure only: ${selectedPattern.description}`,
+          `Hook approach: ${selectedPattern.hook_formula}`,
+          `Flow: ${(selectedPattern.narrative_structure ?? []).join(" → ")}`,
+          "Use only this brand’s facts, approved assets and visual identity. Do not reuse, mention or infer any competitor, source ad, distinctive source wording, claim, asset, colour system or composition.",
+        ]
+          .join("\n")
+          .slice(0, 500)
+      : "";
   const initialPrompt = selectedIdea
     ? `${selectedIdea.title}\n${selectedIdea.hook || selectedIdea.description || ""}`
-    : selectedOpportunity
-      ? `${selectedOpportunity.title}\n${selectedOpportunity.summary}`
-      : String(query.prompt ?? "").slice(0, 500);
+    : patternPrompt ||
+      (selectedOpportunity
+        ? `${selectedOpportunity.title}\n${selectedOpportunity.summary}`
+        : String(query.prompt ?? "").slice(0, 500));
   const opportunityReasons = (opportunityMetadata?.reasons ?? [])
     .slice(0, 3)
     .map((reason) => reason.label)
@@ -81,9 +114,11 @@ export default async function CreatePage({
 
   const launchSource = selectedIdea
     ? "IDEAS"
-    : selectedOpportunity
-      ? "OPPORTUNITY"
-      : "HEADER";
+    : selectedPatternMatch
+      ? "CREATIVE_PATTERN"
+      : selectedOpportunity
+        ? "OPPORTUNITY"
+        : "HEADER";
 
   return (
     <QuickCreateRouteLauncher
@@ -93,6 +128,7 @@ export default async function CreatePage({
         initialPrompt: promptWithContext,
         ideaId: selectedIdea?.id,
         opportunityId: selectedOpportunity?.id,
+        creativePatternId: selectedPatternMatch?.creative_pattern_id,
       }}
       replacePath="/app"
     />

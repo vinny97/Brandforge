@@ -11,8 +11,10 @@ import {
   isAdaptiveVisualSelectionEnabled,
   isBusinessModelClassificationEnabled,
   isFirecrawlAssetDiscoveryEnabled,
+  isVisualFingerprintEnabled,
 } from "@/lib/config/features";
 import { BusinessClassificationService } from "@/lib/content-intelligence/classification-service";
+import { OnboardingFingerprintService } from "@/lib/onboarding/fingerprint-service";
 import {
   assertBusinessResearchRequest,
   businessResearchPageBudgets,
@@ -170,6 +172,21 @@ export class BusinessResearchService {
         domainProviderFromPersistence(run.provider),
       ).runFastScan(request);
       const persistenceWarnings = await this.persist(run, result);
+      if (isVisualFingerprintEnabled()) {
+        try {
+          await new OnboardingFingerprintService(this.database).recordQuickScan(
+            {
+              workspaceId: run.workspace_id,
+              brandId: run.brand_id,
+              runId,
+              colours: result.colours,
+              fonts: result.fonts,
+            },
+          );
+        } catch {
+          persistenceWarnings.push("VISUAL_FINGERPRINT_RECORDING_FAILED");
+        }
+      }
       await this.database
         .from("business_research_runs")
         .update({

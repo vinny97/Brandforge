@@ -62,6 +62,7 @@ const planRequestSchema = z.object({
     "IDEAS",
     "CAMPAIGN",
     "OPPORTUNITY",
+    "CREATIVE_PATTERN",
   ]),
   prompt: z.string().trim().min(3).max(500),
   platform: z.string().trim().min(2).max(40),
@@ -84,6 +85,7 @@ const planRequestSchema = z.object({
     opportunityId: z.string().uuid().optional(),
     suggestedDate: z.string().datetime().optional(),
     productOrServiceId: z.string().uuid().optional(),
+    creativePatternId: z.string().uuid().optional(),
   }),
 });
 
@@ -178,8 +180,7 @@ export async function planQuickCreate(
     | "IMAGE"
     | "CAROUSEL"
     | "REEL"
-    | "UPLOAD_VIDEO" =
-    input.format === "SLIDESHOW" ? "CAROUSEL" : input.format;
+    | "UPLOAD_VIDEO" = input.format === "SLIDESHOW" ? "CAROUSEL" : input.format;
   const proposal = await createQuickCreateProposal({
     ...input,
     platform: isTikTokSlideshow ? "INSTAGRAM" : input.platform,

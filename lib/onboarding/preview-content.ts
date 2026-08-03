@@ -42,7 +42,8 @@ export function previewBusinessType(input: {
   if (/salon|beauty|wellness|fitness|spa/.test(value)) return "BEAUTY_WELLNESS";
   if (/agency|studio/.test(value)) return "AGENCY";
   if (/creator|coach|personal brand|newsletter/.test(value)) return "CREATOR";
-  if (/law|account|consult|professional/.test(value)) return "PROFESSIONAL_SERVICES";
+  if (/law|account|consult|professional/.test(value))
+    return "PROFESSIONAL_SERVICES";
   if (/marketplace/.test(value)) return "MARKETPLACE";
   if (/plumb|electric|repair|clean|service|contractor|local/.test(value))
     return "LOCAL_SERVICE";
@@ -53,7 +54,10 @@ function firstUseful(value: string[], fallback: string) {
   return value.find((item) => item.trim().length > 2)?.trim() || fallback;
 }
 
-function platformFor(type: PreviewBusinessType, index: number) {
+function platformFor(
+  type: PreviewBusinessType,
+  index: number,
+): PreviewContentItem["platform"] {
   if (type === "SAAS" || type === "PROFESSIONAL_SERVICES")
     return index % 3 === 1 ? "LINKEDIN" : "INSTAGRAM";
   if (type === "LOCAL_SERVICE" || type === "HOSPITALITY")
@@ -73,46 +77,167 @@ export function buildPreviewContent(input: {
   industry?: string | null;
   offerings: string[];
   cta?: string | null;
+  includeLocked?: boolean;
 }): { businessType: PreviewBusinessType; items: PreviewContentItem[] } {
   const businessType = previewBusinessType(input);
   const offering = firstUseful(input.offerings, input.name);
   const audience = input.targetAudience?.trim() || "the people you serve";
-  const description = input.shortDescription?.trim() || `${input.name} and its work.`;
+  const description =
+    input.shortDescription?.trim() || `${input.name} and its work.`;
   const cta = input.cta?.trim() || "Learn more";
   const role = businessType === "LOCAL_SERVICE" ? "service" : "offering";
   const seed = [
-    ["spotlight", "Product or service spotlight", "Show what makes the main offering worth noticing", `${offering}, made clear`, "Introduce the core offering with a focused, on-brand visual.", "product-spotlight", 9.6],
-    ["problem", "Customer problem", "Name the problem the business is built to solve", `When ${audience} need a clearer way forward`, "Build relevance by starting with the customer problem.", "bold-headline", 8.1],
-    ["education", "Educational tip", "Share useful expertise connected to the offering", `A practical starting point for ${audience}`, "Demonstrate expertise without making unsupported claims.", "educational-tip", 9.2],
-    ["how-it-works", "How it works", `Explain how the ${role} fits into a customer's journey`, `How ${offering} works`, "Reduce friction by making the next step easy to understand.", "process", 8.4],
-    ["story", "Brand story", "Share the point of view behind the brand", `Why ${input.name} exists`, "Make the brand feel human and recognisable.", "editorial", 7.8],
-    ["benefit", "Benefit-led post", "Turn the business description into a customer-facing benefit", `A better way to think about ${offering}`, "Connect the offer to the value customers are looking for.", "benefit-checklist", 8.7],
-    ["comparison", "Comparison", "Help customers assess alternatives without unverified comparisons", `What to look for before choosing a ${role}`, "Offer a useful decision framework, not a claim about competitors.", "comparison", 7.5],
-    ["objection", "Objection handling", "Answer a common question before it becomes a barrier", `Questions worth asking before you begin`, "Build confidence with a clear, helpful answer.", "faq", 7.9],
-    ["proof", "Evidence-led post", "Point to the business's own visible detail or process", `The details behind ${input.name}`, "Highlight real website-backed details without inventing testimonials.", "proof-point", 8.0],
-    ["promotion", "Promotional post", "Invite the customer to take the obvious next step", `${offering}, for ${audience}`, "Create a conversion-focused post grounded in the current offering.", "conversion", 9.0],
-    ["opinion", "Engagement post", "Start a useful conversation related to the brand's work", `A question for ${audience}`, "Encourage a relevant conversation in the brand's voice.", "conversation", 7.4],
-    ["opportunity", "Timely opportunity", "Make a flexible, relevant planning slot available", `A timely reason to revisit ${offering}`, "Reserve a contextual content moment for the next two weeks.", "timely", 7.2],
+    [
+      "spotlight",
+      "Product or service spotlight",
+      "Show what makes the main offering worth noticing",
+      `${offering}, made clear`,
+      "Introduce the core offering with a focused, on-brand visual.",
+      "product-spotlight",
+      9.6,
+    ],
+    [
+      "problem",
+      "Customer problem",
+      "Name the problem the business is built to solve",
+      `When ${audience} need a clearer way forward`,
+      "Build relevance by starting with the customer problem.",
+      "bold-headline",
+      8.1,
+    ],
+    [
+      "education",
+      "Educational tip",
+      "Share useful expertise connected to the offering",
+      `A practical starting point for ${audience}`,
+      "Demonstrate expertise without making unsupported claims.",
+      "educational-tip",
+      9.2,
+    ],
+    [
+      "how-it-works",
+      "How it works",
+      `Explain how the ${role} fits into a customer's journey`,
+      `How ${offering} works`,
+      "Reduce friction by making the next step easy to understand.",
+      "process",
+      8.4,
+    ],
+    [
+      "story",
+      "Brand story",
+      "Share the point of view behind the brand",
+      `Why ${input.name} exists`,
+      "Make the brand feel human and recognisable.",
+      "editorial",
+      7.8,
+    ],
+    [
+      "benefit",
+      "Benefit-led post",
+      "Turn the business description into a customer-facing benefit",
+      `A better way to think about ${offering}`,
+      "Connect the offer to the value customers are looking for.",
+      "benefit-checklist",
+      8.7,
+    ],
+    [
+      "comparison",
+      "Comparison",
+      "Help customers assess alternatives without unverified comparisons",
+      `What to look for before choosing a ${role}`,
+      "Offer a useful decision framework, not a claim about competitors.",
+      "comparison",
+      7.5,
+    ],
+    [
+      "objection",
+      "Objection handling",
+      "Answer a common question before it becomes a barrier",
+      `Questions worth asking before you begin`,
+      "Build confidence with a clear, helpful answer.",
+      "faq",
+      7.9,
+    ],
+    [
+      "proof",
+      "Evidence-led post",
+      "Point to the business's own visible detail or process",
+      `The details behind ${input.name}`,
+      "Highlight real website-backed details without inventing testimonials.",
+      "proof-point",
+      8.0,
+    ],
+    [
+      "promotion",
+      "Promotional post",
+      "Invite the customer to take the obvious next step",
+      `${offering}, for ${audience}`,
+      "Create a conversion-focused post grounded in the current offering.",
+      "conversion",
+      9.0,
+    ],
+    [
+      "opinion",
+      "Engagement post",
+      "Start a useful conversation related to the brand's work",
+      `A question for ${audience}`,
+      "Encourage a relevant conversation in the brand's voice.",
+      "conversation",
+      7.4,
+    ],
+    [
+      "opportunity",
+      "Timely opportunity",
+      "Make a flexible, relevant planning slot available",
+      `A timely reason to revisit ${offering}`,
+      "Reserve a contextual content moment for the next two weeks.",
+      "timely",
+      7.2,
+    ],
   ] as const;
   const freeKeys = new Set(["spotlight", "education", "promotion"]);
   return {
     businessType,
-    items: seed.map(([itemKey, contentPillar, objective, headline, rationale, templateKey, previewScore], index) => ({
-      itemKey,
-      platform: platformFor(businessType, index),
-      format: index === 2 || index === 3 || index === 6 ? "CAROUSEL" : "IMAGE_POST",
-      objective,
-      contentPillar,
-      topic: `${contentPillar}: ${offering}`,
-      headline,
-      caption: `${headline}. ${description} ${cta}.`.replace(/\s+/g, " ").slice(0, 500),
-      cta,
-      rationale,
-      recommendedDay: index + 1,
-      templateKey,
-      previewScore,
-      accessState: freeKeys.has(itemKey) ? "FREE_PREVIEW" : "LOCKED",
-    })),
+    items: seed
+      .map<PreviewContentItem>(
+        (
+          [
+            itemKey,
+            contentPillar,
+            objective,
+            headline,
+            rationale,
+            templateKey,
+            previewScore,
+          ],
+          index,
+        ) => ({
+          itemKey,
+          platform: platformFor(businessType, index),
+          format:
+            index === 2 || index === 3 || index === 6
+              ? "CAROUSEL"
+              : "IMAGE_POST",
+          objective,
+          contentPillar,
+          topic: `${contentPillar}: ${offering}`,
+          headline,
+          caption: `${headline}. ${description} ${cta}.`
+            .replace(/\s+/g, " ")
+            .slice(0, 500),
+          cta,
+          rationale,
+          recommendedDay: index + 1,
+          templateKey,
+          previewScore,
+          accessState: freeKeys.has(itemKey) ? "FREE_PREVIEW" : "LOCKED",
+        }),
+      )
+      .filter(
+        (item) =>
+          input.includeLocked !== false || item.accessState === "FREE_PREVIEW",
+      ),
   };
 }
 

@@ -119,6 +119,8 @@ const serverEnvironmentSchema = z.object({
   WEBSITE_MAX_REDIRECTS: z.coerce.number().int().min(0).max(10).default(5),
   FIRECRAWL_API_KEY: z.string().min(10).optional(),
   PEXELS_API_KEY: z.string().min(10).optional(),
+  APIFY_TOKEN: z.string().min(10).optional(),
+  APIFY_META_ADS_ACTOR_ID: z.string().min(3).optional(),
   BUSINESS_RESEARCH_PROVIDER: z
     .enum(["existing_crawler", "firecrawl"])
     .default("existing_crawler"),
@@ -174,6 +176,7 @@ const serverEnvironmentSchema = z.object({
   FEATURE_QUICK_CREATE_PROPOSAL: z.enum(["true", "false"]).default("true"),
   FEATURE_QUICK_CREATE_RESULTS: z.enum(["true", "false"]).default("true"),
   FEATURE_QUICK_CREATE_FOLLOW_UP: z.enum(["true", "false"]).default("true"),
+  FEATURE_CREATIVE_INTELLIGENCE: z.enum(["true", "false"]).default("false"),
   INTERNAL_ADMIN_EMAILS: z.string().default(""),
   ENCRYPTION_KEY: z.string().min(32).optional(),
 });

@@ -2,38 +2,96 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildPreviewContent, rankPreviewItems } from "./preview-content";
+import { relationOne } from "@/lib/supabase/relations";
+import { SupabaseAssetStorage } from "@/lib/storage/supabase";
+import {
+  isOnboardingLockedContentEnabled,
+  isOnboardingProgressiveResultsEnabled,
+  isPreviewPostRankingEnabled,
+} from "@/lib/config/features";
 
 export class OnboardingPreviewService {
   constructor(private readonly database: SupabaseClient) {}
 
-  async prepare(input: { runId: string; workspaceId: string; brandId: string }) {
-    const [{ data: existing, error: existingError }, { data: brand, error: brandError }, { data: offerings, error: offeringsError }, { data: sources, error: sourcesError }] = await Promise.all([
-      this.database.from("onboarding_preview_batches").select("id,status").eq("brand_id", input.brandId).eq("version", 1).maybeSingle(),
-      this.database.from("brands").select("name,short_description,target_audience,business_type,industry,default_call_to_action").eq("id", input.brandId).single(),
-      this.database.from("products_services").select("name").eq("brand_id", input.brandId).eq("is_active", true).limit(12),
-      this.database.from("brand_sources").select("id").eq("brand_id", input.brandId).order("fetched_at", { ascending: false }).limit(12),
+  async prepare(input: {
+    runId: string;
+    workspaceId: string;
+    brandId: string;
+  }) {
+    const [
+      { data: existing, error: existingError },
+      { data: brand, error: brandError },
+      { data: offerings, error: offeringsError },
+      { data: sources, error: sourcesError },
+      { data: onboarding, error: onboardingLookupError },
+    ] = await Promise.all([
+      this.database
+        .from("onboarding_preview_batches")
+        .select("id,status")
+        .eq("brand_id", input.brandId)
+        .eq("version", 1)
+        .maybeSingle(),
+      this.database
+        .from("brands")
+        .select(
+          "name,short_description,target_audience,business_type,industry,default_call_to_action",
+        )
+        .eq("id", input.brandId)
+        .single(),
+      this.database
+        .from("products_services")
+        .select("name")
+        .eq("brand_id", input.brandId)
+        .eq("is_active", true)
+        .limit(12),
+      this.database
+        .from("brand_sources")
+        .select("id")
+        .eq("brand_id", input.brandId)
+        .order("fetched_at", { ascending: false })
+        .limit(12),
+      this.database
+        .from("workspace_onboarding")
+        .select("owner_user_id")
+        .eq("workspace_id", input.workspaceId)
+        .maybeSingle(),
     ]);
-    if (existingError || brandError || offeringsError || sourcesError)
-      throw existingError ?? brandError ?? offeringsError ?? sourcesError;
-    if (existing?.status === "READY" || existing?.status === "UNLOCKED")
-      return { batchId: existing.id, reused: true };
+    if (
+      existingError ||
+      brandError ||
+      offeringsError ||
+      sourcesError ||
+      onboardingLookupError
+    )
+      throw (
+        existingError ??
+        brandError ??
+        offeringsError ??
+        sourcesError ??
+        onboardingLookupError
+      );
 
     await this.database
       .from("workspace_onboarding")
       .update({ status: "CREATING_CONTENT_PLAN", brand_id: input.brandId })
       .eq("workspace_id", input.workspaceId);
     const evidenceIds = (sources ?? []).map((source) => source.id);
-    const plan = rankPreviewItems(
-      buildPreviewContent({
-        name: brand.name,
-        shortDescription: brand.short_description,
-        targetAudience: brand.target_audience,
-        businessType: brand.business_type,
-        industry: brand.industry,
-        offerings: (offerings ?? []).map((offering) => offering.name),
-        cta: brand.default_call_to_action,
-      }).items,
-    );
+    const previewItems = buildPreviewContent({
+      name: brand.name,
+      shortDescription: brand.short_description,
+      targetAudience: brand.target_audience,
+      businessType: brand.business_type,
+      industry: brand.industry,
+      offerings: (offerings ?? []).map((offering) => offering.name),
+      cta: brand.default_call_to_action,
+      includeLocked: isOnboardingLockedContentEnabled(),
+    }).items;
+    const plan = isPreviewPostRankingEnabled()
+      ? rankPreviewItems(previewItems)
+      : previewItems.map((item, index) => ({
+          ...item,
+          previewRank: index + 1,
+        }));
     const batch = existing
       ? { id: existing.id }
       : await this.database
@@ -42,39 +100,85 @@ export class OnboardingPreviewService {
             workspace_id: input.workspaceId,
             brand_id: input.brandId,
             research_run_id: input.runId,
-            business_type: buildPreviewContent({ name: brand.name, businessType: brand.business_type, industry: brand.industry, offerings: [] }).businessType,
+            business_type: buildPreviewContent({
+              name: brand.name,
+              businessType: brand.business_type,
+              industry: brand.industry,
+              offerings: [],
+            }).businessType,
             source_evidence_ids: evidenceIds,
           })
           .select("id")
           .single()
           .then(({ data, error }) => {
-            if (error || !data) throw error ?? new Error("Preview batch was not created.");
+            if (error || !data)
+              throw error ?? new Error("Preview batch was not created.");
             return data;
           });
-    const { error: itemError } = await this.database.from("onboarding_preview_items").upsert(
-      plan.map((item) => ({
-        batch_id: batch.id,
-        item_key: item.itemKey,
-        platform: item.platform,
-        format: item.format,
-        objective: item.objective,
-        content_pillar: item.contentPillar,
-        topic: item.topic,
-        headline: item.headline,
-        caption: item.caption,
-        cta: item.cta,
-        rationale: item.rationale,
-        recommended_day: item.recommendedDay,
-        template_key: item.templateKey,
-        preview_score: item.previewScore,
-        preview_rank: item.previewRank,
-        access_state: item.accessState,
-        generation_status: "COPY_READY",
-        source_evidence_ids: evidenceIds,
-      })),
-      { onConflict: "batch_id,item_key" },
-    );
+    const { error: itemError } = await this.database
+      .from("onboarding_preview_items")
+      .upsert(
+        plan.map((item) => ({
+          batch_id: batch.id,
+          item_key: item.itemKey,
+          platform: item.platform,
+          format: item.format,
+          objective: item.objective,
+          content_pillar: item.contentPillar,
+          topic: item.topic,
+          headline: item.headline,
+          caption: item.caption,
+          cta: item.cta,
+          rationale: item.rationale,
+          recommended_day: item.recommendedDay,
+          template_key: item.templateKey,
+          preview_score: item.previewScore,
+          preview_rank: item.previewRank,
+          access_state: item.accessState,
+          generation_status: "COPY_READY",
+          source_evidence_ids: evidenceIds,
+        })),
+        { onConflict: "batch_id,item_key" },
+      );
     if (itemError) throw itemError;
+    await this.recordEvent(
+      input.workspaceId,
+      input.brandId,
+      "content_plan_created",
+      {
+        batch_id: batch.id,
+        item_count: plan.length,
+        business_type: buildPreviewContent({
+          name: brand.name,
+          businessType: brand.business_type,
+          industry: brand.industry,
+          offerings: [],
+        }).businessType,
+      },
+    );
+    if (isOnboardingProgressiveResultsEnabled() && onboarding?.owner_user_id) {
+      try {
+        await this.materializePreviewItems({
+          batchId: batch.id,
+          workspaceId: input.workspaceId,
+          brandId: input.brandId,
+          userId: onboarding.owner_user_id,
+          accessStates: ["FREE_PREVIEW"],
+        });
+        await this.recordEvent(
+          input.workspaceId,
+          input.brandId,
+          "preview_generation_started",
+          { batch_id: batch.id, count: 3 },
+        );
+      } catch (error) {
+        // A render queue delay never invalidates the useful content plan.
+        console.warn("Onboarding preview renders could not be queued", {
+          batchId: batch.id,
+          reason: error instanceof Error ? error.name : "UNKNOWN",
+        });
+      }
+    }
     const { error: batchError } = await this.database
       .from("onboarding_preview_batches")
       .update({ status: "READY" })
@@ -85,13 +189,123 @@ export class OnboardingPreviewService {
       .update({ status: "PREVIEW_READY", brand_id: input.brandId })
       .eq("workspace_id", input.workspaceId);
     if (onboardingError) throw onboardingError;
-    return { batchId: batch.id, reused: false };
+    await this.recordEvent(input.workspaceId, input.brandId, "preview_ready", {
+      batch_id: batch.id,
+      item_count: plan.length,
+    });
+    return { batchId: batch.id, reused: Boolean(existing) };
+  }
+
+  private async recordEvent(
+    workspaceId: string,
+    brandId: string,
+    eventName: string,
+    metadata: Record<string, unknown>,
+  ) {
+    const { error } = await this.database
+      .from("onboarding_analytics_events")
+      .insert({
+        workspace_id: workspaceId,
+        brand_id: brandId,
+        event_name: eventName,
+        metadata,
+      });
+    if (error)
+      console.warn("Onboarding analytics event was not recorded", {
+        eventName,
+        code: error.code,
+      });
+  }
+
+  private async materializePreviewItems(input: {
+    batchId: string;
+    workspaceId: string;
+    brandId: string;
+    userId: string;
+    accessStates: Array<"FREE_PREVIEW" | "UNLOCKED">;
+  }) {
+    const { data: items, error: itemsError } = await this.database
+      .from("onboarding_preview_items")
+      .select(
+        "id,item_key,platform,format,objective,content_pillar,topic,headline,caption,cta,rationale,recommended_day,template_key,project_id",
+      )
+      .eq("batch_id", input.batchId)
+      .in("access_state", input.accessStates);
+    if (itemsError) throw itemsError;
+    for (const item of items ?? []) {
+      if (item.project_id) continue;
+      const fingerprint = `onboarding-preview:${input.batchId}:${item.item_key}`;
+      const { data: existingProject, error: existingProjectError } =
+        await this.database
+          .from("creative_projects")
+          .select("id")
+          .eq("content_fingerprint", fingerprint)
+          .maybeSingle();
+      if (existingProjectError) throw existingProjectError;
+      const projectId =
+        existingProject?.id ??
+        (
+          await this.database
+            .from("creative_projects")
+            .insert({
+              workspace_id: input.workspaceId,
+              brand_id: input.brandId,
+              title: item.headline || item.topic,
+              objective: item.objective,
+              offer: item.topic,
+              audience_override: null,
+              additional_instructions: [
+                "This is a free onboarding preview.",
+                "Use only the verified business facts and source assets available to this workspace.",
+                "Do not invent pricing, outcomes, testimonials, features or guarantees.",
+                `Content pillar: ${item.content_pillar}.`,
+                `Preview rationale: ${item.rationale}`,
+              ].join(" "),
+              output_format: "INSTAGRAM_PORTRAIT",
+              creative_type:
+                item.format === "CAROUSEL" ? "CAROUSEL" : "IMAGE_POST",
+              platform: item.platform,
+              status: "QUEUED",
+              content_fingerprint: fingerprint,
+              created_by_user_id: input.userId,
+            })
+            .select("id")
+            .single()
+            .then(({ data, error }) => {
+              if (error || !data)
+                throw error ?? new Error("Preview project was not created.");
+              return data;
+            })
+        ).id;
+      const { error: itemUpdateError } = await this.database
+        .from("onboarding_preview_items")
+        .update({ project_id: projectId, generation_status: "PLANNED" })
+        .eq("id", item.id);
+      if (itemUpdateError) throw itemUpdateError;
+      const { error: jobError } = await this.database
+        .from("generation_jobs")
+        .upsert(
+          {
+            workspace_id: input.workspaceId,
+            brand_id: input.brandId,
+            project_id: projectId,
+            job_type: "CREATIVE_PLANNING",
+            status: "QUEUED",
+            idempotency_key: fingerprint,
+            input_payload: { userId: input.userId, mode: "INITIAL" },
+            next_attempt_at: new Date().toISOString(),
+            priority: 25,
+          },
+          { onConflict: "idempotency_key", ignoreDuplicates: true },
+        );
+      if (jobError) throw jobError;
+    }
   }
 
   async unlockForWorkspace(workspaceId: string) {
     const { data: batches, error: batchesError } = await this.database
       .from("onboarding_preview_batches")
-      .select("id")
+      .select("id,brand_id")
       .eq("workspace_id", workspaceId)
       .in("status", ["READY", "UNLOCKED"]);
     if (batchesError) throw batchesError;
@@ -108,11 +322,40 @@ export class OnboardingPreviewService {
       .update({ status: "UNLOCKED" })
       .in("id", batchIds);
     if (batchError) throw batchError;
+    const { data: onboarding, error: onboardingError } = await this.database
+      .from("workspace_onboarding")
+      .select("owner_user_id")
+      .eq("workspace_id", workspaceId)
+      .maybeSingle();
+    if (onboardingError) throw onboardingError;
+    if (onboarding?.owner_user_id)
+      await Promise.all(
+        (batches ?? []).map((batch) =>
+          this.materializePreviewItems({
+            batchId: batch.id,
+            workspaceId,
+            brandId: batch.brand_id,
+            userId: onboarding.owner_user_id,
+            accessStates: ["UNLOCKED"],
+          }),
+        ),
+      );
     await this.database
       .from("workspace_onboarding")
-      .update({ status: "CORE_COMPLETE", core_completed_at: new Date().toISOString() })
+      .update({
+        status: "CORE_COMPLETE",
+        core_completed_at: new Date().toISOString(),
+      })
       .eq("workspace_id", workspaceId)
       .eq("status", "AWAITING_UPGRADE");
+    await Promise.all(
+      (batches ?? []).map((batch) =>
+        this.recordEvent(workspaceId, batch.brand_id, "content_unlocked", {
+          batch_id: batch.id,
+          batch_count: batchIds.length,
+        }),
+      ),
+    );
     return { unlocked: batchIds.length };
   }
 }
@@ -131,10 +374,50 @@ export async function listOnboardingPreview(
   if (!batch) return null;
   const { data: items, error: itemsError } = await database
     .from("onboarding_preview_items")
-    .select("id,platform,format,objective,content_pillar,topic,headline,caption,cta,rationale,recommended_day,template_key,preview_score,preview_rank,access_state,generation_status")
+    .select(
+      "id,project_id,platform,format,objective,content_pillar,topic,headline,caption,cta,rationale,recommended_day,template_key,preview_score,preview_rank,access_state,generation_status",
+    )
     .eq("batch_id", batch.id)
     .neq("access_state", "DISCARDED")
     .order("preview_rank");
   if (itemsError) throw itemsError;
-  return { ...batch, items: items ?? [] };
+  const projectIds = (items ?? []).flatMap((item) =>
+    item.project_id ? [item.project_id] : [],
+  );
+  const { data: versions, error: versionsError } = projectIds.length
+    ? await database
+        .from("creative_versions")
+        .select(
+          "project_id,id,final_asset_id,assets!creative_versions_final_asset_id_fkey(storage_path),creative_projects(status)",
+        )
+        .in("project_id", projectIds)
+        .order("version_number", { ascending: false })
+    : { data: [], error: null };
+  if (versionsError) throw versionsError;
+  const versionByProject = new Map<string, (typeof versions)[number]>();
+  for (const version of versions ?? [])
+    if (!versionByProject.has(version.project_id))
+      versionByProject.set(version.project_id, version);
+  const storage = new SupabaseAssetStorage();
+  const hydratedItems = await Promise.all(
+    (items ?? []).map(async (item) => {
+      const version = item.project_id
+        ? versionByProject.get(item.project_id)
+        : null;
+      const asset = relationOne(version?.assets);
+      const project = relationOne(version?.creative_projects);
+      return {
+        ...item,
+        creative_version_id: version?.id ?? null,
+        project_status: project?.status ?? null,
+        image_url: asset?.storage_path
+          ? await storage.createSignedUrl({
+              path: asset.storage_path,
+              expiresIn: 600,
+            })
+          : null,
+      };
+    }),
+  );
+  return { ...batch, items: hydratedItems };
 }

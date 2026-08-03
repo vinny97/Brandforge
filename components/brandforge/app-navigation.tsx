@@ -31,6 +31,7 @@ const icons = {
   campaigns: Megaphone,
   testing: FlaskConical,
   intelligence: Sparkles,
+  inspiration: Sparkles,
   account: UserRound,
   templates: LayoutTemplate,
 };
@@ -49,10 +50,12 @@ export function AppNavigation({
   mobile = false,
   isInternalTestAdmin = false,
   intelligenceEnabled = false,
+  creativeIntelligenceEnabled = false,
 }: {
   mobile?: boolean;
   isInternalTestAdmin?: boolean;
   intelligenceEnabled?: boolean;
+  creativeIntelligenceEnabled?: boolean;
 }) {
   const pathname = usePathname();
   if (mobile)
@@ -61,7 +64,9 @@ export function AppNavigation({
         {[
           ...appNavigation
             .filter(
-              (item) => intelligenceEnabled || item.icon !== "intelligence",
+              (item) =>
+                (intelligenceEnabled || item.icon !== "intelligence") &&
+                (creativeIntelligenceEnabled || item.icon !== "inspiration"),
             )
             .slice(0, 5),
           ...(isInternalTestAdmin
@@ -100,7 +105,9 @@ export function AppNavigation({
           <div className="grid gap-1">
             {[
               ...appNavigation.filter(
-                (item) => intelligenceEnabled || item.icon !== "intelligence",
+                (item) =>
+                  (intelligenceEnabled || item.icon !== "intelligence") &&
+                  (creativeIntelligenceEnabled || item.icon !== "inspiration"),
               ),
               ...(isInternalTestAdmin
                 ? [

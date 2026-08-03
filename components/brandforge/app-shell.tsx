@@ -27,6 +27,7 @@ export function AppShell({
   notifications,
   isInternalTestAdmin = false,
   intelligenceEnabled = false,
+  creativeIntelligenceEnabled = false,
   currentWorkspaceId,
   workspaceOptions = [],
   isCurrentWorkspaceInternalTest = false,
@@ -45,6 +46,7 @@ export function AppShell({
   notifications?: HeaderNotification[];
   isInternalTestAdmin?: boolean;
   intelligenceEnabled?: boolean;
+  creativeIntelligenceEnabled?: boolean;
   currentWorkspaceId?: string;
   workspaceOptions?: WorkspaceSwitcherOption[];
   isCurrentWorkspaceInternalTest?: boolean;
@@ -117,7 +119,11 @@ export function AppShell({
               )}
             </div>
             <div className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
-              <AppNavigation isInternalTestAdmin={isInternalTestAdmin} intelligenceEnabled={intelligenceEnabled} />
+              <AppNavigation
+                isInternalTestAdmin={isInternalTestAdmin}
+                intelligenceEnabled={intelligenceEnabled}
+                creativeIntelligenceEnabled={creativeIntelligenceEnabled}
+              />
             </div>
             <div className="shrink-0 bg-[#fbfaf6] pt-3">
               {typeof credits === "number" && (
@@ -139,7 +145,11 @@ export function AppShell({
                 </Link>
               )}
               <div className="mt-3 border-t border-[#e4e1d9] pt-3">
-                <AccountMenu displayName={displayName} userEmail={userEmail} canManageWorkspace={canManageWorkspace} />
+                <AccountMenu
+                  displayName={displayName}
+                  userEmail={userEmail}
+                  canManageWorkspace={canManageWorkspace}
+                />
               </div>
             </div>
           </aside>
@@ -177,7 +187,11 @@ export function AppShell({
                   <SlidersHorizontal size={18} />
                 </Link>
                 <NotificationsMenu notifications={notifications ?? []} />
-                <AccountMenu displayName={displayName} userEmail={userEmail} canManageWorkspace={canManageWorkspace} />
+                <AccountMenu
+                  displayName={displayName}
+                  userEmail={userEmail}
+                  canManageWorkspace={canManageWorkspace}
+                />
                 {hasConfirmedBrand &&
                 quickCreateEnabled &&
                 currentWorkspaceId ? (
@@ -223,7 +237,12 @@ export function AppShell({
               )}
             </header>
             <div className="border-b border-[#dedcd5] bg-white px-3 py-2 lg:hidden">
-              <AppNavigation mobile isInternalTestAdmin={isInternalTestAdmin} intelligenceEnabled={intelligenceEnabled} />
+              <AppNavigation
+                mobile
+                isInternalTestAdmin={isInternalTestAdmin}
+                intelligenceEnabled={intelligenceEnabled}
+                creativeIntelligenceEnabled={creativeIntelligenceEnabled}
+              />
             </div>
             <main className="relative z-0 w-full p-4 sm:p-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-6">
               {children}

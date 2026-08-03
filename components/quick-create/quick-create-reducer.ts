@@ -86,6 +86,7 @@ export function quickCreateReducer(
         opportunityId: action.context.opportunityId,
         suggestedDate: action.context.suggestedDate,
         productOrServiceId: action.context.productOrServiceId,
+        creativePatternId: action.context.creativePatternId,
         selectedAssetIds: [...(action.context.selectedAssetIds ?? [])],
         assets: [],
         recommendedAssetIds: [],

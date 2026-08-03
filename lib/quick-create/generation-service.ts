@@ -6,6 +6,7 @@ import { enqueueCreativeGeneration } from "@/lib/creatives/generation-queue";
 import { generatedCreativeBriefSchema } from "@/lib/domain/schemas";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
+import { runOriginalityCheck } from "@/lib/creative-intelligence/service";
 
 export async function confirmQuickCreateProposal(input: {
   proposalId: string;
@@ -86,6 +87,28 @@ export async function confirmQuickCreateProposal(input: {
     .single();
   if (projectError) throw projectError;
 
+  if (proposal.creative_pattern_id) {
+    const originality = await runOriginalityCheck({
+      workspaceId: proposal.workspace_id,
+      brandId: proposal.brand_id,
+      projectId: project.id,
+      patternId: proposal.creative_pattern_id,
+      generatedCopy: [brief.headline, brief.supportingCopy, brief.caption]
+        .filter(Boolean)
+        .join(" "),
+    });
+    if (!originality.passed) {
+      await database
+        .from("creative_projects")
+        .delete()
+        .eq("id", project.id)
+        .eq("workspace_id", proposal.workspace_id);
+      throw new Error(
+        "BrandForge stopped this draft because it was too close to source wording. Try again for a fresh version.",
+      );
+    }
+  }
+
   let queued: Awaited<ReturnType<typeof enqueueCreativeGeneration>>;
   try {
     queued = await enqueueCreativeGeneration({
@@ -124,6 +147,17 @@ export async function confirmQuickCreateProposal(input: {
     .eq("id", proposal.id)
     .eq("status", "ACTIVE");
   if (proposalUpdate.error) throw proposalUpdate.error;
+  if (proposal.creative_pattern_id) {
+    const { error: patternUsageError } = await database
+      .from("creative_pattern_usages")
+      .insert({
+        workspace_id: proposal.workspace_id,
+        brand_id: proposal.brand_id,
+        creative_pattern_id: proposal.creative_pattern_id,
+        project_id: project.id,
+      });
+    if (patternUsageError) throw patternUsageError;
+  }
   if (context.opportunityId) {
     const { error: statusError } = await database
       .from("opportunities")

@@ -37,6 +37,7 @@ import { CoreBusinessReview } from "@/components/onboarding/core-business-review
 import {
   isFastDeepBusinessScanEnabled,
   isFirecrawlBusinessScanEnabled,
+  isOnboardingSwipeFeedEnabled,
   isOnboardingVisualScanEnabled,
   isPostRegistrationOnboardingEnabled,
 } from "@/lib/config/features";
@@ -202,8 +203,7 @@ export default async function OnboardingPage({
     description: string | null;
   }> = [];
   let suggestedBusinessDescription: string | null = null;
-  let contentPreview: Awaited<ReturnType<typeof listOnboardingPreview>> =
-    null;
+  let contentPreview: Awaited<ReturnType<typeof listOnboardingPreview>> = null;
 
   if (params.brandId) {
     const result = await admin
@@ -311,9 +311,18 @@ export default async function OnboardingPage({
     imageUrl: post.imageUrl,
     state: previewState(post),
   }));
-  const generationActive = starterPreviews.some(
-    (preview) => preview.state === "creating" || preview.state === "waiting",
-  );
+  const generationActive =
+    starterPreviews.some(
+      (preview) => preview.state === "creating" || preview.state === "waiting",
+    ) ||
+    Boolean(
+      contentPreview?.items.some(
+        (item) =>
+          item.access_state === "FREE_PREVIEW" &&
+          item.project_status !== "READY" &&
+          item.project_status !== "FAILED",
+      ),
+    );
 
   return (
     <div className="mx-auto max-w-5xl pb-12">
@@ -662,6 +671,7 @@ export default async function OnboardingPage({
         <ContentPreview
           brandId={String(brand.id)}
           preview={contentPreview}
+          swipeEnabled={isOnboardingSwipeFeedEnabled()}
         />
       )}
 

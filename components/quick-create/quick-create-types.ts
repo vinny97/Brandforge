@@ -6,6 +6,7 @@ export const quickCreateSources = [
   "IDEAS",
   "CAMPAIGN",
   "OPPORTUNITY",
+  "CREATIVE_PATTERN",
 ] as const;
 
 export type QuickCreateSource = (typeof quickCreateSources)[number];
@@ -56,6 +57,7 @@ export type QuickCreateLaunchContext = {
   suggestedDate?: string;
   selectedAssetIds?: string[];
   productOrServiceId?: string;
+  creativePatternId?: string;
 };
 
 export type QuickCreateMediaSource =
@@ -143,6 +145,7 @@ export type QuickCreateSession = {
   opportunityId?: string;
   suggestedDate?: string;
   productOrServiceId?: string;
+  creativePatternId?: string;
   selectedAssetIds: string[];
   assets: QuickCreateMediaAsset[];
   brandIdentity?: QuickCreateBrandIdentity;

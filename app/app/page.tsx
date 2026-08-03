@@ -25,11 +25,16 @@ import {
 import { QuickCreateTrigger } from "@/components/quick-create/quick-create-trigger";
 import { BusinessUpdateForm } from "@/components/mission-control/business-update-form";
 import { Card } from "@/components/ui/card";
+import { DashboardPreviewSummary } from "@/components/onboarding/dashboard-preview-summary";
 
 export default async function AppHome({
   searchParams,
 }: {
-  searchParams: Promise<{ businessUpdate?: string; welcome?: string; prepared?: string }>;
+  searchParams: Promise<{
+    businessUpdate?: string;
+    welcome?: string;
+    prepared?: string;
+  }>;
 }) {
   const user = await requireUser();
   const query = await searchParams;
@@ -97,9 +102,18 @@ export default async function AppHome({
               Create your first post
             </QuickCreateTrigger>
           </div>
-          {query.prepared === "1" && <p className="mt-5 text-xs font-medium text-[#526758]">More optional discoveries will stay proposed until you review them.</p>}
+          {query.prepared === "1" && (
+            <p className="mt-5 text-xs font-medium text-[#526758]">
+              More optional discoveries will stay proposed until you review
+              them.
+            </p>
+          )}
         </Card>
       )}
+
+      <Suspense fallback={null}>
+        <DashboardPreviewSummary workspaceId={workspaceId} />
+      </Suspense>
 
       <Suspense
         fallback={<DashboardSectionSkeleton className="mt-6 min-h-64" />}

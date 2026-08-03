@@ -43,6 +43,30 @@ export function isOnboardingPreviewPostsEnabled() {
   return process.env.FEATURE_ONBOARDING_PREVIEW_POSTS_V1 === "true";
 }
 
+export function isOnboardingProgressiveResultsEnabled() {
+  return process.env.FEATURE_ONBOARDING_PROGRESSIVE_RESULTS_V1 === "true";
+}
+
+export function isOnboardingLockedContentEnabled() {
+  return process.env.FEATURE_ONBOARDING_LOCKED_CONTENT_V1 === "true";
+}
+
+export function isVisualFingerprintEnabled() {
+  return process.env.FEATURE_VISUAL_FINGERPRINT_V1 === "true";
+}
+
+export function isPreviewPostRankingEnabled() {
+  return process.env.FEATURE_PREVIEW_POST_RANKING_V1 === "true";
+}
+
+export function isDeepScanAfterPreviewEnabled() {
+  return process.env.FEATURE_DEEP_SCAN_AFTER_PREVIEW_V1 === "true";
+}
+
+export function isOnboardingSwipeFeedEnabled() {
+  return process.env.FEATURE_ONBOARDING_SWIPE_FEED_V1 === "true";
+}
+
 export function isOnboardingSourceConfirmationEnabled() {
   return process.env.FEATURE_ONBOARDING_SOURCE_CONFIRMATION === "true";
 }
@@ -195,6 +219,11 @@ export function isAssetVariationsEnabled() {
 
 export function isLicensedStockImagesEnabled() {
   return process.env.LICENSED_STOCK_IMAGES_ENABLED === "true";
+}
+
+/** Enables Instagram inspiration sources and pattern-backed generation. */
+export function isCreativeIntelligenceEnabled() {
+  return process.env.FEATURE_CREATIVE_INTELLIGENCE === "true";
 }
 
 export function isAiSupportingImagesEnabled() {

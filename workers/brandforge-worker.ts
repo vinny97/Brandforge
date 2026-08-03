@@ -11,6 +11,13 @@ import {
   processRiverflowGenerationJob,
   type RiverflowJobProcessorDependencies,
 } from "../lib/ai-image/jobs/riverflow-job-processor";
+import {
+  analyzeDiscoveredCreative,
+  collectMetaAds,
+  proposeCreativePattern,
+  refreshPatternMatchesForBrand,
+} from "../lib/creative-intelligence/service";
+import { isCreativeIntelligenceEnabled } from "../lib/config/features";
 
 const environmentSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
@@ -53,6 +60,12 @@ const websiteScanJobSchema = z.object({
 const businessResearchJobSchema = z.object({ runId: z.string().uuid() });
 const riverflowJobSchema = z.object({
   generationId: z.string().uuid(),
+});
+const creativeIntelligenceJobSchema = z.object({
+  sourceId: z.string().uuid().optional(),
+  creativeId: z.string().uuid().optional(),
+  brandId: z.string().uuid().optional(),
+  maxAds: z.number().int().min(1).max(100).optional(),
 });
 
 type ClaimedJob = {
@@ -270,6 +283,42 @@ async function processJob(job: ClaimedJob) {
         },
         riverflowDependencies,
       );
+    } else if (job.job_type === "COLLECT_META_ADS") {
+      if (!isCreativeIntelligenceEnabled()) {
+        result = { skipped: "creative-intelligence-disabled" };
+      } else {
+        const input = creativeIntelligenceJobSchema.parse(job.input_payload);
+        if (!input.sourceId)
+          throw new Error("Meta collection job is missing a source.");
+        result = await collectMetaAds(input.sourceId, input.maxAds);
+      }
+    } else if (job.job_type === "ANALYZE_DISCOVERED_CREATIVE") {
+      if (!isCreativeIntelligenceEnabled()) {
+        result = { skipped: "creative-intelligence-disabled" };
+      } else {
+        const input = creativeIntelligenceJobSchema.parse(job.input_payload);
+        if (!input.creativeId)
+          throw new Error("Creative analysis job is missing a creative.");
+        result = await analyzeDiscoveredCreative(input.creativeId);
+      }
+    } else if (job.job_type === "PROPOSE_CREATIVE_PATTERN") {
+      if (!isCreativeIntelligenceEnabled()) {
+        result = { skipped: "creative-intelligence-disabled" };
+      } else {
+        const input = creativeIntelligenceJobSchema.parse(job.input_payload);
+        if (!input.creativeId)
+          throw new Error("Pattern proposal job is missing a creative.");
+        result = await proposeCreativePattern(input.creativeId);
+      }
+    } else if (job.job_type === "MATCH_PATTERNS_TO_BRAND") {
+      if (!isCreativeIntelligenceEnabled()) {
+        result = { skipped: "creative-intelligence-disabled" };
+      } else {
+        const input = creativeIntelligenceJobSchema.parse(job.input_payload);
+        if (!input.brandId)
+          throw new Error("Pattern match job is missing a brand.");
+        result = await refreshPatternMatchesForBrand(input.brandId);
+      }
     } else {
       throw new Error(`Unsupported queued job type: ${job.job_type}`);
     }

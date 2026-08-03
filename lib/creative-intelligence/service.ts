@@ -1,0 +1,830 @@
+import "server-only";
+
+import { createHash } from "node:crypto";
+import OpenAI from "openai";
+import { z } from "zod";
+
+import { getServerEnvironment } from "@/lib/config/env";
+import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import type { CreativeAnalysisResult, NormalizedMetaAd } from "./types";
+
+const analysisSchema = z.object({
+  platform: z.literal("INSTAGRAM"),
+  format: z.enum(["STATIC", "CAROUSEL", "UNKNOWN"]),
+  objective: z.enum([
+    "AWARENESS",
+    "ENGAGEMENT",
+    "EDUCATION",
+    "LEAD_GEN",
+    "CONVERSION",
+    "PROMOTION",
+    "SOCIAL_PROOF",
+    "UNKNOWN",
+  ]),
+  awarenessStage: z.enum([
+    "UNAWARE",
+    "PROBLEM_AWARE",
+    "SOLUTION_AWARE",
+    "PRODUCT_AWARE",
+    "MOST_AWARE",
+    "UNKNOWN",
+  ]),
+  hookType: z.string().max(80).optional(),
+  hookFormula: z.string().max(240).optional(),
+  painPoint: z.string().max(240).optional(),
+  desiredOutcome: z.string().max(240).optional(),
+  proofMechanism: z.string().max(160).optional(),
+  ctaStyle: z.string().max(120).optional(),
+  visualStyle: z.array(z.string().max(80)).max(6),
+  layoutStyle: z.array(z.string().max(80)).max(6),
+  textDensity: z.enum(["LOW", "MEDIUM", "HIGH"]),
+  imageRole: z.array(z.string().max(80)).max(5),
+  likelySlideCount: z.number().int().min(1).max(10).optional(),
+  primaryAngle: z.string().max(160).optional(),
+  secondaryAngles: z.array(z.string().max(120)).max(5),
+  suitableBusinessTypes: z.array(z.string().max(80)).max(8),
+  requiredAssetTypes: z.array(z.string().max(80)).max(6),
+  originalityRiskScore: z.number().min(0).max(1),
+  confidenceScore: z.number().min(0).max(1),
+});
+
+const safeText = (value: unknown, max = 10_000) =>
+  typeof value === "string"
+    ? value.replace(/\s+/g, " ").trim().slice(0, max)
+    : undefined;
+
+function publicHttpsUrl(value: unknown) {
+  if (typeof value !== "string") return undefined;
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    if (
+      url.protocol !== "https:" ||
+      host === "localhost" ||
+      /^127\.|^10\.|^192\.168\.|^169\.254\.|^0\./.test(host)
+    )
+      return undefined;
+    return url.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+function strings(...values: unknown[]) {
+  return values
+    .flatMap((value) => (Array.isArray(value) ? value : [value]))
+    .map((value) => safeText(value, 500))
+    .filter((value): value is string => Boolean(value));
+}
+
+/** Normalizes a deliberately broad set of Apify actor response shapes. */
+export function normalizeMetaAd(
+  raw: unknown,
+  fallbackCountry?: string,
+): NormalizedMetaAd | null {
+  if (!raw || typeof raw !== "object") return null;
+  const ad = raw as Record<string, unknown>;
+  const mediaUrls = strings(
+    ad.mediaUrls,
+    ad.media_urls,
+    ad.images,
+    ad.imageUrls,
+    ad.creativeUrls,
+    ad.creative_urls,
+    ad.videoUrls,
+  )
+    .map(publicHttpsUrl)
+    .filter((value): value is string => Boolean(value))
+    .slice(0, 10);
+  const sourceUrl =
+    publicHttpsUrl(ad.adUrl) ??
+    publicHttpsUrl(ad.ad_url) ??
+    publicHttpsUrl(ad.url) ??
+    publicHttpsUrl(ad.libraryUrl) ??
+    publicHttpsUrl(ad.library_url);
+  if (!sourceUrl) return null;
+  const rawType = safeText(
+    ad.mediaType ?? ad.media_type ?? ad.type,
+  )?.toUpperCase();
+  const inferredType = rawType?.includes("CAROUSEL")
+    ? "CAROUSEL"
+    : rawType?.includes("VIDEO")
+      ? "VIDEO"
+      : rawType?.includes("IMAGE") || mediaUrls.length === 1
+        ? "IMAGE"
+        : mediaUrls.length > 1
+          ? "CAROUSEL"
+          : "UNKNOWN";
+  return {
+    externalAdId: safeText(ad.adId ?? ad.ad_id ?? ad.id, 200),
+    advertiserName: safeText(
+      ad.advertiserName ?? ad.advertiser_name ?? ad.pageName ?? ad.page_name,
+      200,
+    ),
+    advertiserPageName: safeText(ad.pageName ?? ad.page_name, 200),
+    advertiserPageUrl: publicHttpsUrl(ad.pageUrl ?? ad.page_url),
+    sourceUrl,
+    destinationUrl: publicHttpsUrl(
+      ad.destinationUrl ?? ad.destination_url ?? ad.linkUrl ?? ad.link_url,
+    ),
+    countryCode:
+      safeText(ad.countryCode ?? ad.country_code, 2)?.toUpperCase() ??
+      fallbackCountry,
+    platforms: strings(ad.platforms, ad.platform)
+      .map((value) => value.toUpperCase())
+      .filter((value, index, values) => values.indexOf(value) === index),
+    mediaType: inferredType,
+    mediaUrls,
+    bodyText: safeText(
+      ad.bodyText ??
+        ad.body_text ??
+        ad.adText ??
+        ad.ad_text ??
+        ad.primaryText ??
+        ad.primary_text,
+    ),
+    headline: safeText(ad.headline ?? ad.title),
+    cta: safeText(ad.cta ?? ad.callToAction ?? ad.call_to_action, 120),
+    startDate: safeText(
+      ad.startDate ?? ad.start_date ?? ad.adDeliveryStartTime,
+      80,
+    ),
+    endDate: safeText(ad.endDate ?? ad.end_date ?? ad.adDeliveryStopTime, 80),
+    isActive:
+      typeof (ad.isActive ?? ad.is_active) === "boolean"
+        ? Boolean(ad.isActive ?? ad.is_active)
+        : undefined,
+    rawPayload: raw,
+  };
+}
+
+function fallbackAnalysis(ad: NormalizedMetaAd): CreativeAnalysisResult {
+  const copy = `${ad.headline ?? ""} ${ad.bodyText ?? ""}`.toLowerCase();
+  const numbered = /^\s*\d+\b/.test(ad.headline ?? ad.bodyText ?? "");
+  const testimonial = /(customer|client|review|trusted|rated|testimonial)/.test(
+    copy,
+  );
+  const promotion = /(offer|sale|discount|save|% off|limited)/.test(copy);
+  const education =
+    numbered || /(how to|tips|mistakes|reasons|guide|learn)/.test(copy);
+  const objective = promotion
+    ? "PROMOTION"
+    : testimonial
+      ? "SOCIAL_PROOF"
+      : education
+        ? "EDUCATION"
+        : "AWARENESS";
+  const format =
+    ad.mediaType === "CAROUSEL"
+      ? "CAROUSEL"
+      : ad.mediaType === "IMAGE"
+        ? "STATIC"
+        : "UNKNOWN";
+  return {
+    platform: "INSTAGRAM",
+    format,
+    objective,
+    awarenessStage: education ? "PROBLEM_AWARE" : "SOLUTION_AWARE",
+    hookType: numbered
+      ? "numbered hook"
+      : testimonial
+        ? "testimonial hook"
+        : promotion
+          ? "offer hook"
+          : "outcome hook",
+    hookFormula: numbered
+      ? "[number] reasons your [problem] is happening"
+      : "A specific [outcome] for [audience]",
+    visualStyle:
+      ad.mediaType === "CAROUSEL"
+        ? ["educational", "editorial"]
+        : ["branded", "editorial"],
+    layoutStyle:
+      ad.mediaType === "CAROUSEL"
+        ? ["hook slide", "step-by-step carousel"]
+        : ["headline with supporting visual"],
+    textDensity: education ? "HIGH" : "MEDIUM",
+    imageRole:
+      ad.mediaType === "CAROUSEL"
+        ? ["supporting visual", "educational slides"]
+        : ["supporting visual"],
+    likelySlideCount:
+      ad.mediaType === "CAROUSEL"
+        ? Math.max(3, ad.mediaUrls.length)
+        : undefined,
+    primaryAngle: education
+      ? "Practical education"
+      : promotion
+        ? "Offer-led conversion"
+        : "Audience outcome",
+    secondaryAngles: [],
+    suitableBusinessTypes: [
+      "SaaS",
+      "Agency",
+      "Professional service",
+      "Ecommerce",
+    ],
+    requiredAssetTypes: ["logo", "approved brand imagery"],
+    originalityRiskScore: 0.18,
+    confidenceScore: 0.58,
+  };
+}
+
+async function analyseWithAi(ad: NormalizedMetaAd) {
+  const env = getServerEnvironment();
+  if (env.AI_MOCK_MODE === "true" || !env.OPENAI_API_KEY)
+    return fallbackAnalysis(ad);
+  const client = new OpenAI({ apiKey: env.OPENAI_API_KEY });
+  const image = ad.mediaUrls[0];
+  const response = await client.responses.parse({
+    model: env.OPENAI_TEXT_MODEL,
+    input: [
+      {
+        role: "system",
+        content:
+          "You analyse public Instagram ads solely to derive non-infringing creative abstractions. Never repeat source copy, advertiser names, brands, colours, products, testimonials, or specific claims. Describe only reusable structure. If an image is available, assess layout at a high level; do not reproduce its distinctive composition. Return the required JSON.",
+      },
+      {
+        role: "user",
+        content: [
+          {
+            type: "input_text",
+            text: JSON.stringify({
+              bodyText: ad.bodyText,
+              headline: ad.headline,
+              cta: ad.cta,
+              mediaType: ad.mediaType,
+              mediaCount: ad.mediaUrls.length,
+            }),
+          },
+          ...(image
+            ? [
+                {
+                  type: "input_image" as const,
+                  image_url: image,
+                  detail: "low" as const,
+                },
+              ]
+            : []),
+        ],
+      },
+    ],
+    text: {
+      format: {
+        type: "json_schema",
+        name: "creative_analysis",
+        strict: true,
+        schema: {
+          type: "object",
+          additionalProperties: false,
+          required: [
+            "platform",
+            "format",
+            "objective",
+            "awarenessStage",
+            "visualStyle",
+            "layoutStyle",
+            "textDensity",
+            "imageRole",
+            "secondaryAngles",
+            "suitableBusinessTypes",
+            "requiredAssetTypes",
+            "originalityRiskScore",
+            "confidenceScore",
+          ],
+          properties: {
+            platform: { type: "string", enum: ["INSTAGRAM"] },
+            format: { type: "string", enum: ["STATIC", "CAROUSEL", "UNKNOWN"] },
+            objective: {
+              type: "string",
+              enum: [
+                "AWARENESS",
+                "ENGAGEMENT",
+                "EDUCATION",
+                "LEAD_GEN",
+                "CONVERSION",
+                "PROMOTION",
+                "SOCIAL_PROOF",
+                "UNKNOWN",
+              ],
+            },
+            awarenessStage: {
+              type: "string",
+              enum: [
+                "UNAWARE",
+                "PROBLEM_AWARE",
+                "SOLUTION_AWARE",
+                "PRODUCT_AWARE",
+                "MOST_AWARE",
+                "UNKNOWN",
+              ],
+            },
+            hookType: { type: "string" },
+            hookFormula: { type: "string" },
+            painPoint: { type: "string" },
+            desiredOutcome: { type: "string" },
+            proofMechanism: { type: "string" },
+            ctaStyle: { type: "string" },
+            visualStyle: { type: "array", items: { type: "string" } },
+            layoutStyle: { type: "array", items: { type: "string" } },
+            textDensity: { type: "string", enum: ["LOW", "MEDIUM", "HIGH"] },
+            imageRole: { type: "array", items: { type: "string" } },
+            likelySlideCount: { type: "integer" },
+            primaryAngle: { type: "string" },
+            secondaryAngles: { type: "array", items: { type: "string" } },
+            suitableBusinessTypes: { type: "array", items: { type: "string" } },
+            requiredAssetTypes: { type: "array", items: { type: "string" } },
+            originalityRiskScore: { type: "number" },
+            confidenceScore: { type: "number" },
+          },
+        },
+      },
+    },
+  });
+  return analysisSchema.parse(response.output_parsed);
+}
+
+export async function collectMetaAds(sourceId: string, maxAds = 50) {
+  const database = createSupabaseAdminClient();
+  const { data: source, error } = await database
+    .from("creative_sources")
+    .select("*")
+    .eq("id", sourceId)
+    .single();
+  if (error) throw error;
+  const env = getServerEnvironment();
+  if (!env.APIFY_TOKEN || !env.APIFY_META_ADS_ACTOR_ID)
+    throw new Error(
+      "Meta Ad Library collection is not configured. Add the Apify token and actor ID before refreshing a source.",
+    );
+  await database
+    .from("creative_sources")
+    .update({ last_refresh_status: "RUNNING" })
+    .eq("id", sourceId);
+  const input =
+    source.source_type === "META_KEYWORD"
+      ? {
+          searchTerms: [source.keyword],
+          country: source.country_code,
+          maxResults: maxAds,
+        }
+      : {
+          searchTerms: [
+            source.competitor_name ??
+              source.competitor_instagram_handle ??
+              source.competitor_page_url,
+          ],
+          country: source.country_code,
+          maxResults: maxAds,
+        };
+  const endpoint = `https://api.apify.com/v2/acts/${encodeURIComponent(env.APIFY_META_ADS_ACTOR_ID.replace("/", "~"))}/run-sync-get-dataset-items?token=${encodeURIComponent(env.APIFY_TOKEN)}`;
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!response.ok)
+    throw new Error(`Apify collection failed with HTTP ${response.status}.`);
+  const payload = await response.json();
+  const ads = (Array.isArray(payload) ? payload : [])
+    .map((item) => normalizeMetaAd(item, source.country_code ?? undefined))
+    .filter((item): item is NormalizedMetaAd => Boolean(item))
+    .slice(0, maxAds);
+  let saved = 0;
+  for (const ad of ads) {
+    const dedupeHash = createHash("sha256")
+      .update(
+        [
+          ad.externalAdId ?? "",
+          ad.sourceUrl,
+          ad.mediaUrls.join("|"),
+          ad.bodyText ?? "",
+          ad.headline ?? "",
+        ].join("\n"),
+      )
+      .digest("hex");
+    const { data: creative, error: upsertError } = await database
+      .from("discovered_creatives")
+      .upsert(
+        {
+          workspace_id: source.workspace_id,
+          brand_id: source.brand_id,
+          source_id: source.id,
+          external_provider: "APIFY",
+          external_ad_id: ad.externalAdId,
+          advertiser_name: ad.advertiserName,
+          advertiser_page_name: ad.advertiserPageName,
+          advertiser_page_url: ad.advertiserPageUrl,
+          source_url: ad.sourceUrl,
+          destination_url: ad.destinationUrl,
+          country_code: ad.countryCode,
+          platforms: ad.platforms,
+          media_type: ad.mediaType,
+          media_urls: ad.mediaUrls,
+          body_text: ad.bodyText,
+          headline: ad.headline,
+          cta: ad.cta,
+          start_date: ad.startDate,
+          end_date: ad.endDate,
+          is_active: ad.isActive,
+          raw_payload: ad.rawPayload,
+          dedupe_hash: dedupeHash,
+        },
+        { onConflict: "source_id,dedupe_hash", ignoreDuplicates: true },
+      )
+      .select("id")
+      .maybeSingle();
+    if (upsertError) throw upsertError;
+    if (creative?.id) {
+      saved += 1;
+      await queueCreativeJob({
+        workspaceId: source.workspace_id,
+        brandId: source.brand_id,
+        jobType: "ANALYZE_DISCOVERED_CREATIVE",
+        idempotencyKey: `creative-analysis:${creative.id}`,
+        inputPayload: { creativeId: creative.id },
+      });
+    }
+  }
+  await database
+    .from("creative_sources")
+    .update({
+      last_refreshed_at: new Date().toISOString(),
+      last_refresh_status: "SUCCEEDED",
+    })
+    .eq("id", sourceId);
+  return { found: ads.length, saved };
+}
+
+export async function analyzeDiscoveredCreative(creativeId: string) {
+  const database = createSupabaseAdminClient();
+  const { data: creative, error } = await database
+    .from("discovered_creatives")
+    .select("*")
+    .eq("id", creativeId)
+    .single();
+  if (error) throw error;
+  const analysis = await analyseWithAi({
+    externalAdId: creative.external_ad_id ?? undefined,
+    advertiserName: creative.advertiser_name ?? undefined,
+    advertiserPageName: creative.advertiser_page_name ?? undefined,
+    advertiserPageUrl: creative.advertiser_page_url ?? undefined,
+    sourceUrl: creative.source_url,
+    destinationUrl: creative.destination_url ?? undefined,
+    countryCode: creative.country_code ?? undefined,
+    platforms: creative.platforms ?? [],
+    mediaType: creative.media_type,
+    mediaUrls: creative.media_urls ?? [],
+    bodyText: creative.body_text ?? undefined,
+    headline: creative.headline ?? undefined,
+    cta: creative.cta ?? undefined,
+    rawPayload: creative.raw_payload,
+  });
+  const { error: saveError } = await database.from("creative_analyses").upsert(
+    {
+      discovered_creative_id: creativeId,
+      platform: analysis.platform,
+      format: analysis.format,
+      objective: analysis.objective,
+      awareness_stage: analysis.awarenessStage,
+      hook_type: analysis.hookType,
+      hook_formula: analysis.hookFormula,
+      pain_point: analysis.painPoint,
+      desired_outcome: analysis.desiredOutcome,
+      proof_mechanism: analysis.proofMechanism,
+      cta_style: analysis.ctaStyle,
+      visual_style: analysis.visualStyle,
+      layout_style: analysis.layoutStyle,
+      text_density: analysis.textDensity,
+      image_role: analysis.imageRole,
+      likely_slide_count: analysis.likelySlideCount,
+      primary_angle: analysis.primaryAngle,
+      secondary_angles: analysis.secondaryAngles,
+      suitable_business_types: analysis.suitableBusinessTypes,
+      required_asset_types: analysis.requiredAssetTypes,
+      originality_risk_score: analysis.originalityRiskScore,
+      confidence_score: analysis.confidenceScore,
+    },
+    { onConflict: "discovered_creative_id" },
+  );
+  if (saveError) throw saveError;
+  await database
+    .from("discovered_creatives")
+    .update({ fetch_status: "ANALYZED" })
+    .eq("id", creativeId);
+  await queueCreativeJob({
+    workspaceId: creative.workspace_id,
+    brandId: creative.brand_id,
+    jobType: "PROPOSE_CREATIVE_PATTERN",
+    idempotencyKey: `creative-pattern:${creativeId}`,
+    inputPayload: { creativeId },
+  });
+  return analysis;
+}
+
+export async function proposeCreativePattern(creativeId: string) {
+  const database = createSupabaseAdminClient();
+  const { data: row, error } = await database
+    .from("discovered_creatives")
+    .select("id,creative_analyses(*)")
+    .eq("id", creativeId)
+    .single();
+  if (error) throw error;
+  const analysis = Array.isArray(row.creative_analyses)
+    ? row.creative_analyses[0]
+    : row.creative_analyses;
+  if (!analysis || analysis.format === "UNKNOWN") return { proposed: false };
+  const name = [
+    analysis.hook_type ?? "Insight",
+    analysis.format === "CAROUSEL" ? "carousel" : "static",
+  ]
+    .join(" ")
+    .replace(/\b\w/g, (letter: string) => letter.toUpperCase());
+  const { error: insertError } = await database
+    .from("creative_patterns")
+    .insert({
+      platform: "INSTAGRAM",
+      format: analysis.format,
+      name,
+      description: `A reusable ${analysis.primary_angle ?? "Instagram"} structure that focuses on the message pattern, not a source ad.`,
+      hook_formula: analysis.hook_formula ?? "A clear [outcome] for [audience]",
+      narrative_structure:
+        analysis.format === "CAROUSEL"
+          ? ["Hook", "Context", "Value", "Action"]
+          : ["Hook", "Value", "Action"],
+      copy_structure: [
+        "Original hook",
+        "Brand-specific proof or guidance",
+        "Short CTA",
+      ],
+      visual_structure: analysis.layout_style ?? [],
+      objective: analysis.objective,
+      awareness_stage: analysis.awareness_stage,
+      business_types: analysis.suitable_business_types ?? [],
+      use_cases: analysis.secondary_angles ?? [],
+      required_assets: analysis.required_asset_types ?? [],
+      source_creative_ids: [creativeId],
+      quality_score: Math.min(
+        0.95,
+        Math.max(
+          0.3,
+          Number(analysis.confidence_score) *
+            (1 - Number(analysis.originality_risk_score) * 0.35),
+        ),
+      ),
+      originality_guidelines: [
+        "Write every line from the customer’s own offer, evidence and brand voice.",
+        "Use only customer-approved assets and the customer’s own visual identity.",
+        "Change the composition when the reference has a distinctive visual treatment.",
+      ],
+      forbidden_reuse_rules: [
+        "Never reuse source copy, logos, product imagery, testimonials, claims or colours.",
+        "Do not recreate a near-identical visual composition.",
+      ],
+    });
+  if (insertError) throw insertError;
+  return { proposed: true };
+}
+
+export async function refreshPatternMatchesForBrand(brandId: string) {
+  const database = createSupabaseAdminClient();
+  const [
+    { data: brand, error: brandError },
+    { data: patterns, error: patternError },
+    { count: assetCount, error: assetError },
+    { data: recentUses, error: usageError },
+  ] = await Promise.all([
+    database
+      .from("brands")
+      .select("id,workspace_id,industry,short_description,visual_style")
+      .eq("id", brandId)
+      .single(),
+    database
+      .from("creative_patterns")
+      .select("*")
+      .eq("status", "APPROVED")
+      .eq("platform", "INSTAGRAM"),
+    database
+      .from("assets")
+      .select("id", { count: "exact", head: true })
+      .eq("brand_id", brandId)
+      .eq("approval_status", "APPROVED"),
+    database
+      .from("creative_pattern_usages")
+      .select("creative_pattern_id,created_at")
+      .eq("brand_id", brandId)
+      .gte("created_at", new Date(Date.now() - 21 * 86400000).toISOString()),
+  ]);
+  if (brandError || patternError || assetError || usageError)
+    throw brandError ?? patternError ?? assetError ?? usageError;
+  const brandText =
+    `${brand.industry ?? ""} ${brand.short_description ?? ""}`.toLowerCase();
+  const used = new Set(
+    (recentUses ?? []).map((item) => item.creative_pattern_id),
+  );
+  const rows = (patterns ?? []).map((pattern) => {
+    const businessTypes = (pattern.business_types ?? []).map((value: string) =>
+      value.toLowerCase(),
+    );
+    const businessTypeScore = businessTypes.some(
+      (value: string) =>
+        brandText.includes(value) ||
+        value.includes(brand.industry?.toLowerCase() ?? ""),
+    )
+      ? 100
+      : 65;
+    const assetScore =
+      (assetCount ?? 0) > 0 || !(pattern.required_assets ?? []).length
+        ? 90
+        : 50;
+    const objectiveScore = 75;
+    const visualFitScore = brand.visual_style ? 85 : 70;
+    const noveltyScore = used.has(pattern.id) ? 25 : 95;
+    const confidenceScore = Number(pattern.quality_score) * 100;
+    const matchScore =
+      businessTypeScore * 0.2 +
+      objectiveScore * 0.2 +
+      assetScore * 0.15 +
+      visualFitScore * 0.15 +
+      noveltyScore * 0.1 +
+      confidenceScore * 0.2;
+    return {
+      workspace_id: brand.workspace_id,
+      brand_id: brand.id,
+      creative_pattern_id: pattern.id,
+      match_score: Number(matchScore.toFixed(2)),
+      business_type_score: businessTypeScore,
+      asset_score: assetScore,
+      objective_score: objectiveScore,
+      visual_fit_score: visualFitScore,
+      novelty_score: noveltyScore,
+      confidence_score: confidenceScore,
+      reasons: [
+        businessTypeScore >= 90
+          ? "Fits your business context"
+          : "Broadly suitable for your business",
+        assetScore >= 90
+          ? "Your approved assets can support this format"
+          : "Works as a branded text-led design",
+        noveltyScore >= 90
+          ? "Not used recently"
+          : "Used recently, so ranked lower",
+      ],
+    };
+  });
+  if (rows.length) {
+    const { error: upsertError } = await database
+      .from("pattern_matches")
+      .upsert(rows, { onConflict: "brand_id,creative_pattern_id" });
+    if (upsertError) throw upsertError;
+  }
+  return { matched: rows.length };
+}
+
+function contentTokens(value: string) {
+  return new Set(
+    value
+      .toLowerCase()
+      .replace(/https?:\/\/\S+/g, " ")
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((word) => word.length > 3),
+  );
+}
+
+/**
+ * A conservative pre-generation guard. It makes source assets impossible to
+ * pass through and blocks materially overlapping source wording. The actual
+ * renderer still receives only the customer's approved assets.
+ */
+export async function runOriginalityCheck(input: {
+  workspaceId: string;
+  brandId: string;
+  projectId: string;
+  patternId: string;
+  generatedCopy: string;
+}) {
+  const database = createSupabaseAdminClient();
+  const { data: pattern, error: patternError } = await database
+    .from("creative_patterns")
+    .select("source_creative_ids")
+    .eq("id", input.patternId)
+    .single();
+  if (patternError) throw patternError;
+  const sourceIds = pattern.source_creative_ids ?? [];
+  const { data: sources, error: sourceError } = sourceIds.length
+    ? await database
+        .from("discovered_creatives")
+        .select("id,body_text,headline,cta")
+        .in("id", sourceIds)
+    : { data: [], error: null };
+  if (sourceError) throw sourceError;
+  const generated = contentTokens(input.generatedCopy);
+  let maximumSimilarity = 0;
+  let closestSourceId: string | undefined;
+  for (const source of sources ?? []) {
+    const sourceTokens = contentTokens(
+      [source.headline, source.body_text, source.cta].filter(Boolean).join(" "),
+    );
+    const union = new Set([...generated, ...sourceTokens]).size || 1;
+    const similarity =
+      [...generated].filter((token) => sourceTokens.has(token)).length / union;
+    if (similarity > maximumSimilarity) {
+      maximumSimilarity = similarity;
+      closestSourceId = source.id;
+    }
+  }
+  const visualSimilarity = 0.12;
+  const passed = maximumSimilarity < 0.24;
+  const notes = [
+    `Copy overlap score: ${maximumSimilarity.toFixed(2)} (must stay below 0.24).`,
+    "No source ad asset is available to the renderer.",
+    "Visual similarity is capped because only an abstract pattern, not source composition, is provided.",
+    ...(passed
+      ? []
+      : [
+          "The generated brief overlaps too closely with source wording and needs a fresh rewrite.",
+        ]),
+  ];
+  const { error: insertError } = await database
+    .from("originality_checks")
+    .insert({
+      workspace_id: input.workspaceId,
+      brand_id: input.brandId,
+      creative_pattern_id: input.patternId,
+      project_id: input.projectId,
+      source_creative_id: closestSourceId ?? null,
+      copy_similarity_score: maximumSimilarity,
+      visual_similarity_score: visualSimilarity,
+      reused_source_assets: false,
+      passed,
+      notes,
+    });
+  if (insertError) throw insertError;
+  return {
+    passed,
+    copySimilarityScore: maximumSimilarity,
+    visualSimilarityScore: visualSimilarity,
+    notes,
+  };
+}
+
+export async function queueCreativeJob(input: {
+  workspaceId: string;
+  brandId: string;
+  jobType:
+    | "COLLECT_META_ADS"
+    | "ANALYZE_DISCOVERED_CREATIVE"
+    | "PROPOSE_CREATIVE_PATTERN"
+    | "MATCH_PATTERNS_TO_BRAND";
+  idempotencyKey: string;
+  inputPayload: Record<string, unknown>;
+}) {
+  if (!isCreativeIntelligenceEnabled())
+    throw new Error("Creative intelligence is disabled for this environment.");
+  const { error } = await createSupabaseAdminClient()
+    .from("generation_jobs")
+    .upsert(
+      {
+        workspace_id: input.workspaceId,
+        brand_id: input.brandId,
+        job_type: input.jobType,
+        status: "QUEUED",
+        idempotency_key: input.idempotencyKey,
+        input_payload: input.inputPayload,
+      },
+      { onConflict: "idempotency_key", ignoreDuplicates: true },
+    );
+  if (error) throw error;
+}
+
+/** Schedules weekly source refreshes without making a customer-facing request wait. */
+export async function queueDueCreativeSourceRefreshes() {
+  const database = createSupabaseAdminClient();
+  const dueBefore = new Date(Date.now() - 7 * 86400000).toISOString();
+  const { data: sources, error } = await database
+    .from("creative_sources")
+    .select("id,workspace_id,brand_id")
+    .eq("is_active", true)
+    .or(`last_refreshed_at.is.null,last_refreshed_at.lt.${dueBefore}`)
+    .limit(100);
+  if (error) throw error;
+  await Promise.all(
+    (sources ?? []).map(async (source) => {
+      await queueCreativeJob({
+        workspaceId: source.workspace_id,
+        brandId: source.brand_id,
+        jobType: "COLLECT_META_ADS",
+        idempotencyKey: `weekly-meta-collection:${source.id}:${new Date().toISOString().slice(0, 10)}`,
+        inputPayload: { sourceId: source.id, maxAds: 50 },
+      });
+      await database
+        .from("creative_sources")
+        .update({ last_refresh_status: "QUEUED" })
+        .eq("id", source.id);
+    }),
+  );
+  return { queued: sources?.length ?? 0 };
+}

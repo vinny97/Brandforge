@@ -1,0 +1,391 @@
+import Link from "next/link";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Lightbulb,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+
+import {
+  addCreativeSource,
+  refreshBrandPatternMatches,
+  refreshCreativeSource,
+  setCreativePatternAutopilot,
+  setCreativeSourceActive,
+  startPatternGeneration,
+} from "@/app/actions/creative-intelligence";
+import { requireUser } from "@/lib/auth/require-user";
+import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
+import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { Card } from "@/components/ui/card";
+
+function when(value?: string | null) {
+  if (!value) return "Not refreshed yet";
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
+}
+
+export default async function InspirationPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ brand?: string }>;
+}) {
+  const user = await requireUser();
+  const membership = await getCurrentWorkspace(user.id);
+  if (!membership) return <EmptyState />;
+  const params = await searchParams;
+  const database = createSupabaseAdminClient();
+  const [{ data: brands }, { data: settings }] = await Promise.all([
+    database
+      .from("brands")
+      .select("id,name,onboarding_status")
+      .eq("workspace_id", membership.workspace_id)
+      .in("onboarding_status", ["REVIEW_REQUIRED", "COMPLETE"])
+      .order("updated_at", { ascending: false }),
+    database
+      .from("workspace_settings")
+      .select("creative_pattern_autopilot_enabled")
+      .eq("workspace_id", membership.workspace_id)
+      .maybeSingle(),
+  ]);
+  const brand =
+    (brands ?? []).find((item) => item.id === params.brand) ?? brands?.[0];
+  if (!brand) return <EmptyState />;
+  const [
+    { data: sources },
+    { data: patterns },
+    { count: creativeCount },
+    { count: proposedCount },
+  ] = await Promise.all([
+    database
+      .from("creative_sources")
+      .select(
+        "id,label,source_type,competitor_name,keyword,country_code,is_active,last_refreshed_at,last_refresh_status,discovered_creatives(count)",
+      )
+      .eq("brand_id", brand.id)
+      .order("created_at", { ascending: false }),
+    database
+      .from("pattern_matches")
+      .select(
+        "match_score,reasons,creative_patterns(id,name,description,format,objective,hook_formula,quality_score,business_types,required_assets,status)",
+      )
+      .eq("brand_id", brand.id)
+      .order("match_score", { ascending: false })
+      .limit(12),
+    database
+      .from("discovered_creatives")
+      .select("id", { count: "exact", head: true })
+      .eq("brand_id", brand.id),
+    database
+      .from("creative_patterns")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "PROPOSED"),
+  ]);
+  const patternRows = (patterns ?? []).flatMap((match) => {
+    const pattern = Array.isArray(match.creative_patterns)
+      ? match.creative_patterns[0]
+      : match.creative_patterns;
+    return pattern
+      ? [
+          {
+            ...pattern,
+            matchScore: Number(match.match_score),
+            reasons: match.reasons ?? [],
+          },
+        ]
+      : [];
+  });
+  return (
+    <div className="mx-auto max-w-6xl pb-14">
+      <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
+            Creative intelligence
+          </p>
+          <h1 className="mt-2 text-4xl font-semibold tracking-[-.055em]">
+            Instagram inspiration
+          </h1>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-[#6c6962]">
+            Learn the structure behind public ads in your market, then create
+            something unmistakably yours.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <form action={refreshBrandPatternMatches.bind(null, brand.id)}>
+            <button className="inline-flex h-10 items-center gap-2 rounded-full border border-[#dedbe4] bg-white px-4 text-sm font-semibold">
+              <RefreshCw size={15} /> Refresh matches
+            </button>
+          </form>
+          <form
+            action={setCreativePatternAutopilot.bind(
+              null,
+              brand.id,
+              !(settings?.creative_pattern_autopilot_enabled ?? false),
+            )}
+          >
+            <button className="inline-flex h-10 items-center gap-2 rounded-full bg-[#201f29] px-4 text-sm font-semibold text-white">
+              <Sparkles size={15} />{" "}
+              {settings?.creative_pattern_autopilot_enabled
+                ? "Pattern Autopilot on"
+                : "Use in Autopilot"}
+            </button>
+          </form>
+        </div>
+      </div>
+      {!isCreativeIntelligenceEnabled() && (
+        <div className="mt-6 rounded-2xl border border-[#f1d7a8] bg-[#fffaf0] px-4 py-3 text-sm text-[#725622]">
+          The workspace is ready for inspiration sources. Enable Creative
+          Intelligence and add the approved Apify connection to start collecting
+          live ads.
+        </div>
+      )}
+      <div className="mt-8 grid gap-4 sm:grid-cols-3">
+        <Metric
+          label="Active sources"
+          value={(sources ?? []).filter((source) => source.is_active).length}
+        />
+        <Metric label="Creatives discovered" value={creativeCount ?? 0} />
+        <Metric
+          label="Patterns waiting for review"
+          value={proposedCount ?? 0}
+        />
+      </div>
+      <div className="mt-8 grid gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <section>
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-semibold">
+                Winning patterns for {brand.name}
+              </h2>
+              <p className="mt-1 text-sm text-[#6c6962]">
+                Ranked for your business, assets and recent content history.
+              </p>
+            </div>
+            <Link
+              href="/app/autopilot"
+              className="text-sm font-semibold text-[#75479a]"
+            >
+              Open Autopilot <ArrowRight className="inline" size={15} />
+            </Link>
+          </div>
+          <div className="mt-4 grid gap-3">
+            {patternRows.length ? (
+              patternRows.map((pattern) => (
+                <Card key={pattern.id} className="p-5">
+                  <div className="flex flex-col justify-between gap-4 sm:flex-row">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-semibold">{pattern.name}</h3>
+                        <span className="rounded-full bg-[#f0ecf5] px-2 py-1 text-[11px] font-bold text-[#75479a]">
+                          {pattern.format === "CAROUSEL"
+                            ? "Carousel"
+                            : "Static"}
+                        </span>
+                        <span className="rounded-full bg-[#edf7f0] px-2 py-1 text-[11px] font-bold text-[#2f7046]">
+                          {pattern.matchScore}% fit
+                        </span>
+                      </div>
+                      <p className="mt-2 max-w-xl text-sm leading-6 text-[#6c6962]">
+                        {pattern.description}
+                      </p>
+                      <p className="mt-3 text-sm">
+                        <span className="font-semibold">Hook structure:</span>{" "}
+                        {pattern.hook_formula}
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {pattern.reasons.slice(0, 3).map((reason: string) => (
+                          <span key={reason} className="text-xs text-[#777382]">
+                            ✓ {reason}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <form
+                      action={startPatternGeneration.bind(null, pattern.id)}
+                    >
+                      <button className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-[#ff5c35] px-4 text-sm font-semibold text-white">
+                        <Sparkles size={15} /> Generate
+                      </button>
+                    </form>
+                  </div>
+                </Card>
+              ))
+            ) : (
+              <Card className="p-8 text-center">
+                <Lightbulb className="mx-auto text-[#9161b0]" />
+                <h3 className="mt-3 font-semibold">
+                  Patterns will appear here
+                </h3>
+                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#6c6962]">
+                  Add a source, refresh it, then have an admin approve the safe,
+                  abstracted patterns.
+                </p>
+              </Card>
+            )}
+          </div>
+          <div className="mt-7 rounded-2xl border border-[#d8eada] bg-[#f4fbf5] p-5">
+            <div className="flex gap-3">
+              <ShieldCheck className="shrink-0 text-[#2f7046]" />
+              <div>
+                <h3 className="font-semibold">Originality is built in</h3>
+                <p className="mt-1 text-sm leading-6 text-[#496451]">
+                  Patterns carry only structure. BrandForge excludes competitor
+                  copy, assets, identity and distinctive visual recreations
+                  before a post enters approval.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+        <aside className="space-y-5">
+          <Card className="p-5">
+            <h2 className="text-lg font-semibold">Add inspiration</h2>
+            <p className="mt-1 text-sm leading-6 text-[#6c6962]">
+              Start with a competitor or a market keyword. We refresh active
+              sources weekly.
+            </p>
+            <form action={addCreativeSource} className="mt-4 grid gap-3">
+              <input type="hidden" name="brandId" value={brand.id} />
+              <select
+                name="sourceType"
+                className="h-10 rounded-xl border border-[#dedbe4] bg-white px-3 text-sm"
+              >
+                <option value="META_COMPETITOR">Competitor</option>
+                <option value="META_KEYWORD">Keyword</option>
+              </select>
+              <input
+                required
+                name="label"
+                placeholder="e.g. UK SaaS competitors"
+                className="h-10 rounded-xl border border-[#dedbe4] px-3 text-sm"
+              />
+              <input
+                name="competitorName"
+                placeholder="Competitor name (for competitor)"
+                className="h-10 rounded-xl border border-[#dedbe4] px-3 text-sm"
+              />
+              <input
+                name="competitorInstagramHandle"
+                placeholder="Instagram handle (optional)"
+                className="h-10 rounded-xl border border-[#dedbe4] px-3 text-sm"
+              />
+              <input
+                name="keyword"
+                placeholder="Keyword (for keyword search)"
+                className="h-10 rounded-xl border border-[#dedbe4] px-3 text-sm"
+              />
+              <input
+                name="countryCode"
+                defaultValue="GB"
+                maxLength={2}
+                className="h-10 rounded-xl border border-[#dedbe4] px-3 text-sm uppercase"
+              />
+              <button className="mt-1 inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#201f29] px-4 text-sm font-semibold text-white">
+                <Sparkles size={15} /> Add source
+              </button>
+            </form>
+          </Card>
+          <Card className="p-5">
+            <h2 className="text-lg font-semibold">Your sources</h2>
+            <div className="mt-3 grid gap-3">
+              {sources?.length ? (
+                sources.map((source) => {
+                  const count = Array.isArray(source.discovered_creatives)
+                    ? (source.discovered_creatives[0]?.count ?? 0)
+                    : 0;
+                  return (
+                    <div
+                      key={source.id}
+                      className="rounded-xl border border-[#ebe8ee] p-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-semibold">
+                            {source.label}
+                          </p>
+                          <p className="mt-1 text-xs text-[#777382]">
+                            {source.source_type === "META_KEYWORD"
+                              ? source.keyword
+                              : source.competitor_name || "Competitor"}{" "}
+                            · {source.country_code ?? "All markets"}
+                          </p>
+                        </div>
+                        <span
+                          className={`size-2 rounded-full ${source.is_active ? "bg-[#36a661]" : "bg-[#aaa5b0]"}`}
+                        />
+                      </div>
+                      <p className="mt-2 text-xs text-[#777382]">
+                        {count} ads · {when(source.last_refreshed_at)}
+                        {source.last_refresh_status
+                          ? ` · ${source.last_refresh_status.toLowerCase()}`
+                          : ""}
+                      </p>
+                      <div className="mt-3 flex gap-2">
+                        <form
+                          action={refreshCreativeSource.bind(null, source.id)}
+                        >
+                          <button className="text-xs font-semibold text-[#75479a]">
+                            Refresh
+                          </button>
+                        </form>
+                        <form
+                          action={setCreativeSourceActive.bind(
+                            null,
+                            source.id,
+                            !source.is_active,
+                          )}
+                        >
+                          <button className="text-xs font-semibold text-[#625f58]">
+                            {source.is_active ? "Pause" : "Resume"}
+                          </button>
+                        </form>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <p className="py-3 text-sm text-[#777382]">No sources yet.</p>
+              )}
+            </div>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: number }) {
+  return (
+    <Card className="p-5">
+      <p className="text-xs font-bold uppercase tracking-[.12em] text-[#8a8490]">
+        {label}
+      </p>
+      <p className="mt-2 text-3xl font-semibold tracking-[-.05em]">{value}</p>
+    </Card>
+  );
+}
+function EmptyState() {
+  return (
+    <Card className="mx-auto max-w-xl p-10 text-center">
+      <CheckCircle2 className="mx-auto text-[#75479a]" />
+      <h1 className="mt-4 text-2xl font-semibold">Set up a brand first</h1>
+      <p className="mt-2 text-sm text-[#6c6962]">
+        Instagram inspiration needs a confirmed brand so it can match patterns
+        safely.
+      </p>
+      <Link
+        href="/app/onboarding"
+        className="mt-5 inline-flex rounded-full bg-[#201f29] px-5 py-2.5 text-sm font-semibold text-white"
+      >
+        Set up your brand
+      </Link>
+    </Card>
+  );
+}

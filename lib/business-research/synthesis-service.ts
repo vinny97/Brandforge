@@ -9,7 +9,10 @@ import {
   validateBusinessDescription,
 } from "./synthesis";
 import { extractBusinessFacts } from "./extraction";
-import { isOnboardingPreviewPostsEnabled } from "@/lib/config/features";
+import {
+  isDeepScanAfterPreviewEnabled,
+  isOnboardingPreviewPostsEnabled,
+} from "@/lib/config/features";
 import { OnboardingPreviewService } from "@/lib/onboarding/preview-service";
 import { BusinessResearchService } from "./service";
 
@@ -23,10 +26,24 @@ export class BusinessProfileSynthesisService {
       .eq("id", runId)
       .single();
     if (runError) throw runError;
-    const [{ data: brand, error: brandError }, { data: sources, error: sourcesError }, { data: onboarding, error: onboardingError }] = await Promise.all([
+    const [
+      { data: brand, error: brandError },
+      { data: sources, error: sourcesError },
+      { data: onboarding, error: onboardingError },
+    ] = await Promise.all([
       this.database.from("brands").select("*").eq("id", run.brand_id).single(),
-      this.database.from("brand_sources").select("id,source_title,source_url,extracted_text,metadata").eq("brand_id", run.brand_id).gte("fetched_at", run.started_at ?? run.created_at).order("fetched_at", { ascending: false }).limit(12),
-      this.database.from("workspace_onboarding").select("core_completed_at").eq("workspace_id", run.workspace_id).maybeSingle(),
+      this.database
+        .from("brand_sources")
+        .select("id,source_title,source_url,extracted_text,metadata")
+        .eq("brand_id", run.brand_id)
+        .gte("fetched_at", run.started_at ?? run.created_at)
+        .order("fetched_at", { ascending: false })
+        .limit(12),
+      this.database
+        .from("workspace_onboarding")
+        .select("core_completed_at")
+        .eq("workspace_id", run.workspace_id)
+        .maybeSingle(),
     ]);
     if (brandError) throw brandError;
     if (sourcesError) throw sourcesError;
@@ -37,27 +54,49 @@ export class BusinessProfileSynthesisService {
         (source) => source.source_url === run.canonical_url,
       ) ?? (sources ?? [])[0];
     const summary = (run.result_summary ?? {}) as Record<string, unknown>;
-    const offerings = Array.isArray(summary.offerings) ? summary.offerings as Array<{ name?: unknown; type?: unknown }> : [];
-    const products = meaningfulOfferingCandidates([...offerings.filter((item) => item.type === "PRODUCT").map((item) => String(item.name ?? "")).filter(Boolean), ...extracted.products]);
-    const services = meaningfulOfferingCandidates([...offerings.filter((item) => item.type === "SERVICE").map((item) => String(item.name ?? "")).filter(Boolean), ...extracted.services]);
-    const homepageMetadata = homepageSource?.metadata && typeof homepageSource.metadata === "object" ? homepageSource.metadata as Record<string, unknown> : {};
-    const homepageDescription = typeof homepageMetadata.description === "string" ? homepageMetadata.description : null;
+    const offerings = Array.isArray(summary.offerings)
+      ? (summary.offerings as Array<{ name?: unknown; type?: unknown }>)
+      : [];
+    const products = meaningfulOfferingCandidates([
+      ...offerings
+        .filter((item) => item.type === "PRODUCT")
+        .map((item) => String(item.name ?? ""))
+        .filter(Boolean),
+      ...extracted.products,
+    ]);
+    const services = meaningfulOfferingCandidates([
+      ...offerings
+        .filter((item) => item.type === "SERVICE")
+        .map((item) => String(item.name ?? ""))
+        .filter(Boolean),
+      ...extracted.services,
+    ]);
+    const homepageMetadata =
+      homepageSource?.metadata && typeof homepageSource.metadata === "object"
+        ? (homepageSource.metadata as Record<string, unknown>)
+        : {};
+    const homepageDescription =
+      typeof homepageMetadata.description === "string"
+        ? homepageMetadata.description
+        : null;
     const hasOfferingEvidence = Boolean(
       products.length ||
-        services.length ||
-        brand.industry ||
-        homepageSource?.source_title,
+      services.length ||
+      brand.industry ||
+      homepageSource?.source_title,
     );
-    let proposed: string | null = sourceBusinessDescription(homepageDescription);
+    let proposed: string | null =
+      sourceBusinessDescription(homepageDescription);
     if (!proposed) {
       try {
-        const generated = await getCreativeIntelligenceProvider().generateBrandProfile({
-          sources: (sources ?? []).map((source) => ({
-            id: source.id,
-            title: source.source_title ?? "",
-            content: `${typeof source.metadata === "object" && source.metadata && "description" in source.metadata ? `Page description: ${String((source.metadata as Record<string, unknown>).description ?? "")}\n` : ""}${String(source.extracted_text ?? "").slice(0, 20_000)}`,
-          })),
-        });
+        const generated =
+          await getCreativeIntelligenceProvider().generateBrandProfile({
+            sources: (sources ?? []).map((source) => ({
+              id: source.id,
+              title: source.source_title ?? "",
+              content: `${typeof source.metadata === "object" && source.metadata && "description" in source.metadata ? `Page description: ${String((source.metadata as Record<string, unknown>).description ?? "")}\n` : ""}${String(source.extracted_text ?? "").slice(0, 20_000)}`,
+            })),
+          });
         const validated = validateBusinessDescription({
           description: generated.data.shortDescription,
           hasOfferingEvidence,
@@ -78,39 +117,62 @@ export class BusinessProfileSynthesisService {
         sourceTitle: homepageSource?.source_title,
         sourceDescription: homepageDescription,
       });
-    const validation = validateBusinessDescription({ description: proposed, hasOfferingEvidence });
+    const validation = validateBusinessDescription({
+      description: proposed,
+      hasOfferingEvidence,
+    });
     const source = homepageSource;
-    const evidenceRows = [{
-      workspace_id: run.workspace_id,
-      brand_id: run.brand_id,
-      field_type: "BUSINESS_DESCRIPTION",
-      value_json: { description: validation.valid ? validation.description : null },
-      source_type: validation.valid ? "WEBSITE" : "AI_INFERENCE",
-      source_url: source?.source_url ?? null,
-      source_page_title: source?.source_title ?? null,
-      supporting_text: source?.extracted_text?.slice(0, 1_000) ?? null,
-      confidence: validation.valid ? "MEDIUM" : "LOW",
-      confirmation_status: "PROPOSED",
-    }, ...[extracted.category ? { field_type: "BUSINESS_CATEGORY", value_json: { category: extracted.category } } : null, extracted.location ? { field_type: "BUSINESS_LOCATION", value_json: { location: extracted.location } } : null]
-      .filter(Boolean)
-      .map((item) => ({
+    const evidenceRows = [
+      {
         workspace_id: run.workspace_id,
         brand_id: run.brand_id,
-        field_type: item!.field_type,
-        value_json: item!.value_json,
-        source_type: "WEBSITE",
+        field_type: "BUSINESS_DESCRIPTION",
+        value_json: {
+          description: validation.valid ? validation.description : null,
+        },
+        source_type: validation.valid ? "WEBSITE" : "AI_INFERENCE",
         source_url: source?.source_url ?? null,
         source_page_title: source?.source_title ?? null,
-        supporting_text: extracted.evidence.slice(0, 1_000),
-        confidence: "LOW",
+        supporting_text: source?.extracted_text?.slice(0, 1_000) ?? null,
+        confidence: validation.valid ? "MEDIUM" : "LOW",
         confirmation_status: "PROPOSED",
-      }))];
+      },
+      ...[
+        extracted.category
+          ? {
+              field_type: "BUSINESS_CATEGORY",
+              value_json: { category: extracted.category },
+            }
+          : null,
+        extracted.location
+          ? {
+              field_type: "BUSINESS_LOCATION",
+              value_json: { location: extracted.location },
+            }
+          : null,
+      ]
+        .filter(Boolean)
+        .map((item) => ({
+          workspace_id: run.workspace_id,
+          brand_id: run.brand_id,
+          field_type: item!.field_type,
+          value_json: item!.value_json,
+          source_type: "WEBSITE",
+          source_url: source?.source_url ?? null,
+          source_page_title: source?.source_title ?? null,
+          supporting_text: extracted.evidence.slice(0, 1_000),
+          confidence: "LOW",
+          confirmation_status: "PROPOSED",
+        })),
+    ];
     await this.database.from("business_fact_evidence").insert(evidenceRows);
     const { data: existingOfferings } = await this.database
       .from("products_services")
       .select("name,type,provenance")
       .eq("brand_id", run.brand_id);
-    const existingNames = new Set((existingOfferings ?? []).map((item) => item.name.toLowerCase()));
+    const existingNames = new Set(
+      (existingOfferings ?? []).map((item) => item.name.toLowerCase()),
+    );
     const inferredOfferings = [
       ...products.map((name) => ({ type: "PRODUCT", name })),
       ...services.map((name) => ({ type: "SERVICE", name })),
@@ -124,21 +186,38 @@ export class BusinessProfileSynthesisService {
           provenance: "INFERRED",
         })),
       );
-    const currentValidation = validateBusinessDescription({ description: brand.short_description, hasOfferingEvidence: true });
-    if (!onboarding?.core_completed_at && validation.valid && !currentValidation.valid) {
-      const { error } = await this.database.from("brands").update({
-        short_description: validation.description,
-        detailed_description: brand.detailed_description || validation.description,
-      }).eq("id", run.brand_id);
+    const currentValidation = validateBusinessDescription({
+      description: brand.short_description,
+      hasOfferingEvidence: true,
+    });
+    if (
+      !onboarding?.core_completed_at &&
+      validation.valid &&
+      !currentValidation.valid
+    ) {
+      const { error } = await this.database
+        .from("brands")
+        .update({
+          short_description: validation.description,
+          detailed_description:
+            brand.detailed_description || validation.description,
+        })
+        .eq("id", run.brand_id);
       if (error) throw error;
-    } else if (validation.valid && currentValidation.valid && brand.short_description !== validation.description) {
+    } else if (
+      validation.valid &&
+      currentValidation.valid &&
+      brand.short_description !== validation.description
+    ) {
       await this.database.from("business_fact_conflicts").insert({
         workspace_id: run.workspace_id,
         brand_id: run.brand_id,
         field_type: "BUSINESS_DESCRIPTION",
         current_value: { description: brand.short_description },
         proposed_value: { description: validation.description },
-        current_source_type: onboarding?.core_completed_at ? "CUSTOMER_CONFIRMED" : "WEBSITE",
+        current_source_type: onboarding?.core_completed_at
+          ? "CUSTOMER_CONFIRMED"
+          : "WEBSITE",
         proposed_source_type: "WEBSITE",
       });
     }
@@ -150,7 +229,11 @@ export class BusinessProfileSynthesisService {
     if (isOnboardingPreviewPostsEnabled() && validation.valid) {
       // Deep enrichment is intentionally best-effort: a failed secondary scan
       // must never take the customer back to an empty onboarding experience.
-      if (run.requested_url && run.created_by_user_id) {
+      if (
+        isDeepScanAfterPreviewEnabled() &&
+        run.requested_url &&
+        run.created_by_user_id
+      ) {
         try {
           await new BusinessResearchService(this.database).startDeepScan({
             workspaceId: run.workspace_id,
@@ -162,11 +245,13 @@ export class BusinessProfileSynthesisService {
           // The quick scan and its preview remain useful without deep research.
         }
       }
-      const preview = await new OnboardingPreviewService(this.database).prepare({
-        runId,
-        workspaceId: run.workspace_id,
-        brandId: run.brand_id,
-      });
+      const preview = await new OnboardingPreviewService(this.database).prepare(
+        {
+          runId,
+          workspaceId: run.workspace_id,
+          brandId: run.brand_id,
+        },
+      );
       previewBatchId = preview.batchId;
     }
     return {

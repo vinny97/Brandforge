@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ExternalLink, ScanSearch } from "lucide-react";
 
 import { analyseBrandWebsite } from "@/app/actions/onboarding";
+import { rebuildInternalPreview } from "@/app/actions/onboarding-preview";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth/require-user";
@@ -20,7 +21,8 @@ export default async function TestBusinessPage({
     testWorkspaceId,
     { write: true },
   );
-  const { data: brand, error } = await createSupabaseAdminClient()
+  const database = createSupabaseAdminClient();
+  const { data: brand, error } = await database
     .from("brands")
     .select(
       "id,name,website_url,onboarding_status,analysis_status,short_description,target_audience,brand_voice,primary_colour,secondary_colour,accent_colour",
@@ -28,6 +30,29 @@ export default async function TestBusinessPage({
     .eq("id", testWorkspace.brand_id)
     .single();
   if (error) throw error;
+  const [previewResult, fingerprintResult, scoredAssetsResult] =
+    await Promise.all([
+      database
+        .from("onboarding_preview_batches")
+        .select("id,status,created_at,onboarding_preview_items(count)")
+        .eq("brand_id", brand.id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      database
+        .from("brand_fingerprints")
+        .select("fingerprint_type,status,confidence,updated_at")
+        .eq("brand_id", brand.id)
+        .order("updated_at", { ascending: false }),
+      database
+        .from("asset_discovery_scores")
+        .select("classification", { count: "exact" })
+        .eq("brand_id", brand.id),
+    ]);
+  if (previewResult.error) throw previewResult.error;
+  if (fingerprintResult.error) throw fingerprintResult.error;
+  if (scoredAssetsResult.error) throw scoredAssetsResult.error;
+  const preview = previewResult.data;
   return (
     <div className="mx-auto max-w-4xl pb-10">
       <Link
@@ -59,11 +84,18 @@ export default async function TestBusinessPage({
             </p>
           </div>
           {brand.website_url && testWorkspace.status === "ACTIVE" && (
-            <form action={analyseBrandWebsite.bind(null, brand.id)}>
-              <Button type="submit">
-                <ScanSearch size={16} /> Run real website scan
-              </Button>
-            </form>
+            <div className="flex flex-wrap gap-2">
+              <form action={analyseBrandWebsite.bind(null, brand.id)}>
+                <Button type="submit">
+                  <ScanSearch size={16} /> Run real website scan
+                </Button>
+              </form>
+              <form action={rebuildInternalPreview.bind(null, testWorkspaceId)}>
+                <Button variant="outline" type="submit">
+                  Rebuild content preview
+                </Button>
+              </form>
+            </div>
           )}
         </div>
       </Card>
@@ -117,6 +149,43 @@ export default async function TestBusinessPage({
           </Link>
         )}
       </Card>
+      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        <Card className="p-5">
+          <p className="text-xs font-bold uppercase tracking-[.12em] text-[#777167]">
+            Preview pipeline
+          </p>
+          <p className="mt-3 text-lg font-semibold">
+            {preview?.status ?? "Not started"}
+          </p>
+          <p className="mt-1 text-sm text-[#706b63]">
+            {preview?.onboarding_preview_items?.[0]?.count ?? 0} planned posts
+          </p>
+        </Card>
+        <Card className="p-5">
+          <p className="text-xs font-bold uppercase tracking-[.12em] text-[#777167]">
+            Fingerprints
+          </p>
+          <p className="mt-3 text-lg font-semibold">
+            {fingerprintResult.data?.length ?? 0} recorded
+          </p>
+          <p className="mt-1 text-sm text-[#706b63]">
+            {fingerprintResult.data
+              ?.map((item) => item.fingerprint_type)
+              .join(", ") || "Awaiting scan"}
+          </p>
+        </Card>
+        <Card className="p-5">
+          <p className="text-xs font-bold uppercase tracking-[.12em] text-[#777167]">
+            Asset quality
+          </p>
+          <p className="mt-3 text-lg font-semibold">
+            {scoredAssetsResult.count ?? 0} scored
+          </p>
+          <p className="mt-1 text-sm text-[#706b63]">
+            Inspect classifications in the asset library.
+          </p>
+        </Card>
+      </div>
     </div>
   );
 }

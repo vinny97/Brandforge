@@ -73,6 +73,10 @@ services:
         value: "true"
       - key: FEATURE_FIRECRAWL_BUSINESS_SCAN
         value: "true"
+      - key: FEATURE_POST_REGISTRATION_ONBOARDING
+        value: "true"
+      - key: FEATURE_FAST_DEEP_BUSINESS_SCAN
+        value: "true"
       - key: FIRECRAWL_API_KEY
         sync: false
       - key: BUSINESS_RESEARCH_PROVIDER
@@ -96,6 +100,18 @@ services:
       - key: ADAPTIVE_OUTCOME_FEEDBACK
         value: "true"
       - key: FEATURE_ONBOARDING_PREVIEW_POSTS_V1
+        value: "true"
+      - key: FEATURE_ONBOARDING_PROGRESSIVE_RESULTS_V1
+        value: "true"
+      - key: FEATURE_ONBOARDING_LOCKED_CONTENT_V1
+        value: "true"
+      - key: FEATURE_VISUAL_FINGERPRINT_V1
+        value: "true"
+      - key: FEATURE_PREVIEW_POST_RANKING_V1
+        value: "true"
+      - key: FEATURE_DEEP_SCAN_AFTER_PREVIEW_V1
+        value: "true"
+      - key: FEATURE_ONBOARDING_SWIPE_FEED_V1
         value: "true"
       - key: FEATURE_BUSINESS_INTELLIGENCE_MVP
         value: "true"

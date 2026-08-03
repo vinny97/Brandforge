@@ -29,6 +29,7 @@ const planInputSchema = z.object({
     "IDEAS",
     "CAMPAIGN",
     "OPPORTUNITY",
+    "CREATIVE_PATTERN",
   ]),
   prompt: z.string().trim().min(3).max(500),
   platform: z.string().trim().min(2).max(40).default("INSTAGRAM"),
@@ -42,6 +43,7 @@ const planInputSchema = z.object({
       opportunityId: z.string().uuid().optional(),
       suggestedDate: z.string().datetime().optional(),
       productOrServiceId: z.string().uuid().optional(),
+      creativePatternId: z.string().uuid().optional(),
     })
     .default({}),
 });
@@ -102,6 +104,45 @@ export async function createQuickCreateProposal(
 
   let prompt = input.prompt;
   let canonicalContext = input.context;
+  if (input.source !== "CREATIVE_PATTERN" && input.context.creativePatternId)
+    throw new Error(
+      "Creative patterns must be started from approved inspiration.",
+    );
+  if (input.source === "CREATIVE_PATTERN") {
+    if (!input.context.creativePatternId)
+      throw new Error("Choose an approved inspiration pattern first.");
+    const { data: match, error: matchError } = await database
+      .from("pattern_matches")
+      .select("creative_pattern_id")
+      .eq("workspace_id", input.workspaceId)
+      .eq("brand_id", brand.id)
+      .eq("creative_pattern_id", input.context.creativePatternId)
+      .maybeSingle();
+    if (matchError) throw matchError;
+    if (!match)
+      throw new Error(
+        "This inspiration pattern is not available for this brand.",
+      );
+    const { data: pattern, error: patternError } = await database
+      .from("creative_patterns")
+      .select("id,name,description,hook_formula,narrative_structure,format")
+      .eq("id", match.creative_pattern_id)
+      .eq("status", "APPROVED")
+      .maybeSingle();
+    if (patternError) throw patternError;
+    if (!pattern)
+      throw new Error("This inspiration pattern is no longer approved.");
+    prompt = [
+      `Create an original Instagram ${pattern.format === "CAROUSEL" ? "carousel" : "post"} using the approved ${pattern.name} pattern.`,
+      `Structure only: ${pattern.description}`,
+      `Hook approach: ${pattern.hook_formula}`,
+      `Flow: ${(pattern.narrative_structure ?? []).join(" → ")}`,
+      "Use only this brand's facts, approved assets and visual identity. Do not reuse, mention or infer any competitor, source ad, distinctive source wording, claim, asset, colour system or composition.",
+    ]
+      .join("\n")
+      .slice(0, 500);
+    canonicalContext = { creativePatternId: pattern.id };
+  }
   if (input.source === "OPPORTUNITY") {
     if (!input.context.opportunityId)
       throw new Error("This recommendation is no longer available.");
@@ -156,6 +197,7 @@ export async function createQuickCreateProposal(
       platform: input.platform,
       selected_asset_count: input.selectedAssetIds.length,
       opportunity_id: canonicalContext.opportunityId ?? null,
+      creative_pattern_id: canonicalContext.creativePatternId ?? null,
     },
   });
   if (requestedEvent.error) throw requestedEvent.error;
@@ -279,6 +321,7 @@ export async function createQuickCreateProposal(
       estimated_credits: estimatedCredits,
       approval_required: approvalRequired,
       context: canonicalContext,
+      creative_pattern_id: canonicalContext.creativePatternId ?? null,
     })
     .select("id,expires_at")
     .single();
