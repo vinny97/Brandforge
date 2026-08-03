@@ -21,7 +21,7 @@ export default async function CreativeSourceRecordPage({
   const { data: creative } = await database
     .from("discovered_creatives")
     .select(
-      "id,advertiser_name,advertiser_page_name,source_url,destination_url,media_type,media_urls,headline,body_text,cta,raw_payload,fetch_status,analysis_status,analysis_error,first_seen_at,last_seen_at,creative_sources(label,competitor_name)",
+      "id,advertiser_name,advertiser_page_name,source_url,destination_url,media_type,media_urls,headline,body_text,cta,raw_payload,fetch_status,analysis_status,analysis_error,first_seen_at,last_seen_at,creative_sources(label,competitor_name),creative_eligibilities(eligible,reasons,media_quality_score,copy_availability_score,pattern_usefulness_score,relevance_score,evaluated_at)",
     )
     .eq("id", creativeId)
     .maybeSingle();
@@ -29,6 +29,9 @@ export default async function CreativeSourceRecordPage({
   const source = Array.isArray(creative.creative_sources)
     ? creative.creative_sources[0]
     : creative.creative_sources;
+  const eligibility = Array.isArray(creative.creative_eligibilities)
+    ? creative.creative_eligibilities[0]
+    : creative.creative_eligibilities;
 
   return (
     <div>
@@ -81,6 +84,47 @@ export default async function CreativeSourceRecordPage({
           </dd>
         </div>
       </dl>
+      <section className="mt-8">
+        <h2 className="text-xl font-semibold">Eligibility gate</h2>
+        {eligibility ? (
+          <div className="mt-4 rounded-2xl bg-white/5 p-5 text-sm">
+            <div className="flex items-center justify-between gap-4">
+              <span className="font-semibold">
+                {eligibility.eligible
+                  ? "Eligible for analysis"
+                  : "Not analysed"}
+              </span>
+              <span className="text-white/55">
+                {new Date(eligibility.evaluated_at).toLocaleString("en-GB")}
+              </span>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-4">
+              {[
+                ["Media", eligibility.media_quality_score],
+                ["Copy", eligibility.copy_availability_score],
+                ["Pattern", eligibility.pattern_usefulness_score],
+                ["Relevance", eligibility.relevance_score],
+              ].map(([label, score]) => (
+                <div key={String(label)}>
+                  <p className="text-xs text-white/45">{label}</p>
+                  <p className="mt-1 font-semibold">
+                    {Math.round(Number(score) * 100)}%
+                  </p>
+                </div>
+              ))}
+            </div>
+            <ul className="mt-4 list-disc space-y-1 pl-5 text-white/70">
+              {(eligibility.reasons ?? []).map((reason: string) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-white/60">
+            Eligibility has not run yet.
+          </p>
+        )}
+      </section>
       <section className="mt-8">
         <h2 className="text-xl font-semibold">Normalised creative</h2>
         <dl className="mt-4 grid gap-4 rounded-2xl bg-white/5 p-5 text-sm">

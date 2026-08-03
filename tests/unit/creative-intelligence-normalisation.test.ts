@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  assessCreativeEligibility,
   dedupeHashForMetaAd,
   normalizeMetaAd,
 } from "@/lib/creative-intelligence/service";
@@ -64,5 +65,28 @@ describe("Meta Ad collection normalisation", () => {
         imageUrls: ["https://cdn.example.com/image.png"],
       }),
     ).toBeNull();
+  });
+
+  it("filters unsupported and low-signal records before analysis", () => {
+    expect(
+      assessCreativeEligibility({
+        mediaType: "VIDEO",
+        mediaUrls: ["https://cdn.example.com/video.mp4"],
+        headline: "A useful headline",
+        bodyText: "Useful copy",
+      }),
+    ).toMatchObject({ eligible: false, mediaQualityScore: 0.9 });
+    expect(
+      assessCreativeEligibility({
+        mediaType: "CAROUSEL",
+        mediaUrls: [
+          "https://cdn.example.com/one.png",
+          "https://cdn.example.com/two.png",
+        ],
+        headline: "Three ways to simplify customer onboarding",
+        bodyText: "A useful educational structure for service businesses.",
+        advertiserName: "Example advertiser",
+      }),
+    ).toMatchObject({ eligible: true, patternUsefulnessScore: 0.8 });
   });
 });

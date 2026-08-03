@@ -8,7 +8,11 @@ import { getServerEnvironment } from "@/lib/config/env";
 import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { ApifyMetaAdProvider } from "./meta-ad-provider";
-import type { CreativeAnalysisResult, NormalizedMetaAd } from "./types";
+import type {
+  CreativeAnalysisResult,
+  CreativeEligibilityResult,
+  NormalizedMetaAd,
+} from "./types";
 
 const analysisSchema = z.object({
   platform: z.literal("INSTAGRAM"),
@@ -207,6 +211,61 @@ export function normalizeMetaAd(
   };
 }
 
+/**
+ * A deterministic gate keeps unusable, unsupported and low-signal records out
+ * of the more expensive visual-analysis queue. It favours explainable scores
+ * over opaque model judgements; an admin can still inspect every source row.
+ */
+export function assessCreativeEligibility(
+  ad: Pick<
+    NormalizedMetaAd,
+    "mediaType" | "mediaUrls" | "headline" | "bodyText" | "advertiserName"
+  >,
+): CreativeEligibilityResult {
+  const reasons: string[] = [];
+  const supportedFormat =
+    ad.mediaType === "IMAGE" || ad.mediaType === "CAROUSEL";
+  if (!supportedFormat)
+    reasons.push("Only image and carousel ads are analysed in V1.");
+  if (!ad.mediaUrls.length)
+    reasons.push("No usable public media was supplied.");
+
+  const hasCopy = Boolean(ad.headline?.trim() || ad.bodyText?.trim());
+  if (!hasCopy) reasons.push("No headline or primary copy was supplied.");
+  const copyLength = `${ad.headline ?? ""} ${ad.bodyText ?? ""}`.trim().length;
+  if (hasCopy && copyLength < 12)
+    reasons.push(
+      "The available copy is too short to identify a useful structure.",
+    );
+
+  const mediaQualityScore =
+    ad.mediaUrls.length === 0
+      ? 0
+      : ad.mediaType === "CAROUSEL" && ad.mediaUrls.length < 2
+        ? 0.55
+        : 0.9;
+  const copyAvailabilityScore = !hasCopy ? 0 : copyLength < 12 ? 0.4 : 0.9;
+  const patternUsefulnessScore =
+    supportedFormat && hasCopy && copyLength >= 12 ? 0.8 : 0.2;
+  const relevanceScore = ad.advertiserName?.trim() ? 0.85 : 0.65;
+  const eligible =
+    supportedFormat &&
+    ad.mediaUrls.length > 0 &&
+    hasCopy &&
+    copyLength >= 12 &&
+    patternUsefulnessScore >= 0.6;
+  if (eligible) reasons.push("Eligible for structured creative analysis.");
+
+  return {
+    eligible,
+    reasons,
+    mediaQualityScore,
+    copyAvailabilityScore,
+    patternUsefulnessScore,
+    relevanceScore,
+  };
+}
+
 function fallbackAnalysis(ad: NormalizedMetaAd): CreativeAnalysisResult {
   const copy = `${ad.headline ?? ""} ${ad.bodyText ?? ""}`.toLowerCase();
   const numbered = /^\s*\d+\b/.test(ad.headline ?? ad.bodyText ?? "");
@@ -284,7 +343,7 @@ async function analyseWithAi(ad: NormalizedMetaAd) {
   if (env.AI_MOCK_MODE === "true" || !env.OPENAI_API_KEY)
     return fallbackAnalysis(ad);
   const client = new OpenAI({ apiKey: env.OPENAI_API_KEY });
-  const image = ad.mediaUrls[0];
+  const images = ad.mediaUrls.slice(0, 4);
   const response = await client.responses.parse({
     model: env.OPENAI_TEXT_MODEL,
     input: [
@@ -306,15 +365,11 @@ async function analyseWithAi(ad: NormalizedMetaAd) {
               mediaCount: ad.mediaUrls.length,
             }),
           },
-          ...(image
-            ? [
-                {
-                  type: "input_image" as const,
-                  image_url: image,
-                  detail: "low" as const,
-                },
-              ]
-            : []),
+          ...images.map((image) => ({
+            type: "input_image" as const,
+            image_url: image,
+            detail: "low" as const,
+          })),
         ],
       },
     ],
@@ -503,8 +558,8 @@ export async function collectMetaAds(sourceId: string, maxAds = 50) {
       await queueCreativeJob({
         workspaceId: source.workspace_id,
         brandId: source.brand_id,
-        jobType: "ANALYZE_DISCOVERED_CREATIVE",
-        idempotencyKey: `creative-analysis:${creative.id}`,
+        jobType: "FILTER_CREATIVE_ELIGIBILITY",
+        idempotencyKey: `creative-eligibility:${creative.id}`,
         inputPayload: { creativeId: creative.id },
       });
     }
@@ -560,6 +615,63 @@ export async function collectMetaAds(sourceId: string, maxAds = 50) {
   }
 }
 
+export async function filterCreativeEligibility(creativeId: string) {
+  const database = createSupabaseAdminClient();
+  const { data: creative, error } = await database
+    .from("discovered_creatives")
+    .select(
+      "id,workspace_id,brand_id,media_type,media_urls,headline,body_text,advertiser_name",
+    )
+    .eq("id", creativeId)
+    .single();
+  if (error) throw error;
+  const eligibility = assessCreativeEligibility({
+    mediaType: creative.media_type,
+    mediaUrls: creative.media_urls ?? [],
+    headline: creative.headline ?? undefined,
+    bodyText: creative.body_text ?? undefined,
+    advertiserName: creative.advertiser_name ?? undefined,
+  });
+  const { error: eligibilityError } = await database
+    .from("creative_eligibilities")
+    .upsert(
+      {
+        discovered_creative_id: creative.id,
+        eligible: eligibility.eligible,
+        reasons: eligibility.reasons,
+        media_quality_score: eligibility.mediaQualityScore,
+        copy_availability_score: eligibility.copyAvailabilityScore,
+        pattern_usefulness_score: eligibility.patternUsefulnessScore,
+        relevance_score: eligibility.relevanceScore,
+        evaluated_at: new Date().toISOString(),
+      },
+      { onConflict: "discovered_creative_id" },
+    );
+  if (eligibilityError) throw eligibilityError;
+  const { error: statusError } = await database
+    .from("discovered_creatives")
+    .update(
+      eligibility.eligible
+        ? { analysis_status: "PENDING", analysis_error: null }
+        : {
+            fetch_status: "SKIPPED",
+            analysis_status: "SKIPPED",
+            analysis_error: eligibility.reasons.join(" ").slice(0, 1_000),
+          },
+    )
+    .eq("id", creative.id);
+  if (statusError) throw statusError;
+  if (!eligibility.eligible) return eligibility;
+  await queueCreativeJob({
+    workspaceId: creative.workspace_id,
+    brandId: creative.brand_id,
+    jobType: "ANALYZE_DISCOVERED_CREATIVE",
+    idempotencyKey: `creative-analysis:${creative.id}`,
+    inputPayload: { creativeId: creative.id },
+  });
+  return eligibility;
+}
+
 export async function analyzeDiscoveredCreative(creativeId: string) {
   const database = createSupabaseAdminClient();
   const { data: creative, error } = await database
@@ -568,66 +680,88 @@ export async function analyzeDiscoveredCreative(creativeId: string) {
     .eq("id", creativeId)
     .single();
   if (error) throw error;
-  const analysis = await analyseWithAi({
-    externalAdId: creative.external_ad_id ?? undefined,
-    advertiserName: creative.advertiser_name ?? undefined,
-    advertiserPageName: creative.advertiser_page_name ?? undefined,
-    advertiserPageUrl: creative.advertiser_page_url ?? undefined,
-    sourceUrl: creative.source_url,
-    destinationUrl: creative.destination_url ?? undefined,
-    countryCode: creative.country_code ?? undefined,
-    platforms: creative.platforms ?? [],
-    mediaType: creative.media_type,
-    mediaUrls: creative.media_urls ?? [],
-    bodyText: creative.body_text ?? undefined,
-    headline: creative.headline ?? undefined,
-    cta: creative.cta ?? undefined,
-    rawPayload: creative.raw_payload,
-  });
-  const { error: saveError } = await database.from("creative_analyses").upsert(
-    {
-      discovered_creative_id: creativeId,
-      platform: analysis.platform,
-      format: analysis.format,
-      objective: analysis.objective,
-      awareness_stage: analysis.awarenessStage,
-      hook_type: analysis.hookType,
-      hook_formula: analysis.hookFormula,
-      pain_point: analysis.painPoint,
-      desired_outcome: analysis.desiredOutcome,
-      proof_mechanism: analysis.proofMechanism,
-      cta_style: analysis.ctaStyle,
-      visual_style: analysis.visualStyle,
-      layout_style: analysis.layoutStyle,
-      text_density: analysis.textDensity,
-      image_role: analysis.imageRole,
-      likely_slide_count: analysis.likelySlideCount,
-      primary_angle: analysis.primaryAngle,
-      secondary_angles: analysis.secondaryAngles,
-      suitable_business_types: analysis.suitableBusinessTypes,
-      required_asset_types: analysis.requiredAssetTypes,
-      originality_risk_score: analysis.originalityRiskScore,
-      confidence_score: analysis.confidenceScore,
-    },
-    { onConflict: "discovered_creative_id" },
-  );
-  if (saveError) throw saveError;
   await database
     .from("discovered_creatives")
-    .update({
-      fetch_status: "ANALYZED",
-      analysis_status: "COMPLETE",
-      analysis_error: null,
-    })
+    .update({ analysis_status: "RUNNING", analysis_error: null })
     .eq("id", creativeId);
-  await queueCreativeJob({
-    workspaceId: creative.workspace_id,
-    brandId: creative.brand_id,
-    jobType: "PROPOSE_CREATIVE_PATTERN",
-    idempotencyKey: `creative-pattern:${creativeId}`,
-    inputPayload: { creativeId },
-  });
-  return analysis;
+  try {
+    const analysis = await analyseWithAi({
+      externalAdId: creative.external_ad_id ?? undefined,
+      advertiserName: creative.advertiser_name ?? undefined,
+      advertiserPageName: creative.advertiser_page_name ?? undefined,
+      advertiserPageUrl: creative.advertiser_page_url ?? undefined,
+      sourceUrl: creative.source_url,
+      destinationUrl: creative.destination_url ?? undefined,
+      countryCode: creative.country_code ?? undefined,
+      platforms: creative.platforms ?? [],
+      mediaType: creative.media_type,
+      mediaUrls: creative.media_urls ?? [],
+      bodyText: creative.body_text ?? undefined,
+      headline: creative.headline ?? undefined,
+      cta: creative.cta ?? undefined,
+      rawPayload: creative.raw_payload,
+    });
+    const { error: saveError } = await database
+      .from("creative_analyses")
+      .upsert(
+        {
+          discovered_creative_id: creativeId,
+          platform: analysis.platform,
+          format: analysis.format,
+          objective: analysis.objective,
+          awareness_stage: analysis.awarenessStage,
+          hook_type: analysis.hookType,
+          hook_formula: analysis.hookFormula,
+          pain_point: analysis.painPoint,
+          desired_outcome: analysis.desiredOutcome,
+          proof_mechanism: analysis.proofMechanism,
+          cta_style: analysis.ctaStyle,
+          visual_style: analysis.visualStyle,
+          layout_style: analysis.layoutStyle,
+          text_density: analysis.textDensity,
+          image_role: analysis.imageRole,
+          likely_slide_count: analysis.likelySlideCount,
+          primary_angle: analysis.primaryAngle,
+          secondary_angles: analysis.secondaryAngles,
+          suitable_business_types: analysis.suitableBusinessTypes,
+          required_asset_types: analysis.requiredAssetTypes,
+          originality_risk_score: analysis.originalityRiskScore,
+          confidence_score: analysis.confidenceScore,
+        },
+        { onConflict: "discovered_creative_id" },
+      );
+    if (saveError) throw saveError;
+    await database
+      .from("discovered_creatives")
+      .update({
+        fetch_status: "ANALYZED",
+        analysis_status: "COMPLETE",
+        analysis_error: null,
+      })
+      .eq("id", creativeId);
+    await queueCreativeJob({
+      workspaceId: creative.workspace_id,
+      brandId: creative.brand_id,
+      jobType: "PROPOSE_CREATIVE_PATTERN",
+      idempotencyKey: `creative-pattern:${creativeId}`,
+      inputPayload: { creativeId },
+    });
+    return analysis;
+  } catch (analysisError) {
+    const message =
+      analysisError instanceof Error
+        ? analysisError.message
+        : "Unknown creative analysis failure.";
+    await database
+      .from("discovered_creatives")
+      .update({
+        fetch_status: "FAILED",
+        analysis_status: "FAILED",
+        analysis_error: message.slice(0, 1_000),
+      })
+      .eq("id", creativeId);
+    throw analysisError;
+  }
 }
 
 export async function proposeCreativePattern(creativeId: string) {
@@ -882,6 +1016,7 @@ export async function queueCreativeJob(input: {
   brandId: string;
   jobType:
     | "COLLECT_META_ADS"
+    | "FILTER_CREATIVE_ELIGIBILITY"
     | "ANALYZE_DISCOVERED_CREATIVE"
     | "PROPOSE_CREATIVE_PATTERN"
     | "MATCH_PATTERNS_TO_BRAND";

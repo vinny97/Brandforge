@@ -14,6 +14,7 @@ import {
 import {
   analyzeDiscoveredCreative,
   collectMetaAds,
+  filterCreativeEligibility,
   proposeCreativePattern,
   refreshPatternMatchesForBrand,
 } from "../lib/creative-intelligence/service";
@@ -300,6 +301,15 @@ async function processJob(job: ClaimedJob) {
         if (!input.creativeId)
           throw new Error("Creative analysis job is missing a creative.");
         result = await analyzeDiscoveredCreative(input.creativeId);
+      }
+    } else if (job.job_type === "FILTER_CREATIVE_ELIGIBILITY") {
+      if (!isCreativeIntelligenceEnabled()) {
+        result = { skipped: "creative-intelligence-disabled" };
+      } else {
+        const input = creativeIntelligenceJobSchema.parse(job.input_payload);
+        if (!input.creativeId)
+          throw new Error("Creative eligibility job is missing a creative.");
+        result = await filterCreativeEligibility(input.creativeId);
       }
     } else if (job.job_type === "PROPOSE_CREATIVE_PATTERN") {
       if (!isCreativeIntelligenceEnabled()) {

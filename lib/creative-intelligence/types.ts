@@ -1,6 +1,15 @@
 export type CreativeSourceType = "META_COMPETITOR" | "META_KEYWORD";
 export type CreativePatternFormat = "STATIC" | "CAROUSEL";
 
+export type CreativeEligibilityResult = {
+  eligible: boolean;
+  reasons: string[];
+  mediaQualityScore: number;
+  copyAvailabilityScore: number;
+  patternUsefulnessScore: number;
+  relevanceScore: number;
+};
+
 export type NormalizedMetaAd = {
   externalAdId?: string;
   advertiserName?: string;
