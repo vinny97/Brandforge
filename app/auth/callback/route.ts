@@ -2,12 +2,23 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getPublicEnvironment } from "@/lib/config/env";
 import { getPublicOrigin } from "@/lib/http/public-origin";
+import { safeAppReturnPath } from "@/lib/auth/return-path";
+import {
+  oauthCallbackFailure,
+  type OAuthCallbackFailure,
+} from "@/lib/auth/oauth";
+import { resolvePostAuthDestinationForUser } from "@/lib/onboarding/destination";
 
 export async function GET(request: NextRequest) {
-  const next = safeReturnPath(request.nextUrl.searchParams.get("next"));
-  const response = NextResponse.redirect(
-    new URL(next, getPublicOrigin(request)),
-  );
+  const origin = getPublicOrigin(request);
+  const next = safeAppReturnPath(request.nextUrl.searchParams.get("next"));
+  const callbackFailure = oauthCallbackFailure({
+    code: request.nextUrl.searchParams.get("code"),
+    providerError: request.nextUrl.searchParams.get("error"),
+  });
+  if (callbackFailure) return redirectToLogin(origin, callbackFailure, next);
+
+  const response = NextResponse.redirect(new URL(next, origin));
   const env = getPublicEnvironment();
   const supabase = createServerClient(
     env.NEXT_PUBLIC_SUPABASE_URL,
@@ -24,26 +35,31 @@ export async function GET(request: NextRequest) {
     },
   );
 
-  const code = request.nextUrl.searchParams.get("code");
-  const { error } = code
-    ? await supabase.auth.exchangeCodeForSession(code)
-    : {
-        error: new Error("The confirmation link is missing its session code."),
-      };
+  const { error } = await supabase.auth.exchangeCodeForSession(
+    request.nextUrl.searchParams.get("code")!,
+  );
+  if (error) return redirectToLogin(origin, "oauth_failed", next);
 
-  if (!error) return response;
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return redirectToLogin(origin, "oauth_failed", next);
 
-  const loginUrl = new URL("/login", getPublicOrigin(request));
-  loginUrl.searchParams.set("error", "confirmation_failed");
-  return NextResponse.redirect(loginUrl);
+  const destination = await resolvePostAuthDestinationForUser({
+    userId: user.id,
+    requestedPath: next,
+  });
+  response.headers.set("location", new URL(destination, origin).toString());
+  return response;
 }
 
-function safeReturnPath(value: string | null) {
-  if (!value || !value.startsWith("/") || value.startsWith("//"))
-    return "/app/onboarding";
-
-  const url = new URL(value, "https://brandforge.local");
-  if (url.origin === "https://brandforge.local")
-    return `${url.pathname}${url.search}${url.hash}`;
-  return "/app/onboarding";
+function redirectToLogin(
+  origin: string,
+  failure: OAuthCallbackFailure,
+  next: string,
+) {
+  const loginUrl = new URL("/login", origin);
+  loginUrl.searchParams.set("error", failure);
+  loginUrl.searchParams.set("next", next);
+  return NextResponse.redirect(loginUrl);
 }

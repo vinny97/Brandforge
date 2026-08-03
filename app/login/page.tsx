@@ -41,7 +41,11 @@ export default async function LoginPage({
                 Your password has been updated. You can sign in now.
               </p>
             )}
-            <AuthForm mode="login" nextPath={params.next ?? ""} />
+            <AuthForm
+              mode="login"
+              nextPath={params.next ?? ""}
+              oauthError={params.error}
+            />
           </Card>
         </div>
       </section>

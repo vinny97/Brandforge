@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { safeAppReturnPath } from "@/lib/auth/return-path";
 
 export const workspaceOnboardingStates = [
   "NOT_STARTED",
@@ -57,11 +58,7 @@ export function onboardingAllowsDashboard(status: WorkspaceOnboardingState) {
 }
 
 export function safeOnboardingReturnPath(value: string | null | undefined) {
-  if (!value || !value.startsWith("/app") || value.startsWith("//"))
-    return "/app";
-  const url = new URL(value, "https://brandforge.local");
-  if (url.origin !== "https://brandforge.local") return "/app";
-  return `${url.pathname}${url.search}${url.hash}`;
+  return safeAppReturnPath(value);
 }
 
 function defaultStepForOnboarding(status: WorkspaceOnboardingState) {
@@ -132,11 +129,7 @@ export function onboardingRouteFor(input: {
     return null;
   return onboardingAllowsDashboard(input.onboarding.status)
     ? null
-    : onboardingUrl(
-        input.onboarding.brand_id,
-        requestedPath,
-        defaultStep,
-      );
+    : onboardingUrl(input.onboarding.brand_id, requestedPath, defaultStep);
 }
 
 export function resolvePostAuthDestination(input: {

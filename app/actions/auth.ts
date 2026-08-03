@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { safeAppReturnPath } from "@/lib/auth/return-path";
 import {
   sendPasswordResetEmail,
   sendSignupConfirmationEmail,
@@ -22,7 +23,7 @@ export async function signIn(
 ): Promise<AuthActionState> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
-  const nextPath = safeReturnPath(String(formData.get("next") ?? ""));
+  const nextPath = safeAppReturnPath(String(formData.get("next") ?? ""));
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.signInWithPassword({
     email,
@@ -45,7 +46,7 @@ export async function signUp(
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const confirmPassword = String(formData.get("confirmPassword") ?? "");
-  const nextPath = safeReturnPath(String(formData.get("next") ?? ""));
+  const nextPath = safeAppReturnPath(String(formData.get("next") ?? ""));
   if (displayName.length < 2) return { error: "Enter your name." };
   if (password.length < 8)
     return { error: "Use at least 8 characters for your password." };
@@ -123,15 +124,6 @@ export async function resetPassword(
   if (error)
     return { error: "That reset link has expired. Request a new reset email." };
   redirect("/login?reset=success");
-}
-
-function safeReturnPath(value: string) {
-  if (!value.startsWith("/") || value.startsWith("//")) return "/app";
-
-  const url = new URL(value, "https://brandforge.local");
-  if (url.origin === "https://brandforge.local")
-    return `${url.pathname}${url.search}${url.hash}`;
-  return "/app";
 }
 
 async function getApplicationOrigin() {

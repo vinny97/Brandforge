@@ -10,12 +10,12 @@ export const metadata: Metadata = { title: "Create account" };
 export default async function SignupPage({
   searchParams,
 }: {
-  searchParams: Promise<{ plan?: string }>;
+  searchParams: Promise<{ plan?: string; next?: string }>;
 }) {
   const params = await searchParams;
   const selectedPlan =
     isPlanKey(params.plan) && params.plan !== "FREE" ? params.plan : "STARTER";
-  const nextPath = "/app/onboarding";
+  const nextPath = params.next ?? "/app/onboarding";
   const plan = PLAN_CONFIG[selectedPlan];
   return (
     <main className="grid min-h-screen bg-[#f6f5f0] lg:h-screen lg:grid-cols-[minmax(560px,1.08fr)_minmax(420px,.92fr)] lg:overflow-hidden">

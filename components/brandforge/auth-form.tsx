@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import {
   requestPasswordReset,
   resetPassword,
@@ -12,6 +12,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { safeAppReturnPath } from "@/lib/auth/return-path";
+import { googleOAuthCallbackUrl, oauthFailureMessage } from "@/lib/auth/oauth";
+import { toast } from "@/lib/notifications/toast";
+import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const initialState: AuthActionState = {};
 type AuthMode = "login" | "signup" | "forgot-password" | "reset-password";
@@ -19,9 +23,11 @@ type AuthMode = "login" | "signup" | "forgot-password" | "reset-password";
 export function AuthForm({
   mode,
   nextPath = "",
+  oauthError,
 }: {
   mode: AuthMode;
   nextPath?: string;
+  oauthError?: string;
 }) {
   const actionForMode =
     mode === "login"
@@ -32,8 +38,33 @@ export function AuthForm({
           ? requestPasswordReset
           : resetPassword;
   const [state, action, pending] = useActionState(actionForMode, initialState);
+  const [googlePending, setGooglePending] = useState(false);
   const isSignup = mode === "signup";
   const isReset = mode === "reset-password";
+
+  useEffect(() => {
+    const message = oauthFailureMessage(oauthError);
+    if (message) toast.error(message, { id: "error:google-oauth" });
+  }, [oauthError]);
+
+  async function continueWithGoogle() {
+    setGooglePending(true);
+    const { error } = await createSupabaseBrowserClient().auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: googleOAuthCallbackUrl(
+          window.location.origin,
+          safeAppReturnPath(nextPath),
+        ),
+      },
+    });
+    if (error) {
+      setGooglePending(false);
+      toast.error("We couldn’t start Google sign-in. Please try again.", {
+        id: "error:google-oauth",
+      });
+    }
+  }
 
   if (isSignup && state.confirmationEmailSent) {
     return (
@@ -143,7 +174,7 @@ export function AuthForm({
       <Button
         type="submit"
         size={isSignup ? "default" : "lg"}
-        disabled={pending}
+        disabled={pending || googlePending}
       >
         {pending
           ? "One moment…"
@@ -155,6 +186,27 @@ export function AuthForm({
                 ? "Send reset link"
                 : "Save new password"}
       </Button>
+      {!isReset && mode !== "forgot-password" && (
+        <>
+          <div
+            className="flex items-center gap-3 text-xs text-[#77736a]"
+            aria-hidden="true"
+          >
+            <span className="h-px flex-1 bg-[#e0ded7]" />
+            or
+            <span className="h-px flex-1 bg-[#e0ded7]" />
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size={isSignup ? "default" : "lg"}
+            disabled={pending || googlePending}
+            onClick={() => void continueWithGoogle()}
+          >
+            {googlePending ? "Opening Google…" : "Continue with Google"}
+          </Button>
+        </>
+      )}
       {mode === "login" && (
         <Link
           className="text-center text-sm font-semibold text-[#171716] underline underline-offset-4"
