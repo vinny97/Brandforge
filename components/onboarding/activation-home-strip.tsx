@@ -45,7 +45,12 @@ export async function ActivationHomeStrip({
   const projectIds = (freeItems ?? []).flatMap((item) =>
     item.project_id ? [item.project_id] : [],
   );
-  const { data: versions } = projectIds.length
+  type VersionRow = {
+    project_id: string;
+    final_asset_id: string | null;
+    assets: { storage_path: string } | { storage_path: string }[] | null;
+  };
+  const { data: versionsData } = projectIds.length
     ? await database
         .from("creative_versions")
         .select(
@@ -53,14 +58,12 @@ export async function ActivationHomeStrip({
         )
         .in("project_id", projectIds)
         .order("version_number", { ascending: false })
-    : { data: [] as Array<Record<string, unknown>> };
-  const versionByProject = new Map<string, (typeof versions)[number]>();
-  for (const version of versions ?? []) {
-    const projectId = String(
-      (version as { project_id?: string }).project_id ?? "",
-    );
-    if (projectId && !versionByProject.has(projectId))
-      versionByProject.set(projectId, version);
+    : { data: [] as VersionRow[] };
+  const versions = (versionsData ?? []) as VersionRow[];
+  const versionByProject = new Map<string, VersionRow>();
+  for (const version of versions) {
+    if (version.project_id && !versionByProject.has(version.project_id))
+      versionByProject.set(version.project_id, version);
   }
 
   const storage = new SupabaseAssetStorage();
@@ -69,9 +72,9 @@ export async function ActivationHomeStrip({
       const version = item.project_id
         ? versionByProject.get(item.project_id)
         : null;
-      const asset = relationOne(
-        (version as { assets?: unknown } | null)?.assets,
-      ) as { storage_path?: string } | null;
+      const asset = relationOne(version?.assets) as {
+        storage_path?: string;
+      } | null;
       const imageUrl = asset?.storage_path
         ? await storage.createSignedUrl({
             path: asset.storage_path,

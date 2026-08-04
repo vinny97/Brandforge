@@ -400,7 +400,13 @@ export class OnboardingPreviewService {
     const projectIds = free.flatMap((item) =>
       item.project_id ? [item.project_id] : [],
     );
-    const { data: versions } = projectIds.length
+    type VersionRow = {
+      project_id: string;
+      final_asset_id: string | null;
+      assets: { storage_path: string } | { storage_path: string }[] | null;
+      creative_projects: { status: string } | { status: string }[] | null;
+    };
+    const { data: versionsData } = projectIds.length
       ? await this.database
           .from("creative_versions")
           .select(
@@ -408,14 +414,12 @@ export class OnboardingPreviewService {
           )
           .in("project_id", projectIds)
           .order("version_number", { ascending: false })
-      : { data: [] as Array<Record<string, unknown>> };
-    const versionByProject = new Map<string, (typeof versions)[number]>();
-    for (const version of versions ?? []) {
-      const projectId = String(
-        (version as { project_id?: string }).project_id ?? "",
-      );
-      if (projectId && !versionByProject.has(projectId))
-        versionByProject.set(projectId, version);
+      : { data: [] as VersionRow[] };
+    const versions = (versionsData ?? []) as VersionRow[];
+    const versionByProject = new Map<string, VersionRow>();
+    for (const version of versions) {
+      if (version.project_id && !versionByProject.has(version.project_id))
+        versionByProject.set(version.project_id, version);
     }
 
     const { data: brand } = await this.database
@@ -434,12 +438,12 @@ export class OnboardingPreviewService {
       const version = item.project_id
         ? versionByProject.get(item.project_id)
         : null;
-      const asset = relationOne(
-        (version as { assets?: unknown } | null)?.assets,
-      ) as { storage_path?: string } | null;
-      const project = relationOne(
-        (version as { creative_projects?: unknown } | null)?.creative_projects,
-      ) as { status?: string } | null;
+      const asset = relationOne(version?.assets) as {
+        storage_path?: string;
+      } | null;
+      const project = relationOne(version?.creative_projects) as {
+        status?: string;
+      } | null;
       return {
         ...item,
         image_url: asset?.storage_path ? asset.storage_path : null,
