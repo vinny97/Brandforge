@@ -7,7 +7,6 @@ import { requireUser } from "@/lib/auth/require-user";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import {
   isConversionOnboardingEnabledForWorkspace,
-  isConversionOnboardingV1Enabled,
   isCreativeIntelligenceEnabled,
   isFastDeepBusinessScanEnabled,
   isFirecrawlBusinessScanEnabled,
