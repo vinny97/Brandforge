@@ -17,11 +17,17 @@ export type FactualAssessment = {
   notes: string[];
 };
 
+export type VisualStructureAssessment = {
+  visualSimilarityScore: number;
+  notes: string[];
+};
+
 export type CreativeQaAssessment = {
   result: CreativeQaResult;
   passed: boolean;
   originality: OriginalityAssessment;
   factual: FactualAssessment;
+  visual: VisualStructureAssessment;
   notes: string[];
 };
 
@@ -258,34 +264,92 @@ export function assessFactualClaims(input: {
   return { unsupportedClaims, warnings, notes };
 }
 
+/**
+ * Compares abstract layout signals (never pixels) so near-identical source
+ * compositions are penalised even when copy is original.
+ */
+export function assessVisualStructureSimilarity(input: {
+  generatedSignals: string[];
+  sourceStructures: string[][];
+}): VisualStructureAssessment {
+  const generated = new Set(
+    input.generatedSignals
+      .map((value) => value.toLowerCase().trim())
+      .filter((value) => value.length > 2),
+  );
+  if (!generated.size || !input.sourceStructures.length) {
+    return {
+      visualSimilarityScore: 0.12,
+      notes: [
+        "Visual similarity uses abstract structure only; no source pixels are reused.",
+      ],
+    };
+  }
+
+  let maximum = 0;
+  for (const structure of input.sourceStructures) {
+    const source = new Set(
+      structure
+        .map((value) => value.toLowerCase().trim())
+        .filter((value) => value.length > 2),
+    );
+    if (!source.size) continue;
+    const union = new Set([...generated, ...source]).size || 1;
+    const score =
+      [...generated].filter((token) => source.has(token)).length / union;
+    maximum = Math.max(maximum, score);
+  }
+
+  return {
+    visualSimilarityScore: Number(maximum.toFixed(3)),
+    notes: [
+      `Visual structure overlap: ${maximum.toFixed(2)} (fail at 0.72+).`,
+      "Only abstract layout signals are compared — source media never enters the renderer.",
+    ],
+  };
+}
+
 export function combineCreativeQa(input: {
   originality: OriginalityAssessment;
   factual: FactualAssessment;
+  visual?: VisualStructureAssessment;
 }): CreativeQaAssessment {
+  const visual = input.visual ?? {
+    visualSimilarityScore: 0.12,
+    notes: [
+      "Visual similarity uses abstract structure only; no source pixels are reused.",
+    ],
+  };
   const originalityFail =
     input.originality.copySimilarityScore >= 0.24 ||
     input.originality.headlineSimilarityScore >= 0.35 ||
     input.originality.phraseReuseScore >= 0.34;
   const factualFail = input.factual.unsupportedClaims.length > 0;
+  const visualFail = visual.visualSimilarityScore >= 0.72;
   const review =
     !originalityFail &&
     !factualFail &&
-    input.factual.warnings.length > 0;
+    !visualFail &&
+    (input.factual.warnings.length > 0 ||
+      visual.visualSimilarityScore >= 0.55);
 
-  const result: CreativeQaResult = originalityFail || factualFail
-    ? "FAIL"
-    : review
-      ? "REVIEW_REQUIRED"
-      : "PASS";
+  const result: CreativeQaResult =
+    originalityFail || factualFail || visualFail
+      ? "FAIL"
+      : review
+        ? "REVIEW_REQUIRED"
+        : "PASS";
 
   return {
     result,
     passed: result !== "FAIL",
     originality: input.originality,
     factual: input.factual,
+    visual,
     notes: [
       ...input.originality.notes,
       ...input.factual.notes,
+      ...visual.notes,
       `QA result: ${result}.`,
     ],
   };

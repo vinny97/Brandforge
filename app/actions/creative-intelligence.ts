@@ -14,7 +14,9 @@ import { extractMetaPageId } from "@/lib/creative-intelligence/meta-page";
 import {
   parseCreativePatternPreferences,
   withBlockedPattern,
+  withPreferredPattern,
   withoutBlockedPattern,
+  withoutPreferredPattern,
 } from "@/lib/creative-intelligence/preferences";
 import { PATTERN_VARIATION_ANGLES } from "@/lib/creative-intelligence/pattern-templates";
 import {
@@ -351,6 +353,38 @@ export async function setCreativePatternBlocked(
   await Promise.all(
     (brands ?? []).map((brand) => refreshPatternMatchesForBrand(brand.id)),
   );
+  refresh();
+}
+
+/** Saves or removes a pattern from Autopilot preference ranking. */
+export async function setCreativePatternPreferred(
+  patternId: string,
+  preferred: boolean,
+) {
+  const id = z.string().uuid().parse(patternId);
+  const { user, membership, database } = await member();
+  await requireWorkspaceAccess(user.id, membership.workspace_id, [
+    "OWNER",
+    "ADMIN",
+    "EDITOR",
+  ]);
+  const { data: settings, error: settingsError } = await database
+    .from("workspace_settings")
+    .select("creative_pattern_preferences")
+    .eq("workspace_id", membership.workspace_id)
+    .maybeSingle();
+  if (settingsError) throw settingsError;
+  const current = parseCreativePatternPreferences(
+    settings?.creative_pattern_preferences,
+  );
+  const next = preferred
+    ? withPreferredPattern(current, id)
+    : withoutPreferredPattern(current, id);
+  const { error: updateError } = await database
+    .from("workspace_settings")
+    .update({ creative_pattern_preferences: next })
+    .eq("workspace_id", membership.workspace_id);
+  if (updateError) throw updateError;
   refresh();
 }
 

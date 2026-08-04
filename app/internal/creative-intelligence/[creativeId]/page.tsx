@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { requeueCreativeAnalysis } from "@/app/actions/internal-creative-intelligence";
 import { requireInternalAdmin } from "@/lib/brandforge/page-context";
 
 function prettyPayload(payload: unknown) {
@@ -53,6 +54,14 @@ export default async function CreativeSourceRecordPage({
         {" · "}
         {creative.analysis_status}
       </p>
+      <form
+        action={requeueCreativeAnalysis.bind(null, creative.id)}
+        className="mt-4"
+      >
+        <button className="rounded-full border border-white/20 px-4 py-2 text-sm font-semibold text-[#ffb39f]">
+          Re-queue eligibility and analysis
+        </button>
+      </form>
       {creative.analysis_error && (
         <p className="mt-4 rounded-xl bg-[#5a2626] p-3 text-sm text-[#ffd5cd]">
           {creative.analysis_error}

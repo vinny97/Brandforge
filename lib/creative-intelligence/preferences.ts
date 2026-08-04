@@ -1,11 +1,14 @@
 export type CreativePatternPreferences = {
   blockedPatternIds: string[];
   blockedFamilies: string[];
+  /** Patterns the customer wants Autopilot to prefer. */
+  preferredPatternIds: string[];
 };
 
 const emptyPreferences: CreativePatternPreferences = {
   blockedPatternIds: [],
   blockedFamilies: [],
+  preferredPatternIds: [],
 };
 
 function asStringArray(value: unknown) {
@@ -31,6 +34,9 @@ export function parseCreativePatternPreferences(
     blockedFamilies: asStringArray(
       record.blockedFamilies ?? record.blocked_families,
     ).map((family) => family.toUpperCase()),
+    preferredPatternIds: asStringArray(
+      record.preferredPatternIds ?? record.preferred_pattern_ids,
+    ),
   };
 }
 
@@ -47,12 +53,22 @@ export function isPatternBlocked(
   return false;
 }
 
+export function isPatternPreferred(
+  preferences: CreativePatternPreferences,
+  patternId: string,
+) {
+  return preferences.preferredPatternIds.includes(patternId);
+}
+
 export function withBlockedPattern(
   preferences: CreativePatternPreferences,
   patternId: string,
 ): CreativePatternPreferences {
   return {
     ...preferences,
+    preferredPatternIds: preferences.preferredPatternIds.filter(
+      (id) => id !== patternId,
+    ),
     blockedPatternIds: [
       ...new Set([...preferences.blockedPatternIds, patternId]),
     ].slice(0, 100),
@@ -66,6 +82,33 @@ export function withoutBlockedPattern(
   return {
     ...preferences,
     blockedPatternIds: preferences.blockedPatternIds.filter(
+      (id) => id !== patternId,
+    ),
+  };
+}
+
+export function withPreferredPattern(
+  preferences: CreativePatternPreferences,
+  patternId: string,
+): CreativePatternPreferences {
+  return {
+    ...preferences,
+    blockedPatternIds: preferences.blockedPatternIds.filter(
+      (id) => id !== patternId,
+    ),
+    preferredPatternIds: [
+      ...new Set([patternId, ...preferences.preferredPatternIds]),
+    ].slice(0, 40),
+  };
+}
+
+export function withoutPreferredPattern(
+  preferences: CreativePatternPreferences,
+  patternId: string,
+): CreativePatternPreferences {
+  return {
+    ...preferences,
+    preferredPatternIds: preferences.preferredPatternIds.filter(
       (id) => id !== patternId,
     ),
   };

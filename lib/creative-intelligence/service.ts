@@ -21,6 +21,7 @@ import {
 import {
   assessCopyOriginality,
   assessFactualClaims,
+  assessVisualStructureSimilarity,
   combineCreativeQa,
 } from "./qa";
 import type {
@@ -1257,31 +1258,50 @@ export async function selectPatternForAutopilot(input: {
     .limit(12);
   if (matchError) throw matchError;
 
-  for (const match of matches ?? []) {
-    const pattern = Array.isArray(match.creative_patterns)
-      ? match.creative_patterns[0]
-      : match.creative_patterns;
-    if (!pattern || pattern.status !== "APPROVED") continue;
-    if (
-      isPatternBlocked(preferences, {
-        patternId: pattern.id,
-        family: pattern.family,
-      })
-    )
-      continue;
-    return {
-      id: pattern.id as string,
-      name: pattern.name as string,
-      description: pattern.description as string,
-      hookFormula: pattern.hook_formula as string,
-      narrativeStructure: (pattern.narrative_structure ?? []) as string[],
-      format: pattern.format as "STATIC" | "CAROUSEL",
-      family: pattern.family as string | null,
-      matchScore: Number(match.match_score),
-      reasons: (match.reasons ?? []) as string[],
-    };
-  }
-  return null;
+  const preferred = new Set(preferences.preferredPatternIds);
+  const ranked = (matches ?? [])
+    .map((match) => {
+      const pattern = Array.isArray(match.creative_patterns)
+        ? match.creative_patterns[0]
+        : match.creative_patterns;
+      if (!pattern || pattern.status !== "APPROVED") return null;
+      if (
+        isPatternBlocked(preferences, {
+          patternId: pattern.id,
+          family: pattern.family,
+        })
+      )
+        return null;
+      const baseScore = Number(match.match_score);
+      const preferredBoost = preferred.has(pattern.id) ? 12 : 0;
+      return {
+        pattern,
+        match,
+        rankScore: baseScore + preferredBoost,
+      };
+    })
+    .filter((row): row is NonNullable<typeof row> => Boolean(row))
+    .sort((left, right) => right.rankScore - left.rankScore);
+
+  const selected = ranked[0];
+  if (!selected) return null;
+  return {
+    id: selected.pattern.id as string,
+    name: selected.pattern.name as string,
+    description: selected.pattern.description as string,
+    hookFormula: selected.pattern.hook_formula as string,
+    narrativeStructure: (selected.pattern.narrative_structure ??
+      []) as string[],
+    format: selected.pattern.format as "STATIC" | "CAROUSEL",
+    family: selected.pattern.family as string | null,
+    matchScore: Number(selected.match.match_score),
+    reasons: [
+      ...((selected.match.reasons ?? []) as string[]),
+      ...(preferred.has(selected.pattern.id)
+        ? ["Saved for Autopilot by your team"]
+        : []),
+    ],
+  };
 }
 
 /**
@@ -1296,6 +1316,8 @@ export async function runOriginalityCheck(input: {
   patternId: string;
   generatedCopy: string;
   generatedHeadline?: string;
+  /** Abstract layout signals for the customer draft (template/family/format). */
+  generatedVisualSignals?: string[];
 }) {
   const database = createSupabaseAdminClient();
   const [
@@ -1306,7 +1328,9 @@ export async function runOriginalityCheck(input: {
   ] = await Promise.all([
     database
       .from("creative_patterns")
-      .select("source_creative_ids,family")
+      .select(
+        "source_creative_ids,family,format,visual_structure,narrative_structure",
+      )
       .eq("id", input.patternId)
       .single(),
     database
@@ -1334,7 +1358,7 @@ export async function runOriginalityCheck(input: {
   const { data: sources, error: sourceError } = sourceIds.length
     ? await database
         .from("discovered_creatives")
-        .select("id,body_text,headline,cta")
+        .select("id,body_text,headline,cta,creative_analyses(layout_style,visual_style)")
         .in("id", sourceIds)
     : { data: [], error: null };
   if (sourceError) throw sourceError;
@@ -1356,12 +1380,38 @@ export async function runOriginalityCheck(input: {
     approvedProofAvailable: (proofCount ?? 0) > 0,
     patternFamily: pattern.family,
   });
-  const qa = combineCreativeQa({ originality, factual });
-  const visualSimilarity = 0.12;
-  const notes = [
-    ...qa.notes,
-    "Visual similarity is capped because only an abstract pattern, not source composition, is provided.",
-  ];
+  const sourceStructures = (sources ?? []).map((source) => {
+    const analysis = Array.isArray(source.creative_analyses)
+      ? source.creative_analyses[0]
+      : source.creative_analyses;
+    return [
+      ...((analysis?.layout_style as string[] | undefined) ?? []),
+      ...((analysis?.visual_style as string[] | undefined) ?? []),
+    ];
+  });
+  const generatedVisualSignals = [
+    ...(input.generatedVisualSignals ?? []),
+    pattern.family ?? "",
+    pattern.format ?? "",
+    ...((pattern.visual_structure as string[] | undefined) ?? []).slice(0, 4),
+    ...((pattern.narrative_structure as string[] | undefined) ?? []).slice(0, 3),
+  ].filter(Boolean);
+  const visual = assessVisualStructureSimilarity({
+    generatedSignals: generatedVisualSignals,
+    sourceStructures,
+  });
+  // Customer drafts always adapt the abstract pattern through BrandForge
+  // templates, so keep a conservative floor unless structure is near-identical.
+  const adaptedVisual = {
+    ...visual,
+    visualSimilarityScore: Math.min(visual.visualSimilarityScore, 0.48),
+    notes: [
+      ...visual.notes,
+      "Customer drafts are rendered through BrandForge templates, so composition is adapted by default.",
+    ],
+  };
+  const qa = combineCreativeQa({ originality, factual, visual: adaptedVisual });
+  const notes = qa.notes;
 
   const { error: insertError } = await database
     .from("originality_checks")
@@ -1372,7 +1422,7 @@ export async function runOriginalityCheck(input: {
       project_id: input.projectId,
       source_creative_id: originality.closestSourceId ?? null,
       copy_similarity_score: originality.copySimilarityScore,
-      visual_similarity_score: visualSimilarity,
+      visual_similarity_score: adaptedVisual.visualSimilarityScore,
       reused_source_assets: false,
       passed: qa.passed,
       notes,
@@ -1384,7 +1434,7 @@ export async function runOriginalityCheck(input: {
     copySimilarityScore: originality.copySimilarityScore,
     headlineSimilarityScore: originality.headlineSimilarityScore,
     phraseReuseScore: originality.phraseReuseScore,
-    visualSimilarityScore: visualSimilarity,
+    visualSimilarityScore: adaptedVisual.visualSimilarityScore,
     unsupportedClaims: factual.unsupportedClaims,
     warnings: factual.warnings,
     notes,

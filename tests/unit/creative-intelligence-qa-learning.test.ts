@@ -12,9 +12,14 @@ import {
 import {
   assessCopyOriginality,
   assessFactualClaims,
+  assessVisualStructureSimilarity,
   combineCreativeQa,
   phraseReuse,
 } from "@/lib/creative-intelligence/qa";
+import {
+  parseCreativePatternPreferences,
+  withPreferredPattern,
+} from "@/lib/creative-intelligence/preferences";
 
 describe("creative originality QA", () => {
   it("fails when distinctive multi-word phrases are reused", () => {
@@ -112,6 +117,44 @@ describe("pattern learning scores", () => {
         "OUTPERFORMED",
       ]).score,
     ).toBeGreaterThan(70);
+  });
+
+  it("stores preferred patterns for Autopilot ranking", () => {
+    const preferred = withPreferredPattern(
+      parseCreativePatternPreferences({}),
+      "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    );
+    expect(preferred.preferredPatternIds).toContain(
+      "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    );
+  });
+});
+
+describe("visual structure originality", () => {
+  it("scores high overlap when layout signals match source structures", () => {
+    const visual = assessVisualStructureSimilarity({
+      generatedSignals: ["hook slide", "step-by-step carousel", "cta panel"],
+      sourceStructures: [
+        ["hook slide", "step-by-step carousel", "cta panel", "proof strip"],
+      ],
+    });
+    expect(visual.visualSimilarityScore).toBeGreaterThan(0.5);
+  });
+
+  it("fails QA when visual structure is near-identical", () => {
+    const originality = assessCopyOriginality({
+      generatedCopy: "An original brand-specific education post for teams.",
+      sources: [],
+    });
+    const factual = assessFactualClaims({
+      generatedCopy: "An original brand-specific education post for teams.",
+    });
+    const visual = assessVisualStructureSimilarity({
+      generatedSignals: ["hook", "grid", "cta"],
+      sourceStructures: [["hook", "grid", "cta"]],
+    });
+    const qa = combineCreativeQa({ originality, factual, visual });
+    expect(qa.result).toBe("FAIL");
   });
 });
 

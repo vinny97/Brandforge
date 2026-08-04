@@ -97,6 +97,13 @@ export async function confirmQuickCreateProposal(input: {
       generatedCopy: [brief.headline, brief.supportingCopy, brief.caption]
         .filter(Boolean)
         .join(" "),
+      generatedVisualSignals: [
+        proposal.template_id ?? "",
+        proposal.requested_format ?? "",
+        proposal.output_format ?? "",
+        brief.visualConcept ?? "",
+        brief.imageSubject ?? "",
+      ].filter(Boolean),
     });
     if (!originality.passed) {
       await database

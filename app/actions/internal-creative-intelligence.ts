@@ -231,6 +231,35 @@ export async function queueInternalBrandRefresh(brandId: string) {
   refresh();
 }
 
+/** Re-queues eligibility + analysis for a discovered creative. */
+export async function requeueCreativeAnalysis(creativeId: string) {
+  const id = z.string().uuid().parse(creativeId);
+  const { database } = await requireInternalAdmin();
+  const { data: creative, error } = await database
+    .from("discovered_creatives")
+    .select("id,workspace_id,brand_id")
+    .eq("id", id)
+    .single();
+  if (error) throw error;
+  await queueCreativeJob({
+    workspaceId: creative.workspace_id,
+    brandId: creative.brand_id,
+    jobType: "FILTER_CREATIVE_ELIGIBILITY",
+    idempotencyKey: `creative-eligibility-rerun:${creative.id}:${Date.now()}`,
+    inputPayload: { creativeId: creative.id },
+  });
+  await database
+    .from("discovered_creatives")
+    .update({
+      analysis_status: "PENDING",
+      analysis_error: null,
+      fetch_status: "DISCOVERED",
+    })
+    .eq("id", creative.id);
+  revalidatePath("/internal/creative-intelligence");
+  revalidatePath(`/internal/creative-intelligence/${creative.id}`);
+}
+
 /**
  * Verifies Creative Intelligence + Apify configuration without scraping a
  * customer page. Useful before enabling the feature for beta workspaces.
