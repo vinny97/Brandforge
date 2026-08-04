@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   onboardingAllowsDashboard,
   onboardingRouteFor,
+  onboardingWizardFinished,
   resolvePostAuthDestination,
   safeOnboardingReturnPath,
   type WorkspaceOnboardingRecord,
@@ -18,9 +19,13 @@ const onboarding: WorkspaceOnboardingRecord = {
 describe("workspace onboarding state", () => {
   it("allows the dashboard only after core onboarding", () => {
     expect(onboardingAllowsDashboard("REVIEW_REQUIRED")).toBe(false);
+    expect(onboardingAllowsDashboard("PREVIEW_READY")).toBe(true);
     expect(onboardingAllowsDashboard("CORE_COMPLETE")).toBe(true);
     expect(onboardingAllowsDashboard("DEEP_SCAN_QUEUED")).toBe(true);
     expect(onboardingAllowsDashboard("DEEP_SCAN_RUNNING")).toBe(true);
+    expect(onboardingWizardFinished("PREVIEW_READY")).toBe(false);
+    expect(onboardingWizardFinished("AWAITING_UPGRADE")).toBe(false);
+    expect(onboardingWizardFinished("CORE_COMPLETE")).toBe(true);
   });
 
   it("routes incomplete owners but never invited members", () => {
@@ -163,6 +168,58 @@ describe("workspace onboarding state", () => {
           "/app/onboarding?brandId=brand-1&returnTo=%2Fapp%2Fsubscribe%3FreturnTo%3D%252Fapp%253Fwelcome%253Dready",
       }),
     ).toBe("/app/subscribe?returnTo=%2Fapp%3Fwelcome%3Dready");
+  });
+
+  it("keeps preview and later wizard steps when previews are ready", () => {
+    const previewReady = {
+      ...onboarding,
+      status: "PREVIEW_READY" as const,
+    };
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: previewReady,
+        requestedPath: "/app/onboarding?brandId=brand-1&step=preview",
+      }),
+    ).toBe("/app/onboarding?brandId=brand-1&step=preview");
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: previewReady,
+        requestedPath: "/app/onboarding?brandId=brand-1&step=channels",
+      }),
+    ).toBe("/app/onboarding?brandId=brand-1&step=channels");
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: previewReady,
+        requestedPath: "/app/onboarding?brandId=brand-1&step=mode",
+      }),
+    ).toBe("/app/onboarding?brandId=brand-1&step=mode");
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: previewReady,
+        requestedPath: "/app",
+      }),
+    ).toBe("/app");
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: previewReady,
+        requestedPath: "/app/onboarding?brandId=brand-1",
+      }),
+    ).toBe("/app/onboarding?brandId=brand-1&step=preview");
   });
 
   it("keeps normal routes available to active non-owner members", () => {

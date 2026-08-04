@@ -1,4 +1,5 @@
-import { CheckCircle2, LockKeyhole, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, CheckCircle2, LockKeyhole, Sparkles } from "lucide-react";
 import { PreviewFeedbackControls } from "@/components/onboarding/preview-feedback-controls";
 import { beginPreviewUpgrade } from "@/app/actions/onboarding-preview";
 
@@ -195,6 +196,18 @@ export function ContentPreview({
           </div>
         </section>
       )}
+
+      <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
+        <Link
+          href={`/app/onboarding?brandId=${encodeURIComponent(brandId)}&step=channels`}
+          className="inline-flex h-12 items-center gap-2 rounded-full bg-[#201f29] px-6 font-semibold text-white"
+        >
+          Continue to channels <ArrowRight size={17} />
+        </Link>
+        <span className="text-xs text-[#777382]">
+          Connect accounts next, or skip and choose automation.
+        </span>
+      </div>
     </div>
   );
 }

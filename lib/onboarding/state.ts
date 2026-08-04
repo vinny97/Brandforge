@@ -33,9 +33,22 @@ export type WorkspaceOnboardingRecord = {
   core_completed_at: string | null;
 };
 
+/**
+ * States where /app (dashboard) is allowed.
+ * PREVIEW_READY / AWAITING_UPGRADE still need channels + mode in the wizard —
+ * do not force users off /app/onboarding for those.
+ */
 const dashboardStates = new Set<WorkspaceOnboardingState>([
   "PREVIEW_READY",
   "AWAITING_UPGRADE",
+  "CORE_COMPLETE",
+  "DEEP_SCAN_QUEUED",
+  "DEEP_SCAN_RUNNING",
+  "COMPLETE",
+]);
+
+/** Wizard finished: stale /app/onboarding URLs may leave for returnTo or /app. */
+const wizardFinishedStates = new Set<WorkspaceOnboardingState>([
   "CORE_COMPLETE",
   "DEEP_SCAN_QUEUED",
   "DEEP_SCAN_RUNNING",
@@ -56,6 +69,11 @@ const onboardingSteps = new Set([
 
 export function onboardingAllowsDashboard(status: WorkspaceOnboardingState) {
   return dashboardStates.has(status);
+}
+
+/** True after confirm/automation step — not merely when preview posts exist. */
+export function onboardingWizardFinished(status: WorkspaceOnboardingState) {
+  return wizardFinishedStates.has(status);
 }
 
 export function safeOnboardingReturnPath(value: string | null | undefined) {
@@ -128,9 +146,25 @@ export function onboardingRouteFor(input: {
     )
   )
     return null;
-  return onboardingAllowsDashboard(input.onboarding.status)
-    ? null
-    : onboardingUrl(input.onboarding.brand_id, requestedPath, defaultStep);
+
+  // Dashboard is open at PREVIEW_READY, but channels/mode still belong in the
+  // wizard. Only skip the forced onboarding URL once the wizard is finished.
+  if (onboardingAllowsDashboard(input.onboarding.status)) {
+    if (onboardingWizardFinished(input.onboarding.status)) return null;
+    const url = new URL(requestedPath, "https://brandforge.local");
+    // Bare or invalid onboarding URL → canonical preview step.
+    if (url.pathname === "/app/onboarding") {
+      return onboardingUrl(
+        input.onboarding.brand_id,
+        requestedPath,
+        defaultStep,
+      );
+    }
+    // /app and other app routes are allowed while preview is ready.
+    return null;
+  }
+
+  return onboardingUrl(input.onboarding.brand_id, requestedPath, defaultStep);
 }
 
 export function resolvePostAuthDestination(input: {
@@ -143,7 +177,11 @@ export function resolvePostAuthDestination(input: {
   const requestedPath = safeOnboardingReturnPath(input.requestedPath);
   const onboardingRoute = onboardingRouteFor({ ...input, requestedPath });
   if (onboardingRoute) return onboardingRoute;
-  if (input.onboarding && onboardingAllowsDashboard(input.onboarding.status)) {
+  // Only leave the wizard after confirm/automation — not when previews unlock.
+  if (
+    input.onboarding &&
+    onboardingWizardFinished(input.onboarding.status)
+  ) {
     const requestedUrl = new URL(requestedPath, "https://brandforge.local");
     if (requestedUrl.pathname === "/app/onboarding")
       return safeOnboardingReturnPath(
