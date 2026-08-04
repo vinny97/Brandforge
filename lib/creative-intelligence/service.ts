@@ -1045,12 +1045,13 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
       .eq("workspace_id", brand.workspace_id)
       .maybeSingle(),
   ]);
+  // Performance feedback is optional learning signal — do not fail matching
+  // if that table is empty or temporarily unavailable.
   if (
     patternError ||
     assetError ||
     usageError ||
     historyError ||
-    performanceError ||
     offeringError ||
     settingsError
   )
@@ -1059,10 +1060,12 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
       assetError ??
       usageError ??
       historyError ??
-      performanceError ??
       offeringError ??
       settingsError
     );
+  if (performanceError)
+    console.warn("Pattern performance history unavailable", performanceError);
+  const safePerformanceRows = performanceError ? [] : (performanceRows ?? []);
   const preferences = parseCreativePatternPreferences(
     settings?.creative_pattern_preferences,
   );
@@ -1080,7 +1083,7 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
     if (row.project_id) projectToPattern.set(row.project_id, row.creative_pattern_id);
   }
   const performanceByPattern = new Map<string, string[]>();
-  for (const row of performanceRows ?? []) {
+  for (const row of safePerformanceRows) {
     if (!row.project_id) continue;
     const patternId = projectToPattern.get(row.project_id);
     if (!patternId) continue;

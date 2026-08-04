@@ -45,43 +45,49 @@ export default async function InspirationPage({
   if (!membership) return <EmptyState />;
   const params = await searchParams;
   const database = createSupabaseAdminClient();
-  const [{ data: brands }, { data: settings }] = await Promise.all([
-    database
-      .from("brands")
-      .select("id,name,onboarding_status")
-      .eq("workspace_id", membership.workspace_id)
-      .in("onboarding_status", ["REVIEW_REQUIRED", "COMPLETE"])
-      .order("updated_at", { ascending: false }),
-    database
-      .from("workspace_settings")
-      .select("creative_pattern_autopilot_enabled,creative_pattern_preferences")
-      .eq("workspace_id", membership.workspace_id)
-      .maybeSingle(),
-  ]);
+  const [{ data: brands, error: brandsError }, { data: settings }] =
+    await Promise.all([
+      database
+        .from("brands")
+        .select("id,name,onboarding_status")
+        .eq("workspace_id", membership.workspace_id)
+        .in("onboarding_status", ["REVIEW_REQUIRED", "COMPLETE"])
+        .order("updated_at", { ascending: false }),
+      database
+        .from("workspace_settings")
+        .select(
+          "creative_pattern_autopilot_enabled,creative_pattern_preferences",
+        )
+        .eq("workspace_id", membership.workspace_id)
+        .maybeSingle(),
+    ]);
+  if (brandsError) throw brandsError;
   const brand =
     (brands ?? []).find((item) => item.id === params.brand) ?? brands?.[0];
   if (!brand) return <EmptyState />;
   const preferences = parseCreativePatternPreferences(
     settings?.creative_pattern_preferences,
   );
+  // Keep optional CI reads soft-failing so a missing embed or empty table
+  // never takes down the whole Inspiration page for customers.
   const [
-    { data: sources },
-    { data: patterns },
-    { count: creativeCount },
-    { count: proposedCount },
-    { data: recentCreatives },
+    sourcesResult,
+    patternsResult,
+    creativeCountResult,
+    proposedCountResult,
+    recentCreativesResult,
   ] = await Promise.all([
     database
       .from("creative_sources")
       .select(
-        "id,label,source_type,competitor_name,keyword,country_code,is_active,collection_enabled,collection_status,last_refreshed_at,last_refresh_status,last_collection_error,first_collection_found_no_ads,discovered_creatives(count)",
+        "id,label,source_type,competitor_name,keyword,country_code,is_active,collection_enabled,collection_status,last_refreshed_at,last_refresh_status,last_collection_error,first_collection_found_no_ads",
       )
       .eq("brand_id", brand.id)
       .order("created_at", { ascending: false }),
     database
       .from("pattern_matches")
       .select(
-        "match_score,reasons,creative_patterns(id,name,description,format,objective,hook_formula,quality_score,business_types,required_assets,status,family)",
+        "match_score,reasons,creative_pattern_id,creative_patterns(id,name,description,format,objective,hook_formula,quality_score,business_types,required_assets,status,family)",
       )
       .eq("brand_id", brand.id)
       .gt("match_score", 0)
@@ -97,14 +103,60 @@ export default async function InspirationPage({
       .eq("status", "PROPOSED"),
     database
       .from("discovered_creatives")
-      .select(
-        "id,media_type,analysis_status,fetch_status,created_at,creative_analyses(format,objective,hook_type,primary_angle)",
-      )
+      .select("id,media_type,analysis_status,fetch_status,created_at")
       .eq("brand_id", brand.id)
       .order("created_at", { ascending: false })
       .limit(8),
   ]);
-  const patternRows = (patterns ?? []).flatMap((match) => {
+
+  if (sourcesResult.error)
+    console.error("Inspiration sources query failed", sourcesResult.error);
+  if (patternsResult.error)
+    console.error("Inspiration patterns query failed", patternsResult.error);
+  if (recentCreativesResult.error)
+    console.error(
+      "Inspiration creatives query failed",
+      recentCreativesResult.error,
+    );
+
+  const sources = sourcesResult.data ?? [];
+  const creativeCount = creativeCountResult.count ?? 0;
+  const proposedCount = proposedCountResult.count ?? 0;
+  const recentCreatives = recentCreativesResult.data ?? [];
+
+  const creativeIds = recentCreatives.map((item) => item.id);
+  const { data: analyses } = creativeIds.length
+    ? await database
+        .from("creative_analyses")
+        .select(
+          "discovered_creative_id,format,objective,hook_type,primary_angle",
+        )
+        .in("discovered_creative_id", creativeIds)
+    : { data: [] as Array<{
+        discovered_creative_id: string;
+        format: string | null;
+        objective: string | null;
+        hook_type: string | null;
+        primary_angle: string | null;
+      }> };
+  const analysisByCreative = new Map(
+    (analyses ?? []).map((row) => [row.discovered_creative_id, row]),
+  );
+
+  const sourceIds = sources.map((source) => source.id);
+  const { data: sourceCounts } = sourceIds.length
+    ? await database
+        .from("discovered_creatives")
+        .select("source_id")
+        .in("source_id", sourceIds)
+    : { data: [] as Array<{ source_id: string }> };
+  const adsBySource = new Map<string, number>();
+  for (const row of sourceCounts ?? []) {
+    adsBySource.set(row.source_id, (adsBySource.get(row.source_id) ?? 0) + 1);
+  }
+
+  const preferredIds = preferences.preferredPatternIds ?? [];
+  const patternRows = (patternsResult.data ?? []).flatMap((match) => {
     const pattern = Array.isArray(match.creative_patterns)
       ? match.creative_patterns[0]
       : match.creative_patterns;
@@ -113,8 +165,8 @@ export default async function InspirationPage({
           {
             ...pattern,
             matchScore: Number(match.match_score),
-            reasons: match.reasons ?? [],
-            preferred: preferences.preferredPatternIds.includes(pattern.id),
+            reasons: Array.isArray(match.reasons) ? match.reasons : [],
+            preferred: preferredIds.includes(pattern.id),
           },
         ]
       : [];
@@ -166,12 +218,12 @@ export default async function InspirationPage({
       <div className="mt-8 grid gap-4 sm:grid-cols-3">
         <Metric
           label="Active sources"
-          value={(sources ?? []).filter((source) => source.is_active).length}
+          value={sources.filter((source) => source.is_active).length}
         />
-        <Metric label="Creatives discovered" value={creativeCount ?? 0} />
+        <Metric label="Creatives discovered" value={creativeCount} />
         <Metric
           label="Patterns waiting for review"
-          value={proposedCount ?? 0}
+          value={proposedCount}
         />
       </div>
       <div className="mt-8 grid gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -319,11 +371,9 @@ export default async function InspirationPage({
               media or wording used in your posts.
             </p>
             <div className="mt-4 grid gap-2">
-              {recentCreatives?.length ? (
+              {recentCreatives.length ? (
                 recentCreatives.map((creative) => {
-                  const analysis = Array.isArray(creative.creative_analyses)
-                    ? creative.creative_analyses[0]
-                    : creative.creative_analyses;
+                  const analysis = analysisByCreative.get(creative.id);
                   return (
                     <Card key={creative.id} className="p-4">
                       <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-[.08em] text-[#8a8490]">
@@ -421,11 +471,9 @@ export default async function InspirationPage({
           <Card className="p-5">
             <h2 className="text-lg font-semibold">Your sources</h2>
             <div className="mt-3 grid gap-3">
-              {sources?.length ? (
+              {sources.length ? (
                 sources.map((source) => {
-                  const count = Array.isArray(source.discovered_creatives)
-                    ? (source.discovered_creatives[0]?.count ?? 0)
-                    : 0;
+                  const count = adsBySource.get(source.id) ?? 0;
                   return (
                     <div
                       key={source.id}

@@ -29,21 +29,45 @@ import { createQuickCreateProposal } from "@/lib/quick-create/planning-service";
 import { confirmQuickCreateProposal } from "@/lib/quick-create/generation-service";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
+const optionalUrl = z.preprocess(
+  (value) => {
+    if (typeof value !== "string") return undefined;
+    const trimmed = value.trim();
+    return trimmed.length ? trimmed : undefined;
+  },
+  z.string().url().max(500).optional(),
+);
+
+const optionalText = (max: number) =>
+  z.preprocess(
+    (value) => {
+      if (typeof value !== "string") return undefined;
+      const trimmed = value.trim();
+      return trimmed.length ? trimmed : undefined;
+    },
+    z.string().max(max).optional(),
+  );
+
 const sourceSchema = z.object({
   brandId: z.string().uuid(),
   sourceType: z.enum(["META_COMPETITOR", "META_KEYWORD"]),
   label: z.string().trim().min(2).max(120),
-  competitorName: z.string().trim().max(120).optional(),
-  competitorInstagramHandle: z.string().trim().max(100).optional(),
-  competitorPageUrl: z.string().url().max(500).optional(),
-  metaPageId: z.string().trim().max(120).optional(),
-  keyword: z.string().trim().max(160).optional(),
-  countryCode: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z]{2}$/)
-    .optional(),
+  competitorName: optionalText(120),
+  competitorInstagramHandle: optionalText(100),
+  competitorPageUrl: optionalUrl,
+  metaPageId: optionalText(120),
+  keyword: optionalText(160),
+  countryCode: z.preprocess(
+    (value) => {
+      if (typeof value !== "string") return undefined;
+      const trimmed = value.trim().toUpperCase();
+      return trimmed.length ? trimmed : undefined;
+    },
+    z
+      .string()
+      .regex(/^[A-Z]{2}$/)
+      .optional(),
+  ),
 });
 
 async function member() {
@@ -62,85 +86,110 @@ function refresh() {
 }
 
 export async function addCreativeSource(formData: FormData) {
-  const input = sourceSchema.parse({
-    brandId: formData.get("brandId"),
-    sourceType: formData.get("sourceType"),
-    label: formData.get("label"),
-    competitorName: formData.get("competitorName") || undefined,
-    competitorInstagramHandle:
-      formData.get("competitorInstagramHandle") || undefined,
-    competitorPageUrl: formData.get("competitorPageUrl") || undefined,
-    metaPageId: formData.get("metaPageId") || undefined,
-    keyword: formData.get("keyword") || undefined,
-    countryCode: formData.get("countryCode") || undefined,
-  });
-  if (
-    input.sourceType === "META_COMPETITOR" &&
-    !input.competitorName &&
-    !input.competitorInstagramHandle &&
-    !input.competitorPageUrl &&
-    !input.metaPageId
-  )
-    throw new Error(
-      "Add a competitor name, Instagram handle, or Meta page URL.",
-    );
-  if (input.sourceType === "META_KEYWORD" && !input.keyword)
-    throw new Error("Add a keyword to follow.");
-  const { user, membership, database } = await member();
-  const { data: brand, error: brandError } = await database
-    .from("brands")
-    .select("id,workspace_id")
-    .eq("id", input.brandId)
-    .single();
-  if (brandError) throw brandError;
-  if (brand.workspace_id !== membership.workspace_id)
-    throw new Error("That brand is not in this workspace.");
-  await requireWorkspaceAccess(user.id, membership.workspace_id, [
-    "OWNER",
-    "ADMIN",
-    "EDITOR",
-  ]);
-  const resolvedMetaPageId = extractMetaPageId({
-    pageId: input.metaPageId,
-    libraryUrl: input.competitorPageUrl,
-    pageUrl: input.competitorPageUrl,
-  });
-  const { data: source, error } = await database
-    .from("creative_sources")
-    .insert({
-      workspace_id: membership.workspace_id,
-      brand_id: input.brandId,
-      source_type: input.sourceType,
-      label: input.label,
-      competitor_name: input.competitorName,
-      competitor_instagram_handle: input.competitorInstagramHandle?.replace(
-        /^@/,
-        "",
-      ),
-      competitor_page_url: input.competitorPageUrl,
-      meta_page_id: resolvedMetaPageId ?? input.metaPageId,
-      keyword: input.keyword,
-      country_code: input.countryCode ?? "GB",
-    })
-    .select("id")
-    .single();
-  if (error) throw error;
-  const collectionTaskId = await queueCreativeJob({
-    workspaceId: membership.workspace_id,
-    brandId: input.brandId,
-    jobType: "COLLECT_META_ADS",
-    idempotencyKey: `meta-collection:${source.id}:${randomUUID()}`,
-    inputPayload: { sourceId: source.id, maxAds: 50 },
-  });
-  await database
-    .from("creative_sources")
-    .update({
-      last_refresh_status: "QUEUED",
-      collection_status: "QUEUED",
-      collection_task_id: collectionTaskId ?? null,
-    })
-    .eq("id", source.id);
-  refresh();
+  try {
+    const input = sourceSchema.parse({
+      brandId: formData.get("brandId"),
+      sourceType: formData.get("sourceType"),
+      label: formData.get("label"),
+      competitorName: formData.get("competitorName"),
+      competitorInstagramHandle: formData.get("competitorInstagramHandle"),
+      competitorPageUrl: formData.get("competitorPageUrl"),
+      metaPageId: formData.get("metaPageId"),
+      keyword: formData.get("keyword"),
+      countryCode: formData.get("countryCode"),
+    });
+    if (
+      input.sourceType === "META_COMPETITOR" &&
+      !input.competitorName &&
+      !input.competitorInstagramHandle &&
+      !input.competitorPageUrl &&
+      !input.metaPageId
+    )
+      throw new Error(
+        "Add a competitor name, Instagram handle, or Meta page URL.",
+      );
+    if (input.sourceType === "META_KEYWORD" && !input.keyword)
+      throw new Error("Add a keyword to follow.");
+    const { user, membership, database } = await member();
+    const { data: brand, error: brandError } = await database
+      .from("brands")
+      .select("id,workspace_id")
+      .eq("id", input.brandId)
+      .single();
+    if (brandError) throw brandError;
+    if (brand.workspace_id !== membership.workspace_id)
+      throw new Error("That brand is not in this workspace.");
+    await requireWorkspaceAccess(user.id, membership.workspace_id, [
+      "OWNER",
+      "ADMIN",
+      "EDITOR",
+    ]);
+    const resolvedMetaPageId = extractMetaPageId({
+      pageId: input.metaPageId,
+      libraryUrl: input.competitorPageUrl,
+      pageUrl: input.competitorPageUrl,
+    });
+    const { data: source, error } = await database
+      .from("creative_sources")
+      .insert({
+        workspace_id: membership.workspace_id,
+        brand_id: input.brandId,
+        source_type: input.sourceType,
+        label: input.label,
+        competitor_name: input.competitorName,
+        competitor_instagram_handle: input.competitorInstagramHandle?.replace(
+          /^@/,
+          "",
+        ),
+        competitor_page_url: input.competitorPageUrl,
+        meta_page_id: resolvedMetaPageId ?? input.metaPageId,
+        keyword: input.keyword,
+        country_code: input.countryCode ?? "GB",
+      })
+      .select("id")
+      .single();
+    if (error) throw error;
+    try {
+      const collectionTaskId = await queueCreativeJob({
+        workspaceId: membership.workspace_id,
+        brandId: input.brandId,
+        jobType: "COLLECT_META_ADS",
+        idempotencyKey: `meta-collection:${source.id}:${randomUUID()}`,
+        inputPayload: { sourceId: source.id, maxAds: 50 },
+      });
+      await database
+        .from("creative_sources")
+        .update({
+          last_refresh_status: "QUEUED",
+          collection_status: "QUEUED",
+          collection_task_id: collectionTaskId ?? null,
+        })
+        .eq("id", source.id);
+    } catch (queueError) {
+      // Source is saved even if background collection cannot queue yet.
+      console.error("Creative source collection could not be queued", {
+        sourceId: source.id,
+        queueError,
+      });
+      await database
+        .from("creative_sources")
+        .update({
+          collection_status: "FAILED",
+          last_refresh_status: "FAILED",
+          last_collection_error:
+            queueError instanceof Error
+              ? queueError.message.slice(0, 1000)
+              : "Collection could not be queued.",
+        })
+        .eq("id", source.id);
+    }
+    refresh();
+  } catch (error) {
+    console.error("addCreativeSource failed", error);
+    throw error instanceof Error
+      ? error
+      : new Error("Could not add that inspiration source.");
+  }
 }
 
 export async function refreshCreativeSource(sourceId: string) {
