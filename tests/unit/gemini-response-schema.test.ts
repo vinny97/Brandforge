@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { toGeminiResponseSchema } from "@/lib/ai/gemini-client";
+
+describe("toGeminiResponseSchema", () => {
+  it("converts Zod literal const fields to enum (Gemini rejects const)", () => {
+    const schema = z.toJSONSchema(
+      z.object({
+        mode: z.literal("INITIAL"),
+        name: z.string(),
+      }),
+    );
+    const gemini = toGeminiResponseSchema(schema);
+    expect(gemini.type).toBe("OBJECT");
+    const properties = gemini.properties as Record<string, Record<string, unknown>>;
+    expect(properties.mode).toEqual({ type: "STRING", enum: ["INITIAL"] });
+    expect(JSON.stringify(gemini)).not.toContain('"const"');
+    expect(properties.name.type).toBe("STRING");
+  });
+
+  it("strips additionalProperties and draft-2020 keywords", () => {
+    const gemini = toGeminiResponseSchema({
+      $schema: "https://json-schema.org/draft/2020-12/schema",
+      type: "object",
+      additionalProperties: false,
+      exclusiveMinimum: 1,
+      properties: {
+        count: { type: "integer", const: 3 },
+      },
+      required: ["count"],
+    });
+    expect(gemini).toEqual({
+      type: "OBJECT",
+      properties: {
+        count: { type: "INTEGER", enum: [3] },
+      },
+      required: ["count"],
+    });
+  });
+});

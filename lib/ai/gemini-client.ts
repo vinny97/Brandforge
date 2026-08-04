@@ -20,22 +20,71 @@ function geminiUrl(model: string, apiKey: string) {
   return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 }
 
-/** Strip JSON Schema fields Gemini rejects and normalise for responseSchema. */
+/**
+ * Strip JSON Schema fields Gemini rejects and normalise for responseSchema.
+ * Zod 4 emits draft-2020 keywords (`const`, `$ref`, etc.) that Gemini's
+ * responseSchema does not accept — without this, OpenAI→Gemini fallback
+ * fails every structured generation once OpenAI is out of credits.
+ */
 export function toGeminiResponseSchema(schema: unknown): Record<string, unknown> {
   if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
     return { type: "OBJECT" };
   }
   const source = schema as Record<string, unknown>;
   const out: Record<string, unknown> = {};
+
+  // Zod literals → { type, const }. Gemini only accepts enum for fixed values.
+  if ("const" in source) {
+    const constant = source.const;
+    if (typeof constant === "string") {
+      out.type = "STRING";
+      out.enum = [constant];
+    } else if (typeof constant === "number") {
+      out.type = Number.isInteger(constant) ? "INTEGER" : "NUMBER";
+      out.enum = [constant];
+    } else if (typeof constant === "boolean") {
+      out.type = "BOOLEAN";
+      out.enum = [constant];
+    } else if (constant === null) {
+      out.type = "STRING";
+      out.nullable = true;
+    } else {
+      out.type = "STRING";
+      out.enum = [String(constant)];
+    }
+    return out;
+  }
+
   for (const [key, value] of Object.entries(source)) {
     if (
       key === "$schema" ||
       key === "$id" ||
+      key === "$ref" ||
+      key === "$defs" ||
+      key === "definitions" ||
       key === "additionalProperties" ||
+      key === "unevaluatedProperties" ||
+      key === "patternProperties" ||
+      key === "propertyNames" ||
+      key === "dependentRequired" ||
+      key === "dependentSchemas" ||
+      key === "if" ||
+      key === "then" ||
+      key === "else" ||
+      key === "not" ||
+      key === "const" ||
       key === "default" ||
       key === "examples" ||
-      key === "$defs" ||
-      key === "definitions"
+      key === "exclusiveMinimum" ||
+      key === "exclusiveMaximum" ||
+      key === "contentEncoding" ||
+      key === "contentMediaType" ||
+      key === "minContains" ||
+      key === "maxContains" ||
+      key === "prefixItems" ||
+      key === "title" ||
+      key === "description" ||
+      key === "id"
     ) {
       continue;
     }
@@ -47,6 +96,11 @@ export function toGeminiResponseSchema(schema: unknown): Record<string, unknown>
       // Gemini wants a single type; prefer the first non-null entry.
       const first = value.find((item) => item !== "null") ?? value[0];
       out.type = typeof first === "string" ? first.toUpperCase() : "STRING";
+      if (value.includes("null")) out.nullable = true;
+      continue;
+    }
+    if (key === "enum" && Array.isArray(value)) {
+      out.enum = value;
       continue;
     }
     if (key === "properties" && value && typeof value === "object") {
@@ -62,6 +116,10 @@ export function toGeminiResponseSchema(schema: unknown): Record<string, unknown>
       out.items = toGeminiResponseSchema(value);
       continue;
     }
+    if (key === "required" && Array.isArray(value)) {
+      out.required = value.filter((item) => typeof item === "string");
+      continue;
+    }
     if (key === "anyOf" || key === "oneOf" || key === "allOf") {
       // Collapse union schemas to the first non-null branch when possible.
       if (Array.isArray(value) && value.length) {
@@ -70,14 +128,25 @@ export function toGeminiResponseSchema(schema: unknown): Record<string, unknown>
             (item) =>
               item &&
               typeof item === "object" &&
-              (item as { type?: unknown }).type !== "null",
+              (item as { type?: unknown }).type !== "null" &&
+              (item as { const?: unknown }).const !== null,
           ) ?? value[0];
         return toGeminiResponseSchema(branch);
       }
       continue;
     }
-    out[key] = value;
+    // Only pass through primitive constraints Gemini accepts.
+    if (
+      ["minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "format", "pattern", "nullable"].includes(
+        key,
+      )
+    ) {
+      out[key] = value;
+    }
   }
+  if (!out.type && out.properties) out.type = "OBJECT";
+  if (!out.type && out.items) out.type = "ARRAY";
+  if (!out.type && out.enum) out.type = "STRING";
   return out;
 }
 
