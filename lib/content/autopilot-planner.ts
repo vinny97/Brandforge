@@ -1,6 +1,8 @@
 import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { reserveAndQueueAutopilotGeneration } from "@/lib/content/autopilot-generation-job";
+import { planAutopilotSlotConcepts } from "@/lib/content-generation";
+import { isAutopilotMultiConceptSelectionEnabled } from "@/lib/config/features";
 import { nextScheduleSlot } from "@/lib/content/scheduling";
 import { scheduleDaysForFrequency } from "@/lib/content/post-service";
 import { isCreativePlanVarietyEnabled } from "@/lib/config/features";
@@ -155,6 +157,22 @@ async function createContentSet(input: {
     throw setError;
   }
 
+  const slotConceptPlan = isAutopilotMultiConceptSelectionEnabled()
+    ? planAutopilotSlotConcepts({
+        workspaceId: input.plan.workspace_id,
+        brandId: input.plan.brand_id,
+        planId: input.plan.id,
+        platform: input.connections[0]?.provider ?? "INSTAGRAM",
+        objective,
+        audience,
+        aiMediaAllowed: false,
+        approvalMode: input.plan.approval_required
+          ? "ALWAYS_REQUIRE_APPROVAL"
+          : "FULL_AUTOPILOT",
+        contentPillar: input.varietyAssignment?.contentPillar,
+      })
+    : null;
+
   for (const connection of input.connections) {
     const provider = connection.provider;
     const label = providerLabel(provider);
@@ -222,6 +240,24 @@ async function createContentSet(input: {
           provider,
           varietyAssignment: input.varietyAssignment ?? null,
           platformOutputFormat,
+          ...(slotConceptPlan
+            ? {
+                contentGenerationMode: "AUTOPILOT",
+                conceptSelection: {
+                  selectedConceptId: slotConceptPlan.selected.id,
+                  selectionReason: slotConceptPlan.selectionReason,
+                  whyThisPost: slotConceptPlan.whyThisPost,
+                  considered: slotConceptPlan.considered.map((concept) => ({
+                    id: concept.id,
+                    title: concept.title,
+                    angle: concept.angle,
+                    mediaStrategy: concept.mediaStrategy,
+                    totalScore: concept.totalScore,
+                  })),
+                },
+                deferredAiMedia: slotConceptPlan.deferredAiMedia,
+              }
+            : {}),
         },
         created_by_user_id: input.userId,
       })

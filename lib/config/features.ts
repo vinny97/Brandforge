@@ -145,6 +145,47 @@ export function isFirecrawlAssetDiscoveryEnabled() {
   return process.env.FIRECRAWL_ASSET_DISCOVERY_ENABLED === "true";
 }
 
+/** Shared multi-concept generation foundation for Manual / Autopilot / Campaign. */
+export function isContentConceptScoringEnabled() {
+  return process.env.CONTENT_CONCEPT_SCORING_V1 === "true";
+}
+
+export function isManualConceptGenerationEnabled() {
+  return (
+    isContentConceptScoringEnabled() ||
+    process.env.MANUAL_CONCEPT_GENERATION_V1 === "true"
+  );
+}
+
+export function isManualCompareThreeConceptsEnabled() {
+  return (
+    isManualConceptGenerationEnabled() &&
+    process.env.MANUAL_COMPARE_THREE_CONCEPTS_V1 !== "false"
+  );
+}
+
+export function isAutopilotMultiConceptSelectionEnabled() {
+  return (
+    isContentConceptScoringEnabled() ||
+    process.env.AUTOPILOT_MULTI_CONCEPT_SELECTION_V1 === "true"
+  );
+}
+
+export function isCampaignSequenceStrategyEnabled() {
+  return (
+    isContentConceptScoringEnabled() ||
+    process.env.CAMPAIGN_SEQUENCE_STRATEGY_V1 === "true"
+  );
+}
+
+export function isDeferredAiMediaGenerationEnabled() {
+  return process.env.DEFERRED_AI_MEDIA_GENERATION_V1 !== "false";
+}
+
+export function isCampaignVisualKitEnabled() {
+  return process.env.CAMPAIGN_VISUAL_KIT_V1 === "true";
+}
+
 export function isWebsiteAssetApprovalEnabled() {
   return process.env.WEBSITE_ASSET_APPROVAL_ENABLED === "true";
 }

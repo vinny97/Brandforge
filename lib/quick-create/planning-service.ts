@@ -21,6 +21,12 @@ import {
   categoryForPatternFamily,
   variationInstruction,
 } from "@/lib/creative-intelligence/pattern-templates";
+import { planManualGeneration } from "@/lib/content-generation";
+import {
+  isDeferredAiMediaGenerationEnabled,
+  isManualCompareThreeConceptsEnabled,
+  isManualConceptGenerationEnabled,
+} from "@/lib/config/features";
 
 const planInputSchema = z.object({
   workspaceId: z.string().uuid(),
@@ -39,6 +45,8 @@ const planInputSchema = z.object({
   platform: z.string().trim().min(2).max(40).default("INSTAGRAM"),
   format: z.enum(["AUTO", "IMAGE", "CAROUSEL", "REEL", "UPLOAD_VIDEO"]),
   selectedAssetIds: z.array(z.string().uuid()).max(20).default([]),
+  /** Optional Manual Create multi-concept comparison (lightweight, no triple render). */
+  compareThreeConcepts: z.boolean().optional().default(false),
   context: z
     .object({
       campaignId: z.string().uuid().optional(),
@@ -51,6 +59,7 @@ const planInputSchema = z.object({
       patternVariationAngle: z
         .enum(["education", "problem_solution", "proof_or_offer"])
         .optional(),
+      selectedConceptId: z.string().uuid().optional(),
     })
     .default({}),
 });
@@ -257,6 +266,41 @@ export async function createQuickCreateProposal(
     .map((post) => post.caption?.trim())
     .filter((caption): caption is string => Boolean(caption))
     .map((caption) => caption.slice(0, 240));
+  // Shared Manual Create strategy: optional three lightweight concepts.
+  // Concepts never call image generation APIs (deferred AI media).
+  const compareThree =
+    Boolean(input.compareThreeConcepts) &&
+    isManualCompareThreeConceptsEnabled();
+  const manualPlan = isManualConceptGenerationEnabled()
+    ? planManualGeneration({
+        workspaceId: input.workspaceId,
+        brandId: brand.id,
+        userId: input.userId,
+        prompt,
+        platform: input.platform,
+        format: effectiveFormat,
+        preferredAssetIds: input.selectedAssetIds,
+        approvedAssetCount: input.selectedAssetIds.length,
+        aiMediaAllowed: false,
+        compareThreeConcepts: compareThree,
+        recentTopics: recentCaptions,
+        recentHooks: recentCaptions,
+      })
+    : null;
+  const selectedConcept = manualPlan?.selected;
+  const conceptInstructions = selectedConcept
+    ? [
+        `Selected concept angle: ${selectedConcept.angle}.`,
+        `Hook direction: ${selectedConcept.hook}.`,
+        `Summary: ${selectedConcept.summary}.`,
+        `CTA direction: ${selectedConcept.callToAction}.`,
+        selectedConcept.visualBrief.requiresAiGeneration &&
+        isDeferredAiMediaGenerationEnabled()
+          ? "AI media is deferred: plan copy first; generate supporting imagery only after this concept is confirmed for render."
+          : "Prefer approved brand assets or template layouts over new AI imagery.",
+      ].join(" ")
+    : "";
+
   const brief = generatedCreativeBriefSchema.parse(
     await createCreativeProviders().intelligence.generateCreativeBrief({
       brand,
@@ -268,6 +312,7 @@ export async function createQuickCreateProposal(
         recentCaptions.length
           ? `Avoid repeating wording or openings from these recent captions:\n${recentCaptions.map((caption, index) => `${index + 1}. ${caption}`).join("\n")}`
           : "",
+        conceptInstructions,
       ]
         .filter(Boolean)
         .join("\n\n"),
@@ -359,7 +404,28 @@ export async function createQuickCreateProposal(
       production_style: "BRANDFORGE_DESIGN",
       estimated_credits: estimatedCredits,
       approval_required: approvalRequired,
-      context: canonicalContext,
+      context: {
+        ...canonicalContext,
+        contentGenerationMode: "MANUAL",
+        compareThreeConcepts: compareThree,
+        selectedConceptId: selectedConcept?.id ?? null,
+        conceptSelectionReason: manualPlan?.selectionReason ?? null,
+        deferredAiMedia: manualPlan?.deferredAiMedia ?? true,
+        concepts: (manualPlan?.concepts ?? []).map((concept) => ({
+          id: concept.id,
+          title: concept.title,
+          hook: concept.hook,
+          angle: concept.angle,
+          summary: concept.summary,
+          callToAction: concept.callToAction,
+          mediaStrategy: concept.mediaStrategy,
+          estimatedCostClass: concept.estimatedCostClass,
+          fitReasons: concept.fitReasons,
+          totalScore: concept.totalScore,
+          status: concept.status,
+          requiresAiGeneration: concept.visualBrief.requiresAiGeneration,
+        })),
+      },
       creative_pattern_id: canonicalContext.creativePatternId ?? null,
     })
     .select("id,expires_at")
@@ -404,6 +470,21 @@ export async function createQuickCreateProposal(
     approvalRequired,
     estimatedCredits,
     currentBalance: totalBalance(balance),
+    concepts: (manualPlan?.concepts ?? []).map((concept) => ({
+      id: concept.id,
+      title: concept.title,
+      hook: concept.hook,
+      angle: concept.angle,
+      summary: concept.summary,
+      mediaStrategy: concept.mediaStrategy,
+      estimatedCostClass: concept.estimatedCostClass,
+      fitReasons: concept.fitReasons,
+      recommended: concept.status === "SELECTED",
+      requiresAiGeneration: concept.visualBrief.requiresAiGeneration,
+    })),
+    compareThreeConcepts: compareThree,
+    selectedConceptId: selectedConcept?.id ?? null,
+    conceptSelectionReason: manualPlan?.selectionReason ?? null,
     missingMediaRecommendation: selectedAssetIds.length
       ? undefined
       : "A relevant business photo would make this post stronger. You can still continue with a branded text design.",

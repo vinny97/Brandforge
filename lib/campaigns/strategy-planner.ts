@@ -3,6 +3,12 @@ import { z } from "zod";
 import { getCreativeIntelligenceProvider } from "@/lib/brandforge/provider-registry";
 import type { CreativeIntelligenceProvider } from "@/lib/brandforge/providers";
 import {
+  buildCampaignSequence,
+  buildCampaignVisualKit,
+  detectCampaignGoalKind,
+} from "@/lib/content-generation";
+import { isCampaignSequenceStrategyEnabled } from "@/lib/config/features";
+import {
   resolvePublishingCapability,
   type CampaignFormat,
   type ConnectionCapabilityInput,
@@ -95,9 +101,25 @@ export async function planCampaignStrategy(
     };
   });
 
+  const sequence = isCampaignSequenceStrategyEnabled()
+    ? buildCampaignSequence({
+        goal: input.goal,
+        productOrService: input.offer,
+      })
+    : [];
+  const visualKit = isCampaignSequenceStrategyEnabled()
+    ? buildCampaignVisualKit({
+        campaignId: "pending",
+      })
+    : null;
+
   return {
     summary: providerResult.data.concept,
     keyMessage: providerResult.data.keyMessage,
+    contentGenerationMode: "CAMPAIGN" as const,
+    campaignGoalKind: detectCampaignGoalKind(input.goal),
+    sequence,
+    visualKit,
     audienceStrategy: providerResult.data.audienceStrategy,
     channels,
     promptMetadata: {
