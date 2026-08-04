@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   approvalHistoryScore,
+  performanceHistoryScore,
   productServiceFitScore,
 } from "@/lib/creative-intelligence/learning";
 import {
@@ -98,6 +99,19 @@ describe("pattern learning scores", () => {
         brandIndustry: "Plumbing",
       }),
     ).toBeGreaterThanOrEqual(80);
+  });
+
+  it("keeps performance history neutral until three outcomes exist", () => {
+    expect(
+      performanceHistoryScore(["OUTPERFORMED", "ON_TARGET"]).score,
+    ).toBe(70);
+    expect(
+      performanceHistoryScore([
+        "OUTPERFORMED",
+        "OUTPERFORMED",
+        "OUTPERFORMED",
+      ]).score,
+    ).toBeGreaterThan(70);
   });
 });
 

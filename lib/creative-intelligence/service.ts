@@ -7,7 +7,11 @@ import { z } from "zod";
 import { getServerEnvironment } from "@/lib/config/env";
 import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { approvalHistoryScore, productServiceFitScore } from "./learning";
+import {
+  approvalHistoryScore,
+  performanceHistoryScore,
+  productServiceFitScore,
+} from "./learning";
 import { extractMetaPageId } from "./meta-page";
 import { ApifyMetaAdProvider } from "./meta-ad-provider";
 import {
@@ -607,11 +611,17 @@ export async function collectMetaAds(sourceId: string, maxAds = 50) {
           provider_run_id: result.providerRunId ?? null,
           ads_found: ads.length,
           ads_created: saved,
+          provider_cost_usd: result.providerCostUsd ?? null,
           finished_at: finishedAt,
         })
         .eq("id", run.id),
     ]);
-    return { found: ads.length, saved };
+    return {
+      found: ads.length,
+      saved,
+      providerRunId: result.providerRunId,
+      providerCostUsd: result.providerCostUsd,
+    };
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Unknown collection failure.";
@@ -991,6 +1001,7 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
     { count: assetCount, error: assetError },
     { data: recentUses, error: usageError },
     { data: usageHistory, error: historyError },
+    { data: performanceRows, error: performanceError },
     { data: offerings, error: offeringError },
     { data: settings, error: settingsError },
   ] = await Promise.all([
@@ -1011,10 +1022,16 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
       .gte("created_at", new Date(Date.now() - 21 * 86400000).toISOString()),
     database
       .from("creative_pattern_usages")
-      .select("creative_pattern_id,outcome")
+      .select("creative_pattern_id,outcome,project_id")
       .eq("brand_id", brandId)
       .order("created_at", { ascending: false })
       .limit(200),
+    database
+      .from("content_outcome_feedback")
+      .select("project_id,outcome")
+      .eq("brand_id", brandId)
+      .order("created_at", { ascending: false })
+      .limit(100),
     database
       .from("products_services")
       .select("name")
@@ -1032,6 +1049,7 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
     assetError ||
     usageError ||
     historyError ||
+    performanceError ||
     offeringError ||
     settingsError
   )
@@ -1040,6 +1058,7 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
       assetError ??
       usageError ??
       historyError ??
+      performanceError ??
       offeringError ??
       settingsError
     );
@@ -1052,10 +1071,21 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
     (recentUses ?? []).map((item) => item.creative_pattern_id),
   );
   const historyByPattern = new Map<string, string[]>();
+  const projectToPattern = new Map<string, string>();
   for (const row of usageHistory ?? []) {
     const list = historyByPattern.get(row.creative_pattern_id) ?? [];
     list.push(row.outcome ?? "");
     historyByPattern.set(row.creative_pattern_id, list);
+    if (row.project_id) projectToPattern.set(row.project_id, row.creative_pattern_id);
+  }
+  const performanceByPattern = new Map<string, string[]>();
+  for (const row of performanceRows ?? []) {
+    if (!row.project_id) continue;
+    const patternId = projectToPattern.get(row.project_id);
+    if (!patternId) continue;
+    const list = performanceByPattern.get(patternId) ?? [];
+    list.push(row.outcome ?? "");
+    performanceByPattern.set(patternId, list);
   }
   const offeringNames = (offerings ?? []).map((item) => item.name);
   const rows = (patterns ?? []).map((pattern) => {
@@ -1091,15 +1121,19 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
     const history = approvalHistoryScore(
       historyByPattern.get(pattern.id) ?? [],
     );
+    const performance = performanceHistoryScore(
+      performanceByPattern.get(pattern.id) ?? [],
+    );
     const matchScore = blocked
       ? 0
-      : businessTypeScore * 0.2 +
-        objectiveScore * 0.15 +
-        assetScore * 0.15 +
-        productServiceScore * 0.15 +
+      : businessTypeScore * 0.18 +
+        objectiveScore * 0.14 +
+        assetScore * 0.14 +
+        productServiceScore * 0.14 +
         visualFitScore * 0.1 +
         noveltyScore * 0.1 +
         history.score * 0.1 +
+        performance.score * 0.05 +
         confidenceScore * 0.05;
     return {
       workspace_id: brand.workspace_id,
@@ -1128,6 +1162,7 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
               ? "Not used recently"
               : "Used recently, so ranked lower",
             history.note,
+            performance.note,
           ],
     };
   });
@@ -1138,6 +1173,29 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
     if (upsertError) throw upsertError;
   }
   return { matched: rows.length };
+}
+
+/**
+ * When a customer reports Instagram performance for a project that used a
+ * creative pattern, refresh rankings so future recommendations can learn.
+ * Performance itself is read from content_outcome_feedback; this only rematches.
+ */
+export async function recordPatternPerformanceFromProject(input: {
+  projectId: string;
+}) {
+  const database = createSupabaseAdminClient();
+  const { data: usages, error } = await database
+    .from("creative_pattern_usages")
+    .select("id,brand_id")
+    .eq("project_id", input.projectId)
+    .limit(10);
+  if (error) throw error;
+  if (!usages?.length) return { updated: 0 };
+  const brandIds = [...new Set(usages.map((usage) => usage.brand_id))];
+  await Promise.all(
+    brandIds.map((brandId) => refreshPatternMatchesForBrand(brandId)),
+  );
+  return { updated: usages.length };
 }
 
 /** Records customer approval outcomes against pattern usages for learning. */

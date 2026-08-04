@@ -38,6 +38,7 @@ export default async function InternalCreativeIntelligencePage() {
     { data: sources },
     { data: runs },
     { data: creatives },
+    { data: usages },
   ] = await Promise.all([
     database
       .from("creative_patterns")
@@ -57,7 +58,7 @@ export default async function InternalCreativeIntelligencePage() {
     database
       .from("creative_collection_runs")
       .select(
-        "id,source_id,status,ads_found,ads_created,error_message,started_at,finished_at,creative_sources(label)",
+        "id,source_id,status,ads_found,ads_created,provider_cost_usd,provider_run_id,error_message,started_at,finished_at,creative_sources(label)",
       )
       .order("created_at", { ascending: false })
       .limit(20),
@@ -68,7 +69,39 @@ export default async function InternalCreativeIntelligencePage() {
       )
       .order("created_at", { ascending: false })
       .limit(30),
+    database
+      .from("creative_pattern_usages")
+      .select("creative_pattern_id,outcome,created_at,creative_patterns(name,family,status)")
+      .order("created_at", { ascending: false })
+      .limit(40),
   ]);
+
+  const usageSummary = new Map<
+    string,
+    { name: string; family: string; total: number; approved: number; rejected: number }
+  >();
+  for (const usage of usages ?? []) {
+    const pattern = Array.isArray(usage.creative_patterns)
+      ? usage.creative_patterns[0]
+      : usage.creative_patterns;
+    const key = usage.creative_pattern_id;
+    const current = usageSummary.get(key) ?? {
+      name: pattern?.name ?? "Unknown pattern",
+      family: pattern?.family ?? "UNKNOWN",
+      total: 0,
+      approved: 0,
+      rejected: 0,
+    };
+    current.total += 1;
+    const outcome = (usage.outcome ?? "").toUpperCase();
+    if (["APPROVED", "SCHEDULED", "PUBLISHED"].includes(outcome))
+      current.approved += 1;
+    if (outcome === "REJECTED") current.rejected += 1;
+    usageSummary.set(key, current);
+  }
+  const performanceRows = [...usageSummary.values()]
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 12);
 
   const mergeTargets = (patterns ?? []).filter(
     (pattern) => pattern.status === "APPROVED" || pattern.status === "PROPOSED",
@@ -182,6 +215,9 @@ export default async function InternalCreativeIntelligencePage() {
       </div>
 
       <h2 className="mt-10 text-2xl font-semibold">Recent collection runs</h2>
+      <p className="mt-2 text-sm text-white/55">
+        Provider: Apify Meta Ad Library actor (async run + dataset fetch).
+      </p>
       <div className="mt-4 overflow-hidden rounded-2xl bg-white/5">
         {runs?.length ? (
           <table className="w-full text-left text-sm">
@@ -191,6 +227,7 @@ export default async function InternalCreativeIntelligencePage() {
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Found</th>
                 <th className="px-4 py-3">New</th>
+                <th className="px-4 py-3">Cost</th>
                 <th className="px-4 py-3">Finished</th>
               </tr>
             </thead>
@@ -216,6 +253,11 @@ export default async function InternalCreativeIntelligencePage() {
                     </td>
                     <td className="px-4 py-3">{run.ads_found}</td>
                     <td className="px-4 py-3">{run.ads_created}</td>
+                    <td className="px-4 py-3 text-white/70">
+                      {run.provider_cost_usd != null
+                        ? `$${Number(run.provider_cost_usd).toFixed(4)}`
+                        : "—"}
+                    </td>
                     <td className="px-4 py-3 text-white/60">
                       {run.finished_at
                         ? new Date(run.finished_at).toLocaleString("en-GB")
@@ -228,6 +270,49 @@ export default async function InternalCreativeIntelligencePage() {
           </table>
         ) : (
           <p className="p-6 text-sm text-white/60">No collection runs yet.</p>
+        )}
+      </div>
+
+      <h2 className="mt-12 text-2xl font-semibold">Pattern performance</h2>
+      <p className="mt-2 text-sm text-white/55">
+        Approval outcomes attributed to creative patterns. Performance feedback
+        also rematches brands when customers report Instagram results.
+      </p>
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
+        {performanceRows.length ? (
+          performanceRows.map((row) => (
+            <article
+              key={`${row.name}-${row.family}`}
+              className="rounded-2xl bg-white/5 p-4 text-sm"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-semibold">{row.name}</h3>
+                  <p className="mt-1 text-xs capitalize text-white/50">
+                    {familyLabel(row.family)}
+                  </p>
+                </div>
+                <span className="rounded-full bg-white/10 px-2 py-1 text-[11px] font-bold">
+                  {row.total} uses
+                </span>
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-2 text-xs text-white/65">
+                <div>
+                  <dt className="text-white/40">Approved / scheduled</dt>
+                  <dd className="mt-1 text-white/85">{row.approved}</dd>
+                </div>
+                <div>
+                  <dt className="text-white/40">Rejected</dt>
+                  <dd className="mt-1 text-white/85">{row.rejected}</dd>
+                </div>
+              </dl>
+            </article>
+          ))
+        ) : (
+          <p className="rounded-2xl bg-white/5 p-6 text-sm text-white/60 md:col-span-2">
+            No pattern usage yet. Generate from Inspiration or Autopilot to
+            start learning.
+          </p>
         )}
       </div>
 

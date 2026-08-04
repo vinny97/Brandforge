@@ -63,6 +63,45 @@ export function approvalHistoryScore(
   };
 }
 
+/**
+ * Maps sparse performance feedback onto a 0–100 score.
+ * Fewer than 3 reported outcomes stays neutral.
+ */
+export function performanceHistoryScore(
+  outcomes: Array<string | null | undefined>,
+): { score: number; sampleSize: number; note: string } {
+  const relevant = outcomes
+    .map((value) => value?.toUpperCase())
+    .filter((value): value is string => Boolean(value));
+  const sampleSize = relevant.filter((value) =>
+    ["OUTPERFORMED", "ON_TARGET", "UNDERPERFORMED"].includes(value),
+  ).length;
+  if (sampleSize < 3)
+    return {
+      score: 70,
+      sampleSize,
+      note: "Not enough Instagram performance samples yet — score kept neutral.",
+    };
+
+  let points = 0;
+  for (const outcome of relevant) {
+    if (outcome === "OUTPERFORMED") points += 1;
+    else if (outcome === "UNDERPERFORMED") points -= 1;
+  }
+  const ratio = points / sampleSize;
+  const score = Math.max(5, Math.min(100, Math.round(70 + ratio * 30)));
+  return {
+    score,
+    sampleSize,
+    note:
+      score >= 80
+        ? "This pattern tends to perform well after publish."
+        : score <= 50
+          ? "This pattern underperforms more often than average."
+          : "Mixed performance so far.",
+  };
+}
+
 export function productServiceFitScore(input: {
   offerings: string[];
   patternBusinessTypes: string[];

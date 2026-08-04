@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { buildApifyActorInput } from "@/lib/creative-intelligence/meta-ad-provider";
+import {
+  buildApifyActorInput,
+  DEFAULT_APIFY_META_ADS_ACTOR_ID,
+} from "@/lib/creative-intelligence/meta-ad-provider";
 
 describe("Apify Meta Ad provider input", () => {
-  it("turns a resolved Meta page ID into the actor's required page URL input", () => {
+  it("uses the recommended Apify actor id by default", () => {
+    expect(DEFAULT_APIFY_META_ADS_ACTOR_ID).toBe(
+      "curious_coder/facebook-ads-library-scraper",
+    );
+  });
+
+  it("turns a resolved Meta page ID into an Ad Library page search URL", () => {
     expect(
       buildApifyActorInput({
         pageId: "123456789",
@@ -13,7 +22,11 @@ describe("Apify Meta Ad provider input", () => {
         maxResults: 50,
       }),
     ).toEqual({
-      urls: [{ url: "https://www.facebook.com/profile.php?id=123456789" }],
+      urls: [
+        {
+          url: "https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=GB&view_all_page_id=123456789&search_type=page&media_type=all",
+        },
+      ],
       limitPerSource: 50,
       scrapeAdDetails: true,
       "scrapePageAds.activeStatus": "all",

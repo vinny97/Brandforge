@@ -249,8 +249,14 @@ export async function setCreativePatternAutopilot(
   refresh();
 }
 
-export async function startPatternGeneration(patternId: string) {
+export async function startPatternGeneration(
+  patternId: string,
+  mode: "SINGLE" | "THREE_VARIATIONS" = "SINGLE",
+) {
   const id = z.string().uuid().parse(patternId);
+  const generationMode = z
+    .enum(["SINGLE", "THREE_VARIATIONS"])
+    .parse(mode);
   const { user, membership, database } = await member();
   await requireWorkspaceAccess(user.id, membership.workspace_id, [
     "OWNER",
@@ -268,7 +274,9 @@ export async function startPatternGeneration(patternId: string) {
     throw new Error(
       "Refresh your pattern matches before generating from this pattern.",
     );
-  redirect(`/app/create?pattern=${id}`);
+  const params = new URLSearchParams({ pattern: id });
+  if (generationMode === "THREE_VARIATIONS") params.set("variations", "3");
+  redirect(`/app/create?${params.toString()}`);
 }
 
 export async function setCreativePatternBlocked(

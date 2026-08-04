@@ -16,10 +16,13 @@ export default async function CreatePage({
     opportunityId?: string;
     prompt?: string;
     pattern?: string;
+    variations?: string;
   }>;
 }) {
   const user = await requireUser();
   const query = await searchParams;
+  const variationCount =
+    query.variations === "3" ? 3 : query.variations === "1" ? 1 : 1;
   const membership = await getCurrentWorkspace(user.id);
   if (!membership) return <BrandSetupPrompt />;
 
@@ -90,6 +93,9 @@ export default async function CreatePage({
           `Structure only: ${selectedPattern.description}`,
           `Hook approach: ${selectedPattern.hook_formula}`,
           `Flow: ${(selectedPattern.narrative_structure ?? []).join(" → ")}`,
+          variationCount === 3
+            ? "Plan three distinct original angles (education, problem/solution, and proof or offer), then produce the strongest variation first with a clearly different hook and CTA."
+            : "Produce one strong, original variation.",
           "Use only this brand’s facts, approved assets and visual identity. Do not reuse, mention or infer any competitor, source ad, distinctive source wording, claim, asset, colour system or composition.",
         ]
           .join("\n")

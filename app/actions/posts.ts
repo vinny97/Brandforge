@@ -19,7 +19,10 @@ import {
   approveCampaignPost,
   cancelCampaignPost,
 } from "@/lib/campaigns/approval-service";
-import { recordPatternUsageOutcome } from "@/lib/creative-intelligence/service";
+import {
+  recordPatternPerformanceFromProject,
+  recordPatternUsageOutcome,
+} from "@/lib/creative-intelligence/service";
 
 function refreshPostViews(projectId?: string, campaignId?: string | null) {
   revalidatePath("/app");
@@ -247,6 +250,11 @@ export async function recordPostOutcome(postId: string, formData: FormData) {
     metadata: { outcome, metrics, socialPostId: post.id },
     created_by_user_id: user.id,
   });
+  if (post.project_id) {
+    await recordPatternPerformanceFromProject({
+      projectId: post.project_id,
+    }).catch(() => undefined);
+  }
   refreshPostViews(post.project_id, post.campaign_id);
 }
 

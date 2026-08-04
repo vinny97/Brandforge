@@ -211,10 +211,25 @@ export default async function InspirationPage({
                     </div>
                     <div className="flex shrink-0 flex-col gap-2">
                       <form
-                        action={startPatternGeneration.bind(null, pattern.id)}
+                        action={startPatternGeneration.bind(
+                          null,
+                          pattern.id,
+                          "SINGLE",
+                        )}
                       >
                         <button className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#ff5c35] px-4 text-sm font-semibold text-white">
                           <Sparkles size={15} /> Generate
+                        </button>
+                      </form>
+                      <form
+                        action={startPatternGeneration.bind(
+                          null,
+                          pattern.id,
+                          "THREE_VARIATIONS",
+                        )}
+                      >
+                        <button className="inline-flex h-10 w-full items-center justify-center rounded-full border border-[#dedbe4] px-4 text-sm font-semibold text-[#3b3640]">
+                          3 variations
                         </button>
                       </form>
                       <form
