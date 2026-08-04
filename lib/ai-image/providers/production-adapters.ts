@@ -3,10 +3,12 @@ import "server-only";
 import OpenAI from "openai";
 import sharp from "sharp";
 
+import { generateGeminiImage } from "@/lib/ai/gemini-client";
 import { RiverflowProviderError } from "../errors";
 import { createRiverflowOpenRouterProvider } from "./riverflow-openrouter-provider";
 import {
   ProductionImageProviderError,
+  type ImageGenerationProviderName,
   type ProductionImageProvider,
   type ProductionImageRequest,
 } from "./production-types";
@@ -121,11 +123,128 @@ export function createOpenAiProductionAdapter(
       } catch (error) {
         if (error instanceof ProductionImageProviderError) throw error;
         const status = Number((error as { status?: unknown })?.status ?? 0);
+        const message =
+          error instanceof Error ? error.message.toLowerCase() : "";
+        const exhausted =
+          message.includes("insufficient") ||
+          message.includes("quota") ||
+          message.includes("billing") ||
+          message.includes("credit");
         throw new ProductionImageProviderError(
-          status === 429 || status >= 500 ? "TRANSIENT" : "FAILED",
-          "OpenAI image generation failed.",
+          status === 429 || status >= 500 || exhausted ? "TRANSIENT" : "FAILED",
+          exhausted
+            ? "OpenAI image generation is out of credits."
+            : "OpenAI image generation failed.",
         );
       }
     },
   };
+}
+
+export function createGeminiProductionAdapter(
+  environment: NodeJS.ProcessEnv = process.env,
+): ProductionImageProvider {
+  return {
+    name: "gemini",
+    async generate(request) {
+      if (!environment.GEMINI_API_KEY)
+        throw new ProductionImageProviderError(
+          "CONFIGURATION",
+          "GEMINI_API_KEY is required for the Gemini image fallback.",
+        );
+      const startedAt = Date.now();
+      try {
+        const result = await generateGeminiImage({
+          prompt: `${request.prompt}\nRestrictions: ${request.restrictions.join("; ")}`,
+          apiKey: environment.GEMINI_API_KEY,
+          model:
+            environment.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image",
+        });
+        const imageBuffer = await sharp(result.bytes).png().toBuffer();
+        const metadata = await sharp(imageBuffer).metadata();
+        if (!metadata.width || !metadata.height)
+          throw new Error("Generated image dimensions were missing.");
+        return {
+          provider: "gemini",
+          providerModel: result.model,
+          imageBuffer,
+          mimeType: "image/png",
+          width: metadata.width,
+          height: metadata.height,
+          latencyMs: Date.now() - startedAt,
+          metadata: { fallback: true },
+        };
+      } catch (error) {
+        if (error instanceof ProductionImageProviderError) throw error;
+        throw new ProductionImageProviderError(
+          "FAILED",
+          error instanceof Error && error.message
+            ? `Gemini image generation failed: ${error.message}`
+            : "Gemini image generation failed.",
+        );
+      }
+    },
+  };
+}
+
+export function createProductionImageAdapter(
+  name: ImageGenerationProviderName,
+  environment: NodeJS.ProcessEnv = process.env,
+): ProductionImageProvider {
+  if (name === "openai") return createOpenAiProductionAdapter(environment);
+  if (name === "gemini") return createGeminiProductionAdapter(environment);
+  return createRiverflowProductionAdapter(environment);
+}
+
+/** Riverflow → OpenAI base chain, with Gemini as last-resort fallback when configured. */
+export function resolveProductionImageProviderChain(input: {
+  primary?: string | null;
+  fallback?: string | null;
+  environment?: NodeJS.ProcessEnv;
+}): ProductionImageProvider[] {
+  const environment = input.environment ?? process.env;
+  const preferredPrimary = normaliseProviderName(input.primary) ?? "riverflow";
+  const preferredFallback = normaliseProviderName(input.fallback) ?? "openai";
+  const preferred: ImageGenerationProviderName[] = [preferredPrimary];
+  if (preferredFallback !== preferredPrimary) preferred.push(preferredFallback);
+  // Keep OpenAI in the base chain when Riverflow is the intended primary.
+  if (preferredPrimary === "riverflow" && !preferred.includes("openai")) {
+    preferred.push("openai");
+  }
+  if (environment.GEMINI_API_KEY && !preferred.includes("gemini")) {
+    preferred.push("gemini");
+  }
+
+  const configured = preferred.filter((name) =>
+    isImageProviderConfigured(name, environment),
+  );
+  // If the preferred primary is not configured, still use whatever is available.
+  const names = configured.length
+    ? configured
+    : (["openai", "gemini", "riverflow"] as const).filter((name) =>
+        isImageProviderConfigured(name, environment),
+      );
+
+  return names.map((name) => createProductionImageAdapter(name, environment));
+}
+
+function isImageProviderConfigured(
+  name: ImageGenerationProviderName,
+  environment: NodeJS.ProcessEnv,
+) {
+  if (name === "riverflow")
+    return Boolean(
+      environment.OPENROUTER_API_KEY && environment.RIVERFLOW_STANDARD_MODEL,
+    );
+  if (name === "openai") return Boolean(environment.OPENAI_API_KEY);
+  if (name === "gemini") return Boolean(environment.GEMINI_API_KEY);
+  return false;
+}
+
+function normaliseProviderName(
+  value?: string | null,
+): ImageGenerationProviderName | undefined {
+  if (value === "openai" || value === "riverflow" || value === "gemini")
+    return value;
+  return undefined;
 }

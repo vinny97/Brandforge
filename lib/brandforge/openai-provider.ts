@@ -1,5 +1,4 @@
 import OpenAI, { toFile } from "openai";
-import { zodTextFormat } from "openai/helpers/zod";
 import { z, type ZodType } from "zod";
 import {
   brandProfileSchema,
@@ -131,26 +130,21 @@ export class OpenAICreativeIntelligenceProvider implements CreativeIntelligenceP
     model = this.config.textModel,
   ): Promise<ProviderResult<T>> {
     try {
-      const response = await withRetry(this.config, () =>
-        this.openai.responses.parse({
-          model,
-          input: [{ role: "user", content: promptData.prompt }],
-          text: { format: zodTextFormat(schema, name) },
-        }),
+      const { completeStructuredJson } = await import(
+        "@/lib/ai/structured-completion"
       );
-      if (!response.output_parsed)
-        throw new BrandForgeError(
-          "creative_planning",
-          "OpenAI returned no parsed output.",
-          false,
-          "The creative plan could not be validated. Please retry.",
-        );
+      const completed = await completeStructuredJson({
+        schema,
+        schemaName: name,
+        system:
+          "You are a BrandForge structured planning model. Follow the user prompt exactly and return only valid schema data.",
+        user: promptData.prompt,
+        openAiModel: model,
+      });
       return {
-        data: schema.parse(response.output_parsed),
-        provider: "openai",
-        model,
-        requestId: response._request_id ?? undefined,
-        usage: usage(response),
+        data: completed.data,
+        provider: completed.provider,
+        model: completed.model,
         promptHash: promptData.hash,
         promptTemplateVersion: promptData.templateVersion,
         outputSchemaVersion: promptData.schemaVersion,
@@ -159,7 +153,7 @@ export class OpenAICreativeIntelligenceProvider implements CreativeIntelligenceP
       if (error instanceof BrandForgeError) throw error;
       throw new BrandForgeError(
         "creative_planning",
-        "Structured OpenAI request failed.",
+        "Structured planning request failed.",
         isTransient(error),
         "BrandForge could not prepare that plan. Please retry.",
         { cause: error },

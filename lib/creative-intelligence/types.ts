@@ -21,6 +21,7 @@ export type NormalizedMetaAd = {
   externalAdId?: string;
   advertiserName?: string;
   advertiserPageName?: string;
+  advertiserPageId?: string;
   advertiserPageUrl?: string;
   sourceUrl: string;
   destinationUrl?: string;

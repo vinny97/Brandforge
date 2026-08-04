@@ -1,4 +1,8 @@
-export const IMAGE_GENERATION_PROVIDERS = ["riverflow", "openai"] as const;
+export const IMAGE_GENERATION_PROVIDERS = [
+  "riverflow",
+  "openai",
+  "gemini",
+] as const;
 export type ImageGenerationProviderName =
   (typeof IMAGE_GENERATION_PROVIDERS)[number];
 export type ProductionImageRequest = {

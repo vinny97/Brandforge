@@ -1,8 +1,11 @@
 import "server-only";
 
-import OpenAI from "openai";
-import { z } from "zod";
-
+import {
+  discoverRankedCompetitors,
+  generateCompetitorCandidates,
+  rankCompetitorSuggestions,
+  type RankedCompetitorSuggestion,
+} from "@/lib/creative-intelligence/competitor-discovery";
 import { getServerEnvironment } from "@/lib/config/env";
 
 export type CompetitorSuggestion = {
@@ -11,8 +14,12 @@ export type CompetitorSuggestion = {
   instagramHandle?: string;
   metaPageId?: string;
   metaLibraryUrl?: string;
+  facebookPageUrl?: string;
   similarityReason: string;
   confidenceScore: number;
+  suggestionScore?: number;
+  availabilityLabel?: string;
+  preflightStatus?: string;
   customerStatus: "PROPOSED" | "APPROVED" | "REJECTED";
 };
 
@@ -27,43 +34,6 @@ export type CompetitorSuggestionInput = {
   countryCode?: string | null;
 };
 
-const suggestionSchema = z.object({
-  competitors: z
-    .array(
-      z.object({
-        name: z.string().min(2).max(120),
-        domain: z.string().max(200).optional(),
-        instagramHandle: z.string().max(100).optional(),
-        similarityReason: z.string().min(8).max(240),
-        confidenceScore: z.number().min(0).max(1),
-      }),
-    )
-    .min(1)
-    .max(5),
-});
-
-function cleanHandle(value?: string) {
-  if (!value) return undefined;
-  return value.replace(/^@/, "").trim().slice(0, 100) || undefined;
-}
-
-function cleanDomain(value?: string) {
-  if (!value) return undefined;
-  try {
-    const withProtocol = value.includes("://") ? value : `https://${value}`;
-    const host = new URL(withProtocol).hostname.toLowerCase().replace(/^www\./, "");
-    if (!host || host === "localhost") return undefined;
-    return host.slice(0, 200);
-  } catch {
-    return value
-      .replace(/^https?:\/\//i, "")
-      .replace(/^www\./i, "")
-      .split("/")[0]
-      ?.trim()
-      .slice(0, 200);
-  }
-}
-
 /**
  * Deterministic peer suggestions when the model is unavailable. These stay
  * category-level so the customer can rename or replace them before collection.
@@ -75,7 +45,8 @@ export function fallbackCompetitorSuggestions(
     .trim()
     .toLowerCase();
   const audience = (input.targetAudience ?? "nearby customers").trim();
-  const market = input.countryCode?.toUpperCase() === "US" ? "regional" : "local";
+  const market =
+    input.countryCode?.toUpperCase() === "US" ? "regional" : "local";
   const seeds = [
     {
       name: `${industry} specialist`,
@@ -95,126 +66,66 @@ export function fallbackCompetitorSuggestions(
   ];
   return seeds.map((seed) => ({
     ...seed,
-    name: seed.name.replace(/\b\w/g, (letter) => letter.toUpperCase()).slice(0, 120),
+    name: seed.name
+      .replace(/\b\w/g, (letter) => letter.toUpperCase())
+      .slice(0, 120),
+    availabilityLabel: "Add a Meta Ad Library page URL to track exact ads",
     customerStatus: "PROPOSED" as const,
   }));
 }
 
-function normalizeSuggestions(
-  items: Array<{
-    name: string;
-    domain?: string;
-    instagramHandle?: string;
-    similarityReason: string;
-    confidenceScore: number;
-  }>,
-  businessName: string,
-): CompetitorSuggestion[] {
-  const own = businessName.trim().toLowerCase();
-  const seen = new Set<string>();
-  return items
-    .map((item) => ({
-      name: item.name.trim().slice(0, 120),
-      domain: cleanDomain(item.domain),
-      instagramHandle: cleanHandle(item.instagramHandle),
-      similarityReason: item.similarityReason.trim().slice(0, 240),
-      confidenceScore: Math.max(0, Math.min(1, item.confidenceScore)),
-      customerStatus: "PROPOSED" as const,
-    }))
-    .filter((item) => {
-      const key = item.name.toLowerCase();
-      if (!item.name || key === own || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .slice(0, 5);
+function toSuggestion(
+  item: RankedCompetitorSuggestion,
+): CompetitorSuggestion {
+  return {
+    name: item.name,
+    domain: item.domain,
+    instagramHandle: item.likelyInstagramHandle,
+    metaPageId: item.metaPageId,
+    metaLibraryUrl: item.metaLibraryUrl,
+    facebookPageUrl: item.facebookPageUrl,
+    similarityReason: item.similarityReason,
+    confidenceScore: item.confidenceScore,
+    suggestionScore: item.suggestionScore,
+    availabilityLabel: item.availabilityLabel,
+    preflightStatus: item.preflight?.status,
+    customerStatus: "PROPOSED",
+  };
 }
 
-/** Suggest 3–5 relevant competitors for Creative Intelligence onboarding. */
+/**
+ * Suggest the best verified competitor candidates for Creative Intelligence.
+ *
+ * Internally generates ~8–10 candidates, attempts cheap page resolution from
+ * websites, ranks them, and returns the top three. Expensive Apify preflight is
+ * off by default so onboarding stays fast and cheap.
+ */
 export async function suggestCompetitorsForBrand(
   input: CompetitorSuggestionInput,
 ): Promise<CompetitorSuggestion[]> {
   const env = getServerEnvironment();
-  if (env.AI_MOCK_MODE === "true" || !env.OPENAI_API_KEY)
+  if (
+    env.AI_MOCK_MODE === "true" ||
+    (!env.OPENAI_API_KEY && !env.GEMINI_API_KEY)
+  )
     return fallbackCompetitorSuggestions(input);
 
   try {
-    const client = new OpenAI({ apiKey: env.OPENAI_API_KEY });
-    const response = await client.responses.parse({
-      model: env.OPENAI_TEXT_MODEL,
-      input: [
-        {
-          role: "system",
-          content:
-            "Suggest real, relevant competitor businesses for Instagram creative research. Prefer peers of similar size and market, not only global brands. For a local service business, return local or regional peers. Never invent Meta page IDs. Return only structured JSON.",
-        },
-        {
-          role: "user",
-          content: JSON.stringify({
-            businessName: input.businessName,
-            industry: input.industry,
-            businessType: input.businessType,
-            description: input.description,
-            websiteUrl: input.websiteUrl,
-            targetAudience: input.targetAudience,
-            offerings: input.offerings?.slice(0, 12),
-            countryCode: input.countryCode ?? "GB",
-            count: 3,
-          }),
-        },
-      ],
-      text: {
-        format: {
-          type: "json_schema",
-          name: "competitor_suggestions",
-          strict: true,
-          schema: {
-            type: "object",
-            additionalProperties: false,
-            required: ["competitors"],
-            properties: {
-              competitors: {
-                type: "array",
-                minItems: 3,
-                maxItems: 5,
-                items: {
-                  type: "object",
-                  additionalProperties: false,
-                  required: [
-                    "name",
-                    "domain",
-                    "instagramHandle",
-                    "similarityReason",
-                    "confidenceScore",
-                  ],
-                  properties: {
-                    name: { type: "string" },
-                    domain: { type: "string" },
-                    instagramHandle: { type: "string" },
-                    similarityReason: { type: "string" },
-                    confidenceScore: { type: "number" },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
+    // Onboarding path: generate + resolve + rank without paid preflight.
+    // Preflight can be enabled later for admin smoke or post-onboarding refresh.
+    const ranked = await discoverRankedCompetitors({
+      ...input,
+      runPreflight: false,
+      limit: 3,
     });
-    const parsed = suggestionSchema.parse(response.output_parsed);
-    const normalized = normalizeSuggestions(
-      parsed.competitors.map((item) => ({
-        name: item.name,
-        domain: item.domain || undefined,
-        instagramHandle: item.instagramHandle || undefined,
-        similarityReason: item.similarityReason,
-        confidenceScore: item.confidenceScore,
-      })),
-      input.businessName,
-    );
-    return normalized.length >= 3
-      ? normalized
-      : fallbackCompetitorSuggestions(input);
+    if (ranked.length >= 3) return ranked.map(toSuggestion);
+
+    // If discovery returned fewer than 3, fill from raw candidates.
+    const candidates = await generateCompetitorCandidates(input);
+    const filled = rankCompetitorSuggestions(candidates)
+      .slice(0, 3)
+      .map(toSuggestion);
+    return filled.length >= 3 ? filled : fallbackCompetitorSuggestions(input);
   } catch {
     return fallbackCompetitorSuggestions(input);
   }

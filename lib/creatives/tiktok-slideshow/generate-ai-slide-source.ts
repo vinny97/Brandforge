@@ -1,9 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import {
-  createOpenAiProductionAdapter,
-  createRiverflowProductionAdapter,
-} from "@/lib/ai-image/providers/production-adapters";
+import { resolveProductionImageProviderChain } from "@/lib/ai-image/providers/production-adapters";
 import {
   generateProductionImage,
   validateProductionImageProviderConfig,
@@ -19,26 +16,22 @@ export async function generateTikTokSlideAiSource(input: {
   creativeStrategyId: string;
   slide: TikTokSlideshowSlideStrategy;
   idempotencyKey: string;
-  primaryProvider: "riverflow" | "openai";
-  fallbackProvider?: "riverflow" | "openai";
+  primaryProvider: "riverflow" | "openai" | "gemini";
+  fallbackProvider?: "riverflow" | "openai" | "gemini";
 }) {
   const admin = createSupabaseAdminClient();
-  const primary =
-    input.primaryProvider === "openai"
-      ? createOpenAiProductionAdapter()
-      : createRiverflowProductionAdapter();
-  const fallback =
-    input.fallbackProvider === "openai"
-      ? createOpenAiProductionAdapter()
-      : input.fallbackProvider === "riverflow"
-        ? createRiverflowProductionAdapter()
-        : undefined;
+  const [primary, ...fallbacks] = resolveProductionImageProviderChain({
+    primary: input.primaryProvider,
+    fallback: input.fallbackProvider,
+  });
+  if (!primary) throw new Error("No production image provider is configured.");
   validateProductionImageProviderConfig({
     primary: primary.name,
-    fallback: fallback?.name,
+    providers: [primary, ...fallbacks].map((item) => item.name),
     riverflowModel: process.env.RIVERFLOW_STANDARD_MODEL,
     openRouterApiKey: process.env.OPENROUTER_API_KEY,
     openAiApiKey: process.env.OPENAI_API_KEY,
+    geminiApiKey: process.env.GEMINI_API_KEY,
   });
   const { data: existingAsset, error: existingAssetError } = await admin
     .from("assets")
@@ -119,7 +112,7 @@ export async function generateTikTokSlideAiSource(input: {
         idempotencyKey: input.idempotencyKey,
       },
       primary,
-      fallback,
+      fallbacks,
     });
     const assetId = randomUUID();
     const stored = await new SupabaseAssetStorage().upload({

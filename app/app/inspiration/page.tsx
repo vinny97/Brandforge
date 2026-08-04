@@ -18,6 +18,7 @@ import {
   setCreativeSourceActive,
   startPatternGeneration,
 } from "@/app/actions/creative-intelligence";
+import { InspirationActionForm } from "@/components/inspiration/inspiration-action-form";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
@@ -187,17 +188,25 @@ export default async function InspirationPage({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <form action={refreshBrandPatternMatches.bind(null, brand.id)}>
+          <InspirationActionForm
+            action={refreshBrandPatternMatches.bind(null, brand.id)}
+            successMessage="Pattern matches refreshed."
+          >
             <button className="inline-flex h-10 items-center gap-2 rounded-full border border-[#dedbe4] bg-white px-4 text-sm font-semibold">
               <RefreshCw size={15} /> Refresh matches
             </button>
-          </form>
-          <form
+          </InspirationActionForm>
+          <InspirationActionForm
             action={setCreativePatternAutopilot.bind(
               null,
               brand.id,
               !(settings?.creative_pattern_autopilot_enabled ?? false),
             )}
+            successMessage={
+              settings?.creative_pattern_autopilot_enabled
+                ? "Pattern Autopilot turned off."
+                : "Pattern Autopilot enabled."
+            }
           >
             <button className="inline-flex h-10 items-center gap-2 rounded-full bg-[#201f29] px-4 text-sm font-semibold text-white">
               <Sparkles size={15} />{" "}
@@ -205,7 +214,7 @@ export default async function InspirationPage({
                 ? "Pattern Autopilot on"
                 : "Use in Autopilot"}
             </button>
-          </form>
+          </InspirationActionForm>
         </div>
       </div>
       {!isCreativeIntelligenceEnabled() && (
@@ -413,60 +422,47 @@ export default async function InspirationPage({
           <Card className="p-5">
             <h2 className="text-lg font-semibold">Add inspiration</h2>
             <p className="mt-1 text-sm leading-6 text-[#6c6962]">
-              Start with a competitor or a market keyword. We refresh active
-              sources weekly.
+              Track a competitor with their Meta Ads Library page URL so we
+              collect only that advertiser. We refresh verified sources weekly.
             </p>
-            <form action={addCreativeSource} className="mt-4 grid gap-3">
+            <InspirationActionForm
+              action={addCreativeSource}
+              successMessage="Inspiration source added — exact-page collection queued."
+              className="mt-4 grid gap-3"
+            >
               <input type="hidden" name="brandId" value={brand.id} />
-              <select
-                name="sourceType"
-                className="h-10 rounded-xl border border-[#dedbe4] bg-white px-3 text-sm"
-              >
-                <option value="META_COMPETITOR">Competitor</option>
-                <option value="META_KEYWORD">Keyword</option>
-              </select>
+              <input type="hidden" name="sourceType" value="META_COMPETITOR" />
               <input
                 required
                 name="label"
-                placeholder="e.g. UK SaaS competitors"
+                placeholder="e.g. Aspire"
                 className="h-10 rounded-xl border border-[#dedbe4] px-3 text-sm"
               />
               <input
                 name="competitorName"
-                placeholder="Competitor name (for competitor)"
-                className="h-10 rounded-xl border border-[#dedbe4] px-3 text-sm"
-              />
-              <input
-                name="competitorInstagramHandle"
-                placeholder="Instagram handle (optional)"
+                placeholder="Competitor name"
                 className="h-10 rounded-xl border border-[#dedbe4] px-3 text-sm"
               />
               <input
                 name="competitorPageUrl"
                 type="url"
-                placeholder="Meta Ad Library URL (optional)"
+                placeholder="Meta Ad Library page URL (preferred)"
                 className="h-10 rounded-xl border border-[#dedbe4] px-3 text-sm"
               />
               <input
                 name="metaPageId"
-                placeholder="Meta page ID (optional)"
+                placeholder="Numeric Meta page ID (if you have it)"
                 className="h-10 rounded-xl border border-[#dedbe4] px-3 text-sm"
               />
-              <input
-                name="keyword"
-                placeholder="Keyword (for keyword search)"
-                className="h-10 rounded-xl border border-[#dedbe4] px-3 text-sm"
-              />
-              <input
-                name="countryCode"
-                defaultValue="GB"
-                maxLength={2}
-                className="h-10 rounded-xl border border-[#dedbe4] px-3 text-sm uppercase"
-              />
+              <p className="text-xs leading-5 text-[#777382]">
+                Use the page view in Ads Library (
+                <span className="font-semibold">view all ads from this Page</span>
+                ), not a keyword search for their name.
+              </p>
               <button className="mt-1 inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#201f29] px-4 text-sm font-semibold text-white">
-                <Sparkles size={15} /> Add source
+                <Sparkles size={15} /> Track competitor
               </button>
-            </form>
+            </InspirationActionForm>
           </Card>
           <Card className="p-5">
             <h2 className="text-lg font-semibold">Your sources</h2>
@@ -514,24 +510,28 @@ export default async function InspirationPage({
                         </p>
                       )}
                       <div className="mt-3 flex gap-2">
-                        <form
+                        <InspirationActionForm
                           action={refreshCreativeSource.bind(null, source.id)}
+                          successMessage="Refresh queued — we'll pull the latest ads shortly."
                         >
                           <button className="text-xs font-semibold text-[#75479a]">
                             Refresh
                           </button>
-                        </form>
-                        <form
+                        </InspirationActionForm>
+                        <InspirationActionForm
                           action={setCreativeSourceActive.bind(
                             null,
                             source.id,
                             !source.is_active,
                           )}
+                          successMessage={
+                            source.is_active ? "Source paused." : "Source resumed."
+                          }
                         >
                           <button className="text-xs font-semibold text-[#625f58]">
                             {source.is_active ? "Pause" : "Resume"}
                           </button>
-                        </form>
+                        </InspirationActionForm>
                       </div>
                     </div>
                   );

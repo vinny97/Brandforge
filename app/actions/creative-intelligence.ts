@@ -85,7 +85,28 @@ function refresh() {
   revalidatePath("/app/autopilot");
 }
 
-export async function addCreativeSource(formData: FormData) {
+export type CreativeIntelligenceActionResult = {
+  success?: string;
+  error?: string;
+};
+
+function actionFailure(
+  error: unknown,
+  fallback: string,
+): CreativeIntelligenceActionResult {
+  console.error(fallback, error);
+  if (error instanceof z.ZodError) {
+    return { error: error.issues[0]?.message ?? fallback };
+  }
+  if (error instanceof Error && error.message && error.message.length < 180) {
+    return { error: error.message };
+  }
+  return { error: fallback };
+}
+
+export async function addCreativeSource(
+  formData: FormData,
+): Promise<CreativeIntelligenceActionResult> {
   try {
     const input = sourceSchema.parse({
       brandId: formData.get("brandId"),
@@ -106,7 +127,7 @@ export async function addCreativeSource(formData: FormData) {
       !input.metaPageId
     )
       throw new Error(
-        "Add a competitor name, Instagram handle, or Meta page URL.",
+        "Add a competitor name, Facebook/Meta page URL, or Meta Ad Library page URL.",
       );
     if (input.sourceType === "META_KEYWORD" && !input.keyword)
       throw new Error("Add a keyword to follow.");
@@ -129,6 +150,19 @@ export async function addCreativeSource(formData: FormData) {
       libraryUrl: input.competitorPageUrl,
       pageUrl: input.competitorPageUrl,
     });
+    // Competitors need an exact page ID for monitoring. Name-only is saved but
+    // not scraped via broad keyword search.
+    const competitorReady =
+      input.sourceType !== "META_COMPETITOR" || Boolean(resolvedMetaPageId);
+    if (
+      input.sourceType === "META_COMPETITOR" &&
+      input.competitorPageUrl &&
+      !resolvedMetaPageId
+    ) {
+      throw new Error(
+        "That Meta URL is not a page-specific Ad Library link. Open the competitor’s Ads Library page (view all page ads) and paste that URL, or enter the numeric page ID.",
+      );
+    }
     const { data: source, error } = await database
       .from("creative_sources")
       .insert({
@@ -142,20 +176,36 @@ export async function addCreativeSource(formData: FormData) {
           "",
         ),
         competitor_page_url: input.competitorPageUrl,
-        meta_page_id: resolvedMetaPageId ?? input.metaPageId,
+        meta_page_id: resolvedMetaPageId ?? null,
         keyword: input.keyword,
         country_code: input.countryCode ?? "GB",
+        exact_page_resolved: Boolean(resolvedMetaPageId),
+        page_resolution_method: resolvedMetaPageId
+          ? "CUSTOMER_PROVIDED"
+          : null,
+        page_resolved_at: resolvedMetaPageId
+          ? new Date().toISOString()
+          : null,
+        collection_enabled: competitorReady,
       })
       .select("id")
       .single();
     if (error) throw error;
+    let collectionQueued = false;
+    if (!competitorReady) {
+      refresh();
+      return {
+        success:
+          "Competitor saved. Add their Meta Ad Library page URL so we can monitor exact ads (not a broad keyword search).",
+      };
+    }
     try {
       const collectionTaskId = await queueCreativeJob({
         workspaceId: membership.workspace_id,
         brandId: input.brandId,
         jobType: "COLLECT_META_ADS",
         idempotencyKey: `meta-collection:${source.id}:${randomUUID()}`,
-        inputPayload: { sourceId: source.id, maxAds: 50 },
+        inputPayload: { sourceId: source.id, maxAds: 30 },
       });
       await database
         .from("creative_sources")
@@ -165,6 +215,7 @@ export async function addCreativeSource(formData: FormData) {
           collection_task_id: collectionTaskId ?? null,
         })
         .eq("id", source.id);
+      collectionQueued = true;
     } catch (queueError) {
       // Source is saved even if background collection cannot queue yet.
       console.error("Creative source collection could not be queued", {
@@ -184,123 +235,161 @@ export async function addCreativeSource(formData: FormData) {
         .eq("id", source.id);
     }
     refresh();
+    return {
+      success: collectionQueued
+        ? "Inspiration source added — exact-page collection queued."
+        : "Source saved, but collection could not be queued. Try Refresh.",
+    };
   } catch (error) {
-    console.error("addCreativeSource failed", error);
-    throw error instanceof Error
-      ? error
-      : new Error("Could not add that inspiration source.");
+    return actionFailure(error, "Could not add that inspiration source.");
   }
 }
 
-export async function refreshCreativeSource(sourceId: string) {
-  const id = z.string().uuid().parse(sourceId);
-  const { user, membership, database } = await member();
-  const { data: source, error } = await database
-    .from("creative_sources")
-    .select("id,brand_id,workspace_id")
-    .eq("id", id)
-    .single();
-  if (error) throw error;
-  if (source.workspace_id !== membership.workspace_id)
-    throw new Error("That source is not in this workspace.");
-  await requireWorkspaceAccess(user.id, membership.workspace_id, [
-    "OWNER",
-    "ADMIN",
-    "EDITOR",
-  ]);
-  const collectionTaskId = await queueCreativeJob({
-    workspaceId: source.workspace_id,
-    brandId: source.brand_id,
-    jobType: "COLLECT_META_ADS",
-    idempotencyKey: `meta-collection:${source.id}:${randomUUID()}`,
-    inputPayload: { sourceId: source.id, maxAds: 50 },
-  });
-  await database
-    .from("creative_sources")
-    .update({
-      last_refresh_status: "QUEUED",
-      collection_status: "QUEUED",
-      collection_task_id: collectionTaskId ?? null,
-    })
-    .eq("id", id);
-  refresh();
+export async function refreshCreativeSource(
+  sourceId: string,
+  _formData?: FormData,
+): Promise<CreativeIntelligenceActionResult> {
+  try {
+    const id = z.string().uuid().parse(sourceId);
+    const { user, membership, database } = await member();
+    const { data: source, error } = await database
+      .from("creative_sources")
+      .select("id,brand_id,workspace_id")
+      .eq("id", id)
+      .single();
+    if (error) throw error;
+    if (source.workspace_id !== membership.workspace_id)
+      throw new Error("That source is not in this workspace.");
+    await requireWorkspaceAccess(user.id, membership.workspace_id, [
+      "OWNER",
+      "ADMIN",
+      "EDITOR",
+    ]);
+    const collectionTaskId = await queueCreativeJob({
+      workspaceId: source.workspace_id,
+      brandId: source.brand_id,
+      jobType: "COLLECT_META_ADS",
+      idempotencyKey: `meta-collection:${source.id}:${randomUUID()}`,
+      inputPayload: { sourceId: source.id, maxAds: 50 },
+    });
+    await database
+      .from("creative_sources")
+      .update({
+        last_refresh_status: "QUEUED",
+        collection_status: "QUEUED",
+        collection_task_id: collectionTaskId ?? null,
+      })
+      .eq("id", id);
+    refresh();
+    return { success: "Refresh queued — we'll pull the latest ads shortly." };
+  } catch (error) {
+    return actionFailure(error, "Could not queue a refresh for that source.");
+  }
 }
 
 export async function setCreativeSourceActive(
   sourceId: string,
   active: boolean,
-) {
-  const id = z.string().uuid().parse(sourceId);
-  const { user, membership, database } = await member();
-  const { data: source, error } = await database
-    .from("creative_sources")
-    .select("workspace_id")
-    .eq("id", id)
-    .single();
-  if (error) throw error;
-  if (source.workspace_id !== membership.workspace_id)
-    throw new Error("That source is not in this workspace.");
-  await requireWorkspaceAccess(user.id, membership.workspace_id, [
-    "OWNER",
-    "ADMIN",
-    "EDITOR",
-  ]);
-  const { error: updateError } = await database
-    .from("creative_sources")
-    .update({
-      is_active: active,
-      collection_enabled: active,
-      collection_status: "IDLE",
-    })
-    .eq("id", id);
-  if (updateError) throw updateError;
-  refresh();
+  _formData?: FormData,
+): Promise<CreativeIntelligenceActionResult> {
+  try {
+    const id = z.string().uuid().parse(sourceId);
+    const { user, membership, database } = await member();
+    const { data: source, error } = await database
+      .from("creative_sources")
+      .select("workspace_id")
+      .eq("id", id)
+      .single();
+    if (error) throw error;
+    if (source.workspace_id !== membership.workspace_id)
+      throw new Error("That source is not in this workspace.");
+    await requireWorkspaceAccess(user.id, membership.workspace_id, [
+      "OWNER",
+      "ADMIN",
+      "EDITOR",
+    ]);
+    const { error: updateError } = await database
+      .from("creative_sources")
+      .update({
+        is_active: active,
+        collection_enabled: active,
+        collection_status: "IDLE",
+      })
+      .eq("id", id);
+    if (updateError) throw updateError;
+    refresh();
+    return {
+      success: active
+        ? "Source resumed."
+        : "Source paused — weekly refresh is off for this source.",
+    };
+  } catch (error) {
+    return actionFailure(error, "Could not update that source.");
+  }
 }
 
-export async function refreshBrandPatternMatches(brandId: string) {
-  const id = z.string().uuid().parse(brandId);
-  const { user, membership, database } = await member();
-  const { data: brand, error } = await database
-    .from("brands")
-    .select("workspace_id")
-    .eq("id", id)
-    .single();
-  if (error) throw error;
-  if (brand.workspace_id !== membership.workspace_id)
-    throw new Error("That brand is not in this workspace.");
-  await requireWorkspaceAccess(user.id, membership.workspace_id, [
-    "OWNER",
-    "ADMIN",
-    "EDITOR",
-  ]);
-  await refreshPatternMatchesForBrand(id);
-  refresh();
+export async function refreshBrandPatternMatches(
+  brandId: string,
+  _formData?: FormData,
+): Promise<CreativeIntelligenceActionResult> {
+  try {
+    const id = z.string().uuid().parse(brandId);
+    const { user, membership, database } = await member();
+    const { data: brand, error } = await database
+      .from("brands")
+      .select("workspace_id")
+      .eq("id", id)
+      .single();
+    if (error) throw error;
+    if (brand.workspace_id !== membership.workspace_id)
+      throw new Error("That brand is not in this workspace.");
+    await requireWorkspaceAccess(user.id, membership.workspace_id, [
+      "OWNER",
+      "ADMIN",
+      "EDITOR",
+    ]);
+    await refreshPatternMatchesForBrand(id);
+    refresh();
+    return { success: "Pattern matches refreshed." };
+  } catch (error) {
+    return actionFailure(error, "Could not refresh pattern matches.");
+  }
 }
 
 export async function setCreativePatternAutopilot(
   brandId: string,
   enabled: boolean,
-) {
-  const id = z.string().uuid().parse(brandId);
-  const { user, membership, database } = await member();
-  const { data: brand, error } = await database
-    .from("brands")
-    .select("workspace_id")
-    .eq("id", id)
-    .single();
-  if (error) throw error;
-  if (brand.workspace_id !== membership.workspace_id)
-    throw new Error("That brand is not in this workspace.");
-  await requireWorkspaceAccess(user.id, membership.workspace_id, [
-    "OWNER",
-    "ADMIN",
-  ]);
-  const { error: updateError } = await database
-    .from("workspace_settings")
-    .update({ creative_pattern_autopilot_enabled: enabled })
-    .eq("workspace_id", membership.workspace_id);
-  if (updateError) throw updateError;
-  refresh();
+  _formData?: FormData,
+): Promise<CreativeIntelligenceActionResult> {
+  try {
+    const id = z.string().uuid().parse(brandId);
+    const { user, membership, database } = await member();
+    const { data: brand, error } = await database
+      .from("brands")
+      .select("workspace_id")
+      .eq("id", id)
+      .single();
+    if (error) throw error;
+    if (brand.workspace_id !== membership.workspace_id)
+      throw new Error("That brand is not in this workspace.");
+    await requireWorkspaceAccess(user.id, membership.workspace_id, [
+      "OWNER",
+      "ADMIN",
+    ]);
+    const { error: updateError } = await database
+      .from("workspace_settings")
+      .update({ creative_pattern_autopilot_enabled: enabled })
+      .eq("workspace_id", membership.workspace_id);
+    if (updateError) throw updateError;
+    refresh();
+    return {
+      success: enabled
+        ? "Pattern Autopilot enabled."
+        : "Pattern Autopilot turned off.",
+    };
+  } catch (error) {
+    return actionFailure(error, "Could not update Pattern Autopilot.");
+  }
 }
 
 export async function startPatternGeneration(
@@ -460,6 +549,7 @@ async function createCompetitorSources(input: {
       libraryUrl: competitor.metaLibraryUrl,
       pageUrl: competitor.metaLibraryUrl,
     });
+    const monitoringReady = Boolean(resolvedMetaPageId);
     const { data: source, error } = await database
       .from("creative_sources")
       .insert({
@@ -470,20 +560,32 @@ async function createCompetitorSources(input: {
         competitor_name: name,
         competitor_instagram_handle: handle || null,
         competitor_page_url: competitor.metaLibraryUrl || null,
-        meta_page_id: resolvedMetaPageId ?? competitor.metaPageId ?? null,
+        competitor_domain: competitor.domain || null,
+        meta_page_id: resolvedMetaPageId ?? null,
         country_code: input.countryCode ?? "GB",
+        exact_page_resolved: monitoringReady,
+        page_resolution_method: monitoringReady ? "CUSTOMER_PROVIDED" : null,
+        page_resolved_at: monitoringReady ? new Date().toISOString() : null,
+        // Do not enable collection until an exact page ID is known — avoids
+        // keyword_unordered scrapes for bare competitor names.
+        collection_enabled: monitoringReady,
+        collection_status: monitoringReady ? "IDLE" : "IDLE",
+        last_collection_error: monitoringReady
+          ? null
+          : "Waiting for a verified Meta page ID before monitoring.",
       })
       .select("id")
       .single();
     if (error) throw error;
     created.push(source.id);
+    if (!monitoringReady) continue;
     // Collection is deferred: queue without blocking the customer action.
     const collectionTaskId = await queueCreativeJob({
       workspaceId: input.workspaceId,
       brandId: input.brandId,
       jobType: "COLLECT_META_ADS",
       idempotencyKey: `meta-collection:${source.id}:${randomUUID()}`,
-      inputPayload: { sourceId: source.id, maxAds: 50 },
+      inputPayload: { sourceId: source.id, maxAds: 30 },
     });
     await database
       .from("creative_sources")
@@ -491,6 +593,7 @@ async function createCompetitorSources(input: {
         last_refresh_status: "QUEUED",
         collection_status: "QUEUED",
         collection_task_id: collectionTaskId ?? null,
+        last_collection_error: null,
       })
       .eq("id", source.id);
   }
@@ -540,6 +643,7 @@ export async function confirmOnboardingCompetitors(formData: FormData) {
     domain?: string;
     instagramHandle?: string;
     metaLibraryUrl?: string;
+    metaPageId?: string;
   }> = [];
 
   for (const raw of selected) {
@@ -548,12 +652,16 @@ export async function confirmOnboardingCompetitors(formData: FormData) {
         name?: string;
         domain?: string;
         instagramHandle?: string;
+        metaLibraryUrl?: string;
+        metaPageId?: string;
       };
       if (parsed.name?.trim()) {
         competitors.push({
           name: parsed.name.trim(),
           domain: parsed.domain?.trim() || undefined,
           instagramHandle: parsed.instagramHandle?.trim() || undefined,
+          metaLibraryUrl: parsed.metaLibraryUrl?.trim() || undefined,
+          metaPageId: parsed.metaPageId?.trim() || undefined,
         });
       }
     } catch {
@@ -567,6 +675,10 @@ export async function confirmOnboardingCompetitors(formData: FormData) {
       domain: customDomain || undefined,
       instagramHandle: customHandle || undefined,
       metaLibraryUrl: customLibraryUrl || undefined,
+      metaPageId: extractMetaPageId({
+        libraryUrl: customLibraryUrl,
+        pageUrl: customLibraryUrl,
+      }),
     });
   }
 

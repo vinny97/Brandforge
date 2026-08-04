@@ -78,4 +78,42 @@ describe("production image router", () => {
     expect(result.provider).toBe("openai");
     expect(result.metadata.idempotencyKey).toBe("request-1:fallback:openai");
   });
+
+  it("walks Riverflow → OpenAI → Gemini when earlier providers fail", async () => {
+    const primary: ProductionImageProvider = {
+      name: "riverflow",
+      generate: async () => {
+        throw new ProductionImageProviderError("TRANSIENT", "timeout");
+      },
+    };
+    const openai: ProductionImageProvider = {
+      name: "openai",
+      generate: async () => {
+        throw new ProductionImageProviderError(
+          "FAILED",
+          "OpenAI image generation is out of credits.",
+        );
+      },
+    };
+    const gemini: ProductionImageProvider = {
+      name: "gemini",
+      generate: async (input) => ({
+        provider: "gemini",
+        providerModel: "gemini-2.5-flash-image",
+        imageBuffer: Buffer.from("g"),
+        mimeType: "image/png",
+        width: 1,
+        height: 1,
+        latencyMs: 1,
+        metadata: { idempotencyKey: input.idempotencyKey },
+      }),
+    };
+    const result = await generateProductionImage({
+      request,
+      primary,
+      fallbacks: [openai, gemini],
+    });
+    expect(result.provider).toBe("gemini");
+    expect(result.metadata.idempotencyKey).toBe("request-1:fallback:gemini");
+  });
 });

@@ -1,8 +1,6 @@
 import "server-only";
 
-import OpenAI from "openai";
-import { zodTextFormat } from "openai/helpers/zod";
-
+import { completeStructuredJson } from "@/lib/ai/structured-completion";
 import { getServerEnvironment } from "@/lib/config/env";
 import { creativeStrategySchema } from "./schema";
 import { defaultFormatForGoal, formatFallbacks } from "./format-policy";
@@ -185,16 +183,11 @@ export async function generateCreativeStrategy(
   const environment = getServerEnvironment();
   if (environment.AI_MOCK_MODE === "true")
     return createDeterministicCreativeStrategy(input);
-  const client = new OpenAI({ apiKey: environment.OPENAI_API_KEY });
-  const response = await client.responses.parse({
-    model: environment.OPENAI_TEXT_MODEL,
-    input: [
-      { role: "system", content: strategySystemPrompt },
-      { role: "user", content: JSON.stringify(input) },
-    ],
-    text: {
-      format: zodTextFormat(creativeStrategySchema, "creative_strategy"),
-    },
+  const completed = await completeStructuredJson({
+    schema: creativeStrategySchema,
+    schemaName: "creative_strategy",
+    system: strategySystemPrompt,
+    user: input,
   });
-  return validateCreativeStrategy(response.output_parsed, input.aiVisualPolicy);
+  return validateCreativeStrategy(completed.data, input.aiVisualPolicy);
 }

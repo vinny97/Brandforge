@@ -15,6 +15,10 @@ const serverEnvironmentSchema = z.object({
   OPENAI_TEXT_MODEL: z.string().default("gpt-4.1-mini"),
   OPENAI_IMAGE_MODEL: z.string().default("gpt-image-2"),
   OPENAI_QA_MODEL: z.string().default("gpt-4.1-mini"),
+  /** Google AI Studio key — last-resort fallback for chat/text and images. */
+  GEMINI_API_KEY: z.string().min(20).optional(),
+  GEMINI_TEXT_MODEL: z.string().min(3).default("gemini-2.5-flash"),
+  GEMINI_IMAGE_MODEL: z.string().min(3).default("gemini-2.5-flash-image"),
   RUNWAY_API: z.string().min(20).optional(),
   RUNWAYML_API_SECRET: z.string().min(20).optional(),
   RUNWAY_VIDEO_MODEL: z.literal("gen4_turbo").default("gen4_turbo"),
@@ -200,9 +204,13 @@ export function getServerEnvironment(): ServerEnvironment {
     );
   }
 
-  if (parsed.data.AI_MOCK_MODE === "false" && !parsed.data.OPENAI_API_KEY) {
+  if (
+    parsed.data.AI_MOCK_MODE === "false" &&
+    !parsed.data.OPENAI_API_KEY &&
+    !parsed.data.GEMINI_API_KEY
+  ) {
     throw new Error(
-      "OPENAI_API_KEY is required for creative strategy when AI_MOCK_MODE is false.",
+      "OPENAI_API_KEY or GEMINI_API_KEY is required for creative strategy when AI_MOCK_MODE is false.",
     );
   }
 

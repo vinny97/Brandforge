@@ -50,8 +50,7 @@ import {
   validateProductionImageProviderConfig,
 } from "@/lib/ai-image/providers/production-router";
 import {
-  createOpenAiProductionAdapter,
-  createRiverflowProductionAdapter,
+  resolveProductionImageProviderChain,
 } from "@/lib/ai-image/providers/production-adapters";
 import {
   persistCreativeSourceResolution,
@@ -206,22 +205,22 @@ async function generateAndStoreSupportingBackground(input: {
 }) {
   const dimensions = outputDimensions[input.outputFormat];
   const environment = process.env;
-  const primaryProvider =
-    input.settings.ai_image_primary_provider === "openai"
-      ? createOpenAiProductionAdapter()
-      : createRiverflowProductionAdapter();
-  const fallbackProvider =
-    input.settings.ai_image_fallback_provider === "openai"
-      ? createOpenAiProductionAdapter()
-      : input.settings.ai_image_fallback_provider === "riverflow"
-        ? createRiverflowProductionAdapter()
-        : undefined;
+  // Base chain: Riverflow → OpenAI, with Gemini last when GEMINI_API_KEY is set.
+  const [primaryProvider, ...fallbackProviders] =
+    resolveProductionImageProviderChain({
+      primary: input.settings.ai_image_primary_provider,
+      fallback: input.settings.ai_image_fallback_provider,
+      environment,
+    });
+  if (!primaryProvider)
+    throw new Error("No production image provider is configured.");
   validateProductionImageProviderConfig({
     primary: primaryProvider.name,
-    fallback: fallbackProvider?.name,
+    providers: [primaryProvider, ...fallbackProviders].map((item) => item.name),
     riverflowModel: environment.RIVERFLOW_STANDARD_MODEL,
     openRouterApiKey: environment.OPENROUTER_API_KEY,
     openAiApiKey: environment.OPENAI_API_KEY,
+    geminiApiKey: environment.GEMINI_API_KEY,
   });
   const prompt = aiSupportingBackgroundPrompt({
     objective: input.objective,
@@ -244,7 +243,7 @@ async function generateAndStoreSupportingBackground(input: {
       idempotencyKey: input.idempotencyKey,
     },
     primary: primaryProvider,
-    fallback: fallbackProvider,
+    fallbacks: fallbackProviders,
   });
   const assetId = randomUUID();
   const storage = new SupabaseAssetStorage();

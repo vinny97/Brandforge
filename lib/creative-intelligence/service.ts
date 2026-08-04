@@ -12,7 +12,13 @@ import {
   performanceHistoryScore,
   productServiceFitScore,
 } from "./learning";
-import { extractMetaPageId } from "./meta-page";
+import {
+  extractAdvertiserPageIdFromRaw,
+  extractMetaPageId,
+  isMetaAdAcceptedForPage,
+  META_COMPETITOR_COLLECTION_DEFAULTS,
+  validateMetaAdAgainstApprovedPage,
+} from "./meta-page";
 import { ApifyMetaAdProvider } from "./meta-ad-provider";
 import {
   isPatternBlocked,
@@ -190,6 +196,7 @@ export function normalizeMetaAd(
       200,
     ),
     advertiserPageName: safeText(ad.pageName ?? ad.page_name, 200),
+    advertiserPageId: extractAdvertiserPageIdFromRaw(raw),
     advertiserPageUrl: publicHttpsUrl(ad.pageUrl ?? ad.page_url),
     sourceUrl,
     destinationUrl: publicHttpsUrl(
@@ -357,115 +364,175 @@ function fallbackAnalysis(ad: NormalizedMetaAd): CreativeAnalysisResult {
 
 async function analyseWithAi(ad: NormalizedMetaAd) {
   const env = getServerEnvironment();
-  if (env.AI_MOCK_MODE === "true" || !env.OPENAI_API_KEY)
-    return fallbackAnalysis(ad);
-  const client = new OpenAI({ apiKey: env.OPENAI_API_KEY });
-  const images = ad.mediaUrls.slice(0, 4);
-  const response = await client.responses.parse({
-    model: env.OPENAI_TEXT_MODEL,
-    input: [
-      {
-        role: "system",
-        content:
-          "You analyse public Instagram ads solely to derive non-infringing creative abstractions. Never repeat source copy, advertiser names, brands, colours, products, testimonials, or specific claims. Describe only reusable structure. If an image is available, assess layout at a high level; do not reproduce its distinctive composition. Return the required JSON.",
-      },
-      {
-        role: "user",
-        content: [
+  if (env.AI_MOCK_MODE === "true") return fallbackAnalysis(ad);
+  if (!env.OPENAI_API_KEY && !env.GEMINI_API_KEY) return fallbackAnalysis(ad);
+
+  const system =
+    "You analyse public Instagram ads solely to derive non-infringing creative abstractions. Never repeat source copy, advertiser names, brands, colours, products, testimonials, or specific claims. Describe only reusable structure. If an image is available, assess layout at a high level; do not reproduce its distinctive composition. Return the required JSON.";
+  const textPayload = {
+    bodyText: ad.bodyText,
+    headline: ad.headline,
+    cta: ad.cta,
+    mediaType: ad.mediaType,
+    mediaCount: ad.mediaUrls.length,
+  };
+
+  // Prefer OpenAI multimodal when images are available; fall back to
+  // OpenAI/Gemini text-only structured completion on failure.
+  if (env.OPENAI_API_KEY && ad.mediaUrls.length) {
+    try {
+      const client = new OpenAI({ apiKey: env.OPENAI_API_KEY });
+      const images = ad.mediaUrls.slice(0, 4);
+      const response = await client.responses.parse({
+        model: env.OPENAI_TEXT_MODEL,
+        input: [
+          { role: "system", content: system },
           {
-            type: "input_text",
-            text: JSON.stringify({
-              bodyText: ad.bodyText,
-              headline: ad.headline,
-              cta: ad.cta,
-              mediaType: ad.mediaType,
-              mediaCount: ad.mediaUrls.length,
-            }),
+            role: "user",
+            content: [
+              {
+                type: "input_text",
+                text: JSON.stringify(textPayload),
+              },
+              ...images.map((image) => ({
+                type: "input_image" as const,
+                image_url: image,
+                detail: "low" as const,
+              })),
+            ],
           },
-          ...images.map((image) => ({
-            type: "input_image" as const,
-            image_url: image,
-            detail: "low" as const,
-          })),
         ],
-      },
-    ],
-    text: {
-      format: {
-        type: "json_schema",
-        name: "creative_analysis",
-        strict: true,
-        schema: {
-          type: "object",
-          additionalProperties: false,
-          required: [
-            "platform",
-            "format",
-            "objective",
-            "awarenessStage",
-            "visualStyle",
-            "layoutStyle",
-            "textDensity",
-            "imageRole",
-            "secondaryAngles",
-            "suitableBusinessTypes",
-            "requiredAssetTypes",
-            "originalityRiskScore",
-            "confidenceScore",
-          ],
-          properties: {
-            platform: { type: "string", enum: ["INSTAGRAM"] },
-            format: { type: "string", enum: ["STATIC", "CAROUSEL", "UNKNOWN"] },
-            objective: {
-              type: "string",
-              enum: [
-                "AWARENESS",
-                "ENGAGEMENT",
-                "EDUCATION",
-                "LEAD_GEN",
-                "CONVERSION",
-                "PROMOTION",
-                "SOCIAL_PROOF",
-                "UNKNOWN",
+        text: {
+          format: {
+            type: "json_schema",
+            name: "creative_analysis",
+            strict: true,
+            schema: {
+              type: "object",
+              additionalProperties: false,
+              required: [
+                "platform",
+                "format",
+                "objective",
+                "awarenessStage",
+                "visualStyle",
+                "layoutStyle",
+                "textDensity",
+                "imageRole",
+                "secondaryAngles",
+                "suitableBusinessTypes",
+                "requiredAssetTypes",
+                "originalityRiskScore",
+                "confidenceScore",
               ],
+              properties: {
+                platform: { type: "string", enum: ["INSTAGRAM"] },
+                format: {
+                  type: "string",
+                  enum: ["STATIC", "CAROUSEL", "UNKNOWN"],
+                },
+                objective: {
+                  type: "string",
+                  enum: [
+                    "AWARENESS",
+                    "ENGAGEMENT",
+                    "EDUCATION",
+                    "LEAD_GEN",
+                    "CONVERSION",
+                    "PROMOTION",
+                    "SOCIAL_PROOF",
+                    "UNKNOWN",
+                  ],
+                },
+                awarenessStage: {
+                  type: "string",
+                  enum: [
+                    "UNAWARE",
+                    "PROBLEM_AWARE",
+                    "SOLUTION_AWARE",
+                    "PRODUCT_AWARE",
+                    "MOST_AWARE",
+                    "UNKNOWN",
+                  ],
+                },
+                hookType: { type: "string" },
+                hookFormula: { type: "string" },
+                painPoint: { type: "string" },
+                desiredOutcome: { type: "string" },
+                proofMechanism: { type: "string" },
+                ctaStyle: { type: "string" },
+                visualStyle: { type: "array", items: { type: "string" } },
+                layoutStyle: { type: "array", items: { type: "string" } },
+                textDensity: {
+                  type: "string",
+                  enum: ["LOW", "MEDIUM", "HIGH"],
+                },
+                imageRole: { type: "array", items: { type: "string" } },
+                likelySlideCount: { type: "integer" },
+                primaryAngle: { type: "string" },
+                secondaryAngles: { type: "array", items: { type: "string" } },
+                suitableBusinessTypes: {
+                  type: "array",
+                  items: { type: "string" },
+                },
+                requiredAssetTypes: {
+                  type: "array",
+                  items: { type: "string" },
+                },
+                originalityRiskScore: { type: "number" },
+                confidenceScore: { type: "number" },
+              },
             },
-            awarenessStage: {
-              type: "string",
-              enum: [
-                "UNAWARE",
-                "PROBLEM_AWARE",
-                "SOLUTION_AWARE",
-                "PRODUCT_AWARE",
-                "MOST_AWARE",
-                "UNKNOWN",
-              ],
-            },
-            hookType: { type: "string" },
-            hookFormula: { type: "string" },
-            painPoint: { type: "string" },
-            desiredOutcome: { type: "string" },
-            proofMechanism: { type: "string" },
-            ctaStyle: { type: "string" },
-            visualStyle: { type: "array", items: { type: "string" } },
-            layoutStyle: { type: "array", items: { type: "string" } },
-            textDensity: { type: "string", enum: ["LOW", "MEDIUM", "HIGH"] },
-            imageRole: { type: "array", items: { type: "string" } },
-            likelySlideCount: { type: "integer" },
-            primaryAngle: { type: "string" },
-            secondaryAngles: { type: "array", items: { type: "string" } },
-            suitableBusinessTypes: { type: "array", items: { type: "string" } },
-            requiredAssetTypes: { type: "array", items: { type: "string" } },
-            originalityRiskScore: { type: "number" },
-            confidenceScore: { type: "number" },
           },
         },
-      },
-    },
-  });
-  return analysisSchema.parse(response.output_parsed);
+      });
+      return analysisSchema.parse(response.output_parsed);
+    } catch (error) {
+      console.error(
+        "OpenAI multimodal creative analysis failed; trying text fallback",
+        { message: error instanceof Error ? error.message : "unknown" },
+      );
+    }
+  }
+
+  try {
+    const { completeStructuredJson } = await import(
+      "@/lib/ai/structured-completion"
+    );
+    const completed = await completeStructuredJson({
+      schema: analysisSchema,
+      schemaName: "creative_analysis",
+      system,
+      user: textPayload,
+    });
+    return completed.data;
+  } catch (error) {
+    console.error("Creative analysis AI failed; using heuristic fallback", {
+      message: error instanceof Error ? error.message : "unknown",
+    });
+    return fallbackAnalysis(ad);
+  }
 }
 
-export async function collectMetaAds(sourceId: string, maxAds = 50) {
+function filterUsableAds(ads: NormalizedMetaAd[]) {
+  return ads.filter(
+    (item) =>
+      (item.mediaType === "IMAGE" || item.mediaType === "CAROUSEL") &&
+      item.mediaUrls.length > 0,
+  );
+}
+
+/**
+ * Collect Meta ads for a creative source.
+ *
+ * META_COMPETITOR monitoring requires a verified numeric page ID and never
+ * falls back to broad keyword search. Active ads are requested first; historical
+ * ads only run when no usable active creative is returned.
+ */
+export async function collectMetaAds(
+  sourceId: string,
+  maxAds = META_COMPETITOR_COLLECTION_DEFAULTS.limitPerSource,
+) {
   const database = createSupabaseAdminClient();
   const { data: source, error } = await database
     .from("creative_sources")
@@ -510,35 +577,139 @@ export async function collectMetaAds(sourceId: string, maxAds = 50) {
     if (resolvedPageId && resolvedPageId !== source.meta_page_id) {
       await database
         .from("creative_sources")
-        .update({ meta_page_id: resolvedPageId })
+        .update({
+          meta_page_id: resolvedPageId,
+          page_resolution_method: source.page_resolution_method ?? "CUSTOMER_PROVIDED",
+          page_resolved_at: new Date().toISOString(),
+          exact_page_resolved: true,
+        })
         .eq("id", sourceId);
     }
-    const result = await new ApifyMetaAdProvider().collectAds({
-      pageId: resolvedPageId ?? undefined,
-      libraryUrl: source.competitor_page_url ?? undefined,
-      searchTerm:
-        source.source_type === "META_KEYWORD"
-          ? (source.keyword ?? undefined)
-          : (source.competitor_name ??
-            source.competitor_instagram_handle ??
-            undefined),
-      country: source.country_code ?? undefined,
-      activeStatus: "ALL",
-      mediaTypes: ["IMAGE", "CAROUSEL"],
-      maxResults: maxAds,
-    });
-    const ads = result.records
-      .map((item) => normalizeMetaAd(item, source.country_code ?? undefined))
-      .filter((item): item is NormalizedMetaAd => Boolean(item))
-      .filter(
-        (item) =>
-          (item.mediaType === "IMAGE" || item.mediaType === "CAROUSEL") &&
-          item.mediaUrls.length > 0,
-      )
-      .slice(0, maxAds);
+
+    const isCompetitor = source.source_type === "META_COMPETITOR";
+    if (isCompetitor && !resolvedPageId) {
+      throw new Error(
+        "This competitor is missing a verified Meta page ID. Add a Meta Ad Library page URL or Facebook page ID before monitoring.",
+      );
+    }
+
+    const provider = new ApifyMetaAdProvider();
+    const limit = Math.min(
+      maxAds,
+      META_COMPETITOR_COLLECTION_DEFAULTS.limitPerSource,
+    );
+    let collectionMode:
+      | "ACTIVE"
+      | "HISTORICAL_FALLBACK"
+      | "KEYWORD_DISCOVERY"
+      | "PAGE" = "PAGE";
+    let result;
+
+    if (isCompetitor && resolvedPageId) {
+      // Active-first: avoid a second historical scrape when live ads exist.
+      const activeResult = await provider.collectAds({
+        pageId: resolvedPageId,
+        country: META_COMPETITOR_COLLECTION_DEFAULTS.countryCode,
+        activeStatus: "ACTIVE",
+        mediaTypes: ["IMAGE", "CAROUSEL"],
+        maxResults: limit,
+        requireExactPage: true,
+      });
+      const activeUsable = filterUsableAds(
+        activeResult.records
+          .map((item) => normalizeMetaAd(item, source.country_code ?? undefined))
+          .filter((item): item is NormalizedMetaAd => Boolean(item)),
+      );
+      if (activeUsable.length > 0) {
+        result = {
+          ...activeResult,
+          records: activeResult.records,
+          collectionMode: "ACTIVE" as const,
+          _normalized: activeUsable,
+        };
+        collectionMode = "ACTIVE";
+      } else {
+        // Historical only when no usable active ads (and no prior creatives).
+        const { count: existingCount } = await database
+          .from("discovered_creatives")
+          .select("id", { count: "exact", head: true })
+          .eq("source_id", source.id);
+        if ((existingCount ?? 0) > 0) {
+          result = {
+            ...activeResult,
+            records: activeResult.records,
+            collectionMode: "ACTIVE" as const,
+            _normalized: activeUsable,
+          };
+          collectionMode = "ACTIVE";
+        } else {
+          const historical = await provider.collectAds({
+            pageId: resolvedPageId,
+            country: META_COMPETITOR_COLLECTION_DEFAULTS.countryCode,
+            activeStatus: "ALL",
+            mediaTypes: ["IMAGE", "CAROUSEL"],
+            maxResults: limit,
+            requireExactPage: true,
+          });
+          result = {
+            ...historical,
+            collectionMode: "HISTORICAL_FALLBACK" as const,
+            _normalized: filterUsableAds(
+              historical.records
+                .map((item) =>
+                  normalizeMetaAd(item, source.country_code ?? undefined),
+                )
+                .filter((item): item is NormalizedMetaAd => Boolean(item)),
+            ),
+          };
+          collectionMode = "HISTORICAL_FALLBACK";
+        }
+      }
+    } else {
+      // Keyword discovery sources only — never used for competitor monitoring.
+      result = {
+        ...(await provider.collectAds({
+          searchTerm: source.keyword ?? undefined,
+          country: source.country_code ?? "ALL",
+          activeStatus: "ALL",
+          mediaTypes: ["IMAGE", "CAROUSEL"],
+          maxResults: limit,
+          requireExactPage: false,
+        })),
+        _normalized: undefined as NormalizedMetaAd[] | undefined,
+      };
+      collectionMode = "KEYWORD_DISCOVERY";
+    }
+
+    const normalized =
+      result._normalized ??
+      filterUsableAds(
+        result.records
+          .map((item) => normalizeMetaAd(item, source.country_code ?? undefined))
+          .filter((item): item is NormalizedMetaAd => Boolean(item)),
+      );
+
+    // Validate competitor ads against the approved page; reject strangers.
+    const ads = isCompetitor && resolvedPageId
+      ? normalized.filter((ad) => {
+          const validation = validateMetaAdAgainstApprovedPage({
+            expectedPageId: resolvedPageId,
+            expectedPageName:
+              source.meta_page_name ?? source.competitor_name ?? source.label,
+            advertiserPageId: ad.advertiserPageId,
+            advertiserName: ad.advertiserName,
+            advertiserPageName: ad.advertiserPageName,
+            sourceUrl: ad.sourceUrl,
+            destinationUrl: ad.destinationUrl,
+          });
+          return isMetaAdAcceptedForPage(validation);
+        })
+      : normalized;
+
+    const rejected = normalized.length - ads.length;
     let saved = 0;
     const seenAt = new Date().toISOString();
-    for (const ad of ads) {
+    for (const ad of ads.slice(0, limit)) {
       const dedupeHash = dedupeHashForMetaAd(ad);
       const { data: creative, error: upsertError } = await database
         .from("discovered_creatives")
@@ -593,6 +764,7 @@ export async function collectMetaAds(sourceId: string, maxAds = 50) {
       });
     }
     const finishedAt = new Date().toISOString();
+    const foundNoAds = ads.length === 0;
     await Promise.all([
       database
         .from("creative_sources")
@@ -601,8 +773,15 @@ export async function collectMetaAds(sourceId: string, maxAds = 50) {
           last_refresh_status: "SUCCEEDED",
           collection_status: "COMPLETE",
           last_collection_finished_at: finishedAt,
-          first_collection_found_no_ads:
-            !source.last_collection_finished_at && ads.length === 0,
+          // Keep no-ads flag sticky until a run finds usable creatives.
+          first_collection_found_no_ads: foundNoAds
+            ? source.last_collection_finished_at
+              ? source.first_collection_found_no_ads
+              : true
+            : false,
+          last_collection_mode: collectionMode,
+          last_collection_rejected_ads: rejected,
+          exact_page_resolved: Boolean(resolvedPageId),
         })
         .eq("id", sourceId),
       database
@@ -614,12 +793,16 @@ export async function collectMetaAds(sourceId: string, maxAds = 50) {
           ads_created: saved,
           provider_cost_usd: result.providerCostUsd ?? null,
           finished_at: finishedAt,
+          collection_mode: collectionMode,
+          ads_rejected: rejected,
         })
         .eq("id", run.id),
     ]);
     return {
       found: ads.length,
       saved,
+      rejected,
+      collectionMode,
       providerRunId: result.providerRunId,
       providerCostUsd: result.providerCostUsd,
     };
@@ -1477,20 +1660,34 @@ export async function queueCreativeJob(input: {
   return data?.id;
 }
 
-/** Schedules weekly source refreshes without making a customer-facing request wait. */
+/**
+ * Schedules weekly source refreshes without making a customer-facing request wait.
+ *
+ * Competitor sources must have a verified numeric Meta page ID. Keyword sources
+ * are discovery-oriented and are not auto-scheduled for weekly monitoring.
+ */
 export async function queueDueCreativeSourceRefreshes() {
   const database = createSupabaseAdminClient();
   const { data: sources, error } = await database
     .from("creative_sources")
     .select(
-      "id,workspace_id,brand_id,collection_frequency_days,last_collection_finished_at",
+      "id,workspace_id,brand_id,source_type,meta_page_id,competitor_page_url,collection_frequency_days,last_collection_finished_at",
     )
     .eq("is_active", true)
     .eq("collection_enabled", true)
+    .eq("source_type", "META_COMPETITOR")
     .limit(500);
   if (error) throw error;
   const now = Date.now();
   const dueSources = (sources ?? []).filter((source) => {
+    const pageId =
+      source.meta_page_id ??
+      extractMetaPageId({
+        libraryUrl: source.competitor_page_url,
+        pageUrl: source.competitor_page_url,
+      });
+    // Never schedule keyword-fallback competitor scrapes.
+    if (!pageId || !/^\d{5,30}$/.test(String(pageId))) return false;
     if (!source.last_collection_finished_at) return true;
     const frequencyDays = source.collection_frequency_days ?? 7;
     return (
@@ -1506,7 +1703,10 @@ export async function queueDueCreativeSourceRefreshes() {
         brandId: source.brand_id,
         jobType: "COLLECT_META_ADS",
         idempotencyKey: `weekly-meta-collection:${source.id}:${new Date().toISOString().slice(0, 10)}`,
-        inputPayload: { sourceId: source.id, maxAds: 50 },
+        inputPayload: {
+          sourceId: source.id,
+          maxAds: META_COMPETITOR_COLLECTION_DEFAULTS.limitPerSource,
+        },
       });
       await database
         .from("creative_sources")

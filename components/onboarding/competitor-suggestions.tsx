@@ -27,9 +27,9 @@ export function CompetitorSuggestionsStep({
           Who should BrandForge learn from?
         </h1>
         <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-[#6c6962]">
-          We found a few businesses in your market. We’ll use their public
-          advertising patterns as inspiration while keeping your content
-          completely original. You can change these later.
+          We suggest relevant competitors for public Meta ad pattern research.
+          Tracking uses their official Ads Library page when available — never a
+          broad keyword search. Your posts stay original.
         </p>
       </div>
 
@@ -44,6 +44,8 @@ export function CompetitorSuggestionsStep({
               name: suggestion.name,
               domain: suggestion.domain,
               instagramHandle: suggestion.instagramHandle,
+              metaPageId: suggestion.metaPageId,
+              metaLibraryUrl: suggestion.metaLibraryUrl,
             });
             return (
               <Card key={suggestion.name} className="p-5">
@@ -63,10 +65,24 @@ export function CompetitorSuggestionsStep({
                           {suggestion.domain}
                         </span>
                       )}
+                      {suggestion.metaPageId ? (
+                        <span className="rounded-full bg-[#edf7f0] px-2 py-0.5 text-[11px] font-bold text-[#2f7046]">
+                          Page ready to track
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-[#fff6e8] px-2 py-0.5 text-[11px] font-bold text-[#8a5a12]">
+                          Needs Meta page URL
+                        </span>
+                      )}
                     </span>
                     <span className="mt-2 block text-sm leading-6 text-[#6c6962]">
                       {suggestion.similarityReason}
                     </span>
+                    {suggestion.availabilityLabel && (
+                      <span className="mt-2 block text-xs font-semibold text-[#777382]">
+                        {suggestion.availabilityLabel}
+                      </span>
+                    )}
                   </span>
                 </label>
               </Card>
@@ -77,7 +93,9 @@ export function CompetitorSuggestionsStep({
         <Card className="p-5">
           <h2 className="text-lg font-semibold">Add another competitor</h2>
           <p className="mt-1 text-sm text-[#6c6962]">
-            Optional. Paste a website, Instagram handle, or Meta Ad Library URL.
+            Optional. Best: paste their Meta Ad Library page URL (opens with
+            “See all ads from this Page”). Website or Instagram handle alone
+            saves them for later until we resolve an exact page.
           </p>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <FormField label="Competitor name" htmlFor="customCompetitorName">

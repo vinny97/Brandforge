@@ -24,7 +24,7 @@ describe("creative strategy production wiring", () => {
   it("routes structured and AI visuals through production implementations", () => {
     expect(generation).toContain("renderStructuredVisual");
     expect(generation).toContain("generateProductionImage");
-    expect(generation).toContain("createRiverflowProductionAdapter");
+    expect(generation).toContain("resolveProductionImageProviderChain");
     expect(generation).toContain("new SharpSvgTemplateRendererV2().render");
     expect(generation).toContain("forceApproval:");
   });

@@ -1,0 +1,211 @@
+import "server-only";
+
+import { getServerEnvironment } from "@/lib/config/env";
+
+type GeminiPart = {
+  text?: string;
+  inlineData?: { mimeType?: string; data?: string };
+  inline_data?: { mime_type?: string; data?: string };
+};
+
+type GeminiGenerateResponse = {
+  candidates?: Array<{
+    content?: { parts?: GeminiPart[] };
+    finishReason?: string;
+  }>;
+  error?: { message?: string; status?: string; code?: number };
+};
+
+function geminiUrl(model: string, apiKey: string) {
+  return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+}
+
+/** Strip JSON Schema fields Gemini rejects and normalise for responseSchema. */
+export function toGeminiResponseSchema(schema: unknown): Record<string, unknown> {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
+    return { type: "OBJECT" };
+  }
+  const source = schema as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (
+      key === "$schema" ||
+      key === "$id" ||
+      key === "additionalProperties" ||
+      key === "default" ||
+      key === "examples" ||
+      key === "$defs" ||
+      key === "definitions"
+    ) {
+      continue;
+    }
+    if (key === "type" && typeof value === "string") {
+      out.type = value.toUpperCase();
+      continue;
+    }
+    if (key === "type" && Array.isArray(value)) {
+      // Gemini wants a single type; prefer the first non-null entry.
+      const first = value.find((item) => item !== "null") ?? value[0];
+      out.type = typeof first === "string" ? first.toUpperCase() : "STRING";
+      continue;
+    }
+    if (key === "properties" && value && typeof value === "object") {
+      out.properties = Object.fromEntries(
+        Object.entries(value as Record<string, unknown>).map(([name, prop]) => [
+          name,
+          toGeminiResponseSchema(prop),
+        ]),
+      );
+      continue;
+    }
+    if (key === "items") {
+      out.items = toGeminiResponseSchema(value);
+      continue;
+    }
+    if (key === "anyOf" || key === "oneOf" || key === "allOf") {
+      // Collapse union schemas to the first non-null branch when possible.
+      if (Array.isArray(value) && value.length) {
+        const branch =
+          value.find(
+            (item) =>
+              item &&
+              typeof item === "object" &&
+              (item as { type?: unknown }).type !== "null",
+          ) ?? value[0];
+        return toGeminiResponseSchema(branch);
+      }
+      continue;
+    }
+    out[key] = value;
+  }
+  return out;
+}
+
+export function isGeminiConfigured(
+  env: { GEMINI_API_KEY?: string } = getServerEnvironment(),
+) {
+  return Boolean(env.GEMINI_API_KEY);
+}
+
+export async function generateGeminiJson(input: {
+  system: string;
+  user: string;
+  jsonSchema: unknown;
+  model?: string;
+  apiKey?: string;
+  timeoutMs?: number;
+}): Promise<unknown> {
+  const env = getServerEnvironment();
+  const apiKey = input.apiKey ?? env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
+  const model = input.model ?? env.GEMINI_TEXT_MODEL;
+  const response = await fetch(geminiUrl(model, apiKey), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(input.timeoutMs ?? env.OPENAI_REQUEST_TIMEOUT_MS),
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: input.system }] },
+      contents: [{ role: "user", parts: [{ text: input.user }] }],
+      generationConfig: {
+        temperature: 0.4,
+        responseMimeType: "application/json",
+        responseSchema: toGeminiResponseSchema(input.jsonSchema),
+      },
+    }),
+  });
+  const payload = (await response.json()) as GeminiGenerateResponse;
+  if (!response.ok || payload.error) {
+    throw new Error(
+      payload.error?.message ||
+        `Gemini text request failed with HTTP ${response.status}.`,
+    );
+  }
+  const text = payload.candidates?.[0]?.content?.parts
+    ?.map((part) => part.text)
+    .filter(Boolean)
+    .join("\n")
+    .trim();
+  if (!text) throw new Error("Gemini returned no JSON content.");
+  return JSON.parse(text) as unknown;
+}
+
+export async function generateGeminiImage(input: {
+  prompt: string;
+  model?: string;
+  apiKey?: string;
+  timeoutMs?: number;
+}): Promise<{ bytes: Buffer; mimeType: string; model: string }> {
+  const env = getServerEnvironment();
+  const apiKey = input.apiKey ?? env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
+  const model = input.model ?? env.GEMINI_IMAGE_MODEL;
+  const response = await fetch(geminiUrl(model, apiKey), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(input.timeoutMs ?? 120_000),
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: input.prompt }] }],
+      generationConfig: {
+        responseModalities: ["TEXT", "IMAGE"],
+      },
+    }),
+  });
+  const payload = (await response.json()) as GeminiGenerateResponse;
+  if (!response.ok || payload.error) {
+    throw new Error(
+      payload.error?.message ||
+        `Gemini image request failed with HTTP ${response.status}.`,
+    );
+  }
+  const parts = payload.candidates?.[0]?.content?.parts ?? [];
+  for (const part of parts) {
+    const inline = part.inlineData ?? part.inline_data;
+    if (!inline?.data) continue;
+    const mimeType =
+      ("mimeType" in inline ? inline.mimeType : undefined) ??
+      ("mime_type" in inline ? inline.mime_type : undefined) ??
+      "image/png";
+    return {
+      bytes: Buffer.from(inline.data, "base64"),
+      mimeType,
+      model,
+    };
+  }
+  throw new Error("Gemini returned no image data.");
+}
+
+/** Whether an OpenAI (or other primary) failure should try Gemini. */
+export function shouldFallbackToGemini(error: unknown): boolean {
+  if (!error) return true;
+  const status =
+    typeof error === "object" && error && "status" in error
+      ? Number((error as { status?: unknown }).status)
+      : 0;
+  if (status === 401 || status === 403 || status === 404) return false;
+  if (status === 402 || status === 429 || status >= 500) return true;
+  const message =
+    error instanceof Error
+      ? error.message.toLowerCase()
+      : typeof error === "string"
+        ? error.toLowerCase()
+        : String(
+            typeof error === "object" && error && "message" in error
+              ? (error as { message?: unknown }).message
+              : "",
+          ).toLowerCase();
+  if (!message) return true;
+  return (
+    message.includes("insufficient") ||
+    message.includes("quota") ||
+    message.includes("billing") ||
+    message.includes("credit") ||
+    message.includes("rate limit") ||
+    message.includes("timeout") ||
+    message.includes("temporar") ||
+    message.includes("overloaded") ||
+    message.includes("unavailable") ||
+    message.includes("failed") ||
+    message.includes("econn") ||
+    message.includes("fetch failed")
+  );
+}

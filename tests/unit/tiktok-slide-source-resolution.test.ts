@@ -101,8 +101,7 @@ describe("TikTok per-slide source resolution", () => {
     expect(production).toContain("slideshowSlideId: row.id");
     expect(production).toContain("regenerateTikTokSlideshowSlideSource");
     expect(aiGeneration).toContain("generateProductionImage({");
-    expect(aiGeneration).toContain("createRiverflowProductionAdapter");
-    expect(aiGeneration).toContain("createOpenAiProductionAdapter");
+    expect(aiGeneration).toContain("resolveProductionImageProviderChain");
     expect(aiGeneration).toContain("slideshowSourceIdempotencyKey");
     expect(migration).toContain(
       "creative_source_selections_slideshow_slide_id_fkey",
