@@ -132,13 +132,17 @@ Signup / create workspace (domain on form)
 - AuthForm restores claim from sessionStorage for email + Google OAuth
 - Creating step auto-prepares preview if batch missing
 - Paid unlock records `conversion.content_unlocked` funnel event
-- Production E2E proof still operator-run
+
+### Phase G — Automated smoke coverage (implemented)
+- Unit smoke for claim paths, workspace allowlist, quality gate, trio selection
+- Honest copy assertions for planned vs rendered
+- Production E2E proof still operator-run (see e2e checklist)
 
 ---
 
 ## 5. Acceptance vs current
 
-Code paths for conversion onboarding A–F are in the repo and flag-gated.  
+Code paths for conversion onboarding A–G are in the repo and flag-gated.  
 Live acceptance still requires a real domain E2E after deploy + flags.
 
 ---
