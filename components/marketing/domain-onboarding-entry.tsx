@@ -60,6 +60,9 @@ export function DomainOnboardingEntry() {
   const signupHref = claimToken
     ? `/signup?onboardingClaim=${encodeURIComponent(claimToken)}`
     : "/signup";
+  const loginHref = claimToken
+    ? `/login?onboardingClaim=${encodeURIComponent(claimToken)}`
+    : "/login";
 
   return (
     <div className="w-full max-w-xl rounded-[28px] border border-white/15 bg-white/10 p-5 shadow-[0_24px_60px_rgba(0,0,0,.18)] backdrop-blur sm:p-6">
@@ -171,7 +174,10 @@ export function DomainOnboardingEntry() {
           </div>
           <p className="mt-3 text-xs text-[#8a8490]">
             Create a free account to save this scan and generate your first
-            posts.
+            posts.{" "}
+            <a href={loginHref} className="font-semibold text-white underline">
+              Already have an account? Sign in
+            </a>
           </p>
         </div>
       )}

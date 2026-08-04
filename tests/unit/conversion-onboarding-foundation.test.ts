@@ -92,6 +92,26 @@ describe("conversion onboarding foundation", () => {
     expect(expanded).toHaveLength(20);
   });
 
+  it("ships Phase H claim prefill on workspace onboarding", () => {
+    const onboarding = readFileSync(
+      resolve(process.cwd(), "app/app/onboarding/page.tsx"),
+      "utf8",
+    );
+    expect(onboarding).toContain("claimPrefill");
+    expect(onboarding).toContain("getAnonymousSessionByClaimToken");
+    expect(onboarding).toContain("Website scan loaded");
+
+    const domainEntry = readFileSync(
+      resolve(
+        process.cwd(),
+        "components/marketing/domain-onboarding-entry.tsx",
+      ),
+      "utf8",
+    );
+    expect(domainEntry).toContain("Already have an account? Sign in");
+    expect(domainEntry).toContain("/login?onboardingClaim=");
+  });
+
   it("ships Phase F claim handoff through signup/login", () => {
     const claimPath = readFileSync(
       resolve(process.cwd(), "lib/onboarding/conversion/claim-path.ts"),

@@ -136,13 +136,18 @@ Signup / create workspace (domain on form)
 ### Phase G — Automated smoke coverage (implemented)
 - Unit smoke for claim paths, workspace allowlist, quality gate, trio selection
 - Honest copy assertions for planned vs rendered
+
+### Phase H — Claim prefill UX (implemented)
+- Workspace step loads completed anonymous scan by claim token
+- Prefills business name, website, category from scan
+- Landing scan offers signup + existing-account login with claim preserved
 - Production E2E proof still operator-run (see e2e checklist)
 
 ---
 
 ## 5. Acceptance vs current
 
-Code paths for conversion onboarding A–G are in the repo and flag-gated.  
+Code paths for conversion onboarding A–H are in the repo and flag-gated.  
 Live acceptance still requires a real domain E2E after deploy + flags.
 
 ---

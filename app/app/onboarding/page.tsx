@@ -191,12 +191,57 @@ export default async function OnboardingPage({
     facebook?: string;
     runId?: string;
     returnTo?: string;
+    onboardingClaim?: string;
+    claimToken?: string;
   }>;
 }) {
   const user = await requireUser();
   const params = await searchParams;
   const step = params.step || "workspace";
   const admin = createSupabaseAdminClient();
+  let claimPrefill: {
+    businessName?: string;
+    websiteUrl?: string;
+    category?: string;
+    description?: string;
+  } | null = null;
+  const claimToken = (
+    params.onboardingClaim ??
+    params.claimToken ??
+    ""
+  ).trim();
+  if (step === "workspace" && claimToken) {
+    try {
+      const { getAnonymousSessionByClaimToken } = await import(
+        "@/lib/onboarding/conversion/anonymous-session"
+      );
+      const session = await getAnonymousSessionByClaimToken(admin, claimToken);
+      if (session?.quick_scan_status === "COMPLETED") {
+        const temp =
+          session.temporary_data && typeof session.temporary_data === "object"
+            ? (session.temporary_data as Record<string, unknown>)
+            : {};
+        claimPrefill = {
+          businessName:
+            session.detected_business_name ??
+            (typeof temp.businessName === "string"
+              ? temp.businessName
+              : undefined),
+          websiteUrl:
+            session.website_url ??
+            (typeof temp.websiteUrl === "string" ? temp.websiteUrl : undefined),
+          category:
+            session.detected_category ??
+            (typeof temp.category === "string" ? temp.category : undefined),
+          description:
+            session.detected_description ??
+            (typeof temp.description === "string" ? temp.description : undefined),
+        };
+      }
+    } catch {
+      claimPrefill = null;
+    }
+  }
   let brand: Record<string, unknown> | null = null;
   let connections: Array<{
     provider: string;
@@ -463,8 +508,9 @@ export default async function OnboardingPage({
             Let BrandForge learn your business.
           </h1>
           <p className="mx-auto mt-4 max-w-xl leading-7 text-[#6c6962]">
-            Enter two details. We’ll build your brand profile and show you the
-            first content before asking for anything else.
+            {claimPrefill
+              ? "We saved your website scan. Confirm the details below and continue — you should not need to re-enter your domain."
+              : "Enter two details. We’ll build your brand profile and show you the first content before asking for anything else."}
           </p>
           <Card className="mt-8 p-6 text-left sm:p-8">
             <form action={createWorkspaceAndBrand} className="grid gap-6">
@@ -472,12 +518,22 @@ export default async function OnboardingPage({
                 <input type="hidden" name="returnTo" value={params.returnTo} />
               )}
               <OnboardingClaimField />
+              {claimPrefill && (
+                <div className="rounded-2xl border border-[#e5d9ee] bg-[#faf6ff] p-4 text-sm text-[#5a4a66]">
+                  Website scan loaded
+                  {claimPrefill.businessName
+                    ? ` for ${claimPrefill.businessName}`
+                    : ""}
+                  . Confirm or edit anything that looks wrong.
+                </div>
+              )}
               <FormField label="Business name" htmlFor="businessName">
                 <Input
                   id="businessName"
                   name="businessName"
                   required
                   autoFocus
+                  defaultValue={claimPrefill?.businessName ?? ""}
                   placeholder="Canal Street Coffee"
                 />
               </FormField>
@@ -494,6 +550,9 @@ export default async function OnboardingPage({
                   autoCapitalize="none"
                   autoCorrect="off"
                   required
+                  defaultValue={
+                    claimPrefill?.websiteUrl?.replace(/^https?:\/\//, "") ?? ""
+                  }
                   placeholder="example.com"
                 />
               </FormField>
@@ -505,6 +564,7 @@ export default async function OnboardingPage({
                   <Input
                     id="businessCategory"
                     name="businessCategory"
+                    defaultValue={claimPrefill?.category ?? ""}
                     placeholder="Restaurant, SaaS, local service…"
                   />
                 </FormField>
