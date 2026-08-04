@@ -16,12 +16,15 @@ import {
   withBlockedPattern,
   withoutBlockedPattern,
 } from "@/lib/creative-intelligence/preferences";
+import { PATTERN_VARIATION_ANGLES } from "@/lib/creative-intelligence/pattern-templates";
 import {
   queueCreativeJob,
   refreshPatternMatchesForBrand,
 } from "@/lib/creative-intelligence/service";
 import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
 import { safeOnboardingReturnPath } from "@/lib/onboarding/state";
+import { createQuickCreateProposal } from "@/lib/quick-create/planning-service";
+import { confirmQuickCreateProposal } from "@/lib/quick-create/generation-service";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const sourceSchema = z.object({
@@ -274,9 +277,40 @@ export async function startPatternGeneration(
     throw new Error(
       "Refresh your pattern matches before generating from this pattern.",
     );
-  const params = new URLSearchParams({ pattern: id });
-  if (generationMode === "THREE_VARIATIONS") params.set("variations", "3");
-  redirect(`/app/create?${params.toString()}`);
+
+  // Three variations are generated as three independent drafts so the customer
+  // can compare real alternatives, not one multi-angle brief.
+  if (generationMode === "THREE_VARIATIONS") {
+    const projectIds: string[] = [];
+    for (const variation of PATTERN_VARIATION_ANGLES) {
+      const proposal = await createQuickCreateProposal({
+        workspaceId: membership.workspace_id,
+        userId: user.id,
+        source: "CREATIVE_PATTERN",
+        prompt: `Pattern variation: ${variation.label}`,
+        platform: "INSTAGRAM",
+        format: "AUTO",
+        selectedAssetIds: [],
+        context: {
+          creativePatternId: id,
+          patternVariationAngle: variation.angle,
+        },
+      });
+      const generated = await confirmQuickCreateProposal({
+        proposalId: proposal.id,
+        userId: user.id,
+      });
+      projectIds.push(generated.projectId);
+    }
+    revalidatePath("/app");
+    revalidatePath("/app/inspiration");
+    revalidatePath("/app/library");
+    redirect(
+      `/app?patternVariations=${projectIds.length}&firstProject=${projectIds[0] ?? ""}`,
+    );
+  }
+
+  redirect(`/app/create?pattern=${id}`);
 }
 
 export async function setCreativePatternBlocked(

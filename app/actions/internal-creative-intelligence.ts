@@ -5,7 +5,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireInternalAdmin } from "@/lib/brandforge/page-context";
+import { getServerEnvironment } from "@/lib/config/env";
+import {
+  DEFAULT_APIFY_META_ADS_ACTOR_ID,
+  buildApifyActorInput,
+} from "@/lib/creative-intelligence/meta-ad-provider";
 import { queueCreativeJob } from "@/lib/creative-intelligence/service";
+import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
 
 const patternFamilySchema = z.enum([
   "NUMBERED_EDUCATIONAL",
@@ -223,6 +229,83 @@ export async function queueInternalBrandRefresh(brandId: string) {
     }),
   );
   refresh();
+}
+
+/**
+ * Verifies Creative Intelligence + Apify configuration without scraping a
+ * customer page. Useful before enabling the feature for beta workspaces.
+ */
+export async function smokeTestCreativeIntelligenceCollection() {
+  await requireInternalAdmin();
+  const env = getServerEnvironment();
+  const checks: Array<{ name: string; ok: boolean; detail: string }> = [];
+  checks.push({
+    name: "Feature flag",
+    ok: isCreativeIntelligenceEnabled(),
+    detail: isCreativeIntelligenceEnabled()
+      ? "FEATURE_CREATIVE_INTELLIGENCE is true"
+      : "FEATURE_CREATIVE_INTELLIGENCE is false — collection jobs will skip",
+  });
+  checks.push({
+    name: "Apify token",
+    ok: Boolean(env.APIFY_TOKEN),
+    detail: env.APIFY_TOKEN
+      ? "APIFY_TOKEN is configured"
+      : "APIFY_TOKEN is missing",
+  });
+  const actorId = env.APIFY_META_ADS_ACTOR_ID || DEFAULT_APIFY_META_ADS_ACTOR_ID;
+  checks.push({
+    name: "Apify actor",
+    ok: Boolean(actorId),
+    detail: `Using actor ${actorId}`,
+  });
+  try {
+    const sample = buildApifyActorInput({
+      pageId: "123456789012345",
+      country: "GB",
+      maxResults: 3,
+    });
+    checks.push({
+      name: "Actor input builder",
+      ok: Array.isArray(sample.urls) && sample.urls.length === 1,
+      detail: `Sample page URL ready (${sample.urls[0]?.url?.slice(0, 80)}…)`,
+    });
+  } catch (error) {
+    checks.push({
+      name: "Actor input builder",
+      ok: false,
+      detail: error instanceof Error ? error.message : "Input builder failed",
+    });
+  }
+  if (env.APIFY_TOKEN) {
+    try {
+      const actor = actorId.replace("/", "~");
+      const response = await fetch(
+        `https://api.apify.com/v2/acts/${encodeURIComponent(actor)}?token=${encodeURIComponent(env.APIFY_TOKEN)}`,
+        { signal: AbortSignal.timeout(15_000) },
+      );
+      checks.push({
+        name: "Apify actor reachable",
+        ok: response.ok,
+        detail: response.ok
+          ? `Actor API responded ${response.status}`
+          : `Actor API responded HTTP ${response.status}`,
+      });
+    } catch (error) {
+      checks.push({
+        name: "Apify actor reachable",
+        ok: false,
+        detail:
+          error instanceof Error
+            ? error.message
+            : "Could not reach Apify API",
+      });
+    }
+  }
+  return {
+    ok: checks.every((check) => check.ok),
+    checks,
+  };
 }
 
 export async function queueInternalWorkspaceRefresh(workspaceId: string) {

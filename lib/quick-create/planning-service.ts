@@ -17,6 +17,10 @@ import {
   qualifyTemplateDefinitions,
 } from "@/lib/templates/qualification";
 import { selectTemplate } from "@/lib/templates/selection";
+import {
+  categoryForPatternFamily,
+  variationInstruction,
+} from "@/lib/creative-intelligence/pattern-templates";
 
 const planInputSchema = z.object({
   workspaceId: z.string().uuid(),
@@ -44,6 +48,9 @@ const planInputSchema = z.object({
       suggestedDate: z.string().datetime().optional(),
       productOrServiceId: z.string().uuid().optional(),
       creativePatternId: z.string().uuid().optional(),
+      patternVariationAngle: z
+        .enum(["education", "problem_solution", "proof_or_offer"])
+        .optional(),
     })
     .default({}),
 });
@@ -104,6 +111,8 @@ export async function createQuickCreateProposal(
 
   let prompt = input.prompt;
   let canonicalContext = input.context;
+  let patternFamily: string | undefined;
+  let patternFormat: string | undefined;
   if (input.source !== "CREATIVE_PATTERN" && input.context.creativePatternId)
     throw new Error(
       "Creative patterns must be started from approved inspiration.",
@@ -125,23 +134,34 @@ export async function createQuickCreateProposal(
       );
     const { data: pattern, error: patternError } = await database
       .from("creative_patterns")
-      .select("id,name,description,hook_formula,narrative_structure,format")
+      .select(
+        "id,name,description,hook_formula,narrative_structure,format,family",
+      )
       .eq("id", match.creative_pattern_id)
       .eq("status", "APPROVED")
       .maybeSingle();
     if (patternError) throw patternError;
     if (!pattern)
       throw new Error("This inspiration pattern is no longer approved.");
+    patternFamily = pattern.family ?? undefined;
+    patternFormat = pattern.format ?? undefined;
+    const angleInstruction = input.context.patternVariationAngle
+      ? variationInstruction(input.context.patternVariationAngle)
+      : "Produce one strong, original variation.";
     prompt = [
       `Create an original Instagram ${pattern.format === "CAROUSEL" ? "carousel" : "post"} using the approved ${pattern.name} pattern.`,
       `Structure only: ${pattern.description}`,
       `Hook approach: ${pattern.hook_formula}`,
       `Flow: ${(pattern.narrative_structure ?? []).join(" → ")}`,
+      angleInstruction,
       "Use only this brand's facts, approved assets and visual identity. Do not reuse, mention or infer any competitor, source ad, distinctive source wording, claim, asset, colour system or composition.",
     ]
       .join("\n")
       .slice(0, 500);
-    canonicalContext = { creativePatternId: pattern.id };
+    canonicalContext = {
+      creativePatternId: pattern.id,
+      patternVariationAngle: input.context.patternVariationAngle,
+    };
   }
   if (input.source === "OPPORTUNITY") {
     if (!input.context.opportunityId)
@@ -202,7 +222,25 @@ export async function createQuickCreateProposal(
   });
   if (requestedEvent.error) throw requestedEvent.error;
 
-  const objective = objectiveForPrompt(prompt);
+  // Pattern-backed posts prefer the pattern format when the user left format on AUTO.
+  const effectiveFormat =
+    input.format === "AUTO" && patternFormat === "CAROUSEL"
+      ? ("CAROUSEL" as const)
+      : input.format === "AUTO" && patternFormat === "STATIC"
+        ? ("IMAGE" as const)
+        : input.format;
+  const templateCategory = patternFamily
+    ? categoryForPatternFamily(patternFamily)
+    : categoryForObjective(objectiveForPrompt(prompt));
+  const objective = patternFamily
+    ? templateCategory === "OFFER"
+      ? "Promote an offer"
+      : templateCategory === "TESTIMONIAL"
+        ? "Build awareness"
+        : templateCategory === "LIST" || templateCategory === "EDUCATIONAL_TIP"
+          ? "Educate customers"
+          : objectiveForPrompt(prompt)
+    : objectiveForPrompt(prompt);
   const [brandKnowledge, recentPostsResult] = await Promise.all([
     isBrandKnowledgeV2Enabled()
       ? new BrandService(database).getBrandKnowledge(brand.id)
@@ -236,7 +274,7 @@ export async function createQuickCreateProposal(
     }),
   );
   const outputFormat: OutputFormat =
-    input.format === "REEL" ? "INSTAGRAM_STORY" : "INSTAGRAM_PORTRAIT";
+    effectiveFormat === "REEL" ? "INSTAGRAM_STORY" : "INSTAGRAM_PORTRAIT";
   const assetSelection = await new AssetSelectionService().select({
     workspaceId: input.workspaceId,
     brandId: brand.id,
@@ -244,7 +282,7 @@ export async function createQuickCreateProposal(
     requiredImageCount: 8,
     preferredAspectRatios: ["4:5", "1:1", "9:16"],
     relevanceTags: [prompt, brief.imageSubject, brief.visualConcept],
-    requestedPostType: categoryForObjective(objective),
+    requestedPostType: templateCategory,
     requireRelevantAsset: false,
   });
   const eligibleIds = new Set(assetSelection.assets.map((asset) => asset.id));
@@ -266,7 +304,7 @@ export async function createQuickCreateProposal(
     qualifyTemplateDefinitions(productionTemplateDefinitions),
   );
   const template = selectTemplate(templates, {
-    category: categoryForObjective(objective),
+    category: templateCategory,
     // When no approved asset is available, generation uses the AI supporting
     // visual fallback. Plan an image-capable template rather than a text-only
     // layout so the proposal and final render stay aligned.
@@ -295,9 +333,9 @@ export async function createQuickCreateProposal(
   );
   if (settingsError) throw settingsError;
   const estimatedCredits =
-    input.format === "CAROUSEL"
+    effectiveFormat === "CAROUSEL"
       ? creditCost("CAROUSEL_GENERATION")
-      : input.format === "REEL"
+      : effectiveFormat === "REEL"
         ? creditCost("SINGLE_IMAGE_POST") + creditCost("AI_VIDEO_STANDARD_REEL")
         : creditCost("SINGLE_IMAGE_POST");
   const approvalRequired = settings?.approval_required ?? true;
@@ -310,7 +348,8 @@ export async function createQuickCreateProposal(
       source: input.source,
       prompt,
       platform: input.platform,
-      requested_format: input.format,
+      requested_format:
+        effectiveFormat === "AUTO" ? "IMAGE" : effectiveFormat,
       output_format: outputFormat,
       selected_asset_ids: selectedAssetIds,
       recommended_asset_ids: assetSelection.assets.map((asset) => asset.id),
@@ -334,12 +373,13 @@ export async function createQuickCreateProposal(
     quantity: 1,
     metadata: {
       source: input.source,
-      format: input.format === "AUTO" ? "IMAGE" : input.format,
+      format: effectiveFormat === "AUTO" ? "IMAGE" : effectiveFormat,
       platform: input.platform,
       selected_asset_count: selectedAssetIds.length,
       recommendation_accepted: input.format === "AUTO",
       estimated_credits: estimatedCredits,
       opportunity_id: canonicalContext.opportunityId ?? null,
+      creative_pattern_id: canonicalContext.creativePatternId ?? null,
     },
   });
   if (completedEvent.error) throw completedEvent.error;
@@ -349,7 +389,7 @@ export async function createQuickCreateProposal(
     expiresAt: proposal.expires_at,
     interpretedGoal: brief.objective,
     platform: "INSTAGRAM" as const,
-    format: (input.format === "AUTO" ? "IMAGE" : input.format) as
+    format: (effectiveFormat === "AUTO" ? "IMAGE" : effectiveFormat) as
       | "IMAGE"
       | "CAROUSEL"
       | "REEL",

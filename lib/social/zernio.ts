@@ -184,6 +184,56 @@ export async function getZernioTikTokCreatorInfo(input: {
   );
 }
 
+export async function publishZernioTikTokPhotoCarousel(input: {
+  accountId: string;
+  imageUrls: string[];
+  title: string;
+  description: string;
+  privacyLevel: ZernioTikTokPrivacyLevel;
+  allowComment?: boolean;
+  publishNow?: boolean;
+}) {
+  if (input.imageUrls.length < 1)
+    throw new Error("TikTok photo posts need at least one image URL.");
+  const body = {
+    content: input.title.slice(0, 90),
+    mediaItems: input.imageUrls.slice(0, 35).map((url) => ({
+      type: "image" as const,
+      url,
+    })),
+    platforms: [{ platform: "tiktok", accountId: input.accountId }],
+    tiktokSettings: {
+      privacy_level: input.privacyLevel,
+      allow_comment: input.allowComment ?? true,
+      media_type: "photo",
+      photo_cover_index: 0,
+      description: input.description.slice(0, 4000),
+      auto_add_music: true,
+      content_preview_confirmed: true,
+      express_consent_given: true,
+    },
+    ...(input.publishNow === false ? {} : { publishNow: true }),
+  };
+  const result = await zernioFetch<{
+    post?: { _id?: string; status?: string; platformPostUrl?: string };
+    data?: {
+      post?: { _id?: string; status?: string; platformPostUrl?: string };
+    };
+  }>("/posts", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  const post = result.post ?? result.data?.post;
+  if (!post?._id)
+    throw new Error("Zernio did not return a TikTok photo post id.");
+  return {
+    publishId: post._id,
+    status: post.status,
+    platformPostUrl: post.platformPostUrl,
+    response: result as Record<string, unknown>,
+  };
+}
+
 export async function publishZernioTikTokVideo(input: {
   accountId: string;
   videoUrl: string;

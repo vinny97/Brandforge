@@ -7,6 +7,7 @@ import {
   queueInternalCreativeSourceRefresh,
   queueInternalWorkspaceRefresh,
   reviewCreativePattern,
+  smokeTestCreativeIntelligenceCollection,
   updateCreativePattern,
 } from "@/app/actions/internal-creative-intelligence";
 import { requireInternalAdmin } from "@/lib/brandforge/page-context";
@@ -31,8 +32,17 @@ function familyLabel(family?: string | null) {
   return (family ?? "UNKNOWN").replaceAll("_", " ").toLowerCase();
 }
 
-export default async function InternalCreativeIntelligencePage() {
+export default async function InternalCreativeIntelligencePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ smoke?: string }>;
+}) {
   const { database } = await requireInternalAdmin();
+  const params = await searchParams;
+  const smoke =
+    params.smoke === "1"
+      ? await smokeTestCreativeIntelligenceCollection()
+      : null;
   const [
     { data: patterns },
     { data: sources },
@@ -120,6 +130,41 @@ export default async function InternalCreativeIntelligencePage() {
         abstractions: never source copy, identity, assets, claims or a
         near-replica composition.
       </p>
+
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <Link
+          href="/internal/creative-intelligence?smoke=1"
+          className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-white"
+        >
+          Run Apify smoke test
+        </Link>
+        <span className="text-xs text-white/45">
+          Checks feature flag, APIFY_TOKEN, actor id and actor API reachability.
+        </span>
+      </div>
+      {smoke && (
+        <div
+          className={`mt-4 rounded-2xl p-5 text-sm ${
+            smoke.ok
+              ? "bg-[#193224] text-[#d4f2db]"
+              : "bg-[#5a2626] text-[#ffd5cd]"
+          }`}
+        >
+          <p className="font-semibold">
+            {smoke.ok
+              ? "Creative Intelligence collection config looks ready."
+              : "Creative Intelligence collection is not fully ready."}
+          </p>
+          <ul className="mt-3 grid gap-2">
+            {smoke.checks.map((check) => (
+              <li key={check.name}>
+                <strong>{check.ok ? "✓" : "✗"} {check.name}:</strong>{" "}
+                {check.detail}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <h2 className="mt-10 text-2xl font-semibold">Competitor sources</h2>
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
