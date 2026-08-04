@@ -918,6 +918,49 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
         });
     }
   }
+  // Conversion path: stay in the wizard (preferences → creating → preview).
+  // Do not mark CORE_COMPLETE yet — that finishes the wizard and forces /app.
+  if (isConversionOnboardingV1Enabled()) {
+    const { error: onboardingError } = await admin
+      .from("workspace_onboarding")
+      .update({
+        brand_id: brandId,
+        status: "REVIEW_REQUIRED",
+      })
+      .eq("workspace_id", brand.workspace_id);
+    if (onboardingError)
+      redirectToBusinessReviewError({
+        brandId,
+        returnTo,
+        message: "We could not complete your setup. Please try again.",
+      });
+    if (
+      websiteUrl &&
+      (isFastDeepBusinessScanEnabled() || isFirecrawlBusinessScanEnabled())
+    ) {
+      try {
+        await new BusinessResearchService(admin).startDeepScan({
+          workspaceId: brand.workspace_id,
+          brandId,
+          userId: user.id,
+          requestedUrl: websiteUrl,
+        });
+      } catch (error) {
+        console.warn("Deep scan after core confirm failed", {
+          brandId,
+          code:
+            error instanceof Error
+              ? error.name
+              : "BUSINESS_DEEP_SCAN_QUEUE_FAILED",
+        });
+      }
+    }
+    revalidatePath("/app");
+    const params = new URLSearchParams({ brandId, step: "preferences" });
+    if (returnTo && returnTo !== "/app") params.set("returnTo", returnTo);
+    redirect(`/app/onboarding?${params.toString()}`);
+  }
+
   const { error: onboardingError } = await admin
     .from("workspace_onboarding")
     .update({

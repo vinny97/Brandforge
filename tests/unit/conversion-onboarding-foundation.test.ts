@@ -5,6 +5,11 @@ import {
   evaluateOnboardingPreviewQuality,
 } from "@/lib/onboarding/conversion/quality-gate";
 import { customerCopyForPlannedIdeas } from "@/lib/onboarding/conversion/copy";
+import {
+  expandToPlannedConceptCount,
+  selectPremiumPreviewTrio,
+} from "@/lib/onboarding/conversion/first-week-strategy";
+import { buildPreviewContent } from "@/lib/onboarding/preview-content";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -60,6 +65,31 @@ describe("conversion onboarding foundation", () => {
   it("uses honest planned-ideas copy", () => {
     expect(customerCopyForPlannedIdeas(12, 0)).toContain("planned 12 more post ideas");
     expect(customerCopyForPlannedIdeas(20, 20)).toContain("ready to go");
+  });
+
+  it("selects three variety-locked premium roles from scored candidates", () => {
+    const plan = buildPreviewContent({
+      name: "Acme Tools",
+      shortDescription: "Tools for builders",
+      targetAudience: "site managers",
+      businessType: "LOCAL_SERVICE",
+      offerings: ["Scaffold hire"],
+      cta: "Get a quote",
+      includeLocked: true,
+    });
+    expect(plan.items.length).toBeGreaterThanOrEqual(8);
+    const free = plan.items.filter((item) => item.accessState === "FREE_PREVIEW");
+    expect(free).toHaveLength(3);
+    const templates = new Set(free.map((item) => item.templateKey));
+    expect(templates.size).toBe(3);
+    expect(free.some((item) => item.format === "CAROUSEL")).toBe(true);
+
+    const trio = selectPremiumPreviewTrio(plan.items);
+    expect(trio.selected).toHaveLength(3);
+    expect(trio.selectionReasons.length).toBe(3);
+
+    const expanded = expandToPlannedConceptCount(plan.items, 20);
+    expect(expanded).toHaveLength(20);
   });
 
   it("ships migration and public quick-scan route", () => {

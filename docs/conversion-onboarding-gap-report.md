@@ -97,12 +97,14 @@ Signup / create workspace (domain on form)
 - Planned concepts table + persistence from plan
 - Preview UI: do not present unfinished as finished; refining state + continue
 
-### Phase B — Orchestration
-- Move deep scan + progressive discoveries into post-confirm path
-- Personalisation questions (frequency, priorities, approval, visual)
-- Wire competitors + soft CI during onboarding
-- Candidate concept generation via shared content-generation layer
-- Wait/retry until 3 QA-pass renders
+### Phase B — Orchestration (implemented in code; flag-gated)
+- Deep scan still starts after core confirm (conversion) + after preferences
+- Progressive discoveries UI (`step=creating`)
+- Personalisation questions (`step=preferences`) + prefs columns
+- Variety-locked premium trio selection from 8–12 scored seeds
+- Expand planned concepts toward ~20
+- `ensurePremiumPreviewReady` quality wait + replacement retry
+- Competitors step still available when CI enabled (soft, non-blocking)
 
 ### Phase C — Conversion & activation
 - Upgrade copy honesty

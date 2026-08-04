@@ -11,6 +11,11 @@ import {
   isPreviewPostRankingEnabled,
 } from "@/lib/config/features";
 import { persistOnboardingPlannedConcepts } from "@/lib/onboarding/conversion/planned-concepts";
+import {
+  expandToPlannedConceptCount,
+  nextReplacementCandidate,
+} from "@/lib/onboarding/conversion/first-week-strategy";
+import { evaluateOnboardingPreviewQuality } from "@/lib/onboarding/conversion/quality-gate";
 
 export class OnboardingPreviewService {
   constructor(private readonly database: SupabaseClient) {}
@@ -151,17 +156,20 @@ export class OnboardingPreviewService {
           .filter((item) => item.accessState === "FREE_PREVIEW")
           .map((item) => item.itemKey),
       );
-      // Expand locked plan to includeLocked so ~12+ ideas can be stored.
-      const fullPlan = buildPreviewContent({
-        name: brand.name,
-        shortDescription: brand.short_description,
-        targetAudience: brand.target_audience,
-        businessType: brand.business_type,
-        industry: brand.industry,
-        offerings: (offerings ?? []).map((offering) => offering.name),
-        cta: brand.default_call_to_action,
-        includeLocked: true,
-      }).items;
+      // Expand toward ~20 planned ideas for truthful upgrade copy.
+      const fullPlan = expandToPlannedConceptCount(
+        buildPreviewContent({
+          name: brand.name,
+          shortDescription: brand.short_description,
+          targetAudience: brand.target_audience,
+          businessType: brand.business_type,
+          industry: brand.industry,
+          offerings: (offerings ?? []).map((offering) => offering.name),
+          cta: brand.default_call_to_action,
+          includeLocked: true,
+        }).items,
+        20,
+      );
       await persistOnboardingPlannedConcepts({
         database: this.database,
         workspaceId: input.workspaceId,
@@ -356,6 +364,239 @@ export class OnboardingPreviewService {
     }
   }
 
+  /**
+   * Conversion path: promote PREVIEW_READY only when 3 free posts pass quality
+   * (media + copy). Failed posts are replaced with next-ranked planned concepts.
+   */
+  async ensurePremiumPreviewReady(input: {
+    workspaceId: string;
+    brandId: string;
+    userId: string;
+  }) {
+    if (!isConversionOnboardingV1Enabled()) return { ready: false as const };
+
+    const { data: batch } = await this.database
+      .from("onboarding_preview_batches")
+      .select("id")
+      .eq("brand_id", input.brandId)
+      .eq("version", 1)
+      .maybeSingle();
+    if (!batch) return { ready: false as const };
+
+    const { data: items } = await this.database
+      .from("onboarding_preview_items")
+      .select(
+        "id,item_key,project_id,platform,format,headline,caption,cta,template_key,preview_rank,access_state,generation_status",
+      )
+      .eq("batch_id", batch.id)
+      .neq("access_state", "DISCARDED");
+    const free = (items ?? []).filter(
+      (item) =>
+        item.access_state === "FREE_PREVIEW" || item.access_state === "UNLOCKED",
+    );
+    const projectIds = free.flatMap((item) =>
+      item.project_id ? [item.project_id] : [],
+    );
+    const { data: versions } = projectIds.length
+      ? await this.database
+          .from("creative_versions")
+          .select(
+            "project_id,final_asset_id,assets!creative_versions_final_asset_id_fkey(storage_path),creative_projects(status)",
+          )
+          .in("project_id", projectIds)
+          .order("version_number", { ascending: false })
+      : { data: [] as Array<Record<string, unknown>> };
+    const versionByProject = new Map<string, (typeof versions)[number]>();
+    for (const version of versions ?? []) {
+      const projectId = String(
+        (version as { project_id?: string }).project_id ?? "",
+      );
+      if (projectId && !versionByProject.has(projectId))
+        versionByProject.set(projectId, version);
+    }
+
+    const { data: brand } = await this.database
+      .from("brands")
+      .select("name")
+      .eq("id", input.brandId)
+      .maybeSingle();
+    const { data: offerings } = await this.database
+      .from("products_services")
+      .select("name")
+      .eq("brand_id", input.brandId)
+      .eq("is_active", true)
+      .limit(12);
+
+    const freeHydrated = free.map((item) => {
+      const version = item.project_id
+        ? versionByProject.get(item.project_id)
+        : null;
+      const asset = relationOne(
+        (version as { assets?: unknown } | null)?.assets,
+      ) as { storage_path?: string } | null;
+      const project = relationOne(
+        (version as { creative_projects?: unknown } | null)?.creative_projects,
+      ) as { status?: string } | null;
+      return {
+        ...item,
+        image_url: asset?.storage_path ? asset.storage_path : null,
+        project_status: project?.status ?? null,
+      };
+    });
+
+    const reports = freeHydrated.map((item) =>
+      evaluateOnboardingPreviewQuality({
+        generatedPostId: item.id,
+        headline: item.headline,
+        caption: item.caption,
+        cta: item.cta,
+        imageUrl: item.image_url,
+        projectStatus: item.project_status,
+        format: item.format,
+        businessName: brand?.name,
+        offeringNames: (offerings ?? []).map((row) => row.name),
+        templateFamily: item.template_key,
+        siblingTemplateFamilies: freeHydrated
+          .filter((other) => other.id !== item.id)
+          .map((other) => other.template_key)
+          .filter(Boolean) as string[],
+      }),
+    );
+
+    const passes = reports.filter((report) => report.result === "PASS");
+    if (passes.length >= 3) {
+      await this.database
+        .from("workspace_onboarding")
+        .update({ status: "PREVIEW_READY", brand_id: input.brandId })
+        .eq("workspace_id", input.workspaceId)
+        .in("status", ["GENERATING_PREVIEW_POSTS", "CREATING_CONTENT_PLAN"]);
+      await this.recordEvent(input.workspaceId, input.brandId, "preview_ready", {
+        batch_id: batch.id,
+        passed: passes.length,
+      });
+      return { ready: true as const, passed: passes.length };
+    }
+
+    // Retry: discard failed free items and promote next planned concepts.
+    const failed = freeHydrated.filter(
+      (_, index) => reports[index]?.result !== "PASS",
+    );
+    if (!failed.length) return { ready: false as const, passed: passes.length };
+
+    const { data: planned } = await this.database
+      .from("onboarding_planned_concepts")
+      .select("id,title,hook,objective,category,recommended_format,score,metadata,status")
+      .eq("batch_id", batch.id)
+      .eq("status", "PLANNED")
+      .order("score", { ascending: false })
+      .limit(12);
+
+    const excluded = new Set(free.map((item) => item.item_key));
+    let replaced = 0;
+    for (const failedItem of failed.slice(0, 3 - passes.length)) {
+      const metaCandidates = (planned ?? []).map((row) => {
+        const meta =
+          row.metadata && typeof row.metadata === "object"
+            ? (row.metadata as Record<string, unknown>)
+            : {};
+        return {
+          itemKey:
+            typeof meta.item_key === "string"
+              ? meta.item_key
+              : `planned-${row.id}`,
+          platform: "INSTAGRAM" as const,
+          format:
+            row.recommended_format === "CAROUSEL"
+              ? ("CAROUSEL" as const)
+              : ("IMAGE_POST" as const),
+          objective: row.objective,
+          contentPillar: row.category,
+          topic: row.title,
+          headline: row.hook,
+          caption:
+            typeof meta.caption === "string"
+              ? meta.caption
+              : `${row.hook}. ${row.objective}`,
+          cta: typeof meta.cta === "string" ? meta.cta : "Learn more",
+          rationale: row.objective,
+          recommendedDay: 1,
+          templateKey: "educational-tip",
+          previewScore: Number(row.score ?? 5),
+          accessState: "LOCKED" as const,
+          plannedId: row.id,
+        };
+      });
+      const next = nextReplacementCandidate(
+        metaCandidates,
+        excluded,
+      );
+      if (!next) continue;
+      excluded.add(next.itemKey);
+
+      await this.database
+        .from("onboarding_preview_items")
+        .update({ access_state: "DISCARDED", generation_status: "FAILED" })
+        .eq("id", failedItem.id);
+
+      const { data: inserted, error: insertError } = await this.database
+        .from("onboarding_preview_items")
+        .upsert(
+          {
+            batch_id: batch.id,
+            item_key: next.itemKey,
+            platform: next.platform,
+            format: next.format,
+            objective: next.objective,
+            content_pillar: next.contentPillar,
+            topic: next.topic,
+            headline: next.headline,
+            caption: next.caption,
+            cta: next.cta,
+            rationale: next.rationale,
+            recommended_day: next.recommendedDay,
+            template_key: next.templateKey,
+            preview_score: next.previewScore,
+            preview_rank: failedItem.preview_rank ?? 1,
+            access_state: "FREE_PREVIEW",
+            generation_status: "COPY_READY",
+          },
+          { onConflict: "batch_id,item_key" },
+        )
+        .select("id")
+        .maybeSingle();
+      if (insertError) continue;
+
+      if ("plannedId" in next && next.plannedId) {
+        await this.database
+          .from("onboarding_planned_concepts")
+          .update({ status: "SELECTED_FOR_RENDER", is_premium_render: true })
+          .eq("id", next.plannedId);
+      }
+
+      if (inserted?.id || next.itemKey) {
+        replaced += 1;
+      }
+    }
+
+    if (replaced > 0) {
+      await this.materializePreviewItems({
+        batchId: batch.id,
+        workspaceId: input.workspaceId,
+        brandId: input.brandId,
+        userId: input.userId,
+        accessStates: ["FREE_PREVIEW"],
+      });
+      await this.recordEvent(
+        input.workspaceId,
+        input.brandId,
+        "preview_replacement_queued",
+        { replaced },
+      );
+    }
+
+    return { ready: false as const, passed: passes.length, replaced };
+  }
+
   async unlockForWorkspace(workspaceId: string) {
     const { data: batches, error: batchesError } = await this.database
       .from("onboarding_preview_batches")
@@ -417,6 +658,7 @@ export class OnboardingPreviewService {
 export async function listOnboardingPreview(
   database: SupabaseClient,
   brandId: string,
+  options?: { ensureReadyUserId?: string; workspaceId?: string },
 ) {
   const { data: batch, error: batchError } = await database
     .from("onboarding_preview_batches")
@@ -426,6 +668,25 @@ export async function listOnboardingPreview(
     .maybeSingle();
   if (batchError) throw batchError;
   if (!batch) return null;
+
+  if (
+    isConversionOnboardingV1Enabled() &&
+    options?.ensureReadyUserId &&
+    options.workspaceId
+  ) {
+    try {
+      await new OnboardingPreviewService(database).ensurePremiumPreviewReady({
+        workspaceId: options.workspaceId,
+        brandId,
+        userId: options.ensureReadyUserId,
+      });
+    } catch (error) {
+      console.warn("ensurePremiumPreviewReady failed", {
+        brandId,
+        reason: error instanceof Error ? error.message : "UNKNOWN",
+      });
+    }
+  }
   const { data: items, error: itemsError } = await database
     .from("onboarding_preview_items")
     .select(

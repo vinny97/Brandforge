@@ -1,3 +1,5 @@
+import { selectPremiumPreviewTrio } from "./conversion/first-week-strategy";
+
 export type PreviewBusinessType =
   | "SAAS"
   | "ECOMMERCE"
@@ -196,53 +198,68 @@ export function buildPreviewContent(input: {
       7.2,
     ],
   ] as const;
-  const freeKeys = new Set(["spotlight", "education", "promotion"]);
+  // All candidates start LOCKED; FREE_PREVIEW is assigned by variety selection
+  // (selectPremiumPreviewTrio) so we never hard-code the first three seeds.
+  const allItems = seed.map<PreviewContentItem>(
+    (
+      [
+        itemKey,
+        contentPillar,
+        objective,
+        headline,
+        rationale,
+        templateKey,
+        previewScore,
+      ],
+      index,
+    ) => ({
+      itemKey,
+      platform: platformFor(businessType, index),
+      format:
+        index === 2 || index === 3 || index === 6 ? "CAROUSEL" : "IMAGE_POST",
+      objective,
+      contentPillar,
+      topic: `${contentPillar}: ${offering}`,
+      headline,
+      caption: `${headline}. ${description} ${cta}.`
+        .replace(/\s+/g, " ")
+        .slice(0, 500),
+      cta,
+      rationale,
+      recommendedDay: index + 1,
+      templateKey,
+      previewScore,
+      accessState: "LOCKED" as const,
+    }),
+  );
+
+  const { selected, remaining } = selectPremiumPreviewTrio(allItems);
+  const freeKeys = new Set(selected.map((item) => item.itemKey));
+  const items = [...selected, ...remaining].map((item) => ({
+    ...item,
+    accessState: freeKeys.has(item.itemKey)
+      ? ("FREE_PREVIEW" as const)
+      : ("LOCKED" as const),
+  }));
+
   return {
     businessType,
-    items: seed
-      .map<PreviewContentItem>(
-        (
-          [
-            itemKey,
-            contentPillar,
-            objective,
-            headline,
-            rationale,
-            templateKey,
-            previewScore,
-          ],
-          index,
-        ) => ({
-          itemKey,
-          platform: platformFor(businessType, index),
-          format:
-            index === 2 || index === 3 || index === 6
-              ? "CAROUSEL"
-              : "IMAGE_POST",
-          objective,
-          contentPillar,
-          topic: `${contentPillar}: ${offering}`,
-          headline,
-          caption: `${headline}. ${description} ${cta}.`
-            .replace(/\s+/g, " ")
-            .slice(0, 500),
-          cta,
-          rationale,
-          recommendedDay: index + 1,
-          templateKey,
-          previewScore,
-          accessState: freeKeys.has(itemKey) ? "FREE_PREVIEW" : "LOCKED",
-        }),
-      )
-      .filter(
-        (item) =>
-          input.includeLocked !== false || item.accessState === "FREE_PREVIEW",
-      ),
+    items:
+      input.includeLocked === false
+        ? items.filter((item) => item.accessState === "FREE_PREVIEW")
+        : items,
   };
 }
 
 export function rankPreviewItems(items: PreviewContentItem[]) {
   return [...items]
-    .sort((a, b) => b.previewScore - a.previewScore)
+    .sort((a, b) => {
+      // Premium free previews first, then score.
+      if (a.accessState !== b.accessState) {
+        if (a.accessState === "FREE_PREVIEW") return -1;
+        if (b.accessState === "FREE_PREVIEW") return 1;
+      }
+      return b.previewScore - a.previewScore;
+    })
     .map((item, index) => ({ ...item, previewRank: index + 1 }));
 }

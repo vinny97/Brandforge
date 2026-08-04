@@ -62,6 +62,8 @@ import {
 import { ConnectedAccountAvatar } from "@/components/social/connected-account-avatar";
 import { ContentPreview } from "@/components/onboarding/content-preview";
 import { OnboardingClaimField } from "@/components/onboarding/onboarding-claim-field";
+import { PersonalisationPreferences } from "@/components/onboarding/personalisation-preferences";
+import { ProgressiveDiscoveries } from "@/components/onboarding/progressive-discoveries";
 import { listOnboardingPreview } from "@/lib/onboarding/preview-service";
 
 export const metadata: Metadata = { title: "Set up BrandForge" };
@@ -149,9 +151,9 @@ function stepIndex(step: string) {
   if (step === "workspace") return 0;
   if (step === "analyse" || step === "scan") return 1;
   if (step === "review") return 2;
-  if (step === "competitors") return 2;
-  if (step === "preview") return 3;
-  if (step === "generate") return 3;
+  if (step === "preferences" || step === "competitors") return 2;
+  if (step === "creating" || step === "preview" || step === "generate")
+    return 3;
   if (step === "channels") return 4;
   return 5;
 }
@@ -212,6 +214,12 @@ export default async function OnboardingPage({
   let competitorSuggestions: Awaited<
     ReturnType<typeof suggestCompetitorsForBrand>
   > = [];
+  let onboardingPrefs: {
+    posting_frequency_preference?: string | null;
+    content_priority_preferences?: string[] | null;
+    approval_preference?: string | null;
+    visual_preference?: string | null;
+  } | null = null;
 
   if (params.brandId) {
     const result = await admin
@@ -306,8 +314,22 @@ export default async function OnboardingPage({
         .slice(0, 3);
     }
 
-    if (step === "preview") {
-      contentPreview = await listOnboardingPreview(admin, result.data.id);
+    if (step === "preview" || step === "creating") {
+      contentPreview = await listOnboardingPreview(admin, result.data.id, {
+        ensureReadyUserId: user.id,
+        workspaceId: result.data.workspace_id,
+      });
+    }
+
+    if (step === "preferences") {
+      const { data: onboardingRow } = await admin
+        .from("workspace_onboarding")
+        .select(
+          "posting_frequency_preference,content_priority_preferences,approval_preference,visual_preference",
+        )
+        .eq("workspace_id", result.data.workspace_id)
+        .maybeSingle();
+      onboardingPrefs = onboardingRow;
     }
 
     if (step === "competitors" && isCreativeIntelligenceEnabled()) {
@@ -691,6 +713,31 @@ export default async function OnboardingPage({
             </Card>
           </div>
         ))}
+
+      {step === "preferences" && brand && (
+        <PersonalisationPreferences
+          brandId={String(brand.id)}
+          returnTo={params.returnTo}
+          defaults={{
+            postingFrequency: onboardingPrefs?.posting_frequency_preference,
+            contentPriorities: onboardingPrefs?.content_priority_preferences,
+            approvalPreference: onboardingPrefs?.approval_preference,
+            visualPreference: onboardingPrefs?.visual_preference,
+          }}
+        />
+      )}
+
+      {step === "creating" && brand && (
+        <ProgressiveDiscoveries
+          brandId={String(brand.id)}
+          runId={params.runId}
+          continueHref={`/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=preview${
+            params.returnTo
+              ? `&returnTo=${encodeURIComponent(params.returnTo)}`
+              : ""
+          }`}
+        />
+      )}
 
       {step === "generate" && brand && (
         <StarterContentProgress
