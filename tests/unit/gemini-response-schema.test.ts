@@ -3,7 +3,7 @@ import { z } from "zod";
 import { toGeminiResponseSchema } from "@/lib/ai/gemini-client";
 
 describe("toGeminiResponseSchema", () => {
-  it("converts Zod literal const fields to enum (Gemini rejects const)", () => {
+  it("converts Zod string literal const fields to string enum", () => {
     const schema = z.toJSONSchema(
       z.object({
         mode: z.literal("INITIAL"),
@@ -16,6 +16,22 @@ describe("toGeminiResponseSchema", () => {
     expect(properties.mode).toEqual({ type: "STRING", enum: ["INITIAL"] });
     expect(JSON.stringify(gemini)).not.toContain('"const"');
     expect(properties.name.type).toBe("STRING");
+  });
+
+  it("converts numeric const to INTEGER min/max (Gemini enum is string-only)", () => {
+    const schema = z.toJSONSchema(
+      z.object({
+        version: z.literal(1),
+      }),
+    );
+    const gemini = toGeminiResponseSchema(schema);
+    const properties = gemini.properties as Record<string, Record<string, unknown>>;
+    expect(properties.version).toEqual({
+      type: "INTEGER",
+      minimum: 1,
+      maximum: 1,
+    });
+    expect(JSON.stringify(gemini)).not.toMatch(/"enum":\s*\[\s*1\s*\]/);
   });
 
   it("strips additionalProperties and draft-2020 keywords", () => {
@@ -32,7 +48,7 @@ describe("toGeminiResponseSchema", () => {
     expect(gemini).toEqual({
       type: "OBJECT",
       properties: {
-        count: { type: "INTEGER", enum: [3] },
+        count: { type: "INTEGER", minimum: 3, maximum: 3 },
       },
       required: ["count"],
     });

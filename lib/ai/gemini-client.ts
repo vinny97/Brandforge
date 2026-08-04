@@ -33,7 +33,8 @@ export function toGeminiResponseSchema(schema: unknown): Record<string, unknown>
   const source = schema as Record<string, unknown>;
   const out: Record<string, unknown> = {};
 
-  // Zod literals → { type, const }. Gemini only accepts enum for fixed values.
+  // Zod literals → { type, const }. Gemini's responseSchema only supports
+  // string enums. Numeric/boolean fixed values use type + min/max instead.
   if ("const" in source) {
     const constant = source.const;
     if (typeof constant === "string") {
@@ -41,10 +42,10 @@ export function toGeminiResponseSchema(schema: unknown): Record<string, unknown>
       out.enum = [constant];
     } else if (typeof constant === "number") {
       out.type = Number.isInteger(constant) ? "INTEGER" : "NUMBER";
-      out.enum = [constant];
+      out.minimum = constant;
+      out.maximum = constant;
     } else if (typeof constant === "boolean") {
       out.type = "BOOLEAN";
-      out.enum = [constant];
     } else if (constant === null) {
       out.type = "STRING";
       out.nullable = true;
@@ -100,7 +101,22 @@ export function toGeminiResponseSchema(schema: unknown): Record<string, unknown>
       continue;
     }
     if (key === "enum" && Array.isArray(value)) {
-      out.enum = value;
+      // Gemini enum values must be strings. Numeric enums drop to type only.
+      if (value.every((item) => typeof item === "string")) {
+        out.type = out.type ?? "STRING";
+        out.enum = value;
+      } else if (value.every((item) => typeof item === "number")) {
+        out.type = value.every((item) => Number.isInteger(item))
+          ? "INTEGER"
+          : "NUMBER";
+        out.minimum = Math.min(...(value as number[]));
+        out.maximum = Math.max(...(value as number[]));
+      } else if (value.every((item) => typeof item === "boolean")) {
+        out.type = "BOOLEAN";
+      } else {
+        out.type = "STRING";
+        out.enum = value.map((item) => String(item));
+      }
       continue;
     }
     if (key === "properties" && value && typeof value === "object") {
