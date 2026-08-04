@@ -96,8 +96,8 @@ async function createOwnMediaRecords(
     throw new Error("Choose how you want to save this post.");
   if (!input.caption.trim() || input.caption.trim().length > 2200)
     throw new Error("Caption must be between 1 and 2,200 characters.");
-  if (input.platform === "TIKTOK" && !input.isVideo)
-    throw new Error("TikTok direct posts currently require a video.");
+  // TikTok photo posts are supported when the workspace has a Zernio TikTok
+  // connection; the publisher validates that at publish time.
 
   const admin = createSupabaseAdminClient();
   const { data: connection, error: connectionError } = await admin

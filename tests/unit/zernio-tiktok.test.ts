@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { tiktokStatusFromProviderResponse } from "@/lib/social/tiktok-publisher";
+import {
+  publishTikTokPhotoCarousel,
+  tiktokStatusFromProviderResponse,
+} from "@/lib/social/tiktok-publisher";
 import { connectionUsesZernio } from "@/lib/social/zernio";
 
 describe("Zernio TikTok helpers", () => {
@@ -24,5 +27,17 @@ describe("Zernio TikTok helpers", () => {
     expect(
       tiktokStatusFromProviderResponse({ publish_status: "PUBLISH_COMPLETE" }),
     ).toBe("PUBLISHED");
+  });
+
+  it("rejects photo carousel publish without a Zernio connection", async () => {
+    await expect(
+      publishTikTokPhotoCarousel({
+        connectedAccountId: "acc_123",
+        imageUrls: ["https://cdn.example.com/1.jpg"],
+        title: "Trip",
+        caption: "A caption",
+        connectionMetadata: { integration: "composio" },
+      }),
+    ).rejects.toThrow(/Zernio-connected/i);
   });
 });

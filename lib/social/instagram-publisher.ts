@@ -13,9 +13,11 @@ import {
 } from "@/lib/social/composio";
 import {
   getTikTokPublishStatus,
+  publishTikTokPhotoCarousel,
   publishTikTokVideo,
   tiktokStatusFromProviderResponse,
 } from "@/lib/social/tiktok-publisher";
+import { connectionUsesZernio } from "@/lib/social/zernio";
 import { relationOne } from "@/lib/supabase/relations";
 import { assertInternalTestPublishingDisabled } from "@/lib/internal-testing/access";
 import { recordOpportunityProjectOutcome } from "@/lib/opportunities/lifecycle";
@@ -68,7 +70,7 @@ export async function publishSocialPost(postId: string) {
   const { data: post, error } = await admin
     .from("social_posts")
     .select(
-      "*, social_connections(id,provider,status,account_external_id,composio_connected_account_id,metadata), creative_projects(creative_type), creative_versions(id,final_asset_id,output_asset_ids,assets!creative_versions_final_asset_id_fkey(storage_path))",
+      "*, social_connections(id,provider,status,account_external_id,composio_connected_account_id,metadata), creative_projects(creative_type,platform,title), creative_versions(id,final_asset_id,output_asset_ids,assets!creative_versions_final_asset_id_fkey(storage_path))",
     )
     .eq("id", postId)
     .single();
@@ -83,24 +85,37 @@ export async function publishSocialPost(postId: string) {
       : {};
   const directMedia = directMediaFromMetadata(currentMetadata);
 
+  const version = relationOne(post.creative_versions);
+  const project = relationOne(post.creative_projects);
+  const preferredProvider =
+    project?.creative_type === "TIKTOK_SLIDESHOW" ||
+    project?.platform === "TIKTOK" ||
+    directMedia?.platform === "TIKTOK"
+      ? "TIKTOK"
+      : null;
+
   let connection = relationOne(post.social_connections);
   if (
     connection &&
-    !["INSTAGRAM", "FACEBOOK", ...(directMedia ? ["TIKTOK"] : [])].includes(
-      connection.provider,
-    )
+    !["INSTAGRAM", "FACEBOOK", "TIKTOK"].includes(connection.provider)
   )
     throw new Error(
       "Automatic publishing is not available for this platform yet.",
     );
-  if (!connection) {
+  if (
+    !connection ||
+    (preferredProvider && connection.provider !== preferredProvider)
+  ) {
     const { data } = await admin
       .from("social_connections")
       .select(
-        "id,status,account_external_id,composio_connected_account_id,metadata",
+        "id,status,account_external_id,composio_connected_account_id,metadata,provider",
       )
       .eq("workspace_id", post.workspace_id)
-      .eq("provider", directMedia?.platform ?? "INSTAGRAM")
+      .eq(
+        "provider",
+        preferredProvider ?? directMedia?.platform ?? "INSTAGRAM",
+      )
       .eq("status", "ACTIVE")
       .order("updated_at", { ascending: false })
       .limit(1)
@@ -119,15 +134,11 @@ export async function publishSocialPost(postId: string) {
       "Connect and verify the selected social account before publishing.",
     );
 
-  const version = relationOne(post.creative_versions);
-  const project = relationOne(post.creative_projects);
   const asset = relationOne(version?.assets);
-  if (!asset?.storage_path)
+  if (!asset?.storage_path && project?.creative_type !== "TIKTOK_SLIDESHOW")
     throw new Error("This post has no publishable media.");
 
   if (connection.provider === "TIKTOK") {
-    if (!directMedia || directMedia.mediaType !== "VIDEO")
-      throw new Error("TikTok publishing requires an uploaded video.");
     const existingPublishId = currentMetadata.tiktokPublishId;
     if (post.status === "PUBLISHING" && typeof existingPublishId === "string") {
       const response = await getTikTokPublishStatus({
@@ -142,6 +153,14 @@ export async function publishSocialPost(postId: string) {
         .update({
           status,
           published_at: status === "PUBLISHED" ? new Date().toISOString() : null,
+          external_permalink:
+            status === "PUBLISHED" &&
+            typeof (response as { platformPostUrl?: unknown }).platformPostUrl ===
+              "string"
+              ? String(
+                  (response as { platformPostUrl?: string }).platformPostUrl,
+                )
+              : post.external_permalink,
           failure_reason:
             status === "FAILED"
               ? "TikTok did not complete this publishing request."
@@ -154,10 +173,17 @@ export async function publishSocialPost(postId: string) {
       if (updateError) throw updateError;
       return data;
     }
-    const videoUrl = await new SupabaseAssetStorage().createSignedUrl({
-      path: asset.storage_path,
-      expiresIn: 60 * 60,
-    });
+
+    const caption = [post.caption, ...(post.hashtags ?? [])]
+      .filter(Boolean)
+      .join("\n\n");
+    const isPhotoSlideshow =
+      project?.creative_type === "TIKTOK_SLIDESHOW" ||
+      project?.creative_type === "CAROUSEL" ||
+      (project?.platform === "TIKTOK" &&
+        directMedia?.mediaType !== "VIDEO" &&
+        !directMedia);
+
     const { error: startError } = await admin
       .from("social_posts")
       .update({
@@ -169,29 +195,100 @@ export async function publishSocialPost(postId: string) {
       })
       .eq("id", post.id);
     if (startError) throw startError;
+
     try {
-      const published = await publishTikTokVideo({
-        workspaceId: post.workspace_id,
-        connectedAccountId: connection.composio_connected_account_id,
-        videoUrl,
-        caption: [post.caption, ...(post.hashtags ?? [])]
-          .filter(Boolean)
-          .join("\n\n"),
-        privacyLevel: "PUBLIC_TO_EVERYONE",
-        disableComment: false,
-        disableDuet: false,
-        disableStitch: false,
-        connectionMetadata: connection.metadata,
-      });
+      let published: Awaited<ReturnType<typeof publishTikTokVideo>>;
+      if (isPhotoSlideshow) {
+        if (!connectionUsesZernio(connection.metadata))
+          throw new Error(
+            "TikTok slideshow publishing requires a Zernio-connected TikTok account.",
+          );
+        const outputAssetIds = Array.isArray(version?.output_asset_ids)
+          ? version.output_asset_ids.filter(
+              (id: unknown): id is string => typeof id === "string",
+            )
+          : [];
+        const assetIds =
+          outputAssetIds.length > 0
+            ? outputAssetIds
+            : asset?.storage_path
+              ? [version?.final_asset_id].filter(
+                  (id: unknown): id is string => typeof id === "string",
+                )
+              : [];
+        if (assetIds.length < 1)
+          throw new Error(
+            "This TikTok slideshow does not have finished slide images yet.",
+          );
+        const { data: slideAssets, error: slideAssetsError } = await admin
+          .from("assets")
+          .select("id,storage_path")
+          .in("id", assetIds)
+          .eq("workspace_id", post.workspace_id);
+        if (slideAssetsError) throw slideAssetsError;
+        const paths = new Map(
+          (slideAssets ?? []).map((item) => [item.id, item.storage_path]),
+        );
+        const imageUrls: string[] = [];
+        for (const assetId of assetIds) {
+          const path = paths.get(assetId);
+          if (!path)
+            throw new Error("A TikTok slideshow slide image is unavailable.");
+          imageUrls.push(
+            await new SupabaseAssetStorage().createSignedUrl({
+              path,
+              expiresIn: 60 * 60,
+            }),
+          );
+        }
+        const title =
+          (typeof project?.title === "string" && project.title.trim()) ||
+          caption.split("\n")[0] ||
+          "New post";
+        published = await publishTikTokPhotoCarousel({
+          connectedAccountId: connection.composio_connected_account_id,
+          imageUrls,
+          title,
+          caption,
+          privacyLevel: "PUBLIC_TO_EVERYONE",
+          connectionMetadata: connection.metadata,
+        });
+      } else {
+        if (!directMedia || directMedia.mediaType !== "VIDEO") {
+          if (!asset?.storage_path)
+            throw new Error("TikTok video publishing requires a finished video.");
+          // Fall through with final asset as video when direct media is absent.
+        }
+        if (!asset?.storage_path)
+          throw new Error("TikTok video publishing requires a finished video.");
+        const videoUrl = await new SupabaseAssetStorage().createSignedUrl({
+          path: asset.storage_path,
+          expiresIn: 60 * 60,
+        });
+        published = await publishTikTokVideo({
+          workspaceId: post.workspace_id,
+          connectedAccountId: connection.composio_connected_account_id,
+          videoUrl,
+          caption,
+          privacyLevel: "PUBLIC_TO_EVERYONE",
+          disableComment: false,
+          disableDuet: false,
+          disableStitch: false,
+          connectionMetadata: connection.metadata,
+        });
+      }
+
       const { data, error: updateError } = await admin
         .from("social_posts")
         .update({
           external_post_id: published.publishId,
+          external_permalink: published.platformPostUrl ?? null,
           metadata: {
             ...currentMetadata,
             tiktokPublishId: published.publishId,
             tiktokPublishResponse: published.response,
             tiktokProvider: published.provider,
+            tiktokMediaKind: published.mediaKind,
           },
         })
         .eq("id", post.id)

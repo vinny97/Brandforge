@@ -118,9 +118,22 @@ describe("Campaign publishing capabilities", () => {
         connection: activePublisher,
       }),
     ).toMatchObject({
-      state: "DRAFT_ONLY",
-      effectiveMode: "DRAFT",
-      code: "APPROVAL_WORKFLOW_UNAVAILABLE",
+      state: "ALLOWED",
+      effectiveMode: "APPROVAL",
+      code: "MODE_ALLOWED",
+    });
+
+    expect(
+      resolvePublishingCapability({
+        provider: "TIKTOK",
+        format: "NATIVE_PHOTO_SLIDESHOW",
+        requestedMode: "APPROVAL",
+        connection: activePublisher,
+      }),
+    ).toMatchObject({
+      state: "ALLOWED",
+      effectiveMode: "APPROVAL",
+      capability: { canPublish: true },
     });
   });
 
