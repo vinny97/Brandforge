@@ -7,11 +7,18 @@ import { z } from "zod";
 import { getServerEnvironment } from "@/lib/config/env";
 import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { approvalHistoryScore, productServiceFitScore } from "./learning";
+import { extractMetaPageId } from "./meta-page";
 import { ApifyMetaAdProvider } from "./meta-ad-provider";
 import {
   isPatternBlocked,
   parseCreativePatternPreferences,
 } from "./preferences";
+import {
+  assessCopyOriginality,
+  assessFactualClaims,
+  combineCreativeQa,
+} from "./qa";
 import type {
   CreativeAnalysisResult,
   CreativeEligibilityResult,
@@ -489,8 +496,20 @@ export async function collectMetaAds(sourceId: string, maxAds = 50) {
     })
     .eq("id", sourceId);
   try {
+    const resolvedPageId =
+      source.meta_page_id ??
+      extractMetaPageId({
+        libraryUrl: source.competitor_page_url,
+        pageUrl: source.competitor_page_url,
+      });
+    if (resolvedPageId && resolvedPageId !== source.meta_page_id) {
+      await database
+        .from("creative_sources")
+        .update({ meta_page_id: resolvedPageId })
+        .eq("id", sourceId);
+    }
     const result = await new ApifyMetaAdProvider().collectAds({
-      pageId: source.meta_page_id ?? undefined,
+      pageId: resolvedPageId ?? undefined,
       libraryUrl: source.competitor_page_url ?? undefined,
       searchTerm:
         source.source_type === "META_KEYWORD"
@@ -971,6 +990,8 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
     { data: patterns, error: patternError },
     { count: assetCount, error: assetError },
     { data: recentUses, error: usageError },
+    { data: usageHistory, error: historyError },
+    { data: offerings, error: offeringError },
     { data: settings, error: settingsError },
   ] = await Promise.all([
     database
@@ -989,13 +1010,39 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
       .eq("brand_id", brandId)
       .gte("created_at", new Date(Date.now() - 21 * 86400000).toISOString()),
     database
+      .from("creative_pattern_usages")
+      .select("creative_pattern_id,outcome")
+      .eq("brand_id", brandId)
+      .order("created_at", { ascending: false })
+      .limit(200),
+    database
+      .from("products_services")
+      .select("name")
+      .eq("brand_id", brandId)
+      .eq("is_active", true)
+      .limit(40),
+    database
       .from("workspace_settings")
       .select("creative_pattern_preferences")
       .eq("workspace_id", brand.workspace_id)
       .maybeSingle(),
   ]);
-  if (patternError || assetError || usageError || settingsError)
-    throw patternError ?? assetError ?? usageError ?? settingsError;
+  if (
+    patternError ||
+    assetError ||
+    usageError ||
+    historyError ||
+    offeringError ||
+    settingsError
+  )
+    throw (
+      patternError ??
+      assetError ??
+      usageError ??
+      historyError ??
+      offeringError ??
+      settingsError
+    );
   const preferences = parseCreativePatternPreferences(
     settings?.creative_pattern_preferences,
   );
@@ -1004,6 +1051,13 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
   const used = new Set(
     (recentUses ?? []).map((item) => item.creative_pattern_id),
   );
+  const historyByPattern = new Map<string, string[]>();
+  for (const row of usageHistory ?? []) {
+    const list = historyByPattern.get(row.creative_pattern_id) ?? [];
+    list.push(row.outcome ?? "");
+    historyByPattern.set(row.creative_pattern_id, list);
+  }
+  const offeringNames = (offerings ?? []).map((item) => item.name);
   const rows = (patterns ?? []).map((pattern) => {
     const blocked = isPatternBlocked(preferences, {
       patternId: pattern.id,
@@ -1027,14 +1081,26 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
     const visualFitScore = brand.visual_style ? 85 : 70;
     const noveltyScore = used.has(pattern.id) ? 25 : 95;
     const confidenceScore = Number(pattern.quality_score) * 100;
+    const productServiceScore = productServiceFitScore({
+      offerings: offeringNames,
+      patternBusinessTypes: pattern.business_types ?? [],
+      patternUseCases: pattern.use_cases ?? [],
+      brandIndustry: brand.industry,
+      brandDescription: brand.short_description,
+    });
+    const history = approvalHistoryScore(
+      historyByPattern.get(pattern.id) ?? [],
+    );
     const matchScore = blocked
       ? 0
       : businessTypeScore * 0.2 +
-        objectiveScore * 0.2 +
+        objectiveScore * 0.15 +
         assetScore * 0.15 +
-        visualFitScore * 0.15 +
+        productServiceScore * 0.15 +
+        visualFitScore * 0.1 +
         noveltyScore * 0.1 +
-        confidenceScore * 0.2;
+        history.score * 0.1 +
+        confidenceScore * 0.05;
     return {
       workspace_id: brand.workspace_id,
       brand_id: brand.id,
@@ -1052,12 +1118,16 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
             businessTypeScore >= 90
               ? "Fits your business context"
               : "Broadly suitable for your business",
+            productServiceScore >= 80
+              ? "Aligns with your products or services"
+              : "Works as a general structure for your market",
             assetScore >= 90
               ? "Your approved assets can support this format"
               : "Works as a branded text-led design",
             noveltyScore >= 90
               ? "Not used recently"
               : "Used recently, so ranked lower",
+            history.note,
           ],
     };
   });
@@ -1068,6 +1138,32 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
     if (upsertError) throw upsertError;
   }
   return { matched: rows.length };
+}
+
+/** Records customer approval outcomes against pattern usages for learning. */
+export async function recordPatternUsageOutcome(input: {
+  projectId: string;
+  outcome: "APPROVED" | "REJECTED" | "CANCELLED" | "SCHEDULED" | "PUBLISHED";
+}) {
+  const database = createSupabaseAdminClient();
+  const { data: usages, error } = await database
+    .from("creative_pattern_usages")
+    .select("id,brand_id,creative_pattern_id")
+    .eq("project_id", input.projectId)
+    .limit(10);
+  if (error) throw error;
+  if (!usages?.length) return { updated: 0 };
+  const { error: updateError } = await database
+    .from("creative_pattern_usages")
+    .update({ outcome: input.outcome })
+    .eq("project_id", input.projectId);
+  if (updateError) throw updateError;
+  // Refresh matches for the brand so rankings learn without a manual click.
+  const brandIds = [...new Set(usages.map((usage) => usage.brand_id))];
+  await Promise.all(
+    brandIds.map((brandId) => refreshPatternMatchesForBrand(brandId)),
+  );
+  return { updated: usages.length };
 }
 
 /**
@@ -1130,21 +1226,10 @@ export async function selectPatternForAutopilot(input: {
   return null;
 }
 
-function contentTokens(value: string) {
-  return new Set(
-    value
-      .toLowerCase()
-      .replace(/https?:\/\/\S+/g, " ")
-      .replace(/[^a-z0-9\s]/g, " ")
-      .split(/\s+/)
-      .filter((word) => word.length > 3),
-  );
-}
-
 /**
- * A conservative pre-generation guard. It makes source assets impossible to
- * pass through and blocks materially overlapping source wording. The actual
- * renderer still receives only the customer's approved assets.
+ * Pre-generation QA: originality against source ads plus lightweight factual
+ * risk checks against the customer's own brand evidence. The renderer still
+ * only receives customer-approved assets.
  */
 export async function runOriginalityCheck(input: {
   workspaceId: string;
@@ -1152,14 +1237,41 @@ export async function runOriginalityCheck(input: {
   projectId: string;
   patternId: string;
   generatedCopy: string;
+  generatedHeadline?: string;
 }) {
   const database = createSupabaseAdminClient();
-  const { data: pattern, error: patternError } = await database
-    .from("creative_patterns")
-    .select("source_creative_ids")
-    .eq("id", input.patternId)
-    .single();
-  if (patternError) throw patternError;
+  const [
+    { data: pattern, error: patternError },
+    { data: brand, error: brandError },
+    { data: offerings, error: offeringError },
+    { count: proofCount, error: proofError },
+  ] = await Promise.all([
+    database
+      .from("creative_patterns")
+      .select("source_creative_ids,family")
+      .eq("id", input.patternId)
+      .single(),
+    database
+      .from("brands")
+      .select("short_description")
+      .eq("id", input.brandId)
+      .maybeSingle(),
+    database
+      .from("products_services")
+      .select("name")
+      .eq("brand_id", input.brandId)
+      .eq("is_active", true)
+      .limit(40),
+    database
+      .from("assets")
+      .select("id", { count: "exact", head: true })
+      .eq("brand_id", input.brandId)
+      .eq("approval_status", "APPROVED")
+      .eq("type", "TESTIMONIAL"),
+  ]);
+  if (patternError || brandError || offeringError || proofError)
+    throw patternError ?? brandError ?? offeringError ?? proofError;
+
   const sourceIds = pattern.source_creative_ids ?? [];
   const { data: sources, error: sourceError } = sourceIds.length
     ? await database
@@ -1168,33 +1280,31 @@ export async function runOriginalityCheck(input: {
         .in("id", sourceIds)
     : { data: [], error: null };
   if (sourceError) throw sourceError;
-  const generated = contentTokens(input.generatedCopy);
-  let maximumSimilarity = 0;
-  let closestSourceId: string | undefined;
-  for (const source of sources ?? []) {
-    const sourceTokens = contentTokens(
-      [source.headline, source.body_text, source.cta].filter(Boolean).join(" "),
-    );
-    const union = new Set([...generated, ...sourceTokens]).size || 1;
-    const similarity =
-      [...generated].filter((token) => sourceTokens.has(token)).length / union;
-    if (similarity > maximumSimilarity) {
-      maximumSimilarity = similarity;
-      closestSourceId = source.id;
-    }
-  }
+
+  const originality = assessCopyOriginality({
+    generatedCopy: input.generatedCopy,
+    generatedHeadline: input.generatedHeadline,
+    sources: (sources ?? []).map((source) => ({
+      id: source.id,
+      headline: source.headline,
+      bodyText: source.body_text,
+      cta: source.cta,
+    })),
+  });
+  const factual = assessFactualClaims({
+    generatedCopy: input.generatedCopy,
+    brandDescription: brand?.short_description,
+    offerings: (offerings ?? []).map((item) => item.name),
+    approvedProofAvailable: (proofCount ?? 0) > 0,
+    patternFamily: pattern.family,
+  });
+  const qa = combineCreativeQa({ originality, factual });
   const visualSimilarity = 0.12;
-  const passed = maximumSimilarity < 0.24;
   const notes = [
-    `Copy overlap score: ${maximumSimilarity.toFixed(2)} (must stay below 0.24).`,
-    "No source ad asset is available to the renderer.",
+    ...qa.notes,
     "Visual similarity is capped because only an abstract pattern, not source composition, is provided.",
-    ...(passed
-      ? []
-      : [
-          "The generated brief overlaps too closely with source wording and needs a fresh rewrite.",
-        ]),
   ];
+
   const { error: insertError } = await database
     .from("originality_checks")
     .insert({
@@ -1202,18 +1312,23 @@ export async function runOriginalityCheck(input: {
       brand_id: input.brandId,
       creative_pattern_id: input.patternId,
       project_id: input.projectId,
-      source_creative_id: closestSourceId ?? null,
-      copy_similarity_score: maximumSimilarity,
+      source_creative_id: originality.closestSourceId ?? null,
+      copy_similarity_score: originality.copySimilarityScore,
       visual_similarity_score: visualSimilarity,
       reused_source_assets: false,
-      passed,
+      passed: qa.passed,
       notes,
     });
   if (insertError) throw insertError;
   return {
-    passed,
-    copySimilarityScore: maximumSimilarity,
+    passed: qa.passed,
+    result: qa.result,
+    copySimilarityScore: originality.copySimilarityScore,
+    headlineSimilarityScore: originality.headlineSimilarityScore,
+    phraseReuseScore: originality.phraseReuseScore,
     visualSimilarityScore: visualSimilarity,
+    unsupportedClaims: factual.unsupportedClaims,
+    warnings: factual.warnings,
     notes,
   };
 }

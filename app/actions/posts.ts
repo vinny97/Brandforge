@@ -19,6 +19,7 @@ import {
   approveCampaignPost,
   cancelCampaignPost,
 } from "@/lib/campaigns/approval-service";
+import { recordPatternUsageOutcome } from "@/lib/creative-intelligence/service";
 
 function refreshPostViews(projectId?: string, campaignId?: string | null) {
   revalidatePath("/app");
@@ -99,6 +100,12 @@ export async function approvePost(postId: string) {
       status: "SCHEDULED",
       metadata: { scheduled_for: post.scheduled_for },
     });
+  if (post.project_id) {
+    await recordPatternUsageOutcome({
+      projectId: post.project_id,
+      outcome: post.scheduled_for ? "SCHEDULED" : "APPROVED",
+    }).catch(() => undefined);
+  }
   refreshPostViews(post.project_id, post.campaign_id);
 }
 

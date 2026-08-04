@@ -10,6 +10,7 @@ import {
   getCurrentWorkspace,
   requireWorkspaceAccess,
 } from "@/lib/auth/workspace-access";
+import { extractMetaPageId } from "@/lib/creative-intelligence/meta-page";
 import {
   parseCreativePatternPreferences,
   withBlockedPattern,
@@ -94,6 +95,11 @@ export async function addCreativeSource(formData: FormData) {
     "ADMIN",
     "EDITOR",
   ]);
+  const resolvedMetaPageId = extractMetaPageId({
+    pageId: input.metaPageId,
+    libraryUrl: input.competitorPageUrl,
+    pageUrl: input.competitorPageUrl,
+  });
   const { data: source, error } = await database
     .from("creative_sources")
     .insert({
@@ -107,7 +113,7 @@ export async function addCreativeSource(formData: FormData) {
         "",
       ),
       competitor_page_url: input.competitorPageUrl,
-      meta_page_id: input.metaPageId,
+      meta_page_id: resolvedMetaPageId ?? input.metaPageId,
       keyword: input.keyword,
       country_code: input.countryCode ?? "GB",
     })
@@ -324,6 +330,11 @@ async function createCompetitorSources(input: {
     const name = competitor.name.trim().slice(0, 120);
     if (name.length < 2) continue;
     const handle = competitor.instagramHandle?.replace(/^@/, "").trim();
+    const resolvedMetaPageId = extractMetaPageId({
+      pageId: competitor.metaPageId,
+      libraryUrl: competitor.metaLibraryUrl,
+      pageUrl: competitor.metaLibraryUrl,
+    });
     const { data: source, error } = await database
       .from("creative_sources")
       .insert({
@@ -334,7 +345,7 @@ async function createCompetitorSources(input: {
         competitor_name: name,
         competitor_instagram_handle: handle || null,
         competitor_page_url: competitor.metaLibraryUrl || null,
-        meta_page_id: competitor.metaPageId || null,
+        meta_page_id: resolvedMetaPageId ?? competitor.metaPageId ?? null,
         country_code: input.countryCode ?? "GB",
       })
       .select("id")

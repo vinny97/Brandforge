@@ -3,6 +3,7 @@ import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { reviewMemoryProjection } from "@/lib/campaigns/memory-contract";
 import { upsertCampaignMemory } from "@/lib/campaigns/memory";
+import { recordPatternUsageOutcome } from "@/lib/creative-intelligence/service";
 import { recordOpportunityProjectOutcome } from "@/lib/opportunities/lifecycle";
 
 type CampaignPostSlot = {
@@ -146,6 +147,12 @@ export async function approveCampaignPost(input: {
     sourceSocialPostId: input.postId,
     sourceExecutionSlotId: slot.id,
   });
+  if (socialPost.project_id) {
+    await recordPatternUsageOutcome({
+      projectId: socialPost.project_id,
+      outcome: "APPROVED",
+    }).catch(() => undefined);
+  }
   return true;
 }
 
@@ -231,5 +238,16 @@ export async function cancelCampaignPost(input: {
     sourceSocialPostId: input.postId,
     sourceExecutionSlotId: slot.id,
   });
+  const { data: cancelledSocialPost } = await admin
+    .from("social_posts")
+    .select("project_id")
+    .eq("id", input.postId)
+    .maybeSingle();
+  if (cancelledSocialPost?.project_id) {
+    await recordPatternUsageOutcome({
+      projectId: cancelledSocialPost.project_id,
+      outcome: input.rejected ? "REJECTED" : "CANCELLED",
+    }).catch(() => undefined);
+  }
   return true;
 }

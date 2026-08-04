@@ -93,6 +93,7 @@ export async function confirmQuickCreateProposal(input: {
       brandId: proposal.brand_id,
       projectId: project.id,
       patternId: proposal.creative_pattern_id,
+      generatedHeadline: brief.headline,
       generatedCopy: [brief.headline, brief.supportingCopy, brief.caption]
         .filter(Boolean)
         .join(" "),
@@ -103,8 +104,11 @@ export async function confirmQuickCreateProposal(input: {
         .delete()
         .eq("id", project.id)
         .eq("workspace_id", proposal.workspace_id);
+      const factualIssue = originality.unsupportedClaims?.length
+        ? " unsupported claims,"
+        : "";
       throw new Error(
-        "BrandForge stopped this draft because it was too close to source wording. Try again for a fresh version.",
+        `BrandForge stopped this draft because of${factualIssue} originality or factual QA. Try again for a fresh, brand-safe version.`,
       );
     }
   }
@@ -155,6 +159,7 @@ export async function confirmQuickCreateProposal(input: {
         brand_id: proposal.brand_id,
         creative_pattern_id: proposal.creative_pattern_id,
         project_id: project.id,
+        outcome: "GENERATED",
       });
     if (patternUsageError) throw patternUsageError;
   }
