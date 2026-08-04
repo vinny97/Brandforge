@@ -52,8 +52,7 @@ function validateOwnMediaFile(input: {
   if (![...imageMimeTypes, ...videoMimeTypes].includes(input.mimeType))
     throw new Error("Use a PNG, JPEG, WebP, MP4, WebM, or MOV file.");
   const isVideo = videoMimeTypes.has(input.mimeType);
-  if (input.platform === "TIKTOK" && !isVideo)
-    throw new Error("TikTok direct posts currently require a video.");
+  // TikTok photos publish via Zernio photo carousel when connected.
   const maxBytes = isVideo
     ? getServerEnvironment().MAX_VIDEO_UPLOAD_BYTES
     : 12 * 1024 * 1024;
