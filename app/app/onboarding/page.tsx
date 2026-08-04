@@ -61,6 +61,7 @@ import {
 } from "@/lib/business-research/synthesis";
 import { ConnectedAccountAvatar } from "@/components/social/connected-account-avatar";
 import { ContentPreview } from "@/components/onboarding/content-preview";
+import { OnboardingClaimField } from "@/components/onboarding/onboarding-claim-field";
 import { listOnboardingPreview } from "@/lib/onboarding/preview-service";
 
 export const metadata: Metadata = { title: "Set up BrandForge" };
@@ -396,6 +397,7 @@ export default async function OnboardingPage({
               {params.returnTo && (
                 <input type="hidden" name="returnTo" value={params.returnTo} />
               )}
+              <OnboardingClaimField />
               <FormField label="Business name" htmlFor="businessName">
                 <Input
                   id="businessName"

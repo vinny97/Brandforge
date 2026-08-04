@@ -10,11 +10,13 @@ import {
   setCurrentWorkspace,
 } from "@/lib/auth/workspace-access";
 import {
+  isConversionOnboardingV1Enabled,
   isCreativeIntelligenceEnabled,
   isFastDeepBusinessScanEnabled,
   isFirecrawlBusinessScanEnabled,
   isPostRegistrationOnboardingEnabled,
 } from "@/lib/config/features";
+import { claimAnonymousOnboardingSession } from "@/lib/onboarding/conversion";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { brandProfileInputSchema } from "@/lib/domain/schemas";
@@ -216,6 +218,9 @@ export async function createWorkspaceAndBrand(formData: FormData) {
   };
   const workspace = { id: createdWorkspace.workspace_id };
   const brand = { id: createdWorkspace.brand_id };
+  const onboardingClaim = String(
+    formData.get("onboardingClaim") ?? formData.get("claimToken") ?? "",
+  ).trim();
   if (onboardingEnabled) {
     if (manualSocialUrls.length) {
       const { error: sourcesError } = await admin
@@ -233,6 +238,49 @@ export async function createWorkspaceAndBrand(formData: FormData) {
           { onConflict: "brand_id,source_url" },
         );
       if (sourcesError) throw sourcesError;
+    }
+    if (isConversionOnboardingV1Enabled() && onboardingClaim) {
+      try {
+        const session = await claimAnonymousOnboardingSession(admin, {
+          claimToken: onboardingClaim,
+          userId: user.id,
+          workspaceId: workspace.id,
+          brandId: brand.id,
+        });
+        const temp =
+          session.temporary_data && typeof session.temporary_data === "object"
+            ? (session.temporary_data as Record<string, unknown>)
+            : {};
+        const claimedWebsite =
+          typeof temp.websiteUrl === "string"
+            ? temp.websiteUrl
+            : session.website_url;
+        const claimedName =
+          typeof temp.businessName === "string"
+            ? temp.businessName
+            : session.detected_business_name;
+        await admin
+          .from("brands")
+          .update({
+            ...(claimedWebsite ? { website_url: claimedWebsite } : {}),
+            ...(claimedName && !businessName
+              ? { name: claimedName }
+              : claimedName
+                ? { name: businessName || claimedName }
+                : {}),
+            ...(session.detected_description
+              ? { short_description: session.detected_description }
+              : {}),
+            ...(session.detected_category
+              ? { industry: session.detected_category }
+              : {}),
+          })
+          .eq("id", brand.id);
+      } catch (error) {
+        console.warn("Anonymous onboarding claim failed", {
+          reason: error instanceof Error ? error.message : "UNKNOWN",
+        });
+      }
     }
   }
   await setCurrentWorkspace(workspace.id);

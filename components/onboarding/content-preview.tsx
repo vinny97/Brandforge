@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, LockKeyhole, Sparkles } from "lucide-react";
 import { PreviewFeedbackControls } from "@/components/onboarding/preview-feedback-controls";
 import { beginPreviewUpgrade } from "@/app/actions/onboarding-preview";
+import { customerCopyForPlannedIdeas } from "@/lib/onboarding/conversion/copy";
 
 type PreviewItem = {
   id: string;
@@ -50,6 +51,8 @@ export function ContentPreview({
   );
   const locked = preview.items.filter((item) => item.access_state === "LOCKED");
   const unlocked = locked.length === 0;
+  const renderedCount = free.filter((item) => item.image_url).length;
+  const refining = free.length > 0 && renderedCount < Math.min(3, free.length);
   return (
     <div className="mx-auto max-w-5xl">
       <div className="mx-auto max-w-2xl text-center">
@@ -60,26 +63,39 @@ export function ContentPreview({
           First content preview
         </p>
         <h1 className="mt-2 text-4xl font-semibold tracking-[-.055em]">
-          {unlocked
-            ? "Your full content plan is unlocked."
-            : "Your next two weeks of content are ready."}
+          {refining
+            ? "We’re refining your first posts."
+            : unlocked
+              ? "Your full content plan is unlocked."
+              : "Your next two weeks of content are ready."}
         </h1>
         <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
-          These first posts are grounded in the business, offers and visual cues
-          found on your website. You can refine your profile at any time.
+          {refining
+            ? "BrandForge is finishing brand-specific visuals for your strongest three directions. This page updates as each post completes."
+            : "These first posts are grounded in the business, offers and visual cues found on your website. You can refine your profile at any time."}
         </p>
       </div>
 
       <section className="mt-9">
         <div className="mb-4 flex items-end justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold">Ready to use</p>
+            <p className="text-sm font-semibold">
+              {refining ? "Creating your posts" : "Ready to use"}
+            </p>
             <p className="mt-1 text-xs text-[#777382]">
               Three varied posts, selected for relevance and value.
             </p>
           </div>
-          <span className="rounded-full bg-[#eaf7ee] px-3 py-1.5 text-xs font-bold text-[#2f7046]">
-            {free.length} unlocked
+          <span
+            className={`rounded-full px-3 py-1.5 text-xs font-bold ${
+              refining
+                ? "bg-[#fff0eb] text-[#9d402a]"
+                : "bg-[#eaf7ee] text-[#2f7046]"
+            }`}
+          >
+            {refining
+              ? `${renderedCount} of ${Math.min(3, free.length)} rendered`
+              : `${free.length} unlocked`}
           </span>
         </div>
         <div className="grid gap-4 md:grid-cols-3">
@@ -136,15 +152,16 @@ export function ContentPreview({
           <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
             <div>
               <p className="text-xs font-bold uppercase tracking-[.16em] text-[#ffb49f]">
-                The rest is already prepared
+                The rest is already planned
               </p>
               <h2 className="mt-2 text-3xl font-semibold tracking-[-.045em]">
-                BrandForge has prepared {locked.length} more posts for your
-                business.
+                {customerCopyForPlannedIdeas(locked.length, 0)}
               </h2>
               <p className="mt-3 max-w-2xl text-sm leading-6 text-white/70">
-                Unlock full copy, editing, high-resolution renders, scheduling
-                and your content calendar—without regenerating the plan.
+                These are planned content ideas with topics, formats and
+                timing—not all fully rendered yet. Unlock to open the full plan,
+                edit, schedule and publish from BrandForge after you connect
+                channels.
               </p>
             </div>
             <form action={beginPreviewUpgrade}>

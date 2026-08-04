@@ -1,0 +1,132 @@
+# Conversion onboarding — gap report
+
+**Date:** 2026-08-04  
+**Repo HEAD context:** post-`2db018e` (onboarding redirect fix)  
+**Scope:** Codex conversion-focused onboarding plan vs current BrandForge
+
+---
+
+## 1. Placeholder source (identified)
+
+| Layer | What it is | Customer impact |
+|-------|------------|-----------------|
+| `lib/onboarding/preview-content.ts` → `buildPreviewContent` | **Templated copy seeds** (not empty Lorem, but formulaic): free keys `spotlight`, `education`, `promotion` | Headlines like “A practical starting point for {audience}” feel generic |
+| `OnboardingPreviewService.prepare` | Marks `PREVIEW_READY` after **copy plan + optional job queue**, not after three finished renders | Users can land on preview before images exist |
+| `ContentPreview` UI | When `image_url` is null, shows **purple gradient cards** with headline text | Matches screenshot “placeholder” look — not finished posts |
+| `materializePreviewItems` | Queues real `generation_jobs` for FREE_PREVIEW | Real renders exist but are async; UI does not wait/gate |
+
+**Conclusion:** The three posts are **planned concepts + queued generation**, not guaranteed finished renders. Gradient cards are fallback UI, not intentional “premium” output.
+
+---
+
+## 2. Current flow (what exists)
+
+```text
+Signup / create workspace (domain on form)
+  → quick/deep scan (post-auth, Firecrawl when flagged)
+  → review core business
+  → optional competitors
+  → content plan (buildPreviewContent)
+  → PREVIEW_READY (often before media)
+  → channels → mode/confirm
+  → dashboard
+```
+
+**Not present**
+
+- Domain entry **before** signup on landing
+- Anonymous session claim after account create
+- Deep scan as progressive mid-onboarding “strategy session”
+- Posting frequency 4-option personalisation block
+- 8–12 scored candidates → select 3 variety-locked → **wait for 3 QA-passed renders**
+- ~20 persisted lightweight planned concepts (first-class)
+- Dedicated onboarding preview quality gate
+- Truthful “20 ideas planned” vs “20 ready to go”
+- Content-first post-pay homepage contract as specified
+
+**Reusable systems (do not rebuild)**
+
+- Firecrawl / business research quick + deep scan
+- Page ranking by business type
+- Website assets + approval
+- Competitor suggestions + Meta page resolution + Apify
+- Content concept scoring layer (`lib/content-generation`)
+- Renderer, generation_jobs, creative_projects
+- Onboarding preview batches/items tables
+- Stripe / subscribe / unlock paths
+- Workspace onboarding state machine
+
+---
+
+## 3. Gap matrix (plan stages)
+
+| Plan stage | Status | Notes |
+|------------|--------|--------|
+| Landing domain entry | **Missing** | Landing CTA is generic signup |
+| Anonymous quick scan | **Missing** | Scans require workspace/brand |
+| Session claim on signup | **Missing** | |
+| Confirm core business | **Partial** | CoreBusinessReview exists |
+| Deep scan during onboarding | **Partial** | Exists; timing/UX not progressive strategy session |
+| Progressive discoveries UI | **Partial** | FastScanProgress / analysis progress; not full discovery feed |
+| Personalisation questions | **Missing** | Frequency/priorities/visual/approval as plan |
+| Competitors | **Partial** | Suggest 3; preflight optional/off by default |
+| CI patterns in onboarding posts | **Weak** | Not required for the 3 free posts |
+| First-week strategy | **Partial** | Seed plan, not full strategy object |
+| 8–12 concepts + score select 3 | **Partial** | Seeds ranked; free keys hard-coded not variety-locked selection |
+| Fully render 3 | **Partial** | Jobs queued; no gate until MEDIA_READY |
+| Quality gate | **Missing** | |
+| ~20 planned concepts | **Missing** | Locked items are extra plan rows, not ~20 concepts |
+| Premium preview + honest upgrade | **Partial** | Unlock UI exists; claims need tightening |
+| Channels + adapt per platform | **Partial** | Connect exists; adaptation is later pipeline |
+| Content-first home/calendar | **Partial** | DashboardPreviewSummary; calendar not fully seeded |
+| Analytics funnel | **Partial** | `onboarding_analytics_events` exists |
+| Feature flag + A/B | **Needed** | `FEATURE_CONVERSION_ONBOARDING_V1` |
+
+---
+
+## 4. Implementation strategy (phased)
+
+### Phase A — Foundation (this delivery)
+- Gap report (this doc)
+- Feature flag
+- Anonymous sessions table + domain guard reuse
+- Public quick-scan API (homepage-only, rate-limited)
+- Claim helper after auth
+- Landing domain entry UI
+- Quality gate module
+- Planned concepts table + persistence from plan
+- Preview UI: do not present unfinished as finished; refining state + continue
+
+### Phase B — Orchestration
+- Move deep scan + progressive discoveries into post-confirm path
+- Personalisation questions (frequency, priorities, approval, visual)
+- Wire competitors + soft CI during onboarding
+- Candidate concept generation via shared content-generation layer
+- Wait/retry until 3 QA-pass renders
+
+### Phase C — Conversion & activation
+- Upgrade copy honesty
+- Populate calendar with planned concepts + 3 posts
+- Platform adaptation messaging
+- Admin inspection + E2E production proof
+
+---
+
+## 5. Acceptance vs current
+
+None of the plan’s 30 acceptance criteria are fully met end-to-end today.  
+Highest customer pain (observed): **preview step shows purple incomplete cards and/or redirects**. Redirect fixed in `2db018e`; unfinished media remains Phase A/B.
+
+---
+
+## 6. Do not claim complete until
+
+A real business domain can:
+
+1. Enter domain pre-signup → see business preview  
+2. Create account → session claimed  
+3. Complete onboarding → **three brand-specific rendered posts** that pass quality gate  
+4. See ~20 **planned** ideas (worded correctly)  
+5. Pay → content-first home/calendar  
+
+---

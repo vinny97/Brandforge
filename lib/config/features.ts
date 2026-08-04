@@ -221,6 +221,14 @@ export function isWebsiteAssetApprovalEnabled() {
   return process.env.WEBSITE_ASSET_APPROVAL_ENABLED === "true";
 }
 
+/**
+ * Conversion-focused onboarding: pre-signup domain scan, quality-gated
+ * three premium posts, planned concepts, progressive strategy session.
+ */
+export function isConversionOnboardingV1Enabled() {
+  return process.env.FEATURE_CONVERSION_ONBOARDING_V1 === "true";
+}
+
 /** Enables the reviewable business-model proposal layer. */
 export function isAdaptiveContentIntelligenceEnabled() {
   return process.env.ADAPTIVE_CONTENT_INTELLIGENCE === "true";

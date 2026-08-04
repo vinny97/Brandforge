@@ -24,6 +24,7 @@ import {
 } from "react-icons/si";
 import { useEffect, useRef, useState } from "react";
 import { BrandMark } from "@/components/brandforge/brand-mark";
+import { DomainOnboardingEntry } from "@/components/marketing/domain-onboarding-entry";
 import {
   CalendarShowcase,
   type CalendarPost,
@@ -481,6 +482,12 @@ export function LandingStagingPage() {
               Watch BrandForge work
             </a>
           </div>
+          {process.env.NEXT_PUBLIC_FEATURE_CONVERSION_ONBOARDING_V1 ===
+            "true" && (
+            <div className="mt-8 max-w-xl">
+              <DomainOnboardingEntry />
+            </div>
+          )}
           <div className={styles.reassurance}>
             <span>
               <Check size={15} /> 3-day trial

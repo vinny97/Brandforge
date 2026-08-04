@@ -5,10 +5,12 @@ import { buildPreviewContent, rankPreviewItems } from "./preview-content";
 import { relationOne } from "@/lib/supabase/relations";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import {
+  isConversionOnboardingV1Enabled,
   isOnboardingLockedContentEnabled,
   isOnboardingProgressiveResultsEnabled,
   isPreviewPostRankingEnabled,
 } from "@/lib/config/features";
+import { persistOnboardingPlannedConcepts } from "@/lib/onboarding/conversion/planned-concepts";
 
 export class OnboardingPreviewService {
   constructor(private readonly database: SupabaseClient) {}
@@ -141,6 +143,40 @@ export class OnboardingPreviewService {
         { onConflict: "batch_id,item_key" },
       );
     if (itemError) throw itemError;
+
+    // Persist full plan as lightweight concepts (truthful "planned ideas").
+    try {
+      const freeKeys = new Set(
+        plan
+          .filter((item) => item.accessState === "FREE_PREVIEW")
+          .map((item) => item.itemKey),
+      );
+      // Expand locked plan to includeLocked so ~12+ ideas can be stored.
+      const fullPlan = buildPreviewContent({
+        name: brand.name,
+        shortDescription: brand.short_description,
+        targetAudience: brand.target_audience,
+        businessType: brand.business_type,
+        industry: brand.industry,
+        offerings: (offerings ?? []).map((offering) => offering.name),
+        cta: brand.default_call_to_action,
+        includeLocked: true,
+      }).items;
+      await persistOnboardingPlannedConcepts({
+        database: this.database,
+        workspaceId: input.workspaceId,
+        brandId: input.brandId,
+        batchId: batch.id,
+        items: fullPlan,
+        freeItemKeys: freeKeys,
+      });
+    } catch (error) {
+      console.warn("Onboarding planned concepts were not persisted", {
+        batchId: batch.id,
+        reason: error instanceof Error ? error.message : "UNKNOWN",
+      });
+    }
+
     await this.recordEvent(
       input.workspaceId,
       input.brandId,
@@ -156,8 +192,18 @@ export class OnboardingPreviewService {
         }).businessType,
       },
     );
-    if (isOnboardingProgressiveResultsEnabled() && onboarding?.owner_user_id) {
+    const shouldMaterialize =
+      isOnboardingProgressiveResultsEnabled() ||
+      isConversionOnboardingV1Enabled();
+    if (shouldMaterialize && onboarding?.owner_user_id) {
       try {
+        await this.database
+          .from("workspace_onboarding")
+          .update({
+            status: "GENERATING_PREVIEW_POSTS",
+            brand_id: input.brandId,
+          })
+          .eq("workspace_id", input.workspaceId);
         await this.materializePreviewItems({
           batchId: batch.id,
           workspaceId: input.workspaceId,
@@ -184,15 +230,23 @@ export class OnboardingPreviewService {
       .update({ status: "READY" })
       .eq("id", batch.id);
     if (batchError) throw batchError;
+
+    // Conversion path: stay on GENERATING until media is ready for free posts.
+    // Legacy path: PREVIEW_READY immediately so existing UX is unchanged.
+    const nextStatus = isConversionOnboardingV1Enabled()
+      ? "GENERATING_PREVIEW_POSTS"
+      : "PREVIEW_READY";
     const { error: onboardingError } = await this.database
       .from("workspace_onboarding")
-      .update({ status: "PREVIEW_READY", brand_id: input.brandId })
+      .update({ status: nextStatus, brand_id: input.brandId })
       .eq("workspace_id", input.workspaceId);
     if (onboardingError) throw onboardingError;
-    await this.recordEvent(input.workspaceId, input.brandId, "preview_ready", {
-      batch_id: batch.id,
-      item_count: plan.length,
-    });
+    if (nextStatus === "PREVIEW_READY") {
+      await this.recordEvent(input.workspaceId, input.brandId, "preview_ready", {
+        batch_id: batch.id,
+        item_count: plan.length,
+      });
+    }
     return { batchId: batch.id, reused: Boolean(existing) };
   }
 
