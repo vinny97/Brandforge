@@ -1,6 +1,8 @@
 -- Conversion-focused onboarding foundation:
 -- anonymous pre-signup sessions, planned concepts, preference columns.
 
+create extension if not exists pgcrypto;
+
 create table if not exists public.anonymous_onboarding_sessions (
   id uuid primary key default gen_random_uuid(),
   normalized_domain text not null,
@@ -15,7 +17,12 @@ create table if not exists public.anonymous_onboarding_sessions (
   temporary_data jsonb not null default '{}'::jsonb,
   client_fingerprint text,
   created_ip_hash text,
-  claim_token text not null unique default encode(gen_random_bytes(24), 'hex'),
+  -- Avoid gen_random_bytes when pgcrypto is not on public search_path.
+  claim_token text not null unique default replace(
+    gen_random_uuid()::text || gen_random_uuid()::text,
+    '-',
+    ''
+  ),
   claimed_by_user_id uuid references auth.users(id) on delete set null,
   claimed_workspace_id uuid references public.workspaces(id) on delete set null,
   claimed_brand_id uuid references public.brands(id) on delete set null,
