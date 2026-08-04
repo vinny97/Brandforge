@@ -37,6 +37,11 @@ export function DomainOnboardingEntry() {
         claimToken?: string;
         business?: ScanBusiness;
       };
+      if (response.status === 404) {
+        throw new Error(
+          "Website preview is not enabled on this environment yet. You can still create an account and enter your website during setup.",
+        );
+      }
       if (!response.ok) throw new Error(payload.error ?? "Scan failed.");
       setClaimToken(payload.claimToken ?? null);
       setBusiness(payload.business ?? null);

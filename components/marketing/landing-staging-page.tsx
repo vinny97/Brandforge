@@ -482,12 +482,10 @@ export function LandingStagingPage() {
               Watch BrandForge work
             </a>
           </div>
-          {process.env.NEXT_PUBLIC_FEATURE_CONVERSION_ONBOARDING_V1 ===
-            "true" && (
-            <div className="mt-8 max-w-xl">
-              <DomainOnboardingEntry />
-            </div>
-          )}
+          {/* Domain-first scan CTA. API no-ops when conversion onboarding is off. */}
+          <div className="mt-8 max-w-xl">
+            <DomainOnboardingEntry />
+          </div>
           <div className={styles.reassurance}>
             <span>
               <Check size={15} /> 3-day trial

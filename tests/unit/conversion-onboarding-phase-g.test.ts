@@ -58,6 +58,16 @@ describe("conversion onboarding Phase G smoke", () => {
     expect(isConversionOnboardingEnabledForWorkspace("ws-a")).toBe(false);
   });
 
+  it("auto-enables conversion when post-registration + Firecrawl are on", () => {
+    delete process.env.FEATURE_CONVERSION_ONBOARDING_V1;
+    process.env.FEATURE_POST_REGISTRATION_ONBOARDING = "true";
+    process.env.FEATURE_FIRECRAWL_BUSINESS_SCAN = "true";
+    expect(isConversionOnboardingV1Enabled()).toBe(true);
+
+    process.env.FEATURE_CONVERSION_ONBOARDING_V1 = "false";
+    expect(isConversionOnboardingV1Enabled()).toBe(false);
+  });
+
   it("keeps upgrade copy honest about planned vs rendered", () => {
     expect(customerCopyForPlannedIdeas(18, 0)).toMatch(/planned 18 more/i);
     expect(customerCopyForPlannedIdeas(20, 20)).toMatch(/ready to go/i);

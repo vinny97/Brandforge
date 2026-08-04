@@ -224,15 +224,24 @@ export function isWebsiteAssetApprovalEnabled() {
 /**
  * Conversion-focused onboarding: pre-signup domain scan, quality-gated
  * three premium posts, planned concepts, progressive strategy session.
+ *
+ * Explicit true/false always wins. When unset, auto-enable if value-first
+ * onboarding + Firecrawl are already on in production (avoids a silent no-op
+ * when operators enable the rest of the stack but miss this one flag).
  */
 export function isConversionOnboardingV1Enabled() {
-  return process.env.FEATURE_CONVERSION_ONBOARDING_V1 === "true";
+  if (process.env.FEATURE_CONVERSION_ONBOARDING_V1 === "false") return false;
+  if (process.env.FEATURE_CONVERSION_ONBOARDING_V1 === "true") return true;
+  return (
+    process.env.FEATURE_POST_REGISTRATION_ONBOARDING === "true" &&
+    process.env.FEATURE_FIRECRAWL_BUSINESS_SCAN === "true"
+  );
 }
 
 /**
  * Optional staged rollout: when allowlist is non-empty, only listed workspace IDs
  * get in-app conversion behaviour. Empty allowlist = all workspaces (global flag).
- * Landing domain CTA still uses NEXT_PUBLIC_FEATURE_CONVERSION_ONBOARDING_V1.
+ * Landing domain CTA uses the same server enablement via DomainOnboardingEntry.
  */
 export function isConversionOnboardingEnabledForWorkspace(
   workspaceId?: string | null,
