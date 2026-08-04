@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { BrainCircuit, Globe2, SlidersHorizontal } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { KnowledgeEditor } from "@/components/brand-knowledge/knowledge-editor";
+import { WebsiteFindingsReview } from "@/components/brand/website-findings-review";
 import { RecommendationList } from "@/components/opportunities/recommendation-list";
 import { WebsiteIntelligencePanel } from "@/components/website-intelligence/website-intelligence-panel";
 import { requireOpportunityContext } from "@/lib/opportunities/api-context";
@@ -31,6 +32,7 @@ export default async function BusinessIntelligencePage() {
     settings,
     report,
     classification,
+    proposedFindingsResult,
   ] = await Promise.all([
     new BrandService(context.database).getBrandKnowledge(context.brand.id),
     new WebsiteIntelligenceService(context.database).getDiscoveries(
@@ -49,8 +51,29 @@ export default async function BusinessIntelligencePage() {
           context.brand.id,
         )
       : Promise.resolve(null),
+    context.database
+      .from("business_fact_evidence")
+      .select(
+        "id,field_type,value_json,source_url,supporting_text,confidence,confirmation_status,created_at",
+      )
+      .eq("workspace_id", context.workspaceId)
+      .eq("brand_id", context.brand.id)
+      .eq("confirmation_status", "PROPOSED")
+      .in("field_type", [
+        "PRODUCT",
+        "SERVICE",
+        "FAQ",
+        "TESTIMONIAL",
+        "OFFER",
+        "CONTENT_OPPORTUNITY",
+        "FEATURE",
+        "BENEFIT",
+      ])
+      .order("created_at", { ascending: false })
+      .limit(40),
   ]);
   await requireWorkspaceAccess(context.user.id, context.workspaceId);
+  if (proposedFindingsResult.error) throw proposedFindingsResult.error;
   const { data: membership } = await context.database
     .from("workspace_members")
     .select("role")
@@ -95,6 +118,10 @@ export default async function BusinessIntelligencePage() {
           </p>
         </Card>
       </div>
+      <WebsiteFindingsReview
+        brandId={context.brand.id}
+        findings={proposedFindingsResult.data ?? []}
+      />
       <section className="mt-10">
         <p className="eyebrow mb-2">Recommended next posts</p>
         <RecommendationList

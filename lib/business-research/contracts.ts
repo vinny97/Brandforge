@@ -11,7 +11,8 @@ export type BusinessResearchScanType = "FAST_SCAN" | "DEEP_SCAN";
 
 export const businessResearchPageBudgets = {
   FAST_SCAN: { default: 5, maximum: 6 },
-  DEEP_SCAN: { default: 10, maximum: 10 },
+  /** Default 10 useful pages; hard max 20 for rich multi-category sites. */
+  DEEP_SCAN: { default: 10, maximum: 20, minimum: 5 },
 } as const;
 
 export type ResearchSourceType =
@@ -129,12 +130,48 @@ export type BusinessResearchResult = {
     name: string;
     description: string | null;
     sourceUrl: string;
+    confidenceScore?: number;
   }>;
   services: Array<{
     name: string;
     description: string | null;
     sourceUrl: string;
+    confidenceScore?: number;
   }>;
+  /** Optional structured enrichment from page markdown. */
+  structuredExtraction?: {
+    features: Array<{ value: string; sourceUrl: string; confidenceScore: number }>;
+    benefits: Array<{ value: string; sourceUrl: string; confidenceScore: number }>;
+    faqs: Array<{
+      question: string;
+      answer: string;
+      category?: string;
+      sourceUrl: string;
+      confidenceScore: number;
+    }>;
+    testimonials: Array<{
+      quote: string;
+      sourceUrl: string;
+      confidenceScore: number;
+      verifiedForMarketingUse: boolean;
+    }>;
+    offers: Array<{ value: string; sourceUrl: string; confidenceScore: number }>;
+    valuePropositions: Array<{
+      value: string;
+      sourceUrl: string;
+      confidenceScore: number;
+    }>;
+    contentOpportunities: Array<{
+      title: string;
+      summary: string;
+      opportunityType: string;
+      sourceUrls: string[];
+      relevanceScore: number;
+    }>;
+    extractionConfidence: number;
+  };
+  selectedPageUrls?: string[];
+  businessTypeHint?: string;
   providerUsage?: { credits?: number; cost?: number };
   warnings: string[];
   startedAt: string;

@@ -137,6 +137,8 @@ export async function importEligibleWebsiteAssets(input: {
     if (existing.error) throw existing.error;
     const importedAssetId = existing.data?.id ?? randomUUID();
     if (!existing.data) {
+      // Keep auto-imported website media as pending so customers still review
+      // before BrandForge treats assets as approved brand library media.
       const { error } = await input.database.from("assets").insert({
         id: importedAssetId,
         workspace_id: input.workspaceId,
@@ -150,20 +152,24 @@ export async function importEligibleWebsiteAssets(input: {
         width: asset.width,
         height: asset.height,
         file_size_bytes: asset.fileSizeBytes,
-        approval_status: "APPROVED",
-        eligibility_status: "READY_TO_USE",
+        approval_status: "PENDING",
+        eligibility_status: "NEEDS_REVIEW",
         is_preferred: false,
         do_not_use: false,
         source_fingerprint: asset.sourceFingerprint,
         subject_tags: plan.subjectTags,
-        metadata: { ...plan.metadata, researchAssetId: researchAsset.id },
+        metadata: {
+          ...plan.metadata,
+          researchAssetId: researchAsset.id,
+          approval_state: "proposed",
+        },
       });
       if (error) throw error;
     }
     const { error: updateError } = await input.database
       .from("business_research_assets")
       .update({
-        approval_status: "APPROVED",
+        approval_status: "PENDING",
         classification: asset.websiteContext?.inferredAssetType ?? null,
         imported_asset_id: importedAssetId,
         do_not_use: false,

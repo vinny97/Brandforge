@@ -15,6 +15,17 @@ import {
   type BusinessResearchResult,
 } from "../contracts";
 import {
+  detectBusinessTypeHint,
+  selectWebsitePageUrls,
+  type BusinessTypeHint,
+} from "../page-ranking";
+import {
+  extractStructuredFromPage,
+  mergePageExtractions,
+  proposeContentOpportunities,
+  scoreWebsiteAssetQuality,
+} from "../structured-extraction";
+import {
   buildWebsiteAssetContext,
   deduplicateWebsiteImageCandidates,
   extractMarkdownImageContexts,
@@ -40,10 +51,7 @@ type FirecrawlDependencies = {
 const API_BASE = "https://api.firecrawl.dev/v2";
 const supportedSocial =
   /(?:instagram\.com|facebook\.com|linkedin\.com|tiktok\.com|youtube\.com|google\.com\/maps)/i;
-const positivePath =
-  /(?:about|our-story|products?|shop|collections?|services?|menu|pricing|plans?|contact|locations?|booking|book|solutions?|features?)/i;
-const negativePath =
-  /(?:account|login|sign-in|cart|basket|checkout|privacy|terms|cookies?|legal|refund|returns?|search|tag|author|archive|page\/\d+|wp-admin|feed)/i;
+
 
 function absoluteUrl(value: unknown, base: string) {
   if (typeof value !== "string") return null;
@@ -100,40 +108,22 @@ function sameBusinessDomain(left: string, right: string) {
   }
 }
 
-/** Deterministic, same-domain selection for the bounded FAST_SCAN. */
+/**
+ * Deterministic, business-type-aware same-domain page selection.
+ * Keeps the historical function name for existing imports/tests.
+ */
 export function rankBusinessResearchLinks(
   candidates: BusinessResearchLink[],
   homepageUrl: string,
   limit: number,
+  businessType: BusinessTypeHint = "general",
 ) {
-  const seen = new Set<string>();
-  return candidates
-    .flatMap((candidate) => {
-      const url = absoluteUrl(candidate.url, homepageUrl);
-      if (!url || !sameBusinessDomain(url, homepageUrl)) return [];
-      const parsed = new URL(url);
-      if (
-        !/^https?:$/.test(parsed.protocol) ||
-        negativePath.test(`${parsed.pathname} ${candidate.label ?? ""}`)
-      )
-        return [];
-      for (const key of [...parsed.searchParams.keys()]) {
-        if (/^(?:utm_|gclid|fbclid|session|token)/i.test(key))
-          parsed.searchParams.delete(key);
-      }
-      const normalized = parsed.toString();
-      if (normalized === homepageUrl || seen.has(normalized)) return [];
-      seen.add(normalized);
-      const value = `${parsed.pathname} ${candidate.label ?? ""}`;
-      const score = positivePath.test(value) ? 0 : 100;
-      return [{ url: normalized, label: candidate.label ?? null, score }];
-    })
-    .sort(
-      (left, right) =>
-        left.score - right.score || left.url.localeCompare(right.url),
-    )
-    .slice(0, Math.max(0, limit))
-    .map(({ url, label }) => ({ url, label }));
+  return selectWebsitePageUrls({
+    candidates,
+    homepageUrl,
+    limit,
+    businessType,
+  });
 }
 
 export class FirecrawlBusinessResearchProvider implements BusinessResearchProvider {
@@ -192,6 +182,12 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
         "Invalid DEEP_SCAN request.",
         false,
       );
+    if (request.pageBudget > 20)
+      throw new BusinessResearchError(
+        "FIRECRAWL_PAGE_BUDGET_REQUIRED",
+        "DEEP_SCAN page budget cannot exceed 20.",
+        false,
+      );
     return this.scan(request, false);
   }
 
@@ -211,10 +207,18 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
       );
     await this.assertPublicWebsite(canonicalUrl);
 
+    const businessType = detectBusinessTypeHint({
+      text: home.markdown,
+      title: home.title,
+      description: home.description,
+      pathHints: home.rawLinks.map((link) => link.url),
+    });
+
     let selected = rankBusinessResearchLinks(
       home.rawLinks,
       canonicalUrl,
       request.pageBudget - 1,
+      businessType,
     );
     const warnings = [...home.warnings];
     if (selected.length < Math.min(2, request.pageBudget - 1)) {
@@ -226,30 +230,74 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
           [...home.rawLinks, ...mapped],
           canonicalUrl,
           request.pageBudget - 1,
+          businessType,
         );
       } else {
         warnings.push("FIRECRAWL_MAP_FALLBACK_UNAVAILABLE");
       }
     }
 
-    const settled = await Promise.allSettled(
-      selected.map(async (candidate) => {
+    // Sequential scrape with early stop when new pages add little value.
+    const pages: ScrapedPage[] = [home];
+    let consecutiveLowValue = 0;
+    for (const candidate of selected) {
+      try {
         await this.assertPublicWebsite(candidate.url);
-        return this.scrape(candidate.url, false);
+        const page = await this.scrape(candidate.url, false);
+        pages.push(page);
+        const extraction = extractStructuredFromPage({
+          url: page.finalUrl,
+          pageType: page.pageType,
+          markdown: page.markdown,
+          title: page.title,
+        });
+        const entitySignal =
+          extraction.products.length +
+          extraction.services.length +
+          extraction.faqs.length +
+          extraction.features.length;
+        if (entitySignal === 0 && (page.markdown?.length ?? 0) < 400) {
+          consecutiveLowValue += 1;
+        } else {
+          consecutiveLowValue = 0;
+        }
+        // Stop early on deep scans once we already have enough useful pages.
+        if (
+          request.scanType === "DEEP_SCAN" &&
+          pages.length >= Math.min(5, request.pageBudget) &&
+          consecutiveLowValue >= 2
+        ) {
+          warnings.push("DEEP_SCAN_EARLY_STOP_LOW_VALUE");
+          break;
+        }
+      } catch {
+        warnings.push("SECONDARY_PAGE_FAILED");
+      }
+    }
+
+    const pageExtractions = pages.map((page) =>
+      extractStructuredFromPage({
+        url: page.finalUrl,
+        pageType: page.pageType,
+        markdown: page.markdown,
+        title: page.title,
       }),
     );
-    const pages = [
-      home,
-      ...settled.flatMap((result) =>
-        result.status === "fulfilled" ? [result.value] : [],
-      ),
-    ];
-    if (settled.some((result) => result.status === "rejected"))
-      warnings.push("SECONDARY_PAGE_FAILED");
+    const merged = mergePageExtractions(pageExtractions);
+    const opportunities = proposeContentOpportunities(merged);
 
     const allImages = deduplicateWebsiteImageCandidates(
       pages.flatMap((page) => page.images),
-    );
+    ).filter((image) => {
+      const quality = scoreWebsiteAssetQuality({
+        url: image.url,
+        width: image.width,
+        height: image.height,
+        inferredAssetType: image.websiteContext?.inferredAssetType,
+        altText: image.websiteContext?.altText,
+      });
+      return !quality.reject;
+    });
     const branding = home.branding;
     const logoCandidates = [
       ...(branding?.logoCandidates ?? []),
@@ -292,8 +340,48 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
             .filter((url) => supportedSocial.test(url)),
         ),
       ].slice(0, 12),
-      products: [],
-      services: [],
+      products: merged.products.map((item) => ({
+        name: item.name,
+        description: item.description ?? null,
+        sourceUrl: item.sourceUrls[0] ?? canonicalUrl,
+        confidenceScore: item.confidenceScore,
+      })),
+      services: merged.services.map((item) => ({
+        name: item.name,
+        description: item.description ?? null,
+        sourceUrl: item.sourceUrls[0] ?? canonicalUrl,
+        confidenceScore: item.confidenceScore,
+      })),
+      structuredExtraction: {
+        features: merged.features.map((item) => ({
+          value: item.value,
+          sourceUrl: item.sourceUrl,
+          confidenceScore: item.confidenceScore,
+        })),
+        benefits: merged.benefits.map((item) => ({
+          value: item.value,
+          sourceUrl: item.sourceUrl,
+          confidenceScore: item.confidenceScore,
+        })),
+        faqs: merged.faqs,
+        testimonials: merged.testimonials,
+        offers: merged.offers,
+        valuePropositions: merged.valuePropositions.map((item) => ({
+          value: item.value,
+          sourceUrl: item.sourceUrl,
+          confidenceScore: item.confidenceScore,
+        })),
+        contentOpportunities: opportunities.map((item) => ({
+          title: item.title,
+          summary: item.summary,
+          opportunityType: item.opportunityType,
+          sourceUrls: item.sourceUrls,
+          relevanceScore: item.relevanceScore,
+        })),
+        extractionConfidence: merged.extractionConfidence,
+      },
+      selectedPageUrls: pages.map((page) => page.finalUrl),
+      businessTypeHint: businessType,
       warnings: [...warnings, ...pages.flatMap((page) => page.warnings)],
       startedAt,
       completedAt: new Date().toISOString(),

@@ -21,9 +21,39 @@ import {
   type BusinessResearchProviderName,
   type BusinessResearchResult,
 } from "./contracts";
+// source-priority is used by synthesis; deep-scan offerings never overwrite CONFIRMED.
 
-const scanVersion = "business-research-v2";
-const pageSelectionVersion = "targeted-pages-v1";
+const scanVersion = "business-research-v3";
+const pageSelectionVersion = "business-type-pages-v2";
+
+function buildResearchResultSummary(result: BusinessResearchResult) {
+  return {
+    screenshot: Boolean(result.screenshot),
+    logos: result.logoCandidates.length,
+    images: result.imageCandidates.length,
+    socialProfiles: result.socialUrls.length,
+    products: result.products.length,
+    services: result.services.length,
+    businessTypeHint: result.businessTypeHint ?? null,
+    selectedPageUrls: result.selectedPageUrls ?? [],
+    extractionConfidence:
+      result.structuredExtraction?.extractionConfidence ?? null,
+    faqs: result.structuredExtraction?.faqs.length ?? 0,
+    testimonials: result.structuredExtraction?.testimonials.length ?? 0,
+    offers: result.structuredExtraction?.offers.length ?? 0,
+    contentOpportunities:
+      result.structuredExtraction?.contentOpportunities.length ?? 0,
+    offerings: [
+      ...result.products
+        .slice(0, 20)
+        .map((item) => ({ name: item.name, type: "PRODUCT" as const })),
+      ...result.services
+        .slice(0, 20)
+        .map((item) => ({ name: item.name, type: "SERVICE" as const })),
+    ],
+    structuredExtraction: result.structuredExtraction ?? null,
+  };
+}
 
 function domainProviderFromPersistence(
   value: string,
@@ -199,22 +229,10 @@ export class BusinessResearchService {
             0,
             20,
           ),
-          result_summary: {
-            screenshot: Boolean(result.screenshot),
-            logos: result.logoCandidates.length,
-            images: result.imageCandidates.length,
-            socialProfiles: result.socialUrls.length,
-            products: result.products.length,
-            services: result.services.length,
-            offerings: [
-              ...result.products
-                .slice(0, 20)
-                .map((item) => ({ name: item.name, type: "PRODUCT" })),
-              ...result.services
-                .slice(0, 20)
-                .map((item) => ({ name: item.name, type: "SERVICE" })),
-            ],
-          },
+          result_summary: buildResearchResultSummary(result),
+          requested_page_urls: result.selectedPageUrls?.length
+            ? result.selectedPageUrls
+            : run.requested_page_urls,
           completed_at: new Date().toISOString(),
         })
         .eq("id", runId);
@@ -265,11 +283,14 @@ export class BusinessResearchService {
     forceVersion?: string;
   }) {
     const canonicalUrl = normaliseWebsiteUrl(input.requestedUrl);
+    // Adaptive budget: default 10, expand toward 20 only when the brand has
+    // multiple confirmed offerings or categories that justify broader coverage.
+    const pageBudget = await this.resolveDeepScanPageBudget(input.brandId);
     const key = idempotencyKey({
       ...input,
       canonicalUrl,
       scanType: "DEEP_SCAN",
-      pageBudget: businessResearchPageBudgets.DEEP_SCAN.default,
+      pageBudget,
       pageSelectionVersion,
       forceVersion: input.forceVersion,
     });
@@ -291,7 +312,7 @@ export class BusinessResearchService {
         idempotency_key: key,
         requested_url: canonicalUrl,
         requested_page_urls: [canonicalUrl],
-        pages_requested: businessResearchPageBudgets.DEEP_SCAN.default,
+        pages_requested: pageBudget,
         scan_version: scanVersion,
         page_selection_version: pageSelectionVersion,
         created_by_user_id: input.userId,
@@ -358,10 +379,16 @@ export class BusinessResearchService {
           status: "COMPLETED",
           canonical_url: result.canonicalUrl,
           pages_processed: result.pagesProcessed,
+          provider_credit_usage: result.providerUsage?.credits ?? null,
+          provider_cost: result.providerUsage?.cost ?? null,
           warning_codes: [...result.warnings, ...persistenceWarnings].slice(
             0,
             20,
           ),
+          result_summary: buildResearchResultSummary(result),
+          requested_page_urls: result.selectedPageUrls?.length
+            ? result.selectedPageUrls
+            : run.requested_page_urls,
           completed_at: new Date().toISOString(),
         })
         .eq("id", runId);
@@ -375,7 +402,8 @@ export class BusinessResearchService {
       if (
         result.imageCandidates.length ||
         result.products.length ||
-        result.services.length
+        result.services.length ||
+        (result.structuredExtraction?.faqs.length ?? 0) > 0
       )
         await this.database.from("notifications").insert({
           workspace_id: run.workspace_id,
@@ -383,7 +411,7 @@ export class BusinessResearchService {
           notification_type: "BUSINESS_DEEP_SCAN_COMPLETED",
           title: "More business details are ready",
           message:
-            "BrandForge found additional sources and visual candidates for you to review.",
+            "BrandForge found additional website details, offerings and assets for you to review.",
           action_url: "/app/brand/assets",
         });
       return { runId, pages: result.pages.length };
@@ -406,6 +434,42 @@ export class BusinessResearchService {
         .update({ status: "CORE_COMPLETE" })
         .eq("workspace_id", run.workspace_id);
       throw cause;
+    }
+  }
+
+  /** Default 10; expand only when multi-offering brands need broader coverage. */
+  private async resolveDeepScanPageBudget(brandId: string) {
+    const defaults = businessResearchPageBudgets.DEEP_SCAN;
+    try {
+      const [{ count }, { data: brand }] = await Promise.all([
+        this.database
+          .from("products_services")
+          .select("id", { count: "exact", head: true })
+          .eq("brand_id", brandId)
+          .eq("is_active", true),
+        this.database
+          .from("brands")
+          .select("industry,short_description")
+          .eq("id", brandId)
+          .maybeSingle(),
+      ]);
+      const offeringCount = count ?? 0;
+      const typeText = [brand?.industry, brand?.short_description]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      const multiCategory =
+        offeringCount >= 6 ||
+        /saas|platform|marketplace|multi|suite|collection|services? and products?/i.test(
+          typeText,
+        );
+      if (multiCategory)
+        return Math.min(defaults.maximum, Math.max(defaults.default, 15));
+      if (offeringCount >= 3)
+        return Math.min(defaults.maximum, defaults.default + 2);
+      return defaults.default;
+    } catch {
+      return defaults.default;
     }
   }
 
@@ -534,6 +598,171 @@ export class BusinessResearchService {
         });
       }
     }
+    // Propose structured findings without overwriting customer-confirmed data.
+    const structured = result.structuredExtraction;
+    if (structured) {
+      const evidenceRows = [
+        ...result.products.slice(0, 20).map((item) => ({
+          workspace_id: run.workspace_id,
+          brand_id: run.brand_id,
+          field_type: "PRODUCT",
+          value_json: {
+            name: item.name,
+            description: item.description,
+            sourceUrl: item.sourceUrl,
+          },
+          source_type: "WEBSITE",
+          source_url: item.sourceUrl,
+          supporting_text: item.description?.slice(0, 500) ?? null,
+          confidence:
+            (item.confidenceScore ?? 0) >= 0.7
+              ? "HIGH"
+              : (item.confidenceScore ?? 0) >= 0.5
+                ? "MEDIUM"
+                : "LOW",
+          confirmation_status: "PROPOSED",
+        })),
+        ...result.services.slice(0, 20).map((item) => ({
+          workspace_id: run.workspace_id,
+          brand_id: run.brand_id,
+          field_type: "SERVICE",
+          value_json: {
+            name: item.name,
+            description: item.description,
+            sourceUrl: item.sourceUrl,
+          },
+          source_type: "WEBSITE",
+          source_url: item.sourceUrl,
+          supporting_text: item.description?.slice(0, 500) ?? null,
+          confidence: "MEDIUM",
+          confirmation_status: "PROPOSED",
+        })),
+        ...structured.faqs.slice(0, 20).map((item) => ({
+          workspace_id: run.workspace_id,
+          brand_id: run.brand_id,
+          field_type: "FAQ",
+          value_json: {
+            question: item.question,
+            answer: item.answer,
+            category: item.category ?? null,
+          },
+          source_type: "WEBSITE",
+          source_url: item.sourceUrl,
+          supporting_text: item.answer.slice(0, 500),
+          confidence: "MEDIUM",
+          confirmation_status: "PROPOSED",
+        })),
+        ...structured.testimonials.slice(0, 12).map((item) => ({
+          workspace_id: run.workspace_id,
+          brand_id: run.brand_id,
+          field_type: "TESTIMONIAL",
+          value_json: {
+            quote: item.quote,
+            verifiedForMarketingUse: item.verifiedForMarketingUse,
+          },
+          source_type: "WEBSITE",
+          source_url: item.sourceUrl,
+          supporting_text: item.quote.slice(0, 500),
+          confidence: "LOW",
+          confirmation_status: "PROPOSED",
+        })),
+        ...structured.offers.slice(0, 12).map((item) => ({
+          workspace_id: run.workspace_id,
+          brand_id: run.brand_id,
+          field_type: "OFFER",
+          value_json: { value: item.value },
+          source_type: "WEBSITE",
+          source_url: item.sourceUrl,
+          supporting_text: item.value.slice(0, 500),
+          confidence: "LOW",
+          confirmation_status: "PROPOSED",
+        })),
+        ...structured.features.slice(0, 15).map((item) => ({
+          workspace_id: run.workspace_id,
+          brand_id: run.brand_id,
+          field_type: "FEATURE",
+          value_json: { value: item.value },
+          source_type: "WEBSITE",
+          source_url: item.sourceUrl,
+          supporting_text: item.value.slice(0, 500),
+          confidence: "MEDIUM",
+          confirmation_status: "PROPOSED",
+        })),
+        ...structured.benefits.slice(0, 15).map((item) => ({
+          workspace_id: run.workspace_id,
+          brand_id: run.brand_id,
+          field_type: "BENEFIT",
+          value_json: { value: item.value },
+          source_type: "WEBSITE",
+          source_url: item.sourceUrl,
+          supporting_text: item.value.slice(0, 500),
+          confidence: "MEDIUM",
+          confirmation_status: "PROPOSED",
+        })),
+        ...structured.contentOpportunities.slice(0, 15).map((item) => ({
+          workspace_id: run.workspace_id,
+          brand_id: run.brand_id,
+          field_type: "CONTENT_OPPORTUNITY",
+          value_json: {
+            title: item.title,
+            summary: item.summary,
+            opportunityType: item.opportunityType,
+            sourceUrls: item.sourceUrls,
+            relevanceScore: item.relevanceScore,
+          },
+          source_type: "WEBSITE",
+          source_url: item.sourceUrls[0] ?? result.canonicalUrl,
+          supporting_text: item.summary.slice(0, 500),
+          confidence: "MEDIUM",
+          confirmation_status: "PROPOSED",
+        })),
+      ];
+      if (evidenceRows.length) {
+        await this.database.from("business_fact_evidence").insert(evidenceRows);
+      }
+
+      const { data: existingOfferings } = await this.database
+        .from("products_services")
+        .select("name,type,provenance")
+        .eq("brand_id", run.brand_id);
+      const protectedNames = new Set(
+        (existingOfferings ?? [])
+          .filter((item) =>
+            ["CONFIRMED", "MANUAL", "LEARNED"].includes(
+              String(item.provenance ?? ""),
+            ),
+          )
+          .map((item) => item.name.toLowerCase()),
+      );
+      const existingNames = new Set(
+        (existingOfferings ?? []).map((item) => item.name.toLowerCase()),
+      );
+      const inferredOfferings = [
+        ...result.products.map((item) => ({
+          type: "PRODUCT" as const,
+          name: item.name,
+        })),
+        ...result.services.map((item) => ({
+          type: "SERVICE" as const,
+          name: item.name,
+        })),
+      ].filter(
+        (item) =>
+          !existingNames.has(item.name.toLowerCase()) &&
+          !protectedNames.has(item.name.toLowerCase()),
+      );
+      if (inferredOfferings.length) {
+        await this.database.from("products_services").insert(
+          inferredOfferings.slice(0, 30).map((item) => ({
+            brand_id: run.brand_id,
+            type: item.type,
+            name: item.name.slice(0, 120),
+            provenance: "INFERRED",
+          })),
+        );
+      }
+    }
+
     const classificationWarnings: string[] = [];
     if (isBusinessModelClassificationEnabled()) {
       try {

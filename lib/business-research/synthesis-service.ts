@@ -14,6 +14,7 @@ import {
   isOnboardingPreviewPostsEnabled,
 } from "@/lib/config/features";
 import { OnboardingPreviewService } from "@/lib/onboarding/preview-service";
+import { shouldReplaceBusinessFact } from "./source-priority";
 import { BusinessResearchService } from "./service";
 
 export class BusinessProfileSynthesisService {
@@ -173,10 +174,24 @@ export class BusinessProfileSynthesisService {
     const existingNames = new Set(
       (existingOfferings ?? []).map((item) => item.name.toLowerCase()),
     );
+    // Never invent rows that collide with customer-confirmed offerings.
+    const protectedNames = new Set(
+      (existingOfferings ?? [])
+        .filter((item) =>
+          ["CONFIRMED", "MANUAL", "LEARNED"].includes(
+            String(item.provenance ?? ""),
+          ),
+        )
+        .map((item) => item.name.toLowerCase()),
+    );
     const inferredOfferings = [
       ...products.map((name) => ({ type: "PRODUCT", name })),
       ...services.map((name) => ({ type: "SERVICE", name })),
-    ].filter((item) => !existingNames.has(item.name.toLowerCase()));
+    ].filter(
+      (item) =>
+        !existingNames.has(item.name.toLowerCase()) &&
+        !protectedNames.has(item.name.toLowerCase()),
+    );
     if (inferredOfferings.length)
       await this.database.from("products_services").insert(
         inferredOfferings.map((item) => ({
@@ -190,11 +205,18 @@ export class BusinessProfileSynthesisService {
       description: brand.short_description,
       hasOfferingEvidence: true,
     });
-    if (
-      !onboarding?.core_completed_at &&
+    const currentSource = onboarding?.core_completed_at
+      ? "CUSTOMER_CONFIRMED"
+      : "WEBSITE";
+    const proposedSource = validation.valid ? "WEBSITE" : "AI_INFERENCE";
+    const canAutoApplyDescription =
       validation.valid &&
-      !currentValidation.valid
-    ) {
+      !currentValidation.valid &&
+      shouldReplaceBusinessFact({
+        current: currentSource,
+        proposed: proposedSource,
+      });
+    if (canAutoApplyDescription && !onboarding?.core_completed_at) {
       const { error } = await this.database
         .from("brands")
         .update({
@@ -209,16 +231,15 @@ export class BusinessProfileSynthesisService {
       currentValidation.valid &&
       brand.short_description !== validation.description
     ) {
+      // Never silently overwrite confirmed or higher-priority descriptions.
       await this.database.from("business_fact_conflicts").insert({
         workspace_id: run.workspace_id,
         brand_id: run.brand_id,
         field_type: "BUSINESS_DESCRIPTION",
         current_value: { description: brand.short_description },
         proposed_value: { description: validation.description },
-        current_source_type: onboarding?.core_completed_at
-          ? "CUSTOMER_CONFIRMED"
-          : "WEBSITE",
-        proposed_source_type: "WEBSITE",
+        current_source_type: currentSource,
+        proposed_source_type: proposedSource,
       });
     }
     await this.database
