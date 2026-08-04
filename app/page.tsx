@@ -1,12 +1,23 @@
 import type { Metadata } from "next";
-import { LandingStagingPage } from "@/components/marketing/landing-staging-page";
+import { PublicHomepage } from "@/components/marketing/public/homepage";
+import { homepageContent } from "@/lib/marketing/content/homepage";
 
 export const metadata: Metadata = {
-  title: "Social media content on autopilot",
-  description:
-    "BrandForge creates, plans and keeps your social content moving so you can focus on running your business.",
+  title: homepageContent.meta.title,
+  description: homepageContent.meta.description,
+  openGraph: {
+    title: homepageContent.meta.title,
+    description: homepageContent.meta.description,
+  },
+  twitter: {
+    title: homepageContent.meta.title,
+    description: homepageContent.meta.description,
+  },
+  alternates: {
+    canonical: "/",
+  },
 };
 
 export default function Home() {
-  return <LandingStagingPage />;
+  return <PublicHomepage />;
 }
