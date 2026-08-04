@@ -148,12 +148,19 @@ export function ContentPreview({
         </div>
       </section>
 
-      {!unlocked && (
+      {/* Conversion rule: do not pitch upgrade until three visuals are ready. */}
+      {!unlocked && !refining && renderedCount >= Math.min(3, free.length || 3) && (
         <UpgradeMoment
           brandId={brandId}
           plannedIdeaCount={Math.max(plannedIdeaCount, locked.length)}
           renderedFreeCount={renderedCount}
         />
+      )}
+      {!unlocked && refining && (
+        <p className="mt-8 text-center text-sm text-[#6c6962]">
+          Unlock options appear once your three finished posts are ready to
+          review.
+        </p>
       )}
 
       {locked.length > 0 && (

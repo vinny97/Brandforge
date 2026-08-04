@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { isConversionOnboardingV1Enabled } from "@/lib/config/features";
+import { isConversionOnboardingEnabledForWorkspace } from "@/lib/config/features";
 import { customerCopyForPlannedIdeas } from "@/lib/onboarding/conversion/copy";
 
 /**
@@ -11,7 +11,7 @@ export async function PlannedIdeasCalendarPanel({
 }: {
   workspaceId: string;
 }) {
-  if (!isConversionOnboardingV1Enabled()) return null;
+  if (!isConversionOnboardingEnabledForWorkspace(workspaceId)) return null;
   const database = createSupabaseAdminClient();
   const { data: brand } = await database
     .from("brands")

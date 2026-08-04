@@ -119,13 +119,20 @@ Signup / create workspace (domain on form)
 - Canonical conversion funnel events (`conversion.*`) across core steps
 - Upgrade CTA sets `AWAITING_UPGRADE` and records funnel analytics
 - Channels step: platform-adaptation messaging + `channels_viewed` event
+
+### Phase E — Flow completion & staged rollout (implemented in code; flag-gated)
+- Preferences → competitors (when CI on) → creating (not skip market step)
+- Competitor confirm/skip continue into creating under conversion flag
+- Optional `CONVERSION_ONBOARDING_WORKSPACE_ALLOWLIST` for staged workspace rollout
+- Upgrade CTA gated until three free posts have media
+- Operator E2E checklist: `docs/conversion-onboarding-e2e-checklist.md`
 - Production E2E proof still operator-run
 
 ---
 
 ## 5. Acceptance vs current
 
-Code paths for conversion onboarding A–D are in the repo and flag-gated.  
+Code paths for conversion onboarding A–E are in the repo and flag-gated.  
 Live acceptance still requires a real domain E2E after deploy + flags.
 
 ---

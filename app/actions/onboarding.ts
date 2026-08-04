@@ -10,6 +10,7 @@ import {
   setCurrentWorkspace,
 } from "@/lib/auth/workspace-access";
 import {
+  isConversionOnboardingEnabledForWorkspace,
   isConversionOnboardingV1Enabled,
   isCreativeIntelligenceEnabled,
   isFastDeepBusinessScanEnabled,
@@ -920,7 +921,7 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
   }
   // Conversion path: stay in the wizard (preferences → creating → preview).
   // Do not mark CORE_COMPLETE yet — that finishes the wizard and forces /app.
-  if (isConversionOnboardingV1Enabled()) {
+  if (isConversionOnboardingEnabledForWorkspace(brand.workspace_id)) {
     const { error: onboardingError } = await admin
       .from("workspace_onboarding")
       .update({

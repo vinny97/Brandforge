@@ -27,9 +27,10 @@ export function CompetitorSuggestionsStep({
           Who should BrandForge learn from?
         </h1>
         <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-[#6c6962]">
-          We suggest relevant competitors for public Meta ad pattern research.
-          Tracking uses their official Ads Library page when available — never a
-          broad keyword search. Your posts stay original.
+          We found businesses competing for a similar audience. BrandForge learns
+          creative strategies from public Meta ads when available — never cloning
+          ads. Tracking uses an exact Ads Library page when possible, not a broad
+          keyword search.
         </p>
       </div>
 

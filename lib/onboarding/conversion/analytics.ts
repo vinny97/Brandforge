@@ -23,6 +23,8 @@ export const conversionFunnelEvents = {
   CHANNELS_VIEWED: "conversion.channels_viewed",
   ACTIVATION_CALENDAR_SEEDED: "conversion.activation_calendar_seeded",
   CONTENT_UNLOCKED: "conversion.content_unlocked",
+  COMPETITORS_CONFIRMED: "conversion.competitors_confirmed",
+  COMPETITORS_SKIPPED: "conversion.competitors_skipped",
 } as const;
 
 export type ConversionFunnelEvent =

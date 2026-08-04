@@ -3,7 +3,7 @@ import { ArrowRight, CalendarDays, Sparkles } from "lucide-react";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { countPlannedOnboardingIdeas } from "@/lib/onboarding/conversion/activation";
 import { customerCopyForPlannedIdeas } from "@/lib/onboarding/conversion/copy";
-import { isConversionOnboardingV1Enabled } from "@/lib/config/features";
+import { isConversionOnboardingEnabledForWorkspace } from "@/lib/config/features";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import { relationOne } from "@/lib/supabase/relations";
 
@@ -15,7 +15,7 @@ export async function ActivationHomeStrip({
 }: {
   workspaceId: string;
 }) {
-  if (!isConversionOnboardingV1Enabled()) return null;
+  if (!isConversionOnboardingEnabledForWorkspace(workspaceId)) return null;
   const database = createSupabaseAdminClient();
   const { data: brand } = await database
     .from("brands")

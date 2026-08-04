@@ -23,7 +23,10 @@ import {
   queueCreativeJob,
   refreshPatternMatchesForBrand,
 } from "@/lib/creative-intelligence/service";
-import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
+import {
+  isConversionOnboardingV1Enabled,
+  isCreativeIntelligenceEnabled,
+} from "@/lib/config/features";
 import { safeOnboardingReturnPath } from "@/lib/onboarding/state";
 import { createQuickCreateProposal } from "@/lib/quick-create/planning-service";
 import { confirmQuickCreateProposal } from "@/lib/quick-create/generation-service";
@@ -707,6 +710,26 @@ export async function confirmOnboardingCompetitors(formData: FormData) {
 
   revalidatePath("/app/inspiration");
   revalidatePath("/app/onboarding");
+
+  // Conversion path continues into progressive post creation after market step.
+  if (isConversionOnboardingV1Enabled()) {
+    try {
+      const { conversionFunnelEvents, recordConversionFunnelEvent } =
+        await import("@/lib/onboarding/conversion/analytics");
+      await recordConversionFunnelEvent(database, {
+        workspaceId: membership.workspace_id,
+        brandId,
+        eventName: conversionFunnelEvents.COMPETITORS_CONFIRMED,
+        metadata: { count: competitors.length },
+      });
+    } catch {
+      // ignore analytics
+    }
+    const params = new URLSearchParams({ brandId, step: "creating" });
+    if (returnTo && returnTo !== "/app") params.set("returnTo", returnTo);
+    redirect(`/app/onboarding?${params.toString()}`);
+  }
+
   const destination =
     returnTo === "/app" ? "/app?welcome=ready&prepared=1" : returnTo;
   redirect(`/app/subscribe?returnTo=${encodeURIComponent(destination)}`);
@@ -726,6 +749,22 @@ export async function skipOnboardingCompetitors(formData: FormData) {
         "ADMIN",
         "EDITOR",
       ]);
+      if (isConversionOnboardingV1Enabled()) {
+        try {
+          const { conversionFunnelEvents, recordConversionFunnelEvent } =
+            await import("@/lib/onboarding/conversion/analytics");
+          await recordConversionFunnelEvent(createSupabaseAdminClient(), {
+            workspaceId: membership.workspace_id,
+            brandId,
+            eventName: conversionFunnelEvents.COMPETITORS_SKIPPED,
+          });
+        } catch {
+          // ignore
+        }
+        const params = new URLSearchParams({ brandId, step: "creating" });
+        if (returnTo && returnTo !== "/app") params.set("returnTo", returnTo);
+        redirect(`/app/onboarding?${params.toString()}`);
+      }
     }
   }
   const destination =

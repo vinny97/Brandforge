@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth/require-user";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import {
+  isConversionOnboardingEnabledForWorkspace,
   isConversionOnboardingV1Enabled,
   isCreativeIntelligenceEnabled,
   isFastDeepBusinessScanEnabled,
@@ -144,14 +145,14 @@ export async function saveOnboardingPreferences(formData: FormData) {
     });
   }
 
-  const params = new URLSearchParams({ brandId, step: "creating" });
+  // Conversion path: competitors (market) then creating posts when CI is on.
+  const nextStep =
+    isCreativeIntelligenceEnabled() &&
+    isConversionOnboardingEnabledForWorkspace(brand.workspace_id)
+      ? "competitors"
+      : "creating";
+  const params = new URLSearchParams({ brandId, step: nextStep });
   if (runId) params.set("runId", runId);
   if (returnTo !== "/app") params.set("returnTo", returnTo);
-
-  // Optional competitors step before creating when CI is on.
-  if (isCreativeIntelligenceEnabled() && isConversionOnboardingV1Enabled()) {
-    // Creating UI includes market discovery; competitors page still available.
-  }
-
   redirect(`/app/onboarding?${params.toString()}`);
 }

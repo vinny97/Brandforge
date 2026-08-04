@@ -92,6 +92,35 @@ describe("conversion onboarding foundation", () => {
     expect(expanded).toHaveLength(20);
   });
 
+  it("ships Phase E competitors flow and workspace allowlist", () => {
+    const features = readFileSync(
+      resolve(process.cwd(), "lib/config/features.ts"),
+      "utf8",
+    );
+    expect(features).toContain("isConversionOnboardingEnabledForWorkspace");
+    expect(features).toContain("CONVERSION_ONBOARDING_WORKSPACE_ALLOWLIST");
+
+    const prefs = readFileSync(
+      resolve(process.cwd(), "app/actions/onboarding-preferences.ts"),
+      "utf8",
+    );
+    expect(prefs).toContain('step: nextStep');
+    expect(prefs).toContain('"competitors"');
+
+    const ci = readFileSync(
+      resolve(process.cwd(), "app/actions/creative-intelligence.ts"),
+      "utf8",
+    );
+    expect(ci).toContain('step: "creating"');
+    expect(ci).toContain("COMPETITORS_CONFIRMED");
+
+    const checklist = readFileSync(
+      resolve(process.cwd(), "docs/conversion-onboarding-e2e-checklist.md"),
+      "utf8",
+    );
+    expect(checklist).toContain("3 posts with real images");
+  });
+
   it("ships Phase D pattern cues and funnel analytics", () => {
     const patterns = readFileSync(
       resolve(

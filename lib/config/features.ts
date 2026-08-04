@@ -229,6 +229,24 @@ export function isConversionOnboardingV1Enabled() {
   return process.env.FEATURE_CONVERSION_ONBOARDING_V1 === "true";
 }
 
+/**
+ * Optional staged rollout: when allowlist is non-empty, only listed workspace IDs
+ * get in-app conversion behaviour. Empty allowlist = all workspaces (global flag).
+ * Landing domain CTA still uses NEXT_PUBLIC_FEATURE_CONVERSION_ONBOARDING_V1.
+ */
+export function isConversionOnboardingEnabledForWorkspace(
+  workspaceId?: string | null,
+) {
+  if (!isConversionOnboardingV1Enabled()) return false;
+  const allowlist = (process.env.CONVERSION_ONBOARDING_WORKSPACE_ALLOWLIST ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (!allowlist.length) return true;
+  if (!workspaceId) return false;
+  return allowlist.includes(workspaceId);
+}
+
 /** Enables the reviewable business-model proposal layer. */
 export function isAdaptiveContentIntelligenceEnabled() {
   return process.env.ADAPTIVE_CONTENT_INTELLIGENCE === "true";
