@@ -3,12 +3,20 @@ services:
     name: brandforge-web
     runtime: node
     plan: free
-    buildCommand: npm ci && npm run build
+    # Free instances are ~512MB. Cap Node heap and keep build single-threaded.
+    buildCommand: NODE_OPTIONS=--max-old-space-size=400 npm ci && NODE_OPTIONS=--max-old-space-size=400 npm run build
     startCommand: npm run start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: 24.14.1
+      # Per-process V8 heap cap (web + worker share one 512MB instance)
+      - key: BRANDFORGE_NODE_HEAP_MB
+        value: "200"
+      - key: BRANDFORGE_WORKER_START_DELAY_MS
+        value: "15000"
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=200
       - key: NEXT_PUBLIC_SUPABASE_URL
         sync: false
       - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -53,6 +61,17 @@ services:
         value: brandforge-assets
       - key: JOB_WORKER_ID
         value: brandforge-web-embedded
+      # Offload heavy jobs to Trigger.dev; keep web-only on free Render.
+      - key: DISABLE_EMBEDDED_WORKER
+        value: "true"
+      - key: FEATURE_TRIGGER_JOBS
+        value: "true"
+      - key: FEATURE_TRIGGER_DRAIN
+        value: "true"
+      - key: TRIGGER_SECRET_KEY
+        sync: false
+      - key: TRIGGER_PROJECT_REF
+        sync: false
       - key: JOB_CONCURRENCY
         value: "1"
       - key: JOB_POLL_MS

@@ -4,11 +4,35 @@ BrandForge runs Next.js and one durable generation worker inside the same free
 Render web service. Supabase stores every job, so a restart cannot lose queued
 work.
 
+## Memory (512MB free plan)
+
+Render free (and Starter) instances have **~512MB RAM**. BrandForge starts two
+Node processes (web + embedded worker). That is enough to OOM if heaps are
+uncapped or cold-start peaks stack.
+
+Hardening already in repo:
+
+- Build: `NODE_OPTIONS=--max-old-space-size=400`
+- Runtime heap cap: `BRANDFORGE_NODE_HEAP_MB=200` (each process)
+- Worker delayed start: `BRANDFORGE_WORKER_START_DELAY_MS=15000`
+- `JOB_CONCURRENCY=1`
+
+If you still see **“Ran out of memory (used over 512MB)”**:
+
+1. **Preferred:** offload jobs to Trigger.dev — see [trigger-dev.md](./trigger-dev.md).  
+   Set `FEATURE_TRIGGER_JOBS=true`, `DISABLE_EMBEDDED_WORKER=true`, deploy tasks with `npm run trigger:deploy`.
+2. Confirm heap env vars above are set on the Render service (not only in `render.yaml` blueprint).
+3. Temporarily set `DISABLE_EMBEDDED_WORKER=true` to prove web-only fits.
+4. Avoid heavy one-shot jobs on free while other traffic is active.
+5. Real fix for production load without Trigger: upgrade to **Standard (2GB)**.
+
+Free and Starter are both 512MB — upgrading free→Starter does **not** buy RAM.
+
 ## Render
 
 Use these commands on the existing web service:
 
-- Build command: `npm ci && npm run build`
+- Build command: `NODE_OPTIONS=--max-old-space-size=400 npm ci && NODE_OPTIONS=--max-old-space-size=400 npm run build`
 - Start command: `npm run start`
 - Health check path: `/api/health`
 
@@ -21,6 +45,9 @@ JOB_WORKER_ID=brandforge-web-embedded
 JOB_CONCURRENCY=1
 JOB_POLL_MS=2000
 JOB_LOCK_MINUTES=10
+BRANDFORGE_NODE_HEAP_MB=200
+BRANDFORGE_WORKER_START_DELAY_MS=15000
+NODE_OPTIONS=--max-old-space-size=200
 SUPABASE_ASSET_BUCKET=brandforge-assets
 OPENAI_TEXT_MODEL=gpt-4.1-mini
 OPENAI_IMAGE_MODEL=gpt-image-2

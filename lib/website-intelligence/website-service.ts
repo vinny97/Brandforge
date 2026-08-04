@@ -55,7 +55,7 @@ export class WebsiteIntelligenceService {
     if (connectionResult.error) throw connectionResult.error;
 
     const connectionId = connectionResult.data.id;
-    const { error: jobError } = await this.database
+    const { data: job, error: jobError } = await this.database
       .from("generation_jobs")
       .insert({
         workspace_id: input.workspaceId,
@@ -65,8 +65,19 @@ export class WebsiteIntelligenceService {
         idempotency_key: `website-scan:${connectionId}:${randomUUID()}`,
         input_payload: { connectionId, userId: input.userId },
         priority: 50,
-      });
+      })
+      .select("id")
+      .single();
     if (jobError) throw jobError;
+    if (job?.id) {
+      const { dispatchGenerationJobToTrigger } = await import(
+        "@/lib/jobs/dispatch-generation-job"
+      );
+      await dispatchGenerationJobToTrigger({
+        jobId: job.id,
+        jobType: "WEBSITE_ANALYSIS",
+      });
+    }
     console.info("Website Intelligence scan started", {
       connectionId,
       brandId: input.brandId,

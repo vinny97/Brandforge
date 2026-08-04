@@ -1417,17 +1417,30 @@ export async function createStarterPosts(brandId: string, formData?: FormData) {
       throw postError;
     }
 
-    const { error: jobError } = await admin.from("generation_jobs").insert({
-      workspace_id: brand.workspace_id,
-      brand_id: brand.id,
-      project_id: project.id,
-      job_type: "CREATIVE_PLANNING",
-      status: "QUEUED",
-      idempotency_key: idempotencyKey,
-      input_payload: { userId: user.id, mode: "INITIAL" },
-      next_attempt_at: new Date().toISOString(),
-    });
+    const { data: job, error: jobError } = await admin
+      .from("generation_jobs")
+      .insert({
+        workspace_id: brand.workspace_id,
+        brand_id: brand.id,
+        project_id: project.id,
+        job_type: "CREATIVE_PLANNING",
+        status: "QUEUED",
+        idempotency_key: idempotencyKey,
+        input_payload: { userId: user.id, mode: "INITIAL" },
+        next_attempt_at: new Date().toISOString(),
+      })
+      .select("id")
+      .maybeSingle();
     if (jobError && jobError.code !== "23505") throw jobError;
+    if (job?.id) {
+      const { dispatchGenerationJobToTrigger } = await import(
+        "@/lib/jobs/dispatch-generation-job"
+      );
+      await dispatchGenerationJobToTrigger({
+        jobId: job.id,
+        jobType: "CREATIVE_PLANNING",
+      });
+    }
   }
 
   revalidatePath("/app");

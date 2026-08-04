@@ -1657,6 +1657,15 @@ export async function queueCreativeJob(input: {
     .select("id")
     .maybeSingle();
   if (error) throw error;
+  if (data?.id) {
+    const { dispatchGenerationJobToTrigger } = await import(
+      "@/lib/jobs/dispatch-generation-job"
+    );
+    await dispatchGenerationJobToTrigger({
+      jobId: data.id,
+      jobType: input.jobType,
+    });
+  }
   return data?.id;
 }
 

@@ -25,7 +25,9 @@
     "remotion:render:launch": "remotion render remotion/index.ts BrandForgeLaunch out/brandforge-launch.mp4 --codec=h264",
     "remotion:render:launch-v2": "remotion render remotion/index.ts BrandForgeLaunchV2 out/brandforge-launch-v2.mp4 --codec=h264",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern .open-next",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "trigger:dev": "npx trigger.dev@latest dev",
+    "trigger:deploy": "npx trigger.dev@latest deploy"
   },
   "dependencies": {
     "@composio/core": "^0.9.1",
@@ -36,6 +38,7 @@
     "@runwayml/sdk": "^4.13.0",
     "@supabase/ssr": "^0.12.3",
     "@supabase/supabase-js": "^2.110.8",
+    "@trigger.dev/sdk": "^4.5.9",
     "cheerio": "^1.0.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

@@ -152,7 +152,7 @@ export class BusinessResearchService {
       .select("id,status")
       .single();
     if (runError) throw runError;
-    const { error: jobError } = await this.database
+    const { data: job, error: jobError } = await this.database
       .from("generation_jobs")
       .insert({
         workspace_id: input.workspaceId,
@@ -162,8 +162,19 @@ export class BusinessResearchService {
         idempotency_key: `business-fast-scan:${key}`,
         input_payload: { runId: run.id },
         priority: 35,
-      });
+      })
+      .select("id")
+      .single();
     if (jobError) throw jobError;
+    if (job?.id) {
+      const { dispatchGenerationJobToTrigger } = await import(
+        "@/lib/jobs/dispatch-generation-job"
+      );
+      await dispatchGenerationJobToTrigger({
+        jobId: job.id,
+        jobType: "BUSINESS_FAST_SCAN",
+      });
+    }
     await this.database
       .from("workspace_onboarding")
       .update({ status: "FAST_SCAN_QUEUED", brand_id: input.brandId })
@@ -236,18 +247,30 @@ export class BusinessResearchService {
           completed_at: new Date().toISOString(),
         })
         .eq("id", runId);
-      const { error: synthesisJobError } = await this.database
-        .from("generation_jobs")
-        .insert({
-          workspace_id: run.workspace_id,
-          brand_id: run.brand_id,
-          job_type: "BUSINESS_PROFILE_SYNTHESIS",
-          status: "QUEUED",
-          idempotency_key: `business-profile-synthesis:${runId}`,
-          input_payload: { runId },
-          priority: 34,
-        });
+      const { data: synthesisJob, error: synthesisJobError } =
+        await this.database
+          .from("generation_jobs")
+          .insert({
+            workspace_id: run.workspace_id,
+            brand_id: run.brand_id,
+            job_type: "BUSINESS_PROFILE_SYNTHESIS",
+            status: "QUEUED",
+            idempotency_key: `business-profile-synthesis:${runId}`,
+            input_payload: { runId },
+            priority: 34,
+          })
+          .select("id")
+          .single();
       if (synthesisJobError) throw synthesisJobError;
+      if (synthesisJob?.id) {
+        const { dispatchGenerationJobToTrigger } = await import(
+          "@/lib/jobs/dispatch-generation-job"
+        );
+        await dispatchGenerationJobToTrigger({
+          jobId: synthesisJob.id,
+          jobType: "BUSINESS_PROFILE_SYNTHESIS",
+        });
+      }
       return { runId, pages: result.pages.length };
     } catch (cause) {
       const code =
@@ -320,7 +343,7 @@ export class BusinessResearchService {
       .select("id")
       .single();
     if (error) throw error;
-    const { error: jobError } = await this.database
+    const { data: job, error: jobError } = await this.database
       .from("generation_jobs")
       .insert({
         workspace_id: input.workspaceId,
@@ -330,8 +353,19 @@ export class BusinessResearchService {
         idempotency_key: `business-deep-scan:${key}`,
         input_payload: { runId: run.id },
         priority: 90,
-      });
+      })
+      .select("id")
+      .single();
     if (jobError) throw jobError;
+    if (job?.id) {
+      const { dispatchGenerationJobToTrigger } = await import(
+        "@/lib/jobs/dispatch-generation-job"
+      );
+      await dispatchGenerationJobToTrigger({
+        jobId: job.id,
+        jobType: "BUSINESS_DEEP_SCAN",
+      });
+    }
     await this.database
       .from("workspace_onboarding")
       .update({ status: "DEEP_SCAN_QUEUED" })

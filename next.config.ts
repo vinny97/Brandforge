@@ -7,7 +7,14 @@ const nextConfig: NextConfig = {
   // be traversed by Turbopack when compiling an App Route or Server Action.
   serverExternalPackages: isCloudflareBuild
     ? ["sharp"]
-    : ["sharp", "@remotion/bundler", "@remotion/renderer"],
+    : ["sharp", "@remotion/bundler", "@remotion/renderer", "remotion", "fabric"],
+  // Keep free-tier builds lean (Render free ≈ 512MB).
+  productionBrowserSourceMaps: false,
+  experimental: {
+    // Prefer lower peak memory during production builds when available.
+    webpackMemoryOptimizations: true,
+    cpus: 1,
+  },
   turbopack: {
     root: process.cwd(),
     resolveAlias: isCloudflareBuild

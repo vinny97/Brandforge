@@ -182,6 +182,19 @@ export async function createRiverflowGeneration(
     status: created.status,
     referenceCount: parsed.referenceAssets.length,
   });
+  if (created.jobId) {
+    try {
+      const { dispatchGenerationJobToTrigger } = await import(
+        "@/lib/jobs/dispatch-generation-job"
+      );
+      await dispatchGenerationJobToTrigger({
+        jobId: created.jobId,
+        jobType: "RIVERFLOW_IMAGE_GENERATION",
+      });
+    } catch {
+      // Embedded worker remains the fallback when Trigger is unavailable.
+    }
+  }
   return created;
 }
 
