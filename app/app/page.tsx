@@ -26,6 +26,7 @@ import { QuickCreateTrigger } from "@/components/quick-create/quick-create-trigg
 import { BusinessUpdateForm } from "@/components/mission-control/business-update-form";
 import { Card } from "@/components/ui/card";
 import { DashboardPreviewSummary } from "@/components/onboarding/dashboard-preview-summary";
+import { ActivationHomeStrip } from "@/components/onboarding/activation-home-strip";
 
 export default async function AppHome({
   searchParams,
@@ -110,6 +111,10 @@ export default async function AppHome({
           )}
         </Card>
       )}
+
+      <Suspense fallback={null}>
+        <ActivationHomeStrip workspaceId={workspaceId} />
+      </Suspense>
 
       <Suspense fallback={null}>
         <DashboardPreviewSummary workspaceId={workspaceId} />

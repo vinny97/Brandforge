@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, LockKeyhole, Sparkles } from "lucide-react";
 import { PreviewFeedbackControls } from "@/components/onboarding/preview-feedback-controls";
-import { beginPreviewUpgrade } from "@/app/actions/onboarding-preview";
-import { customerCopyForPlannedIdeas } from "@/lib/onboarding/conversion/copy";
+import { UpgradeMoment } from "@/components/onboarding/upgrade-moment";
 
 type PreviewItem = {
   id: string;
@@ -26,10 +25,12 @@ export function ContentPreview({
   brandId,
   preview,
   swipeEnabled = false,
+  plannedIdeaCount = 0,
 }: {
   brandId: string;
   preview: { period_label: string; items: PreviewItem[] } | null;
   swipeEnabled?: boolean;
+  plannedIdeaCount?: number;
 }) {
   if (!preview) {
     return (
@@ -148,33 +149,11 @@ export function ContentPreview({
       </section>
 
       {!unlocked && (
-        <section className="mt-10 rounded-[28px] border border-[#2a2630] bg-[#201f29] p-6 text-white shadow-[0_18px_50px_rgba(35,31,49,.16)] sm:p-8">
-          <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[.16em] text-[#ffb49f]">
-                The rest is already planned
-              </p>
-              <h2 className="mt-2 text-3xl font-semibold tracking-[-.045em]">
-                {customerCopyForPlannedIdeas(locked.length, 0)}
-              </h2>
-              <p className="mt-3 max-w-2xl text-sm leading-6 text-white/70">
-                These are planned content ideas with topics, formats and
-                timing—not all fully rendered yet. Unlock to open the full plan,
-                edit, schedule and publish from BrandForge after you connect
-                channels.
-              </p>
-            </div>
-            <form action={beginPreviewUpgrade}>
-              <input type="hidden" name="brandId" value={brandId} />
-              <button
-                type="submit"
-                className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-[#201f29]"
-              >
-                Unlock all content <LockKeyhole size={16} />
-              </button>
-            </form>
-          </div>
-        </section>
+        <UpgradeMoment
+          brandId={brandId}
+          plannedIdeaCount={Math.max(plannedIdeaCount, locked.length)}
+          renderedFreeCount={renderedCount}
+        />
       )}
 
       {locked.length > 0 && (

@@ -34,6 +34,17 @@ export default async function InternalPage() {
           </div>
         ))}
       </div>
+      <div className="mt-8 flex flex-wrap gap-4 text-sm font-semibold">
+        <a href="/internal/conversion-onboarding" className="text-[#ffb39f]">
+          Conversion onboarding →
+        </a>
+        <a href="/internal/creative-intelligence" className="text-white/70">
+          Creative intelligence →
+        </a>
+        <a href="/internal/jobs" className="text-white/70">
+          Jobs →
+        </a>
+      </div>
     </div>
   );
 }

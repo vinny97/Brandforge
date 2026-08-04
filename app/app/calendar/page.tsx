@@ -10,6 +10,7 @@ import { CampaignContext } from "@/components/campaigns/campaign-context";
 import { OwnMediaDialog } from "@/components/calendar/own-media-dialog";
 import { QuickCreateTrigger } from "@/components/quick-create/quick-create-trigger";
 import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
+import { PlannedIdeasCalendarPanel } from "@/components/onboarding/planned-ideas-calendar-panel";
 
 const calendarStatus = {
   DRAFT: "bg-[#9b968e]",
@@ -84,6 +85,11 @@ export default async function CalendarPage({
   const calendarPath = `/app/calendar?month=${String(year)}-${String(monthIndex + 1).padStart(2, "0")}`;
   return (
     <div className="lg:h-full">
+      {membership && (
+        <div className="px-5 pt-4">
+          <PlannedIdeasCalendarPanel workspaceId={membership.workspace_id} />
+        </div>
+      )}
       <div className="overflow-x-auto bg-white lg:flex lg:h-full lg:flex-col">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e4e1da] px-5 py-4">
           <div className="flex items-center gap-2">

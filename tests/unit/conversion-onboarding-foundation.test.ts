@@ -92,6 +92,34 @@ describe("conversion onboarding foundation", () => {
     expect(expanded).toHaveLength(20);
   });
 
+  it("ships Phase C activation and admin surfaces", () => {
+    const upgrade = readFileSync(
+      resolve(process.cwd(), "components/onboarding/upgrade-moment.tsx"),
+      "utf8",
+    );
+    expect(upgrade).toContain("Connect your channels once");
+    expect(upgrade).toContain("not all fully rendered");
+
+    const activation = readFileSync(
+      resolve(
+        process.cwd(),
+        "lib/onboarding/conversion/activation.ts",
+      ),
+      "utf8",
+    );
+    expect(activation).toContain("seedOnboardingActivationCalendar");
+    expect(activation).toContain("NEEDS_APPROVAL");
+
+    const adminPage = readFileSync(
+      resolve(
+        process.cwd(),
+        "app/internal/conversion-onboarding/page.tsx",
+      ),
+      "utf8",
+    );
+    expect(adminPage).toContain("anonymous_onboarding_sessions");
+  });
+
   it("ships migration and public quick-scan route", () => {
     const migration = readFileSync(
       resolve(

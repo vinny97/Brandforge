@@ -65,6 +65,7 @@ import { OnboardingClaimField } from "@/components/onboarding/onboarding-claim-f
 import { PersonalisationPreferences } from "@/components/onboarding/personalisation-preferences";
 import { ProgressiveDiscoveries } from "@/components/onboarding/progressive-discoveries";
 import { listOnboardingPreview } from "@/lib/onboarding/preview-service";
+import { countPlannedOnboardingIdeas } from "@/lib/onboarding/conversion/activation";
 
 export const metadata: Metadata = { title: "Set up BrandForge" };
 
@@ -220,6 +221,7 @@ export default async function OnboardingPage({
     approval_preference?: string | null;
     visual_preference?: string | null;
   } | null = null;
+  let plannedIdeaCount = 0;
 
   if (params.brandId) {
     const result = await admin
@@ -319,6 +321,10 @@ export default async function OnboardingPage({
         ensureReadyUserId: user.id,
         workspaceId: result.data.workspace_id,
       });
+      plannedIdeaCount = await countPlannedOnboardingIdeas(
+        admin,
+        result.data.id,
+      );
     }
 
     if (step === "preferences") {
@@ -755,6 +761,7 @@ export default async function OnboardingPage({
           brandId={String(brand.id)}
           preview={contentPreview}
           swipeEnabled={isOnboardingSwipeFeedEnabled()}
+          plannedIdeaCount={plannedIdeaCount}
         />
       )}
 

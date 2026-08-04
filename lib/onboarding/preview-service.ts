@@ -16,6 +16,7 @@ import {
   nextReplacementCandidate,
 } from "@/lib/onboarding/conversion/first-week-strategy";
 import { evaluateOnboardingPreviewQuality } from "@/lib/onboarding/conversion/quality-gate";
+import { seedOnboardingActivationCalendar } from "@/lib/onboarding/conversion/activation";
 
 export class OnboardingPreviewService {
   constructor(private readonly database: SupabaseClient) {}
@@ -322,6 +323,8 @@ export class OnboardingPreviewService {
                 "Do not invent pricing, outcomes, testimonials, features or guarantees.",
                 `Content pillar: ${item.content_pillar}.`,
                 `Preview rationale: ${item.rationale}`,
+                // Soft competitor pattern cue — never claim cloning ads.
+                "If approved creative patterns exist for this brand, adapt abstract strategy only (hook structure, proof style, educational framing). Do not copy competitor ads or claims.",
               ].join(" "),
               output_format: "INSTAGRAM_PORTRAIT",
               creative_type:
@@ -474,6 +477,19 @@ export class OnboardingPreviewService {
         batch_id: batch.id,
         passed: passes.length,
       });
+      try {
+        await seedOnboardingActivationCalendar({
+          database: this.database,
+          workspaceId: input.workspaceId,
+          brandId: input.brandId,
+          userId: input.userId,
+        });
+      } catch (error) {
+        console.warn("Activation calendar seed failed", {
+          brandId: input.brandId,
+          reason: error instanceof Error ? error.message : "UNKNOWN",
+        });
+      }
       return { ready: true as const, passed: passes.length };
     }
 
@@ -643,6 +659,20 @@ export class OnboardingPreviewService {
       })
       .eq("workspace_id", workspaceId)
       .eq("status", "AWAITING_UPGRADE");
+    if (onboarding?.owner_user_id) {
+      for (const batch of batches ?? []) {
+        try {
+          await seedOnboardingActivationCalendar({
+            database: this.database,
+            workspaceId,
+            brandId: batch.brand_id,
+            userId: onboarding.owner_user_id,
+          });
+        } catch {
+          // best-effort
+        }
+      }
+    }
     await Promise.all(
       (batches ?? []).map((batch) =>
         this.recordEvent(workspaceId, batch.brand_id, "content_unlocked", {

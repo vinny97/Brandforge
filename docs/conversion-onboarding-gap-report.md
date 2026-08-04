@@ -106,11 +106,13 @@ Signup / create workspace (domain on form)
 - `ensurePremiumPreviewReady` quality wait + replacement retry
 - Competitors step still available when CI enabled (soft, non-blocking)
 
-### Phase C — Conversion & activation
-- Upgrade copy honesty
-- Populate calendar with planned concepts + 3 posts
-- Platform adaptation messaging
-- Admin inspection + E2E production proof
+### Phase C — Conversion & activation (implemented in code; flag-gated)
+- Honest `UpgradeMoment` (planned vs rendered; no false multi-network publish)
+- Activation calendar seed for free rendered posts (approval-required drafts)
+- Content-first home strip + calendar planned-ideas panel
+- Soft competitor-pattern instruction on preview renders
+- Admin `/internal/conversion-onboarding` inspection
+- Production E2E proof still operator-run
 
 ---
 
