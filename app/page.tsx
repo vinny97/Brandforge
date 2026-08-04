@@ -3,7 +3,9 @@ import { PublicHomepage } from "@/components/marketing/public/homepage";
 import { homepageContent } from "@/lib/marketing/content/homepage";
 
 export const metadata: Metadata = {
-  title: homepageContent.meta.title,
+  title: {
+    absolute: homepageContent.meta.title,
+  },
   description: homepageContent.meta.description,
   openGraph: {
     title: homepageContent.meta.title,

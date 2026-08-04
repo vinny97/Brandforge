@@ -76,6 +76,18 @@ export function PublicNavbar() {
             ]}
           />
           <Link
+            href="/#built-for"
+            className="text-sm font-semibold text-[#5c524b] transition hover:text-[#2a211c]"
+          >
+            Built for
+          </Link>
+          <Link
+            href="/#examples"
+            className="text-sm font-semibold text-[#5c524b] transition hover:text-[#2a211c]"
+          >
+            Examples
+          </Link>
+          <Link
             href="/pricing"
             className="text-sm font-semibold text-[#5c524b] transition hover:text-[#2a211c]"
             onClick={() =>
@@ -85,12 +97,6 @@ export function PublicNavbar() {
             }
           >
             Pricing
-          </Link>
-          <Link
-            href="/blog"
-            className="text-sm font-semibold text-[#5c524b] transition hover:text-[#2a211c]"
-          >
-            Resources
           </Link>
         </div>
 
