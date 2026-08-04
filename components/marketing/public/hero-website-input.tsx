@@ -91,13 +91,16 @@ export function HeroWebsiteInput({
 
   const isCta = variant === "cta";
   const isCompact = variant === "compact";
+  const isHero = variant === "hero";
 
   return (
-    <div className={className}>
+    <div
+      className={`${isHero ? "pub-hero-form text-center" : ""} ${className}`.trim()}
+    >
       <form
         onSubmit={onSubmit}
         className={
-          isCta
+          isCta || isHero
             ? "flex w-full flex-col gap-3 sm:flex-row sm:items-center"
             : "flex w-full max-w-xl flex-col gap-3 sm:flex-row sm:items-center"
         }
@@ -107,10 +110,10 @@ export function HeroWebsiteInput({
           <Globe
             aria-hidden="true"
             size={16}
-            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#a0958c]"
+            className="pub-input-icon"
           />
           <input
-            className="pub-input pl-11"
+            className="pub-input pub-input-with-icon"
             type="text"
             inputMode="url"
             autoComplete="url"
@@ -140,12 +143,17 @@ export function HeroWebsiteInput({
         </button>
       </form>
       {error && (
-        <p className="mt-2 text-sm font-medium text-[#c2410c]" role="alert">
+        <p
+          className={`mt-2 text-sm font-medium text-[#c2410c] ${isHero ? "text-center" : ""}`}
+          role="alert"
+        >
           {error}
         </p>
       )}
       {!isCompact && (
-        <p className="mt-3 text-xs text-[#8a7f76]">
+        <p
+          className={`mt-3 text-xs text-[#8a7f76] ${isHero ? "text-center" : ""}`}
+        >
           No credit card required to start. We&apos;ll learn your brand from
           your website.
         </p>
