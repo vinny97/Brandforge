@@ -212,6 +212,23 @@ export async function claimAnonymousOnboardingSession(
     .update({ anonymous_session_id: session.id })
     .eq("workspace_id", input.workspaceId);
 
+  try {
+    const { conversionFunnelEvents, recordConversionFunnelEvent } = await import(
+      "./analytics"
+    );
+    await recordConversionFunnelEvent(database, {
+      workspaceId: input.workspaceId,
+      brandId: input.brandId,
+      eventName: conversionFunnelEvents.SESSION_CLAIMED,
+      metadata: {
+        session_id: session.id,
+        domain: session.normalized_domain,
+      },
+    });
+  } catch {
+    // ignore
+  }
+
   return session;
 }
 

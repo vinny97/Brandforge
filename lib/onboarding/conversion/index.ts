@@ -5,3 +5,5 @@ export * from "./anonymous-session";
 export * from "./planned-concepts";
 export * from "./first-week-strategy";
 export * from "./activation";
+export * from "./pattern-context";
+export * from "./analytics";

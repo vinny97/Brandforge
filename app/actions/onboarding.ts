@@ -934,6 +934,17 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
         returnTo,
         message: "We could not complete your setup. Please try again.",
       });
+    try {
+      const { conversionFunnelEvents, recordConversionFunnelEvent } =
+        await import("@/lib/onboarding/conversion/analytics");
+      await recordConversionFunnelEvent(admin, {
+        workspaceId: brand.workspace_id,
+        brandId,
+        eventName: conversionFunnelEvents.CORE_CONFIRMED,
+      });
+    } catch {
+      // ignore analytics
+    }
     if (
       websiteUrl &&
       (isFastDeepBusinessScanEnabled() || isFirecrawlBusinessScanEnabled())

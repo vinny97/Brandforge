@@ -80,6 +80,21 @@ export async function saveOnboardingPreferences(formData: FormData) {
     })
     .eq("workspace_id", brand.workspace_id);
 
+  const { conversionFunnelEvents, recordConversionFunnelEvent } = await import(
+    "@/lib/onboarding/conversion/analytics"
+  );
+  await recordConversionFunnelEvent(admin, {
+    workspaceId: brand.workspace_id,
+    brandId,
+    eventName: conversionFunnelEvents.PREFERENCES_SAVED,
+    metadata: {
+      posting_frequency: postingFrequency,
+      approval: approvalPreference,
+      visual: visualPreference,
+      priorities: contentPriorities,
+    },
+  });
+
   // Queue deep scan if not already running (conversion path).
   let runId: string | null = null;
   if (
@@ -94,6 +109,12 @@ export async function saveOnboardingPreferences(formData: FormData) {
         requestedUrl: brand.website_url,
       });
       runId = scan.runId ?? null;
+      await recordConversionFunnelEvent(admin, {
+        workspaceId: brand.workspace_id,
+        brandId,
+        eventName: conversionFunnelEvents.DEEP_SCAN_QUEUED,
+        metadata: { run_id: runId },
+      });
     } catch (error) {
       console.warn("Deep scan after preferences failed", {
         brandId,

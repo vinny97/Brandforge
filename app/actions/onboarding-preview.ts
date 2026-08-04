@@ -155,7 +155,30 @@ export async function beginPreviewUpgrade(formData: FormData) {
     event_name: "upgrade_cta_clicked",
     metadata: { source: "onboarding_preview" },
   });
+  try {
+    const { conversionFunnelEvents, recordConversionFunnelEvent } =
+      await import("@/lib/onboarding/conversion/analytics");
+    await recordConversionFunnelEvent(admin, {
+      workspaceId: brand.workspace_id,
+      brandId: brand.id,
+      eventName: conversionFunnelEvents.UPGRADE_CTA_CLICKED,
+      metadata: { source: "onboarding_preview" },
+    });
+    await admin
+      .from("workspace_onboarding")
+      .update({ status: "AWAITING_UPGRADE", brand_id: brand.id })
+      .eq("workspace_id", brand.workspace_id)
+      .in("status", ["PREVIEW_READY", "GENERATING_PREVIEW_POSTS", "REVIEW_REQUIRED"]);
+    await recordConversionFunnelEvent(admin, {
+      workspaceId: brand.workspace_id,
+      brandId: brand.id,
+      eventName: conversionFunnelEvents.AWAITING_UPGRADE,
+      metadata: { source: "onboarding_preview" },
+    });
+  } catch {
+    // never block upgrade redirect
+  }
   redirect(
-    `/app/subscribe?returnTo=${encodeURIComponent(`/app/onboarding?brandId=${brand.id}&step=preview`)}`,
+    `/app/subscribe?returnTo=${encodeURIComponent(`/app?welcome=ready&prepared=1`)}`,
   );
 }

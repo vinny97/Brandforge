@@ -17,6 +17,14 @@ import {
 } from "@/lib/onboarding/conversion/first-week-strategy";
 import { evaluateOnboardingPreviewQuality } from "@/lib/onboarding/conversion/quality-gate";
 import { seedOnboardingActivationCalendar } from "@/lib/onboarding/conversion/activation";
+import {
+  loadOnboardingPatternCues,
+  patternCuesToInstructions,
+} from "@/lib/onboarding/conversion/pattern-context";
+import {
+  conversionFunnelEvents,
+  recordConversionFunnelEvent,
+} from "@/lib/onboarding/conversion/analytics";
 
 export class OnboardingPreviewService {
   constructor(private readonly database: SupabaseClient) {}
@@ -201,6 +209,12 @@ export class OnboardingPreviewService {
         }).businessType,
       },
     );
+    await recordConversionFunnelEvent(this.database, {
+      workspaceId: input.workspaceId,
+      brandId: input.brandId,
+      eventName: conversionFunnelEvents.CONTENT_PLAN_CREATED,
+      metadata: { batch_id: batch.id, item_count: plan.length },
+    });
     const shouldMaterialize =
       isOnboardingProgressiveResultsEnabled() ||
       isConversionOnboardingV1Enabled();
@@ -226,6 +240,12 @@ export class OnboardingPreviewService {
           "preview_generation_started",
           { batch_id: batch.id, count: 3 },
         );
+        await recordConversionFunnelEvent(this.database, {
+          workspaceId: input.workspaceId,
+          brandId: input.brandId,
+          eventName: conversionFunnelEvents.PREVIEW_GENERATION_STARTED,
+          metadata: { batch_id: batch.id, count: 3 },
+        });
       } catch (error) {
         // A render queue delay never invalidates the useful content plan.
         console.warn("Onboarding preview renders could not be queued", {
@@ -295,6 +315,26 @@ export class OnboardingPreviewService {
       .eq("batch_id", input.batchId)
       .in("access_state", input.accessStates);
     if (itemsError) throw itemsError;
+
+    const patternCues = await loadOnboardingPatternCues(
+      this.database,
+      input.brandId,
+      3,
+    );
+    const patternInstructions = patternCuesToInstructions(patternCues);
+    if (patternCues.length) {
+      await this.recordEvent(
+        input.workspaceId,
+        input.brandId,
+        "preview_patterns_attached",
+        {
+          batch_id: input.batchId,
+          pattern_ids: patternCues.map((cue) => cue.id),
+          sources: patternCues.map((cue) => cue.source),
+        },
+      );
+    }
+
     for (const item of items ?? []) {
       if (item.project_id) continue;
       const fingerprint = `onboarding-preview:${input.batchId}:${item.item_key}`;
@@ -305,6 +345,19 @@ export class OnboardingPreviewService {
           .eq("content_fingerprint", fingerprint)
           .maybeSingle();
       if (existingProjectError) throw existingProjectError;
+      // Prefer a pattern whose format matches this item when available.
+      const matchingCue =
+        patternCues.find(
+          (cue) =>
+            cue.format &&
+            item.format &&
+            cue.format.toUpperCase().includes(
+              item.format.replace("_POST", "").toUpperCase(),
+            ),
+        ) ?? patternCues[0];
+      const patternLine = matchingCue
+        ? `Primary pattern cue: “${matchingCue.name}”${matchingCue.hookFormula ? ` (hook structure: ${matchingCue.hookFormula})` : ""}.`
+        : "";
       const projectId =
         existingProject?.id ??
         (
@@ -323,9 +376,12 @@ export class OnboardingPreviewService {
                 "Do not invent pricing, outcomes, testimonials, features or guarantees.",
                 `Content pillar: ${item.content_pillar}.`,
                 `Preview rationale: ${item.rationale}`,
-                // Soft competitor pattern cue — never claim cloning ads.
-                "If approved creative patterns exist for this brand, adapt abstract strategy only (hook structure, proof style, educational framing). Do not copy competitor ads or claims.",
-              ].join(" "),
+                patternLine,
+                patternInstructions,
+                "Adapt caption length and CTA for the target platform. Do not reuse one identical caption across networks.",
+              ]
+                .filter(Boolean)
+                .join(" "),
               output_format: "INSTAGRAM_PORTRAIT",
               creative_type:
                 item.format === "CAROUSEL" ? "CAROUSEL" : "IMAGE_POST",
@@ -481,12 +537,24 @@ export class OnboardingPreviewService {
         batch_id: batch.id,
         passed: passes.length,
       });
+      await recordConversionFunnelEvent(this.database, {
+        workspaceId: input.workspaceId,
+        brandId: input.brandId,
+        eventName: conversionFunnelEvents.PREVIEW_READY,
+        metadata: { batch_id: batch.id, passed: passes.length },
+      });
       try {
-        await seedOnboardingActivationCalendar({
+        const seeded = await seedOnboardingActivationCalendar({
           database: this.database,
           workspaceId: input.workspaceId,
           brandId: input.brandId,
           userId: input.userId,
+        });
+        await recordConversionFunnelEvent(this.database, {
+          workspaceId: input.workspaceId,
+          brandId: input.brandId,
+          eventName: conversionFunnelEvents.ACTIVATION_CALENDAR_SEEDED,
+          metadata: { seeded: seeded.seeded, batch_id: batch.id },
         });
       } catch (error) {
         console.warn("Activation calendar seed failed", {

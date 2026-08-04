@@ -92,6 +92,32 @@ describe("conversion onboarding foundation", () => {
     expect(expanded).toHaveLength(20);
   });
 
+  it("ships Phase D pattern cues and funnel analytics", () => {
+    const patterns = readFileSync(
+      resolve(
+        process.cwd(),
+        "lib/onboarding/conversion/pattern-context.ts",
+      ),
+      "utf8",
+    );
+    expect(patterns).toContain("loadOnboardingPatternCues");
+    expect(patterns).toContain("Do not copy competitor ads");
+
+    const analytics = readFileSync(
+      resolve(process.cwd(), "lib/onboarding/conversion/analytics.ts"),
+      "utf8",
+    );
+    expect(analytics).toContain("conversion.preview_ready");
+    expect(analytics).toContain("conversion.upgrade_cta_clicked");
+
+    const materialize = readFileSync(
+      resolve(process.cwd(), "lib/onboarding/preview-service.ts"),
+      "utf8",
+    );
+    expect(materialize).toContain("patternCuesToInstructions");
+    expect(materialize).toContain("preview_patterns_attached");
+  });
+
   it("ships Phase C activation and admin surfaces", () => {
     const upgrade = readFileSync(
       resolve(process.cwd(), "components/onboarding/upgrade-moment.tsx"),

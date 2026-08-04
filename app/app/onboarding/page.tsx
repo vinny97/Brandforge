@@ -338,6 +338,22 @@ export default async function OnboardingPage({
       onboardingPrefs = onboardingRow;
     }
 
+    if (step === "channels") {
+      try {
+        const {
+          conversionFunnelEvents,
+          recordConversionFunnelEvent,
+        } = await import("@/lib/onboarding/conversion/analytics");
+        await recordConversionFunnelEvent(admin, {
+          workspaceId: result.data.workspace_id,
+          brandId: result.data.id,
+          eventName: conversionFunnelEvents.CHANNELS_VIEWED,
+        });
+      } catch {
+        // ignore
+      }
+    }
+
     if (step === "competitors" && isCreativeIntelligenceEnabled()) {
       const { data: offerings } = await admin
         .from("products_services")
@@ -778,8 +794,11 @@ export default async function OnboardingPage({
               Where should your content go?
             </h1>
             <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
-              Connect one now or skip this step. Your content stays safely in
-              BrandForge until publishing is enabled.
+              Connect your channels once, then approve and schedule from
+              BrandForge. We adapt caption length, format, and layout for each
+              network—we do not publish the identical post everywhere
+              automatically. Content stays in BrandForge until you connect and
+              approve.
             </p>
           </div>
 

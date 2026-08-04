@@ -35,7 +35,10 @@ export async function POST(request: Request) {
     null;
 
   try {
-    const result = await createAnonymousQuickScan(createSupabaseAdminClient(), {
+    const database = createSupabaseAdminClient();
+    // Pre-signup events use a synthetic workspace_id only if schema allows null —
+    // recordConversionFunnelEvent skips when workspace is missing.
+    const result = await createAnonymousQuickScan(database, {
       website: body.website,
       clientIp,
       clientFingerprint: body.clientFingerprint ?? null,

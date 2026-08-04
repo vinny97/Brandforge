@@ -114,12 +114,19 @@ Signup / create workspace (domain on form)
 - Admin `/internal/conversion-onboarding` inspection
 - Production E2E proof still operator-run
 
+### Phase D — Production hardening (implemented in code; flag-gated)
+- Load brand-matched / approved library patterns into premium preview instructions
+- Canonical conversion funnel events (`conversion.*`) across core steps
+- Upgrade CTA sets `AWAITING_UPGRADE` and records funnel analytics
+- Channels step: platform-adaptation messaging + `channels_viewed` event
+- Production E2E proof still operator-run
+
 ---
 
 ## 5. Acceptance vs current
 
-None of the plan’s 30 acceptance criteria are fully met end-to-end today.  
-Highest customer pain (observed): **preview step shows purple incomplete cards and/or redirects**. Redirect fixed in `2db018e`; unfinished media remains Phase A/B.
+Code paths for conversion onboarding A–D are in the repo and flag-gated.  
+Live acceptance still requires a real domain E2E after deploy + flags.
 
 ---
 
