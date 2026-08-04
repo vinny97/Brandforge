@@ -57,9 +57,11 @@ describe("Quick Create Q3 planning", () => {
     expect(dialog).toContain("Preview on");
     expect(dialog).toContain("Mockup only");
     expect(dialog).toContain("Creating your post…");
-    expect(dialog).toContain("Create post");
+    expect(dialog).toContain("Generate post");
+    expect(dialog).toContain("Compare 3 concepts");
     expect(dialog).toContain("BrandForge recommends");
     expect(dialog).toContain("estimatedCredits");
+    expect(dialog).toContain("ConceptPreviewCards");
     expect(dialog).not.toContain("Understanding your goal");
     expect(dialog).not.toContain("No generation credits are being used yet.");
     expect(dialog).not.toContain("OpenAI");
@@ -71,8 +73,10 @@ describe("Quick Create Q3 planning", () => {
       "confirmQuickCreateGeneration(proposal.id)",
       createPost,
     );
+    const compareThree = provider.indexOf("compareThreeConcepts", createPost);
     expect(createPost).toBeGreaterThan(-1);
     expect(plan).toBeGreaterThan(createPost);
     expect(generate).toBeGreaterThan(plan);
+    expect(compareThree).toBeGreaterThan(createPost);
   });
 });

@@ -452,9 +452,32 @@ export async function createQuickCreateProposal(
       estimated_credits: estimatedCredits,
       opportunity_id: canonicalContext.opportunityId ?? null,
       creative_pattern_id: canonicalContext.creativePatternId ?? null,
+      compare_three_concepts: compareThree,
+      concept_count: manualPlan?.concepts?.length ?? 0,
+      selected_concept_id: selectedConcept?.id ?? null,
     },
   });
   if (completedEvent.error) throw completedEvent.error;
+
+  // Best-effort concept analytics — never fail planning.
+  if (manualPlan?.concepts?.length) {
+    try {
+      await database.from("usage_events").insert({
+        workspace_id: input.workspaceId,
+        user_id: input.userId,
+        event_type: "CONTENT_CONCEPTS_GENERATED",
+        quantity: manualPlan.concepts.length,
+        metadata: {
+          mode: "MANUAL",
+          proposal_id: proposal.id,
+          compare_three: compareThree,
+          selected_concept_id: selectedConcept?.id ?? null,
+        },
+      });
+    } catch {
+      // ignore
+    }
+  }
 
   return {
     id: proposal.id,

@@ -247,6 +247,10 @@ async function createContentSet(input: {
                   selectedConceptId: slotConceptPlan.selected.id,
                   selectionReason: slotConceptPlan.selectionReason,
                   whyThisPost: slotConceptPlan.whyThisPost,
+                  fitReasons: slotConceptPlan.selected.fitReasons ?? [],
+                  mediaStrategy: slotConceptPlan.selected.mediaStrategy,
+                  contentPillar:
+                    input.varietyAssignment?.contentPillar ?? null,
                   considered: slotConceptPlan.considered.map((concept) => ({
                     id: concept.id,
                     title: concept.title,

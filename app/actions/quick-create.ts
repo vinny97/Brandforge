@@ -78,6 +78,8 @@ const planRequestSchema = z.object({
     .enum(["workspace_default", "real_assets", "balanced", "general_images"])
     .default("workspace_default"),
   selectedAssetIds: z.array(z.string().uuid()).max(20),
+  /** When true, plan three lightweight concepts (one render later). */
+  compareThreeConcepts: z.boolean().optional().default(false),
   context: z.object({
     campaignId: z.string().uuid().optional(),
     campaignItemId: z.string().uuid().optional(),
@@ -86,6 +88,7 @@ const planRequestSchema = z.object({
     suggestedDate: z.string().datetime().optional(),
     productOrServiceId: z.string().uuid().optional(),
     creativePatternId: z.string().uuid().optional(),
+    selectedConceptId: z.string().uuid().optional(),
   }),
 });
 
@@ -124,6 +127,8 @@ const quickCreateEventSchema = z.object({
     "QUICK_CREATE_GENERATION_FAILED",
     "QUICK_CREATE_RESULT_READY",
     "QUICK_CREATE_RECOMMENDATION_OVERRIDDEN",
+    "QUICK_CREATE_COMPARE_THREE_REQUESTED",
+    "QUICK_CREATE_CONCEPT_SELECTED",
   ]),
   metadata: z
     .record(
@@ -244,6 +249,101 @@ export async function confirmQuickCreateGeneration(proposalId: string) {
     unavailableMessage: "Quick Create generation is not enabled.",
   });
   return confirmQuickCreateProposal({ proposalId: id, userId: user.id });
+}
+
+const selectConceptSchema = z.object({
+  proposalId: z.string().uuid(),
+  conceptId: z.string().uuid(),
+});
+
+/**
+ * Persist the customer's concept choice before render (Compare 3).
+ * Does not charge credits; only updates proposal context.
+ */
+export async function selectQuickCreateConcept(
+  rawInput: z.input<typeof selectConceptSchema>,
+) {
+  const input = selectConceptSchema.parse(rawInput);
+  const user = await requireUser();
+  await requireQuickCreateCapability({
+    userId: user.id,
+    globallyEnabled: isQuickCreateProposalEnabled(),
+    unavailableMessage: "Quick Create planning is not enabled.",
+  });
+  const database = createSupabaseAdminClient();
+  const { data: proposal, error } = await database
+    .from("quick_create_proposals")
+    .select("id,workspace_id,created_by_user_id,context,creative_brief")
+    .eq("id", input.proposalId)
+    .eq("created_by_user_id", user.id)
+    .maybeSingle();
+  if (error) throw error;
+  if (!proposal) throw new Error("That plan is no longer available.");
+
+  const context =
+    proposal.context && typeof proposal.context === "object"
+      ? (proposal.context as Record<string, unknown>)
+      : {};
+  const concepts = Array.isArray(context.concepts) ? context.concepts : [];
+  const selected = concepts.find(
+    (item) =>
+      item &&
+      typeof item === "object" &&
+      (item as { id?: unknown }).id === input.conceptId,
+  ) as Record<string, unknown> | undefined;
+  if (!selected) throw new Error("That creative direction is no longer available.");
+
+  const brief =
+    proposal.creative_brief && typeof proposal.creative_brief === "object"
+      ? (proposal.creative_brief as Record<string, unknown>)
+      : {};
+  const nextBrief = {
+    ...brief,
+    visualConcept:
+      typeof selected.angle === "string" ? selected.angle : brief.visualConcept,
+    headline:
+      typeof selected.hook === "string" ? selected.hook : brief.headline,
+    callToAction:
+      typeof selected.callToAction === "string"
+        ? selected.callToAction
+        : brief.callToAction,
+  };
+
+  const { error: updateError } = await database
+    .from("quick_create_proposals")
+    .update({
+      creative_brief: nextBrief,
+      context: {
+        ...context,
+        selectedConceptId: input.conceptId,
+        conceptSelectionReason:
+          Array.isArray(selected.fitReasons) && selected.fitReasons[0]
+            ? selected.fitReasons[0]
+            : context.conceptSelectionReason ?? null,
+        customerSelectedConcept: true,
+      },
+    })
+    .eq("id", proposal.id)
+    .eq("created_by_user_id", user.id);
+  if (updateError) throw updateError;
+
+  try {
+    await database.from("usage_events").insert({
+      workspace_id: proposal.workspace_id,
+      user_id: user.id,
+      event_type: "QUICK_CREATE_CONCEPT_SELECTED",
+      quantity: 1,
+      metadata: {
+        proposal_id: proposal.id,
+        concept_id: input.conceptId,
+        compare_three: Boolean(context.compareThreeConcepts),
+      },
+    });
+  } catch {
+    // analytics must never break selection
+  }
+
+  return { selectedConceptId: input.conceptId };
 }
 
 export async function pollQuickCreateGeneration(

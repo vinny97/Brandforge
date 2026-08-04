@@ -20,6 +20,7 @@ import {
   reviseQuickCreateResult,
   saveQuickCreateDraft,
   scheduleQuickCreateResult,
+  selectQuickCreateConcept,
 } from "@/app/actions/quick-create";
 import { QuickCreateDialog } from "./quick-create-dialog";
 import {
@@ -48,7 +49,9 @@ type QuickCreateTelemetryEvent =
   | "QUICK_CREATE_PLAN_FAILED"
   | "QUICK_CREATE_GENERATION_FAILED"
   | "QUICK_CREATE_RESULT_READY"
-  | "QUICK_CREATE_RECOMMENDATION_OVERRIDDEN";
+  | "QUICK_CREATE_RECOMMENDATION_OVERRIDDEN"
+  | "QUICK_CREATE_COMPARE_THREE_REQUESTED"
+  | "QUICK_CREATE_CONCEPT_SELECTED";
 
 type QuickCreateController = {
   enabled: boolean;
@@ -224,10 +227,20 @@ export function QuickCreateProvider({
   );
 
   const confirmGeneration = useCallback(async () => {
-    const proposalId = machine.session?.proposal?.id;
+    const proposal = machine.session?.proposal;
+    const proposalId = proposal?.id;
     if (!proposalId || !resultsEnabled) return;
     dispatch({ type: "GENERATION_REQUESTED" });
     try {
+      if (proposal.selectedConceptId && proposal.compareThreeConcepts) {
+        await selectQuickCreateConcept({
+          proposalId,
+          conceptId: proposal.selectedConceptId,
+        });
+        track("QUICK_CREATE_CONCEPT_SELECTED", {
+          concept_id: proposal.selectedConceptId,
+        });
+      }
       const confirmed = await toast
         .promise(confirmQuickCreateGeneration(proposalId), {
           id: "quick-create-generation",
@@ -254,82 +267,98 @@ export function QuickCreateProvider({
         message: getUserErrorMessage(error),
       });
     }
-  }, [machine.session?.proposal?.id, resultsEnabled, track]);
+  }, [machine.session?.proposal, resultsEnabled, track]);
 
-  const createPost = useCallback(async () => {
-    const session = machine.session;
-    if (
-      !session ||
-      !proposalEnabled ||
-      !resultsEnabled ||
-      createPostRunningRef.current ||
-      session.prompt.trim().length < 3
-    )
-      return;
-    createPostRunningRef.current = true;
-    dispatch({ type: "PLAN_REQUESTED" });
-    const selectedRecommendation =
-      session.selectedAssetIds.length === 0 ||
-      session.selectedAssetIds.every((id) =>
-        session.recommendedAssetIds.includes(id),
-      );
-    if (
-      session.format !== "AUTO" ||
-      !selectedRecommendation ||
-      session.visualPreferenceOverride !== "workspace_default"
-    )
-      track("QUICK_CREATE_RECOMMENDATION_OVERRIDDEN", {
-        format_overridden: session.format !== "AUTO",
-        media_overridden: !selectedRecommendation,
-        visual_preference_overridden:
-          session.visualPreferenceOverride !== "workspace_default",
-      });
-    let proposalCreated = false;
-    try {
-      const proposal = await planQuickCreate({
-        workspaceId: session.workspaceId,
-        source: session.source,
-        prompt: session.prompt,
-        platform: session.platform,
-        format: session.format,
-        visualPreferenceOverride: session.visualPreferenceOverride,
-        selectedAssetIds: session.selectedAssetIds,
-        context: {
-          campaignId: session.campaignId,
-          campaignItemId: session.campaignItemId,
-          ideaId: session.ideaId,
-          opportunityId: session.opportunityId,
-          suggestedDate: session.suggestedDate,
-          productOrServiceId: session.productOrServiceId,
-          creativePatternId: session.creativePatternId,
-        },
-      });
-      proposalCreated = true;
-      dispatch({ type: "PLAN_SUCCEEDED", proposal });
-      dispatch({ type: "GENERATION_REQUESTED" });
-      const confirmed = await confirmQuickCreateGeneration(proposal.id);
-      pollingFailuresRef.current = 0;
-      dispatch({
-        type: "GENERATION_CONFIRMED",
-        projectId: confirmed.projectId,
-        generationJobId: confirmed.generationJobId,
-      });
-      createPostRunningRef.current = false;
-    } catch (error) {
-      createPostRunningRef.current = false;
-      track(
-        !proposalCreated
-          ? "QUICK_CREATE_PLAN_FAILED"
-          : "QUICK_CREATE_GENERATION_FAILED",
-        { phase: proposalCreated ? "QUEUE" : "PLAN" },
-      );
-      dispatch({
-        type: proposalCreated ? "GENERATION_FAILED" : "PLAN_FAILED",
-        message: getUserErrorMessage(error),
-      });
-      toastError(error, "quick-create-generation");
-    }
-  }, [machine.session, proposalEnabled, resultsEnabled, track]);
+  const createPost = useCallback(
+    async (options?: { compareThreeConcepts?: boolean }) => {
+      const session = machine.session;
+      if (
+        !session ||
+        !proposalEnabled ||
+        !resultsEnabled ||
+        createPostRunningRef.current ||
+        session.prompt.trim().length < 3
+      )
+        return;
+      createPostRunningRef.current = true;
+      const compareThree = Boolean(options?.compareThreeConcepts);
+      dispatch({ type: "PLAN_REQUESTED" });
+      const selectedRecommendation =
+        session.selectedAssetIds.length === 0 ||
+        session.selectedAssetIds.every((id) =>
+          session.recommendedAssetIds.includes(id),
+        );
+      if (
+        session.format !== "AUTO" ||
+        !selectedRecommendation ||
+        session.visualPreferenceOverride !== "workspace_default"
+      )
+        track("QUICK_CREATE_RECOMMENDATION_OVERRIDDEN", {
+          format_overridden: session.format !== "AUTO",
+          media_overridden: !selectedRecommendation,
+          visual_preference_overridden:
+            session.visualPreferenceOverride !== "workspace_default",
+        });
+      let proposalCreated = false;
+      try {
+        const proposal = await planQuickCreate({
+          workspaceId: session.workspaceId,
+          source: session.source,
+          prompt: session.prompt,
+          platform: session.platform,
+          format: session.format,
+          visualPreferenceOverride: session.visualPreferenceOverride,
+          selectedAssetIds: session.selectedAssetIds,
+          compareThreeConcepts: compareThree,
+          context: {
+            campaignId: session.campaignId,
+            campaignItemId: session.campaignItemId,
+            ideaId: session.ideaId,
+            opportunityId: session.opportunityId,
+            suggestedDate: session.suggestedDate,
+            productOrServiceId: session.productOrServiceId,
+            creativePatternId: session.creativePatternId,
+          },
+        });
+        proposalCreated = true;
+        dispatch({ type: "PLAN_SUCCEEDED", proposal });
+        const needsConceptChoice =
+          compareThree &&
+          Array.isArray(proposal.concepts) &&
+          proposal.concepts.length > 1;
+        if (needsConceptChoice) {
+          track("QUICK_CREATE_COMPARE_THREE_REQUESTED", {
+            concept_count: proposal.concepts?.length ?? 0,
+          });
+          createPostRunningRef.current = false;
+          return;
+        }
+        dispatch({ type: "GENERATION_REQUESTED" });
+        const confirmed = await confirmQuickCreateGeneration(proposal.id);
+        pollingFailuresRef.current = 0;
+        dispatch({
+          type: "GENERATION_CONFIRMED",
+          projectId: confirmed.projectId,
+          generationJobId: confirmed.generationJobId,
+        });
+        createPostRunningRef.current = false;
+      } catch (error) {
+        createPostRunningRef.current = false;
+        track(
+          !proposalCreated
+            ? "QUICK_CREATE_PLAN_FAILED"
+            : "QUICK_CREATE_GENERATION_FAILED",
+          { phase: proposalCreated ? "QUEUE" : "PLAN" },
+        );
+        dispatch({
+          type: proposalCreated ? "GENERATION_FAILED" : "PLAN_FAILED",
+          message: getUserErrorMessage(error),
+        });
+        toastError(error, "quick-create-generation");
+      }
+    },
+    [machine.session, proposalEnabled, resultsEnabled, track],
+  );
 
   useEffect(() => {
     const session = machine.session;

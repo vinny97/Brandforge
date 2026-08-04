@@ -44,6 +44,7 @@ import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { ConnectedAccountAvatar } from "@/components/social/connected-account-avatar";
+import { ConceptPreviewCards } from "@/components/content-generation/concept-preview-cards";
 import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
 import { QuickCreateMediaTray } from "./quick-create-media-tray";
 import type { QuickCreateAction } from "./quick-create-reducer";
@@ -672,7 +673,7 @@ export function QuickCreateDialog({
   onAssetUploaded: (asset: QuickCreateMediaAsset) => void;
   onUploadFailed: (message: string) => void;
   proposalEnabled: boolean;
-  onCreatePost: () => void;
+  onCreatePost: (options?: { compareThreeConcepts?: boolean }) => void;
   resultsEnabled: boolean;
   followUpEnabled: boolean;
   onConfirmGeneration: () => void;
@@ -901,6 +902,18 @@ export function QuickCreateDialog({
             </header>
             <div className="grid min-h-0 flex-1 overflow-y-auto px-5 pb-6 sm:px-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(300px,.8fr)] lg:gap-8">
               <div>
+                {session.proposal.concepts &&
+                  session.proposal.concepts.length > 1 && (
+                    <div className="mb-5">
+                      <ConceptPreviewCards
+                        concepts={session.proposal.concepts}
+                        selectedConceptId={session.proposal.selectedConceptId}
+                        onSelect={(conceptId) =>
+                          dispatch({ type: "SELECT_CONCEPT", conceptId })
+                        }
+                      />
+                    </div>
+                  )}
                 <dl className="grid gap-5 rounded-[24px] bg-white p-5 shadow-[0_12px_34px_rgba(53,39,55,.06)] sm:p-6">
                   <div>
                     <dt className="text-[10px] font-bold uppercase tracking-[.14em] text-[#918891]">
@@ -1740,6 +1753,7 @@ export function QuickCreateDialog({
                 <Button
                   type="button"
                   size="lg"
+                  variant="outline"
                   disabled={
                     !proposalEnabled ||
                     session.prompt.trim().length < 3 ||
@@ -1751,11 +1765,32 @@ export function QuickCreateDialog({
                       "REEL",
                     ].includes(session.format)
                   }
-                  onClick={onCreatePost}
+                  onClick={() =>
+                    onCreatePost({ compareThreeConcepts: true })
+                  }
+                  className="w-full sm:w-auto"
+                >
+                  <LayoutGrid size={17} /> Compare 3 concepts
+                </Button>
+                <Button
+                  type="button"
+                  size="lg"
+                  disabled={
+                    !proposalEnabled ||
+                    session.prompt.trim().length < 3 ||
+                    ![
+                      "AUTO",
+                      "IMAGE",
+                      "CAROUSEL",
+                      "SLIDESHOW",
+                      "REEL",
+                    ].includes(session.format)
+                  }
+                  onClick={() => onCreatePost()}
                   aria-describedby="quick-create-planning-note"
                   className="w-full sm:w-auto"
                 >
-                  <Sparkles size={17} /> Create post
+                  <Sparkles size={17} /> Generate post
                 </Button>
               </div>
               <span id="quick-create-planning-note" className="sr-only">

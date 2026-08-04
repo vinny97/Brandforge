@@ -15,6 +15,12 @@ export type StructuredCompletionResult<T> = {
   data: T;
   provider: "openai" | "gemini";
   model: string;
+  /** Provider attribution for diagnostics (not customer-facing). */
+  requestedProvider: "openai" | "gemini";
+  providerAttempted: Array<"openai" | "gemini">;
+  providerUsed: "openai" | "gemini";
+  fallbackUsed: boolean;
+  fallbackReason: string | null;
 };
 
 /**
@@ -59,6 +65,11 @@ export async function completeStructuredJson<T>(input: {
         data: input.schema.parse(response.output_parsed),
         provider: "openai",
         model: openAiModel,
+        requestedProvider: "openai",
+        providerAttempted: ["openai"],
+        providerUsed: "openai",
+        fallbackUsed: false,
+        fallbackReason: null,
       };
     } catch (error) {
       openAiError = error;
@@ -82,15 +93,25 @@ export async function completeStructuredJson<T>(input: {
   }
 
   const jsonSchema = z.toJSONSchema(input.schema);
+  const geminiModel = input.geminiModel ?? env.GEMINI_TEXT_MODEL;
   const raw = await generateGeminiJson({
     system: input.system,
     user: userContent,
     jsonSchema,
-    model: input.geminiModel ?? env.GEMINI_TEXT_MODEL,
+    model: geminiModel,
   });
   return {
     data: input.schema.parse(raw),
     provider: "gemini",
-    model: input.geminiModel ?? env.GEMINI_TEXT_MODEL,
+    model: geminiModel,
+    requestedProvider: env.OPENAI_API_KEY ? "openai" : "gemini",
+    providerAttempted: openAiError ? ["openai", "gemini"] : ["gemini"],
+    providerUsed: "gemini",
+    fallbackUsed: Boolean(openAiError),
+    fallbackReason: openAiError
+      ? openAiError instanceof Error
+        ? openAiError.message
+        : "OpenAI unavailable"
+      : null,
   };
 }

@@ -18,11 +18,36 @@ import {
 } from "@/lib/templates/qualification";
 import { BrandMotionPreview } from "@/components/remotion/brand-motion-preview";
 import { GenerationRefresh } from "@/components/brandforge/generation-refresh";
+import { WhyThisPost } from "@/components/content-generation/why-this-post";
 import { relationOne } from "@/lib/supabase/relations";
 import { ProjectInspector } from "@/components/projects/project-inspector";
 import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
 import { SlideshowSourceControls } from "@/components/projects/slideshow-source-controls";
 import { isAdaptiveOutcomeFeedbackEnabled } from "@/lib/config/features";
+
+function conceptSelectionFromMetadata(metadata: unknown) {
+  if (!metadata || typeof metadata !== "object") return null;
+  const record = metadata as Record<string, unknown>;
+  const selection = record.conceptSelection;
+  if (!selection || typeof selection !== "object") return null;
+  const value = selection as Record<string, unknown>;
+  const fitReasons = Array.isArray(value.fitReasons)
+    ? value.fitReasons.filter((item): item is string => typeof item === "string")
+    : undefined;
+  const considered = Array.isArray(value.considered) ? value.considered : [];
+  return {
+    selectionReason:
+      typeof value.selectionReason === "string" ? value.selectionReason : null,
+    whyThisPost:
+      typeof value.whyThisPost === "string" ? value.whyThisPost : null,
+    consideredCount: considered.length || undefined,
+    fitReasons,
+    mediaStrategy:
+      typeof value.mediaStrategy === "string" ? value.mediaStrategy : null,
+    contentPillar:
+      typeof value.contentPillar === "string" ? value.contentPillar : null,
+  };
+}
 
 function templateIdFromRenderRecipe(metadata: unknown) {
   if (!metadata || typeof metadata !== "object") return null;
@@ -243,6 +268,16 @@ export default async function ProjectPage({
           </a>
         </div>
       </div>
+      {(() => {
+        const whyDetail = conceptSelectionFromMetadata(
+          current.generation_metadata,
+        );
+        return whyDetail ? (
+          <div className="mb-5 max-w-xl">
+            <WhyThisPost detail={whyDetail} />
+          </div>
+        ) : null;
+      })()}
       <div className="project-editor-workspace">
         <Card className="project-editor-canvas overflow-hidden bg-[#e9e7df] p-4 sm:p-8">
           <div className="project-editor-preview">

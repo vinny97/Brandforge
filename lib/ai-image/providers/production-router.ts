@@ -62,16 +62,34 @@ export async function generateProductionImage(input: {
   );
 
   let lastError: unknown;
+  const attempted: string[] = [];
   for (let index = 0; index < chain.length; index += 1) {
     const provider = chain[index]!;
+    attempted.push(provider.name);
     try {
-      return await provider.generate({
+      const result = await provider.generate({
         ...input.request,
         idempotencyKey:
           index === 0
             ? input.request.idempotencyKey
             : `${input.request.idempotencyKey}:fallback:${provider.name}`,
       });
+      return {
+        ...result,
+        metadata: {
+          ...result.metadata,
+          requestedProvider: input.primary.name,
+          providerAttempted: attempted,
+          providerUsed: provider.name,
+          fallbackUsed: index > 0,
+          fallbackReason:
+            index > 0
+              ? lastError instanceof Error
+                ? lastError.message
+                : "Previous provider failed"
+              : null,
+        },
+      };
     } catch (error) {
       lastError = error;
       const canFallback =

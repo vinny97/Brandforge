@@ -2,7 +2,7 @@ import "server-only";
 
 import { createAiVideoJob } from "@/lib/ai-video/ai-video-service";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
-import { enqueueCreativeGeneration } from "@/lib/creatives/generation-queue";
+import { createGenerationExecution } from "@/lib/content-generation/execution";
 import { generatedCreativeBriefSchema } from "@/lib/domain/schemas";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
@@ -120,18 +120,38 @@ export async function confirmQuickCreateProposal(input: {
     }
   }
 
-  let queued: Awaited<ReturnType<typeof enqueueCreativeGeneration>>;
+  const proposalContext =
+    proposal.context && typeof proposal.context === "object"
+      ? (proposal.context as Record<string, unknown>)
+      : {};
+  let queued: Awaited<ReturnType<typeof createGenerationExecution>>;
   try {
-    queued = await enqueueCreativeGeneration({
+    queued = await createGenerationExecution({
       projectId: project.id,
       workspaceId: proposal.workspace_id,
+      brandId: proposal.brand_id,
       userId: input.userId,
+      mode: "MANUAL",
       idempotencyKey: `quick-create:${proposal.id}:initial`,
       creditAction: ["CAROUSEL", "SLIDESHOW"].includes(
         proposal.requested_format,
       )
         ? "CAROUSEL_GENERATION"
         : undefined,
+      conceptCount: Array.isArray(proposalContext.concepts)
+        ? proposalContext.concepts.length
+        : 1,
+      renderCount: 1,
+      selectedConceptId:
+        typeof proposalContext.selectedConceptId === "string"
+          ? proposalContext.selectedConceptId
+          : undefined,
+      deferredAiMedia: proposalContext.deferredAiMedia !== false,
+      metadata: {
+        proposalId: proposal.id,
+        compareThreeConcepts: Boolean(proposalContext.compareThreeConcepts),
+        creativePatternId: proposal.creative_pattern_id ?? null,
+      },
       payload: {
         mode: "INITIAL",
         editedBrief: brief,

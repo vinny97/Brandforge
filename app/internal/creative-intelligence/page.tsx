@@ -225,7 +225,7 @@ export default async function InternalCreativeIntelligencePage({
                     )}
                   >
                     <button className="text-xs font-semibold text-[#ffb39f]">
-                      Queue source
+                      Run now
                     </button>
                   </form>
                   <form

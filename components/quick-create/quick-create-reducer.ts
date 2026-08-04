@@ -36,6 +36,7 @@ export type QuickCreateAction =
   | { type: "PLAN_REQUESTED" }
   | { type: "PLAN_SUCCEEDED"; proposal: QuickCreateProposal }
   | { type: "PLAN_FAILED"; message: string }
+  | { type: "SELECT_CONCEPT"; conceptId: string }
   | { type: "BACK_TO_DESCRIBE" }
   | { type: "GENERATION_REQUESTED" }
   | {
@@ -227,6 +228,31 @@ export function quickCreateReducer(
           errorReturnState: "DESCRIBE",
         },
       };
+    case "SELECT_CONCEPT": {
+      if (!session.proposal?.concepts?.length) return machine;
+      const concepts = session.proposal.concepts.map((concept) => ({
+        ...concept,
+        recommended: concept.id === action.conceptId,
+      }));
+      const selected = concepts.find(
+        (concept) => concept.id === action.conceptId,
+      );
+      return {
+        ...machine,
+        session: {
+          ...session,
+          dirty: true,
+          proposal: {
+            ...session.proposal,
+            concepts,
+            selectedConceptId: action.conceptId,
+            creativeAngle: selected?.angle ?? session.proposal.creativeAngle,
+            headlineDirection:
+              selected?.hook ?? session.proposal.headlineDirection,
+          },
+        },
+      };
+    }
     case "BACK_TO_DESCRIBE":
       return {
         ...machine,

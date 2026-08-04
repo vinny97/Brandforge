@@ -83,6 +83,23 @@ export type QuickCreateBrandIdentity = {
   profileImageUrl?: string;
 };
 
+export type QuickCreateConceptPreview = {
+  id: string;
+  conceptType?: string;
+  title: string;
+  hook: string;
+  angle: string;
+  summary: string;
+  mediaStrategy: string;
+  templateFamily?: string;
+  estimatedCostClass?: string;
+  fitReasons?: string[];
+  assignedAssetIds?: string[];
+  recommended?: boolean;
+  requiresAiGeneration?: boolean;
+  visualDirection?: string;
+};
+
 export type QuickCreateProposal = {
   id: string;
   expiresAt: string;
@@ -102,6 +119,11 @@ export type QuickCreateProposal = {
   currentBalance: number;
   missingMediaRecommendation?: string;
   warnings: string[];
+  /** Lightweight concept options when Compare 3 (or concept scoring) is active. */
+  concepts?: QuickCreateConceptPreview[];
+  compareThreeConcepts?: boolean;
+  selectedConceptId?: string | null;
+  conceptSelectionReason?: string | null;
 };
 
 export type QuickCreateResult = {

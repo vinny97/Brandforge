@@ -10,3 +10,4 @@ export * from "./concept-generator";
 export * from "./strategies/manual";
 export * from "./strategies/autopilot";
 export * from "./strategies/campaign";
+export * from "./execution";

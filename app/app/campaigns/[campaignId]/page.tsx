@@ -10,6 +10,7 @@ import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CampaignPreview } from "@/components/campaigns/campaign-creation-form";
+import { CampaignSequenceEditor } from "@/components/campaigns/campaign-sequence-editor";
 import type { CampaignPreviewItem } from "@/lib/campaigns/seven-day-preview";
 import { QuickCreateTrigger } from "@/components/quick-create/quick-create-trigger";
 import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
@@ -49,7 +50,41 @@ export default async function CampaignPage({
       ...(item.preview_metadata as Record<string, unknown>),
       id: item.id,
     })) as CampaignPreviewItem[];
-  const campaignStrategy = campaign.strategy as { timezone?: string } | null;
+  const campaignStrategy = campaign.strategy as {
+    timezone?: string;
+    sequence?: Array<{
+      stage?: string;
+      objective?: string;
+      keyMessage?: string;
+      recommendedFormat?: string;
+    }>;
+  } | null;
+  const sequenceItems =
+    campaignStrategy?.sequence?.length
+      ? campaignStrategy.sequence.map((stage, index) => {
+          const matchingItem = (items ?? [])[index];
+          return {
+            id: matchingItem?.id ?? `stage-${index}`,
+            stage: stage.stage ?? `STAGE_${index + 1}`,
+            objective: stage.objective ?? matchingItem?.objective ?? "Stage",
+            keyMessage:
+              stage.keyMessage ?? matchingItem?.brief ?? campaign.objective,
+            format:
+              stage.recommendedFormat ??
+              String(matchingItem?.creative_type ?? "IMAGE"),
+            status: matchingItem?.status,
+            platform: matchingItem?.platform,
+          };
+        })
+      : (items ?? []).map((item) => ({
+          id: item.id,
+          stage: `STAGE_${item.sequence_number}`,
+          objective: item.objective,
+          keyMessage: item.brief,
+          format: String(item.creative_type).replaceAll("_", " "),
+          status: item.status,
+          platform: item.platform,
+        }));
   return (
     <div>
       <Link href="/app/campaigns" className="text-sm font-semibold">
@@ -147,6 +182,12 @@ export default async function CampaignPage({
             ))}
           </div>
         </Card>
+      )}
+      {sequenceItems.length > 0 && (
+        <CampaignSequenceEditor
+          items={sequenceItems}
+          campaignName={campaign.name}
+        />
       )}
       {previewItems.length ? (
         <div className="mt-8">
