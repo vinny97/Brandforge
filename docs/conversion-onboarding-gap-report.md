@@ -126,13 +126,19 @@ Signup / create workspace (domain on form)
 - Optional `CONVERSION_ONBOARDING_WORKSPACE_ALLOWLIST` for staged workspace rollout
 - Upgrade CTA gated until three free posts have media
 - Operator E2E checklist: `docs/conversion-onboarding-e2e-checklist.md`
+
+### Phase F — Auth claim handoff & paid unlock (implemented in code; flag-gated)
+- Signup/login accept `onboardingClaim` and pass through auth `next` path
+- AuthForm restores claim from sessionStorage for email + Google OAuth
+- Creating step auto-prepares preview if batch missing
+- Paid unlock records `conversion.content_unlocked` funnel event
 - Production E2E proof still operator-run
 
 ---
 
 ## 5. Acceptance vs current
 
-Code paths for conversion onboarding A–E are in the repo and flag-gated.  
+Code paths for conversion onboarding A–F are in the repo and flag-gated.  
 Live acceptance still requires a real domain E2E after deploy + flags.
 
 ---

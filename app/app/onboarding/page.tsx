@@ -317,6 +317,36 @@ export default async function OnboardingPage({
     }
 
     if (step === "preview" || step === "creating") {
+      // Ensure a plan exists if the user reached creating via competitors skip.
+      if (step === "creating") {
+        const { data: existingBatch } = await admin
+          .from("onboarding_preview_batches")
+          .select("id")
+          .eq("brand_id", result.data.id)
+          .eq("version", 1)
+          .maybeSingle();
+        if (!existingBatch) {
+          try {
+            const { OnboardingPreviewService } = await import(
+              "@/lib/onboarding/preview-service"
+            );
+            const { data: latestRun } = await admin
+              .from("business_research_runs")
+              .select("id")
+              .eq("brand_id", result.data.id)
+              .order("created_at", { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            await new OnboardingPreviewService(admin).prepare({
+              runId: params.runId ?? latestRun?.id ?? result.data.id,
+              workspaceId: result.data.workspace_id,
+              brandId: result.data.id,
+            });
+          } catch {
+            // best-effort; progressive UI still shows
+          }
+        }
+      }
       contentPreview = await listOnboardingPreview(admin, result.data.id, {
         ensureReadyUserId: user.id,
         workspaceId: result.data.workspace_id,

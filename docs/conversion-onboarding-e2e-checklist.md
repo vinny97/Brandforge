@@ -19,7 +19,7 @@ FEATURE_POST_REGISTRATION_ONBOARDING=true
 | # | Action | Pass criteria | Record |
 |---|--------|---------------|--------|
 | 1 | Landing → enter real domain | Business name/logo/description preview | session claim token |
-| 2 | Create account / claim | Website preserved; no re-entry of domain | workspace + brand IDs |
+| 2 | Create account / claim (`/signup?onboardingClaim=…`) | Website preserved; no re-entry of domain | workspace + brand IDs |
 | 3 | Confirm core business | Saves confirmed facts | — |
 | 4 | Preferences (frequency, priorities, approval, visual) | Saved on `workspace_onboarding` | prefs row |
 | 5 | Competitors (if CI on) | Keep/skip; continues to creating | source IDs |

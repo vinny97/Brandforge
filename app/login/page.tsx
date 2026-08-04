@@ -8,9 +8,21 @@ export const metadata: Metadata = { title: "Sign in" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; next?: string; reset?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    next?: string;
+    reset?: string;
+    onboardingClaim?: string;
+    claimToken?: string;
+  }>;
 }) {
   const params = await searchParams;
+  const claim = (params.onboardingClaim ?? params.claimToken ?? "").trim();
+  const nextPath =
+    params.next ??
+    (claim
+      ? `/app/onboarding?onboardingClaim=${encodeURIComponent(claim)}`
+      : undefined);
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
       <section className="flex flex-col bg-[#f6f5f0] p-6 sm:p-10">
@@ -43,7 +55,7 @@ export default async function LoginPage({
             )}
             <AuthForm
               mode="login"
-              nextPath={params.next ?? ""}
+              nextPath={nextPath ?? params.next ?? ""}
               oauthError={params.error}
             />
           </Card>

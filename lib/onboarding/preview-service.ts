@@ -753,6 +753,12 @@ export class OnboardingPreviewService {
         }),
       ),
     );
+    await recordConversionFunnelEvent(this.database, {
+      workspaceId,
+      brandId: batches?.[0]?.brand_id ?? null,
+      eventName: conversionFunnelEvents.CONTENT_UNLOCKED,
+      metadata: { batch_count: batchIds.length },
+    });
     return { unlocked: batchIds.length };
   }
 }

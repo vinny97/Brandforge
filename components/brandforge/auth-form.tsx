@@ -47,6 +47,25 @@ export function AuthForm({
     if (message) toast.error(message, { id: "error:google-oauth" });
   }, [oauthError]);
 
+  // Persist anonymous website-scan claim across auth for conversion onboarding.
+  const [resolvedNextPath, setResolvedNextPath] = useState(nextPath);
+  useEffect(() => {
+    if (nextPath?.includes("onboardingClaim=")) {
+      setResolvedNextPath(nextPath);
+      return;
+    }
+    try {
+      const stored = window.sessionStorage.getItem("brandforge_onboarding_claim");
+      if (stored && /^[a-zA-Z0-9_-]+$/.test(stored)) {
+        setResolvedNextPath(
+          `/app/onboarding?onboardingClaim=${encodeURIComponent(stored)}`,
+        );
+      }
+    } catch {
+      // ignore storage
+    }
+  }, [nextPath]);
+
   async function continueWithGoogle() {
     setGooglePending(true);
     const { error } = await createSupabaseBrowserClient().auth.signInWithOAuth({
@@ -54,7 +73,7 @@ export function AuthForm({
       options: {
         redirectTo: googleOAuthCallbackUrl(
           window.location.origin,
-          safeAppReturnPath(nextPath),
+          safeAppReturnPath(resolvedNextPath || nextPath),
         ),
       },
     });
@@ -107,7 +126,13 @@ export function AuthForm({
 
   return (
     <form action={action} className={`grid ${isSignup ? "gap-3" : "gap-4"}`}>
-      {nextPath && <input type="hidden" name="next" value={nextPath} />}
+      {(resolvedNextPath || nextPath) && (
+        <input
+          type="hidden"
+          name="next"
+          value={resolvedNextPath || nextPath}
+        />
+      )}
       {isSignup && (
         <FormField label="Your name" htmlFor="displayName">
           <Input

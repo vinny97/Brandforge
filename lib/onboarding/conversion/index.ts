@@ -7,3 +7,4 @@ export * from "./first-week-strategy";
 export * from "./activation";
 export * from "./pattern-context";
 export * from "./analytics";
+export * from "./claim-path";

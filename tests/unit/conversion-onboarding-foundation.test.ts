@@ -92,6 +92,39 @@ describe("conversion onboarding foundation", () => {
     expect(expanded).toHaveLength(20);
   });
 
+  it("ships Phase F claim handoff through signup/login", () => {
+    const claimPath = readFileSync(
+      resolve(process.cwd(), "lib/onboarding/conversion/claim-path.ts"),
+      "utf8",
+    );
+    expect(claimPath).toContain("buildOnboardingClaimNextPath");
+
+    const signup = readFileSync(
+      resolve(process.cwd(), "app/signup/page.tsx"),
+      "utf8",
+    );
+    expect(signup).toContain("onboardingClaim");
+    expect(signup).toContain("Your website scan is ready to save");
+
+    const login = readFileSync(
+      resolve(process.cwd(), "app/login/page.tsx"),
+      "utf8",
+    );
+    expect(login).toContain("onboardingClaim");
+
+    const authForm = readFileSync(
+      resolve(process.cwd(), "components/brandforge/auth-form.tsx"),
+      "utf8",
+    );
+    expect(authForm).toContain("brandforge_onboarding_claim");
+
+    const unlock = readFileSync(
+      resolve(process.cwd(), "lib/onboarding/preview-service.ts"),
+      "utf8",
+    );
+    expect(unlock).toContain("CONTENT_UNLOCKED");
+  });
+
   it("ships Phase E competitors flow and workspace allowlist", () => {
     const features = readFileSync(
       resolve(process.cwd(), "lib/config/features.ts"),

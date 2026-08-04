@@ -10,12 +10,22 @@ export const metadata: Metadata = { title: "Create account" };
 export default async function SignupPage({
   searchParams,
 }: {
-  searchParams: Promise<{ plan?: string; next?: string }>;
+  searchParams: Promise<{
+    plan?: string;
+    next?: string;
+    onboardingClaim?: string;
+    claimToken?: string;
+  }>;
 }) {
   const params = await searchParams;
   const selectedPlan =
     isPlanKey(params.plan) && params.plan !== "FREE" ? params.plan : "STARTER";
-  const nextPath = params.next ?? "/app/onboarding";
+  const claim = (params.onboardingClaim ?? params.claimToken ?? "").trim();
+  const nextPath =
+    params.next ??
+    (claim
+      ? `/app/onboarding?onboardingClaim=${encodeURIComponent(claim)}`
+      : "/app/onboarding");
   const plan = PLAN_CONFIG[selectedPlan];
   return (
     <main className="grid min-h-screen bg-[#f6f5f0] lg:h-screen lg:grid-cols-[minmax(560px,1.08fr)_minmax(420px,.92fr)] lg:overflow-hidden">
@@ -27,8 +37,9 @@ export default async function SignupPage({
             Start creating with BrandForge.
           </h1>
           <p className="mt-2 max-w-lg text-sm leading-6 text-[#6c6962]">
-            Give BrandForge the context it needs to create content that sounds
-            and looks like your business.
+            {claim
+              ? "Your website scan is ready to save. Create an account to continue your content plan without re-entering the domain."
+              : "Give BrandForge the context it needs to create content that sounds and looks like your business."}
           </p>
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[#5d5a53]">
             <span className="flex items-center gap-2">
