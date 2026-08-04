@@ -6,13 +6,16 @@ import {
   createInstagramCarouselItem,
   createInstagramMediaContainer,
   createInstagramReelContainer,
-  getTikTokPublishStatus,
   getInstagramMediaPermalink,
-  publishTikTokVideo,
   publishFacebookPhoto,
   publishInstagramMediaContainer,
   waitForInstagramContainer,
 } from "@/lib/social/composio";
+import {
+  getTikTokPublishStatus,
+  publishTikTokVideo,
+  tiktokStatusFromProviderResponse,
+} from "@/lib/social/tiktok-publisher";
 import { relationOne } from "@/lib/supabase/relations";
 import { assertInternalTestPublishingDisabled } from "@/lib/internal-testing/access";
 import { recordOpportunityProjectOutcome } from "@/lib/opportunities/lifecycle";
@@ -43,15 +46,6 @@ function directMediaFromMetadata(value: unknown): DirectMedia | null {
   return item as DirectMedia;
 }
 
-function tiktokPublishState(response: unknown) {
-  const encoded = JSON.stringify(response).toUpperCase();
-  if (encoded.includes("PUBLISH_COMPLETE") || encoded.includes("SUCCESS"))
-    return "PUBLISHED" as const;
-  if (encoded.includes("FAIL") || encoded.includes("REJECT"))
-    return "FAILED" as const;
-  return "PUBLISHING" as const;
-}
-
 async function recordAutopilotPostActivity(
   workspaceId: string,
   metadata: Record<string, unknown>,
@@ -74,7 +68,7 @@ export async function publishSocialPost(postId: string) {
   const { data: post, error } = await admin
     .from("social_posts")
     .select(
-      "*, social_connections(id,provider,status,account_external_id,composio_connected_account_id), creative_projects(creative_type), creative_versions(id,final_asset_id,output_asset_ids,assets!creative_versions_final_asset_id_fkey(storage_path))",
+      "*, social_connections(id,provider,status,account_external_id,composio_connected_account_id,metadata), creative_projects(creative_type), creative_versions(id,final_asset_id,output_asset_ids,assets!creative_versions_final_asset_id_fkey(storage_path))",
     )
     .eq("id", postId)
     .single();
@@ -102,7 +96,9 @@ export async function publishSocialPost(postId: string) {
   if (!connection) {
     const { data } = await admin
       .from("social_connections")
-      .select("id,status,account_external_id,composio_connected_account_id")
+      .select(
+        "id,status,account_external_id,composio_connected_account_id,metadata",
+      )
       .eq("workspace_id", post.workspace_id)
       .eq("provider", directMedia?.platform ?? "INSTAGRAM")
       .eq("status", "ACTIVE")
@@ -114,8 +110,10 @@ export async function publishSocialPost(postId: string) {
   if (
     !connection ||
     connection.status !== "ACTIVE" ||
-    !connection.account_external_id ||
-    !connection.composio_connected_account_id
+    !connection.composio_connected_account_id ||
+    // Instagram/Facebook still require external page/user ids; TikTok via
+    // Zernio stores the account id on composio_connected_account_id.
+    (connection.provider !== "TIKTOK" && !connection.account_external_id)
   )
     throw new Error(
       "Connect and verify the selected social account before publishing.",
@@ -136,8 +134,9 @@ export async function publishSocialPost(postId: string) {
         workspaceId: post.workspace_id,
         connectedAccountId: connection.composio_connected_account_id,
         publishId: existingPublishId,
+        connectionMetadata: connection.metadata,
       });
-      const status = tiktokPublishState(response);
+      const status = tiktokStatusFromProviderResponse(response);
       const { data, error: updateError } = await admin
         .from("social_posts")
         .update({
@@ -182,6 +181,7 @@ export async function publishSocialPost(postId: string) {
         disableComment: false,
         disableDuet: false,
         disableStitch: false,
+        connectionMetadata: connection.metadata,
       });
       const { data, error: updateError } = await admin
         .from("social_posts")
@@ -191,6 +191,7 @@ export async function publishSocialPost(postId: string) {
             ...currentMetadata,
             tiktokPublishId: published.publishId,
             tiktokPublishResponse: published.response,
+            tiktokProvider: published.provider,
           },
         })
         .eq("id", post.id)

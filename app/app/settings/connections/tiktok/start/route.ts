@@ -7,6 +7,11 @@ import {
 } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { ComposioSocialConnectionService } from "@/lib/social/composio";
+import {
+  createZernioTikTokConnectUrl,
+  ensureZernioProfileForWorkspace,
+  isZernioTikTokEnabled,
+} from "@/lib/social/zernio";
 import { getPublicOrigin } from "@/lib/http/public-origin";
 import { canConnectSocialAccount, isPlanKey } from "@/lib/billing/plans";
 import { ProviderConfigurationError } from "@/lib/domain/errors";
@@ -16,7 +21,8 @@ export async function POST(request: NextRequest) {
   const onboardingReturn =
     request.nextUrl.searchParams.get("returnTo") === "onboarding";
   const onboardingBrandId = request.nextUrl.searchParams.get("brandId");
-  const autopilotReturn = request.nextUrl.searchParams.get("returnTo") === "autopilot";
+  const autopilotReturn =
+    request.nextUrl.searchParams.get("returnTo") === "autopilot";
   const autopilotPlanId = request.nextUrl.searchParams.get("planId");
   const requestedWorkspaceId = request.nextUrl.searchParams.get("workspaceId");
   const membership = requestedWorkspaceId
@@ -36,7 +42,7 @@ export async function POST(request: NextRequest) {
   ]);
 
   const admin = createSupabaseAdminClient();
-  const [{ data: subscription }, { count: socialAccountCount }] =
+  const [{ data: subscription }, { count: socialAccountCount }, { data: brand }] =
     await Promise.all([
       admin
         .from("billing_subscriptions")
@@ -48,6 +54,13 @@ export async function POST(request: NextRequest) {
         .select("id", { count: "exact", head: true })
         .eq("workspace_id", membership.workspace_id)
         .eq("status", "ACTIVE"),
+      admin
+        .from("brands")
+        .select("name")
+        .eq("workspace_id", membership.workspace_id)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
     ]);
   const plan = isPlanKey(subscription?.plan) ? subscription.plan : "FREE";
   if (!canConnectSocialAccount(plan, socialAccountCount ?? 0)) {
@@ -89,6 +102,28 @@ export async function POST(request: NextRequest) {
       callbackUrl.searchParams.set("returnTo", "autopilot");
       callbackUrl.searchParams.set("planId", autopilotPlanId);
     }
+
+    if (isZernioTikTokEnabled()) {
+      const profileId = await ensureZernioProfileForWorkspace({
+        workspaceId: membership.workspace_id,
+        brandLabel: brand?.name,
+      });
+      const { authUrl } = await createZernioTikTokConnectUrl({
+        profileId,
+        redirectUrl: callbackUrl.toString(),
+      });
+      await admin
+        .from("social_connections")
+        .update({
+          metadata: {
+            integration: "zernio",
+            zernioProfileId: profileId,
+          },
+        })
+        .eq("id", connection.id);
+      return NextResponse.redirect(authUrl, 303);
+    }
+
     const result =
       await new ComposioSocialConnectionService().createTikTokConnectionLink({
         workspaceId: membership.workspace_id,
@@ -96,7 +131,10 @@ export async function POST(request: NextRequest) {
       });
     await admin
       .from("social_connections")
-      .update({ composio_connected_account_id: result.connectedAccountId })
+      .update({
+        composio_connected_account_id: result.connectedAccountId,
+        metadata: { integration: "composio" },
+      })
       .eq("id", connection.id);
     return NextResponse.redirect(result.redirectUrl, 303);
   } catch (oauthError) {
@@ -116,8 +154,8 @@ export async function POST(request: NextRequest) {
       autopilotReturn && autopilotPlanId
         ? `/app/autopilot/setup?plan=${encodeURIComponent(autopilotPlanId)}&step=3&tiktok=${status}`
         : onboardingReturn && onboardingBrandId
-        ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=channels&tiktok=${status}`
-        : `/app/settings?tiktok=${status}`;
+          ? `/app/onboarding?brandId=${encodeURIComponent(onboardingBrandId)}&step=channels&tiktok=${status}`
+          : `/app/settings?tiktok=${status}`;
     return NextResponse.redirect(new URL(path, getPublicOrigin(request)), 303);
   }
 }

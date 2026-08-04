@@ -121,6 +121,8 @@ const serverEnvironmentSchema = z.object({
   PEXELS_API_KEY: z.string().min(10).optional(),
   APIFY_TOKEN: z.string().min(10).optional(),
   APIFY_META_ADS_ACTOR_ID: z.string().min(3).optional(),
+  /** TikTok connect + publish via Zernio when BrandForge has no TikTok app. */
+  ZERNIO_API_KEY: z.string().min(10).optional(),
   BUSINESS_RESEARCH_PROVIDER: z
     .enum(["existing_crawler", "firecrawl"])
     .default("existing_crawler"),

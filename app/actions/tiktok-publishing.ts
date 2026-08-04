@@ -14,7 +14,8 @@ import { assertInternalTestPublishingDisabled } from "@/lib/internal-testing/acc
 import {
   getTikTokPublishStatus,
   publishTikTokVideo,
-} from "@/lib/social/composio";
+  tiktokStatusFromProviderResponse,
+} from "@/lib/social/tiktok-publisher";
 
 const privacyLevels = new Set([
   "PUBLIC_TO_EVERYONE",
@@ -78,7 +79,7 @@ export async function publishTikTokVideoNow(formData: FormData) {
   const admin = createSupabaseAdminClient();
   const { data: connection } = await admin
     .from("social_connections")
-    .select("id,composio_connected_account_id")
+    .select("id,composio_connected_account_id,metadata")
     .eq("workspace_id", membership.workspace_id)
     .eq("provider", "TIKTOK")
     .eq("status", "ACTIVE")
@@ -120,6 +121,7 @@ export async function publishTikTokVideoNow(formData: FormData) {
       connectedAccountId: connection.composio_connected_account_id,
       videoUrl: signed.signedUrl,
       caption,
+      connectionMetadata: connection.metadata,
       ...settings,
     });
     const { error } = await admin.from("tiktok_publishing_jobs").insert({
@@ -169,7 +171,7 @@ export async function refreshTikTokPublishJob(jobId: string) {
     throw new Error("This TikTok publish job has no tracking identifier.");
   const { data: connection } = await admin
     .from("social_connections")
-    .select("composio_connected_account_id")
+    .select("composio_connected_account_id,metadata")
     .eq("id", job.connection_id)
     .single();
   if (!connection?.composio_connected_account_id)
@@ -179,12 +181,13 @@ export async function refreshTikTokPublishJob(jobId: string) {
       workspaceId: job.workspace_id,
       connectedAccountId: connection.composio_connected_account_id,
       publishId: job.composio_publish_id,
+      connectionMetadata: connection.metadata,
     });
-    const encoded = JSON.stringify(response).toUpperCase();
+    const mapped = tiktokStatusFromProviderResponse(response);
     const status =
-      encoded.includes("PUBLISH_COMPLETE") || encoded.includes("SUCCESS")
+      mapped === "PUBLISHED"
         ? "SUCCEEDED"
-        : encoded.includes("FAIL") || encoded.includes("REJECT")
+        : mapped === "FAILED"
           ? "FAILED"
           : "PROCESSING";
     await admin

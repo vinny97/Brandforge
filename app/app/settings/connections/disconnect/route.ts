@@ -9,6 +9,10 @@ import {
   disconnectComposioSocialAccount,
   type DisconnectableSocialProvider,
 } from "@/lib/social/composio";
+import {
+  connectionUsesZernio,
+  deleteZernioAccount,
+} from "@/lib/social/zernio";
 
 const providerMap: Record<string, DisconnectableSocialProvider> = {
   INSTAGRAM: "instagram",
@@ -33,7 +37,7 @@ export async function POST(request: NextRequest) {
     const admin = createSupabaseAdminClient();
     const { data: connection, error } = await admin
       .from("social_connections")
-      .select("id, provider, composio_connected_account_id")
+      .select("id, provider, composio_connected_account_id, metadata")
       .eq("id", connectionId)
       .eq("workspace_id", workspaceId)
       .maybeSingle();
@@ -42,10 +46,24 @@ export async function POST(request: NextRequest) {
     const provider = providerMap[connection.provider];
     if (!provider) throw new Error("Unsupported connection provider.");
     if (connection.composio_connected_account_id) {
-      await disconnectComposioSocialAccount({
-        provider,
-        connectedAccountId: connection.composio_connected_account_id,
-      });
+      if (connectionUsesZernio(connection.metadata)) {
+        await deleteZernioAccount(
+          connection.composio_connected_account_id,
+        ).catch((disconnectError) => {
+          console.warn("Zernio TikTok disconnect failed", {
+            connectionId: connection.id,
+            disconnectError:
+              disconnectError instanceof Error
+                ? disconnectError.message
+                : String(disconnectError),
+          });
+        });
+      } else {
+        await disconnectComposioSocialAccount({
+          provider,
+          connectedAccountId: connection.composio_connected_account_id,
+        });
+      }
     }
 
     const { error: updateError } = await admin
