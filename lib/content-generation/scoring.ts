@@ -45,13 +45,16 @@ export function scoreContentConcept(
     | "objectiveFitScore"
     | "originalityScore"
     | "assetFitScore"
+    | "templateFitScore"
     | "platformFitScore"
     | "campaignFitScore"
     | "noveltyScore"
     | "modeSpecificFitScore"
+    | "costEfficiencyScore"
     | "totalScore"
     | "status"
     | "fitReasons"
+    | "rejectionReasons"
   >,
   context: ScoreContext,
 ): Pick<
@@ -60,23 +63,27 @@ export function scoreContentConcept(
   | "objectiveFitScore"
   | "originalityScore"
   | "assetFitScore"
+  | "templateFitScore"
   | "platformFitScore"
   | "campaignFitScore"
   | "noveltyScore"
   | "modeSpecificFitScore"
+  | "costEfficiencyScore"
   | "totalScore"
   | "fitReasons"
+  | "rejectionReasons"
   | "status"
 > {
   const weights = context.weights ?? DEFAULT_CONCEPT_SCORE_WEIGHTS;
   const brief = context.brief;
   const fitReasons: string[] = [];
+  const rejectionReasons: string[] = [];
 
   const brandFit = clamp01(
     0.55 +
       overlapScore(
         `${concept.hook} ${concept.summary}`,
-        `${brief.audience} ${brief.productOrService ?? ""} ${brief.keyBenefit ?? ""}`,
+        `${brief.audience} ${brief.productOrService ?? ""} ${brief.keyBenefit ?? brief.primaryBenefit ?? ""}`,
       ) *
         0.45,
   );
@@ -101,19 +108,41 @@ export function scoreContentConcept(
     recentText,
   );
   const originality = clamp01(1 - similarityToRecent);
-  if (originality >= 0.7) fitReasons.push("Avoids recent repetition");
+  if (originality >= 0.7) fitReasons.push("Different from your recent posts");
+  if (originality < 0.35)
+    rejectionReasons.push("Too similar to recent content");
 
-  const assetFit =
-    concept.mediaStrategy === "CUSTOMER_ASSET" ||
-    concept.mediaStrategy === "WEBSITE_ASSET"
+  const assigned = concept.assignedAssetIds?.length ?? 0;
+  const missingEssential = concept.assetAssignments?.some(
+    (item) => item.required && item.assignmentStatus === "MISSING",
+  );
+  const assetFit = missingEssential
+    ? concept.mediaStrategy === "TYPOGRAPHY_ONLY" ||
+      concept.mediaStrategy === "AI_GENERATED"
+      ? 0.45
+      : 0.15
+    : assigned > 0
       ? 0.9
-      : concept.mediaStrategy === "TEMPLATE" ||
-          concept.mediaStrategy === "TYPOGRAPHY_ONLY"
-        ? 0.75
-        : concept.mediaStrategy === "STOCK"
-          ? 0.55
+      : concept.mediaStrategy === "CUSTOMER_ASSET" ||
+          concept.mediaStrategy === "WEBSITE_ASSET"
+        ? 0.55
+        : concept.mediaStrategy === "TEMPLATE" ||
+            concept.mediaStrategy === "TYPOGRAPHY_ONLY"
+          ? 0.75
           : 0.4;
-  if (assetFit >= 0.75) fitReasons.push("Uses available brand media safely");
+  if (assetFit >= 0.75) fitReasons.push("Uses your assets safely");
+  if (missingEssential && assetFit < 0.4)
+    rejectionReasons.push("Required assets unavailable");
+
+  const bestTemplate = concept.templateCompatibility?.[0];
+  const templateFit = bestTemplate
+    ? bestTemplate.score
+    : concept.templateFamily
+      ? 0.7
+      : 0.5;
+  if (templateFit >= 0.7) fitReasons.push("Fits a BrandForge template");
+  if (bestTemplate && bestTemplate.rejectionReasons.length)
+    rejectionReasons.push(...bestTemplate.rejectionReasons.slice(0, 2));
 
   const platformFit =
     concept.platform.toLowerCase() === brief.platform.toLowerCase() ? 0.9 : 0.6;
@@ -129,7 +158,7 @@ export function scoreContentConcept(
     : 0.7;
 
   const novelty =
-    concept.mediaStrategy === "AI_GENERATED"
+    concept.conceptType === "CREATIVE"
       ? 0.85
       : concept.mediaStrategy === "TEMPLATE"
         ? 0.55
@@ -151,32 +180,46 @@ export function scoreContentConcept(
     if (modeSpecificFit >= 0.65) fitReasons.push("Fits this week’s plan");
   } else if (context.mode === "CAMPAIGN") {
     modeSpecificFit = campaignFit;
-    if (modeSpecificFit >= 0.65) fitReasons.push("Advances the campaign story");
+    if (modeSpecificFit >= 0.65) fitReasons.push("Best fit for this campaign stage");
   }
+
+  const costEfficiency =
+    concept.estimatedCostClass === "LOW"
+      ? 1
+      : concept.estimatedCostClass === "MEDIUM"
+        ? 0.65
+        : 0.35;
+  if (costEfficiency >= 0.9 && assigned > 0)
+    fitReasons.push("Requires no additional AI media");
 
   const totalScore = clamp01(
     brandFit * weights.brandFit +
       objectiveFit * weights.objectiveFit +
       originality * weights.originality +
       assetFit * weights.assetFit +
+      templateFit * weights.templateFit +
       platformFit * weights.platformFit +
       novelty * weights.novelty +
-      modeSpecificFit * weights.modeSpecificFit,
+      modeSpecificFit * weights.modeSpecificFit +
+      costEfficiency * weights.costEfficiency,
   );
 
-  // Hard rejects for factual/support risks are applied by callers via flags.
+  const rejected = rejectionReasons.length > 0 || totalScore < 0.35;
   return {
     brandFitScore: brandFit,
     objectiveFitScore: objectiveFit,
     originalityScore: originality,
     assetFitScore: assetFit,
+    templateFitScore: templateFit,
     platformFitScore: platformFit,
     campaignFitScore: campaignFit,
     noveltyScore: novelty,
     modeSpecificFitScore: modeSpecificFit,
+    costEfficiencyScore: costEfficiency,
     totalScore,
     fitReasons: fitReasons.slice(0, 4),
-    status: totalScore < 0.35 ? "REJECTED" : "RANKED",
+    rejectionReasons,
+    status: rejected ? "REJECTED" : "SCORED",
   };
 }
 
@@ -184,6 +227,9 @@ export function selectWinningConcept(concepts: ContentConcept[]): {
   selected: ContentConcept;
   rejected: ContentConcept[];
   selectionReason: string;
+  rankedConceptIds: string[];
+  selectionReasons: string[];
+  rejectedReasonsByConcept: Record<string, string[]>;
 } {
   const ranked = [...concepts]
     .filter((concept) => concept.status !== "REJECTED")
@@ -193,12 +239,23 @@ export function selectWinningConcept(concepts: ContentConcept[]): {
   const rejected = concepts
     .filter((concept) => concept.id !== selected.id)
     .map((concept) => ({ ...concept, status: "REJECTED" as const }));
-  const selectionReason =
-    selected.fitReasons[0] ??
-    "Highest overall fit for brand, objective and available assets.";
+  const selectionReasons = selected.fitReasons.length
+    ? selected.fitReasons
+    : ["Highest overall fit for brand, objective and available assets."];
+  const rejectedReasonsByConcept = Object.fromEntries(
+    rejected.map((concept) => [
+      concept.id,
+      concept.rejectionReasons?.length
+        ? concept.rejectionReasons
+        : ["A stronger concept was selected for this request."],
+    ]),
+  );
   return {
     selected: { ...selected, status: "SELECTED" },
     rejected,
-    selectionReason,
+    selectionReason: selectionReasons[0]!,
+    rankedConceptIds: ranked.map((concept) => concept.id),
+    selectionReasons,
+    rejectedReasonsByConcept,
   };
 }

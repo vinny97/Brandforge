@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  assignAssetsToConcept,
   buildCampaignSequence,
   buildCampaignVisualKit,
+  buildDeferredAiMediaRequest,
+  checkTemplateCompatibility,
+  createConceptVariation,
   detectCampaignGoalKind,
   planAutopilotSlotConcepts,
   planCampaignItemConcept,
   planManualGeneration,
+  remixAbstractConcept,
   scoreContentConcept,
   selectWinningConcept,
   shouldGenerateAiMedia,
@@ -19,6 +24,7 @@ function baseConcept(
   return {
     id: "00000000-0000-4000-8000-000000000001",
     generationRequestId: "00000000-0000-4000-8000-000000000099",
+    conceptType: "TEMPLATE_PRIMARY",
     title: "Concept",
     hook: "A clear hook",
     angle: "education",
@@ -27,7 +33,7 @@ function baseConcept(
     platform: "INSTAGRAM",
     format: "IMAGE",
     mediaStrategy: "TEMPLATE",
-    requiredAssetRoles: [],
+    requiredAssetRoles: ["HERO_PRODUCT"],
     estimatedCostClass: "LOW",
     brandFitScore: 0.8,
     objectiveFitScore: 0.8,
@@ -39,7 +45,7 @@ function baseConcept(
     modeSpecificFitScore: 0.7,
     totalScore: 0.78,
     fitReasons: ["Fits your brand and audience"],
-    status: "RANKED",
+    status: "SCORED",
     visualBrief: {
       conceptId: "00000000-0000-4000-8000-000000000001",
       visualIdea: "Clean layout",
@@ -83,10 +89,10 @@ describe("shared content generation strategies", () => {
     expect(plan.concepts.length).toBe(3);
     const angles = new Set(plan.concepts.map((concept) => concept.angle));
     expect(angles.size).toBeGreaterThanOrEqual(2);
-    const strategies = new Set(
-      plan.concepts.map((concept) => concept.mediaStrategy),
-    );
-    expect(strategies.size).toBeGreaterThanOrEqual(2);
+    const types = new Set(plan.concepts.map((concept) => concept.conceptType));
+    expect(types.has("CREATIVE")).toBe(true);
+    expect(types.has("TEMPLATE_PRIMARY")).toBe(true);
+    expect(types.has("TEMPLATE_ALTERNATIVE")).toBe(true);
     expect(plan.request.requestedRenderCount).toBe(1);
   });
 
@@ -185,6 +191,7 @@ describe("shared content generation strategies", () => {
       {
         id: "00000000-0000-4000-8000-000000000031",
         generationRequestId: "00000000-0000-4000-8000-000000000099",
+        conceptType: "TEMPLATE_PRIMARY",
         title: "Repeat",
         hook: "Shipping free this week only",
         angle: "offer",
@@ -226,5 +233,125 @@ describe("shared content generation strategies", () => {
       },
     );
     expect(scored.originalityScore).toBeLessThan(0.7);
+  });
+
+  it("assigns asset slots and falls back when assets are missing", () => {
+    const concept = baseConcept({
+      requiredAssetRoles: ["HERO_PRODUCT", "LOGO"],
+      mediaStrategy: "CUSTOMER_ASSET",
+    });
+    const withAssets = assignAssetsToConcept({
+      concept,
+      availableAssets: [
+        {
+          id: "a1",
+          type: "PRODUCT_IMAGE",
+          subjectTags: ["product", "hero"],
+          isPreferred: true,
+          source: "CUSTOMER_UPLOAD",
+        },
+      ],
+      preferredAssetIds: ["a1"],
+    });
+    expect(withAssets.assignedAssetIds).toContain("a1");
+    expect(withAssets.assignments.some((item) => item.assetRole === "LOGO")).toBe(
+      true,
+    );
+
+    const missing = assignAssetsToConcept({
+      concept,
+      availableAssets: [],
+    });
+    expect(missing.mediaStrategy).toBe("TYPOGRAPHY_ONLY");
+    expect(missing.requiresAiGeneration).toBe(false);
+  });
+
+  it("checks template compatibility against existing families", () => {
+    const concept = baseConcept({
+      templateFamily: "product-spotlight",
+      requiredAssetRoles: ["HERO_PRODUCT"],
+      assignedAssetIds: ["a1"],
+    });
+    const ranked = checkTemplateCompatibility({
+      concept,
+      templates: [
+        {
+          id: "t1",
+          family: "product-spotlight",
+          supportedFormats: ["IMAGE"],
+          requiresAssets: true,
+        },
+        {
+          id: "t2",
+          family: "typography_insight",
+          supportedFormats: ["IMAGE"],
+          requiresAssets: false,
+        },
+      ],
+    });
+    expect(ranked[0]?.templateId).toBe("t1");
+    expect(ranked[0]?.rejectionReasons).toEqual([]);
+  });
+
+  it("defers AI media requests until a concept is selected", () => {
+    const selected = baseConcept({
+      status: "SELECTED",
+      mediaStrategy: "AI_GENERATED",
+      visualBrief: {
+        conceptId: "00000000-0000-4000-8000-000000000001",
+        visualIdea: "Abstract supporting scene",
+        subject: "Workflow",
+        composition: "Soft light",
+        mood: "calm",
+        customerAssetIds: [],
+        mediaStrategy: "AI_GENERATED",
+        requiresAiGeneration: true,
+        estimatedCost: 2,
+      },
+    });
+    const request = buildDeferredAiMediaRequest({
+      concept: selected,
+      brandId: "00000000-0000-4000-8000-000000000011",
+      aiMediaAllowed: true,
+      creditsAvailable: true,
+    });
+    expect(request.status).toBe("PENDING");
+    expect(
+      buildDeferredAiMediaRequest({
+        concept: { ...selected, status: "SCORED" },
+        brandId: "00000000-0000-4000-8000-000000000011",
+        aiMediaAllowed: true,
+        creditsAvailable: true,
+      }).status,
+    ).toBe("SKIPPED");
+  });
+
+  it("supports controlled variations without full rebuild", () => {
+    const source = baseConcept();
+    const variation = createConceptVariation(source, {
+      sourceConceptId: source.id,
+      variationType: "CTA",
+    });
+    expect(variation.id).not.toBe(source.id);
+    expect(variation.callToAction).not.toBe(source.callToAction);
+    expect(variation.angle).toBe(source.angle);
+  });
+
+  it("remixes only abstract structures from brand concepts", () => {
+    const base = baseConcept({ angle: "education" });
+    const hookDonor = baseConcept({
+      id: "00000000-0000-4000-8000-000000000041",
+      hook: "A different educational hook",
+    });
+    const remixed = remixAbstractConcept({
+      base,
+      hookFrom: hookDonor,
+      templateFamily: "educational-tip",
+    });
+    expect(remixed.hook).toBe(hookDonor.hook);
+    expect(remixed.templateFamily).toBe("educational-tip");
+    expect(remixed.visualBrief.customerAssetIds).toEqual(
+      base.visualBrief.customerAssetIds,
+    );
   });
 });

@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 
+import { assignAssetsToConcept } from "./asset-slots";
 import { mediaStrategiesForConceptMix, buildModeCreativeBrief } from "./brief-builder";
 import { costClassForMediaStrategy } from "./media-policy";
 import { scoreContentConcept, selectWinningConcept } from "./scoring";
+import { checkTemplateCompatibility } from "./template-compatibility";
 import type {
   ConceptGenerationInput,
   ConceptSelectionResult,
+  ConceptType,
   ContentConcept,
   MediaStrategy,
   ModeCreativeBrief,
@@ -13,11 +16,16 @@ import type {
 } from "./types";
 
 type ConceptSeed = {
+  conceptType: ConceptType;
   title: string;
   hook: string;
   angle: string;
   summary: string;
+  keyMessage: string;
+  supportingMessages: string[];
   callToAction: string;
+  narrativeStructure: string[];
+  visualDirection: string;
   mediaStrategy: MediaStrategy;
   templateFamily?: string;
   label: string;
@@ -32,34 +40,58 @@ function conceptSeeds(
   const cta = brief.callToAction ?? "Learn more";
   return [
     {
-      title: `Asset-led: ${topic}`.slice(0, 80),
-      hook: `See how ${product} helps today`.slice(0, 90),
-      angle: "product_or_asset_spotlight",
-      summary: `Lead with a real brand asset and a concrete benefit of ${product}.`,
+      conceptType: "CREATIVE",
+      title: `Creative: ${topic}`.slice(0, 80),
+      hook: `A fresher way to think about ${topic}`.slice(0, 90),
+      angle: "creative_direction",
+      summary: `A more distinctive angle on ${product} with a stronger visual idea.`,
+      keyMessage: `See ${product} differently`.slice(0, 120),
+      supportingMessages: [
+        brief.keyBenefit ?? brief.primaryBenefit ?? "Clear customer benefit",
+        "Grounded in your real brand assets",
+      ],
       callToAction: cta.slice(0, 40),
-      mediaStrategy: strategies[0],
-      templateFamily: "product-spotlight",
-      label: "Uses your assets",
+      narrativeStructure: ["hook", "reframe", "benefit", "cta"],
+      visualDirection:
+        "Distinctive supporting scene with brand colours and calm composition",
+      mediaStrategy: strategies[2],
+      templateFamily: "educational-tip",
+      label:
+        strategies[2] === "AI_GENERATED"
+          ? "Creative direction"
+          : "Creative direction",
     },
     {
+      conceptType: "TEMPLATE_PRIMARY",
       title: `Template: ${topic}`.slice(0, 80),
       hook: `What most people miss about ${topic}`.slice(0, 90),
       angle: "educational_template",
       summary: `A reliable template layout that educates and points to ${product}.`,
+      keyMessage: `Learn how ${product} helps`.slice(0, 120),
+      supportingMessages: ["Clear education", "Low-cost reliable layout"],
       callToAction: cta.slice(0, 40),
+      narrativeStructure: ["hook", "educate", "proof", "cta"],
+      visualDirection: "Headline-led template with asset on the side",
       mediaStrategy: strategies[1],
       templateFamily: "bold-headline",
       label: "Template-based",
     },
     {
-      title: `Creative: ${topic}`.slice(0, 80),
-      hook: `A fresher way to think about ${topic}`.slice(0, 90),
-      angle: "creative_alternative",
-      summary: `A more distinctive angle on ${product} with a stronger visual idea.`,
-      callToAction: cta.slice(0, 40),
-      mediaStrategy: strategies[2],
-      templateFamily: "educational-tip",
-      label: strategies[2] === "AI_GENERATED" ? "Creative option" : "Alternative",
+      conceptType: "TEMPLATE_ALTERNATIVE",
+      title: `Alt template: ${topic}`.slice(0, 80),
+      hook: `See how ${product} helps today`.slice(0, 90),
+      angle: "product_or_asset_spotlight",
+      summary: `A different template family spotlighting ${product} with a new hook and CTA hierarchy.`,
+      keyMessage: `Spotlight ${product}`.slice(0, 120),
+      supportingMessages: ["Product-led structure", "Different layout family"],
+      callToAction: cta.toLowerCase().includes("learn")
+        ? "Get started"
+        : "Learn more",
+      narrativeStructure: ["visual", "benefit", "detail", "cta"],
+      visualDirection: "Asset-forward product spotlight with brand frame",
+      mediaStrategy: strategies[0],
+      templateFamily: "product-spotlight",
+      label: "Uses your assets",
     },
   ];
 }
@@ -68,29 +100,56 @@ function visualBriefFor(
   conceptId: string,
   seed: ConceptSeed,
   brief: ModeCreativeBrief,
+  assignedAssetIds: string[],
+  requiresAiGeneration: boolean,
 ): VisualBrief {
-  const requiresAiGeneration = seed.mediaStrategy === "AI_GENERATED";
   return {
     conceptId,
-    visualIdea: seed.summary,
+    visualIdea: seed.visualDirection,
     subject: brief.productOrService ?? brief.topic,
-    composition:
-      seed.angle === "educational_template"
-        ? "Headline-led layout with calm negative space"
-        : seed.angle === "product_or_asset_spotlight"
-          ? "Asset on the right, message on the left"
-          : "Distinctive supporting scene with brand colours",
+    composition: seed.visualDirection,
     mood: "confident and clear",
     environment: undefined,
-    customerAssetIds: brief.preferredAssetIds,
+    customerAssetIds: assignedAssetIds.length
+      ? assignedAssetIds
+      : brief.preferredAssetIds,
     mediaStrategy: seed.mediaStrategy,
     requiresAiGeneration,
     estimatedCost: requiresAiGeneration ? 2 : 0,
   };
 }
 
+const defaultTemplates = [
+  {
+    id: "tmpl-bold-headline",
+    family: "bold-headline",
+    supportedFormats: ["IMAGE", "CAROUSEL"],
+    requiresAssets: false,
+  },
+  {
+    id: "tmpl-product-spotlight",
+    family: "product-spotlight",
+    supportedFormats: ["IMAGE"],
+    requiresAssets: true,
+  },
+  {
+    id: "tmpl-educational-tip",
+    family: "educational-tip",
+    supportedFormats: ["IMAGE", "CAROUSEL"],
+    requiresAssets: false,
+  },
+  {
+    id: "tmpl-typography",
+    family: "typography_insight",
+    supportedFormats: ["IMAGE"],
+    requiresAssets: false,
+  },
+];
+
 /**
- * Generate inexpensive structured concepts. Never calls image generation APIs.
+ * Generate inexpensive structured concepts with:
+ * asset-slot assignment → template compatibility → scoring.
+ * Never calls image generation APIs.
  */
 export function generateContentConcepts(
   input: ConceptGenerationInput,
@@ -103,51 +162,115 @@ export function generateContentConcepts(
     Math.max(1, input.conceptCount),
   );
   const now = new Date().toISOString();
+  const availableAssets = input.availableAssets ?? [];
 
   return seeds.map((seed) => {
     const id = randomUUID();
-    const base = {
+    const draft: ContentConcept = {
       id,
       generationRequestId: input.requestId,
+      creativeBriefId: input.brief.id,
+      conceptType: seed.conceptType,
       title: seed.title,
       hook: seed.hook,
       angle: seed.angle,
+      keyMessage: seed.keyMessage,
+      supportingMessages: seed.supportingMessages,
       summary: seed.summary,
       callToAction: seed.callToAction,
+      narrativeStructure: seed.narrativeStructure,
+      visualDirection: seed.visualDirection,
       platform: input.brief.platform,
       format: input.brief.format,
       mediaStrategy: seed.mediaStrategy,
       templateFamily: seed.templateFamily,
-      creativePatternId: input.brief.creativePattern,
-      requiredAssetRoles:
-        seed.mediaStrategy === "CUSTOMER_ASSET" ||
-        seed.mediaStrategy === "WEBSITE_ASSET"
-          ? ["preferred_asset"]
-          : [],
+      creativePatternId:
+        input.brief.selectedPatternId ?? input.brief.creativePattern,
+      requiredAssetRoles: [],
       estimatedCostClass: costClassForMediaStrategy(seed.mediaStrategy),
-      visualBrief: visualBriefFor(id, seed, input.brief),
+      brandFitScore: 0,
+      objectiveFitScore: 0,
+      originalityScore: 0,
+      assetFitScore: 0,
+      platformFitScore: 0,
+      campaignFitScore: 0,
+      noveltyScore: 0,
+      modeSpecificFitScore: 0,
+      totalScore: 0,
+      fitReasons: [],
+      status: "DRAFT",
+      visualBrief: visualBriefFor(id, seed, input.brief, [], false),
       createdAt: now,
     };
-    const scored = scoreContentConcept(base, {
+
+    // Assign roles after seed so assignment can use concept type.
+    draft.requiredAssetRoles = [];
+    const assignment = assignAssetsToConcept({
+      concept: {
+        ...draft,
+        requiredAssetRoles: [],
+      },
+      availableAssets,
+      preferredAssetIds: input.brief.preferredAssetIds,
+    });
+    // Re-run with roles derived inside assign when empty — assignAssetsToConcept
+    // already expands defaults via requiredRolesForConcept.
+    const withRoles = assignAssetsToConcept({
+      concept: {
+        ...draft,
+        requiredAssetRoles: assignment.assignments.map((item) => item.assetRole),
+      },
+      availableAssets,
+      preferredAssetIds: input.brief.preferredAssetIds,
+    });
+
+    draft.requiredAssetRoles = withRoles.assignments.map((item) => item.assetRole);
+    draft.assetAssignments = withRoles.assignments;
+    draft.assignedAssetIds = withRoles.assignedAssetIds;
+    draft.mediaStrategy = withRoles.mediaStrategy;
+    draft.estimatedCostClass = costClassForMediaStrategy(withRoles.mediaStrategy);
+    draft.visualBrief = visualBriefFor(
+      id,
+      { ...seed, mediaStrategy: withRoles.mediaStrategy },
+      input.brief,
+      withRoles.assignedAssetIds,
+      withRoles.requiresAiGeneration,
+    );
+
+    draft.templateCompatibility = checkTemplateCompatibility({
+      concept: draft,
+      templates: defaultTemplates,
+    });
+    const bestTemplate = draft.templateCompatibility.find(
+      (item) => item.rejectionReasons.length === 0,
+    );
+    if (bestTemplate?.templateFamily)
+      draft.templateFamily = bestTemplate.templateFamily;
+
+    const scored = scoreContentConcept(draft, {
       mode: input.mode,
       brief: input.brief,
       recentTopics: input.recentTopics,
       recentHooks: input.recentHooks,
     });
-    // Penalise AI concepts when assets are abundant.
+
     if (
-      seed.mediaStrategy === "AI_GENERATED" &&
+      seed.conceptType === "CREATIVE" &&
+      withRoles.mediaStrategy === "AI_GENERATED" &&
       (input.approvedAssetCount ?? 0) > 0
     ) {
-      scored.totalScore = Math.max(0, scored.totalScore - 0.08);
+      scored.totalScore = Math.max(0, scored.totalScore - 0.05);
     }
+
     return {
-      ...base,
+      ...draft,
       ...scored,
+      status: scored.status === "REJECTED" ? "REJECTED" : "SCORED",
       fitReasons: [
         seed.label,
+        ...withRoles.fallbackNotes,
         ...scored.fitReasons.filter((reason) => reason !== seed.label),
-      ].slice(0, 4),
+      ].slice(0, 5),
     };
   });
 }
@@ -157,9 +280,19 @@ export function generateAndSelectConcepts(
   input: ConceptGenerationInput,
 ): ConceptSelectionResult {
   const concepts = generateContentConcepts(input);
-  const { selected, rejected, selectionReason } =
-    selectWinningConcept(concepts);
-  return { concepts, selected, rejected, selectionReason };
+  const selection = selectWinningConcept(concepts);
+  return {
+    generationRequestId: input.requestId,
+    selectedConceptId: selection.selected.id,
+    rankedConceptIds: selection.rankedConceptIds,
+    selectionReasons: selection.selectionReasons,
+    rejectedReasonsByConcept: selection.rejectedReasonsByConcept,
+    concepts,
+    selected: selection.selected,
+    rejected: selection.rejected,
+    selectionReason: selection.selectionReason,
+    selectedAt: new Date().toISOString(),
+  };
 }
 
 export function buildBriefAndSelectConcepts(input: {
@@ -180,6 +313,7 @@ export function buildBriefAndSelectConcepts(input: {
   recentTopics?: string[];
   recentHooks?: string[];
   campaignContext?: ModeCreativeBrief["campaignContext"];
+  availableAssets?: ConceptGenerationInput["availableAssets"];
 }): ConceptSelectionResult {
   const brief = buildModeCreativeBrief({
     brandId: input.brandId,
@@ -198,7 +332,7 @@ export function buildBriefAndSelectConcepts(input: {
   });
   return generateAndSelectConcepts({
     requestId: input.requestId,
-    brief,
+    brief: { ...brief, id: brief.id ?? input.requestId },
     mode: input.mode,
     conceptCount: input.conceptCount ?? 3,
     recentTopics: input.recentTopics,
@@ -206,5 +340,6 @@ export function buildBriefAndSelectConcepts(input: {
     approvedAssetCount: input.approvedAssetCount,
     websiteAssetCount: input.websiteAssetCount,
     aiMediaAllowed: input.aiMediaAllowed,
+    availableAssets: input.availableAssets,
   });
 }

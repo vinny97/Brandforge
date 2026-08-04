@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import type {
   ContentGenerationMode,
   MediaStrategy,
@@ -19,6 +21,7 @@ export type BriefBuilderInput = {
   callToAction?: string | null;
   creativePattern?: string | null;
   preferredAssetIds?: string[];
+  availableAssetIds?: string[];
   approvedAssetCount?: number;
   websiteAssetCount?: number;
   aiMediaAllowed?: boolean;
@@ -55,6 +58,7 @@ export function buildModeCreativeBrief(
   ];
 
   return {
+    id: randomUUID(),
     brandId: input.brandId,
     mode: input.mode,
     objective: (input.objective ?? input.prompt ?? "Build awareness").slice(
@@ -73,8 +77,24 @@ export function buildModeCreativeBrief(
     topic: topicFromPrompt(input.prompt, input.objective),
     angle: angleFromMode(input.mode, input.prompt),
     creativePattern: input.creativePattern ?? undefined,
+    selectedPatternId: input.creativePattern ?? undefined,
+    campaignStage: input.campaignContext?.stage,
     preferredAssetIds: input.preferredAssetIds ?? [],
+    availableAssetIds:
+      input.availableAssetIds ?? input.preferredAssetIds ?? [],
     allowedMediaStrategies,
+    copyConstraints: [
+      "No em dashes",
+      "No invented claims, prices or testimonials",
+    ],
+    visualConstraints: [
+      "Prefer approved brand assets",
+      "No competitor media",
+    ],
+    factualConstraints: [
+      "Only confirmed brand facts",
+      "Offers must still be valid",
+    ],
     campaignContext: input.campaignContext,
     constraints,
     prompt: input.prompt,

@@ -186,6 +186,37 @@ export function isCampaignVisualKitEnabled() {
   return process.env.CAMPAIGN_VISUAL_KIT_V1 === "true";
 }
 
+/** Adsumo-inspired shared concept layer (not a fourth generation mode). */
+export function isCreativeBriefV1Enabled() {
+  return (
+    isContentConceptScoringEnabled() ||
+    process.env.CREATIVE_BRIEF_V1 === "true"
+  );
+}
+
+export function isMultiConceptGenerationEnabled() {
+  return (
+    isContentConceptScoringEnabled() ||
+    process.env.MULTI_CONCEPT_GENERATION_V1 === "true"
+  );
+}
+
+export function isExplicitAssetSlotsEnabled() {
+  return process.env.EXPLICIT_ASSET_SLOTS_V1 !== "false";
+}
+
+export function isConceptPreviewCardsEnabled() {
+  return process.env.CONCEPT_PREVIEW_CARDS_V1 === "true";
+}
+
+export function isControlledConceptVariationsEnabled() {
+  return process.env.CONTROLLED_CONCEPT_VARIATIONS_V1 === "true";
+}
+
+export function isCreativePatternRemixingEnabled() {
+  return process.env.CREATIVE_PATTERN_REMIXING_V1 === "true";
+}
+
 export function isWebsiteAssetApprovalEnabled() {
   return process.env.WEBSITE_ASSET_APPROVAL_ENABLED === "true";
 }
