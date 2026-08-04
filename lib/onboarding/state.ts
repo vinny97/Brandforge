@@ -47,6 +47,7 @@ const onboardingSteps = new Set([
   "analyse",
   "scan",
   "review",
+  "competitors",
   "preview",
   "generate",
   "channels",

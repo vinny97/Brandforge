@@ -9,6 +9,8 @@ import {
   type SocialProvider,
 } from "@/lib/social/capabilities";
 import { reserveAndQueueCampaignGeneration } from "@/lib/campaigns/generation-job";
+import { selectPatternForAutopilot } from "@/lib/creative-intelligence/service";
+import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 type GenerationSlot = {
@@ -177,6 +179,22 @@ export async function materializeCampaignGenerationSlot(
       return { slotId, status: "SKIPPED", reason: "Campaign is paused." };
     }
     const title = slotText(slot, "topic", campaign.name).slice(0, 160);
+    const pattern =
+      channel.provider === "INSTAGRAM" && isCreativeIntelligenceEnabled()
+        ? await selectPatternForAutopilot({
+            workspaceId: slot.workspace_id,
+            brandId: slot.brand_id,
+          })
+        : null;
+    const patternInstructions = pattern
+      ? [
+          `Create an original Instagram ${pattern.format === "CAROUSEL" ? "carousel" : "post"} using the approved ${pattern.name} pattern.`,
+          `Structure only: ${pattern.description}`,
+          `Hook approach: ${pattern.hookFormula}`,
+          `Flow: ${pattern.narrativeStructure.join(" → ")}`,
+          "Use only this brand's facts, approved assets and visual identity. Do not reuse competitor copy, assets, claims or composition.",
+        ]
+      : [];
     const { data: project, error: projectError } = await admin
       .from("creative_projects")
       .insert({
@@ -192,6 +210,7 @@ export async function materializeCampaignGenerationSlot(
           `Channel strategy: ${JSON.stringify(channel.strategy ?? {})}`,
           `Slot hook: ${slotText(slot, "hook", "Use a clear, on-brand hook.")}`,
           `Preview copy: ${slotText(slot, "copy", "")}`,
+          ...patternInstructions,
         ]
           .filter(Boolean)
           .join("\n"),
@@ -202,6 +221,15 @@ export async function materializeCampaignGenerationSlot(
       .select("id")
       .single();
     if (projectError) throw projectError;
+    if (pattern) {
+      await admin.from("creative_pattern_usages").insert({
+        workspace_id: slot.workspace_id,
+        brand_id: slot.brand_id,
+        creative_pattern_id: pattern.id,
+        project_id: project.id,
+        outcome: "AUTOPILOT_QUEUED",
+      });
+    }
     const { error: projectLinkError } = await admin
       .from("campaign_execution_slots")
       .update({

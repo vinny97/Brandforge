@@ -13,6 +13,7 @@ import {
   refreshBrandPatternMatches,
   refreshCreativeSource,
   setCreativePatternAutopilot,
+  setCreativePatternBlocked,
   setCreativeSourceActive,
   startPatternGeneration,
 } from "@/app/actions/creative-intelligence";
@@ -74,9 +75,10 @@ export default async function InspirationPage({
     database
       .from("pattern_matches")
       .select(
-        "match_score,reasons,creative_patterns(id,name,description,format,objective,hook_formula,quality_score,business_types,required_assets,status)",
+        "match_score,reasons,creative_patterns(id,name,description,format,objective,hook_formula,quality_score,business_types,required_assets,status,family)",
       )
       .eq("brand_id", brand.id)
+      .gt("match_score", 0)
       .order("match_score", { ascending: false })
       .limit(12),
     database
@@ -207,13 +209,26 @@ export default async function InspirationPage({
                         ))}
                       </div>
                     </div>
-                    <form
-                      action={startPatternGeneration.bind(null, pattern.id)}
-                    >
-                      <button className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-[#ff5c35] px-4 text-sm font-semibold text-white">
-                        <Sparkles size={15} /> Generate
-                      </button>
-                    </form>
+                    <div className="flex shrink-0 flex-col gap-2">
+                      <form
+                        action={startPatternGeneration.bind(null, pattern.id)}
+                      >
+                        <button className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#ff5c35] px-4 text-sm font-semibold text-white">
+                          <Sparkles size={15} /> Generate
+                        </button>
+                      </form>
+                      <form
+                        action={setCreativePatternBlocked.bind(
+                          null,
+                          pattern.id,
+                          true,
+                        )}
+                      >
+                        <button className="inline-flex h-10 w-full items-center justify-center rounded-full border border-[#dedbe4] px-4 text-sm font-semibold text-[#625f58]">
+                          Block pattern
+                        </button>
+                      </form>
+                    </div>
                   </div>
                 </Card>
               ))

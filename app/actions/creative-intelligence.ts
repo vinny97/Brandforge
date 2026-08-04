@@ -11,10 +11,16 @@ import {
   requireWorkspaceAccess,
 } from "@/lib/auth/workspace-access";
 import {
+  parseCreativePatternPreferences,
+  withBlockedPattern,
+  withoutBlockedPattern,
+} from "@/lib/creative-intelligence/preferences";
+import {
   queueCreativeJob,
   refreshPatternMatchesForBrand,
 } from "@/lib/creative-intelligence/service";
 import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
+import { safeOnboardingReturnPath } from "@/lib/onboarding/state";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const sourceSchema = z.object({
@@ -257,4 +263,224 @@ export async function startPatternGeneration(patternId: string) {
       "Refresh your pattern matches before generating from this pattern.",
     );
   redirect(`/app/create?pattern=${id}`);
+}
+
+export async function setCreativePatternBlocked(
+  patternId: string,
+  blocked: boolean,
+) {
+  const id = z.string().uuid().parse(patternId);
+  const { user, membership, database } = await member();
+  await requireWorkspaceAccess(user.id, membership.workspace_id, [
+    "OWNER",
+    "ADMIN",
+    "EDITOR",
+  ]);
+  const { data: settings, error: settingsError } = await database
+    .from("workspace_settings")
+    .select("creative_pattern_preferences")
+    .eq("workspace_id", membership.workspace_id)
+    .maybeSingle();
+  if (settingsError) throw settingsError;
+  const current = parseCreativePatternPreferences(
+    settings?.creative_pattern_preferences,
+  );
+  const next = blocked
+    ? withBlockedPattern(current, id)
+    : withoutBlockedPattern(current, id);
+  const { error: updateError } = await database
+    .from("workspace_settings")
+    .update({ creative_pattern_preferences: next })
+    .eq("workspace_id", membership.workspace_id);
+  if (updateError) throw updateError;
+
+  const { data: brands, error: brandError } = await database
+    .from("brands")
+    .select("id")
+    .eq("workspace_id", membership.workspace_id)
+    .limit(20);
+  if (brandError) throw brandError;
+  await Promise.all(
+    (brands ?? []).map((brand) => refreshPatternMatchesForBrand(brand.id)),
+  );
+  refresh();
+}
+
+async function createCompetitorSources(input: {
+  workspaceId: string;
+  brandId: string;
+  competitors: Array<{
+    name: string;
+    domain?: string;
+    instagramHandle?: string;
+    metaLibraryUrl?: string;
+    metaPageId?: string;
+  }>;
+  countryCode?: string;
+}) {
+  const database = createSupabaseAdminClient();
+  const created: string[] = [];
+  for (const competitor of input.competitors.slice(0, 5)) {
+    const name = competitor.name.trim().slice(0, 120);
+    if (name.length < 2) continue;
+    const handle = competitor.instagramHandle?.replace(/^@/, "").trim();
+    const { data: source, error } = await database
+      .from("creative_sources")
+      .insert({
+        workspace_id: input.workspaceId,
+        brand_id: input.brandId,
+        source_type: "META_COMPETITOR",
+        label: name,
+        competitor_name: name,
+        competitor_instagram_handle: handle || null,
+        competitor_page_url: competitor.metaLibraryUrl || null,
+        meta_page_id: competitor.metaPageId || null,
+        country_code: input.countryCode ?? "GB",
+      })
+      .select("id")
+      .single();
+    if (error) throw error;
+    created.push(source.id);
+    // Collection is deferred: queue without blocking the customer action.
+    const collectionTaskId = await queueCreativeJob({
+      workspaceId: input.workspaceId,
+      brandId: input.brandId,
+      jobType: "COLLECT_META_ADS",
+      idempotencyKey: `meta-collection:${source.id}:${randomUUID()}`,
+      inputPayload: { sourceId: source.id, maxAds: 50 },
+    });
+    await database
+      .from("creative_sources")
+      .update({
+        last_refresh_status: "QUEUED",
+        collection_status: "QUEUED",
+        collection_task_id: collectionTaskId ?? null,
+      })
+      .eq("id", source.id);
+  }
+  return created;
+}
+
+/**
+ * Saves confirmed onboarding competitors, queues background collection, and
+ * continues onboarding without waiting for ads.
+ */
+export async function confirmOnboardingCompetitors(formData: FormData) {
+  if (!isCreativeIntelligenceEnabled()) {
+    const brandId = String(formData.get("brandId") ?? "");
+    const returnTo = safeOnboardingReturnPath(
+      String(formData.get("returnTo") ?? "/app"),
+    );
+    redirect(
+      brandId
+        ? `/app/subscribe?returnTo=${encodeURIComponent(returnTo)}`
+        : "/app",
+    );
+  }
+
+  const brandId = z.string().uuid().parse(formData.get("brandId"));
+  const returnTo = safeOnboardingReturnPath(
+    String(formData.get("returnTo") ?? "/app"),
+  );
+  const countryCode = String(formData.get("countryCode") ?? "GB")
+    .trim()
+    .toUpperCase()
+    .slice(0, 2);
+  const selected = formData
+    .getAll("selectedCompetitor")
+    .map(String)
+    .filter(Boolean);
+  const customName = String(formData.get("customCompetitorName") ?? "").trim();
+  const customDomain = String(formData.get("customCompetitorDomain") ?? "").trim();
+  const customHandle = String(
+    formData.get("customCompetitorHandle") ?? "",
+  ).trim();
+  const customLibraryUrl = String(
+    formData.get("customMetaLibraryUrl") ?? "",
+  ).trim();
+
+  const competitors: Array<{
+    name: string;
+    domain?: string;
+    instagramHandle?: string;
+    metaLibraryUrl?: string;
+  }> = [];
+
+  for (const raw of selected) {
+    try {
+      const parsed = JSON.parse(raw) as {
+        name?: string;
+        domain?: string;
+        instagramHandle?: string;
+      };
+      if (parsed.name?.trim()) {
+        competitors.push({
+          name: parsed.name.trim(),
+          domain: parsed.domain?.trim() || undefined,
+          instagramHandle: parsed.instagramHandle?.trim() || undefined,
+        });
+      }
+    } catch {
+      // Ignore malformed rows from the form.
+    }
+  }
+
+  if (customName) {
+    competitors.push({
+      name: customName,
+      domain: customDomain || undefined,
+      instagramHandle: customHandle || undefined,
+      metaLibraryUrl: customLibraryUrl || undefined,
+    });
+  }
+
+  const { user, membership, database } = await member();
+  const { data: brand, error: brandError } = await database
+    .from("brands")
+    .select("id,workspace_id")
+    .eq("id", brandId)
+    .single();
+  if (brandError) throw brandError;
+  if (brand.workspace_id !== membership.workspace_id)
+    throw new Error("That brand is not in this workspace.");
+  await requireWorkspaceAccess(user.id, membership.workspace_id, [
+    "OWNER",
+    "ADMIN",
+  ]);
+
+  if (competitors.length) {
+    await createCompetitorSources({
+      workspaceId: membership.workspace_id,
+      brandId,
+      competitors,
+      countryCode: /^[A-Z]{2}$/.test(countryCode) ? countryCode : "GB",
+    });
+  }
+
+  revalidatePath("/app/inspiration");
+  revalidatePath("/app/onboarding");
+  const destination =
+    returnTo === "/app" ? "/app?welcome=ready&prepared=1" : returnTo;
+  redirect(`/app/subscribe?returnTo=${encodeURIComponent(destination)}`);
+}
+
+export async function skipOnboardingCompetitors(formData: FormData) {
+  const brandId = String(formData.get("brandId") ?? "");
+  const returnTo = safeOnboardingReturnPath(
+    String(formData.get("returnTo") ?? "/app"),
+  );
+  if (brandId) {
+    const user = await requireUser();
+    const membership = await getCurrentWorkspace(user.id);
+    if (membership) {
+      await requireWorkspaceAccess(user.id, membership.workspace_id, [
+        "OWNER",
+        "ADMIN",
+        "EDITOR",
+      ]);
+    }
+  }
+  const destination =
+    returnTo === "/app" ? "/app?welcome=ready&prepared=1" : returnTo;
+  redirect(`/app/subscribe?returnTo=${encodeURIComponent(destination)}`);
 }

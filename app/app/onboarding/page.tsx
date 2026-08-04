@@ -33,14 +33,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/form-field";
 import { WebsiteAnalysisProgress } from "@/components/onboarding/website-analysis-progress";
 import { FastScanProgress } from "@/components/onboarding/fast-scan-progress";
+import { CompetitorSuggestionsStep } from "@/components/onboarding/competitor-suggestions";
 import { CoreBusinessReview } from "@/components/onboarding/core-business-review";
 import {
+  isCreativeIntelligenceEnabled,
   isFastDeepBusinessScanEnabled,
   isFirecrawlBusinessScanEnabled,
   isOnboardingSwipeFeedEnabled,
   isOnboardingVisualScanEnabled,
   isPostRegistrationOnboardingEnabled,
 } from "@/lib/config/features";
+import { suggestCompetitorsForBrand } from "@/lib/creative-intelligence/competitor-suggestions";
 import { OnboardingSubmitButton } from "@/components/onboarding/onboarding-submit-button";
 import {
   StarterContentProgress,
@@ -145,6 +148,7 @@ function stepIndex(step: string) {
   if (step === "workspace") return 0;
   if (step === "analyse" || step === "scan") return 1;
   if (step === "review") return 2;
+  if (step === "competitors") return 2;
   if (step === "preview") return 3;
   if (step === "generate") return 3;
   if (step === "channels") return 4;
@@ -204,6 +208,9 @@ export default async function OnboardingPage({
   }> = [];
   let suggestedBusinessDescription: string | null = null;
   let contentPreview: Awaited<ReturnType<typeof listOnboardingPreview>> = null;
+  let competitorSuggestions: Awaited<
+    ReturnType<typeof suggestCompetitorsForBrand>
+  > = [];
 
   if (params.brandId) {
     const result = await admin
@@ -300,6 +307,25 @@ export default async function OnboardingPage({
 
     if (step === "preview") {
       contentPreview = await listOnboardingPreview(admin, result.data.id);
+    }
+
+    if (step === "competitors" && isCreativeIntelligenceEnabled()) {
+      const { data: offerings } = await admin
+        .from("products_services")
+        .select("name")
+        .eq("brand_id", result.data.id)
+        .eq("is_active", true)
+        .limit(12);
+      competitorSuggestions = await suggestCompetitorsForBrand({
+        businessName: String(result.data.name ?? "Business"),
+        industry: result.data.industry,
+        businessType: result.data.business_type,
+        description: result.data.short_description,
+        websiteUrl: result.data.website_url,
+        targetAudience: result.data.target_audience,
+        offerings: (offerings ?? []).map((item) => item.name),
+        countryCode: "GB",
+      });
     }
   }
 
@@ -480,6 +506,14 @@ export default async function OnboardingPage({
             returnTo={params.returnTo}
           />
         )}
+
+      {step === "competitors" && brand && isCreativeIntelligenceEnabled() && (
+        <CompetitorSuggestionsStep
+          brandId={String(brand.id)}
+          suggestions={competitorSuggestions}
+          returnTo={params.returnTo}
+        />
+      )}
 
       {step === "review" &&
         brand &&

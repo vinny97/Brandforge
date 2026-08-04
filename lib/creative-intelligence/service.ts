@@ -8,9 +8,14 @@ import { getServerEnvironment } from "@/lib/config/env";
 import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { ApifyMetaAdProvider } from "./meta-ad-provider";
+import {
+  isPatternBlocked,
+  parseCreativePatternPreferences,
+} from "./preferences";
 import type {
   CreativeAnalysisResult,
   CreativeEligibilityResult,
+  CreativePatternFamily,
   NormalizedMetaAd,
 } from "./types";
 
@@ -764,6 +769,107 @@ export async function analyzeDiscoveredCreative(creativeId: string) {
   }
 }
 
+const patternFamilyDetails: Record<
+  CreativePatternFamily,
+  {
+    name: string;
+    description: string;
+    narrative: string[];
+    copy: string[];
+    requirements: string[];
+  }
+> = {
+  NUMBERED_EDUCATIONAL: {
+    name: "Numbered educational",
+    description: "Teach a useful idea in a clear sequence, then direct the reader to an original next step.",
+    narrative: ["Numbered hook", "Context", "Teaching points", "Brand-specific action"],
+    copy: ["Original numbered hook", "Practical explanation", "Brand-specific CTA"],
+    requirements: ["Use original examples and customer-approved evidence."],
+  },
+  PROBLEM_SOLUTION: {
+    name: "Problem and solution",
+    description: "Frame a real customer problem, explain its impact, then introduce a substantiated solution.",
+    narrative: ["Problem", "Why it matters", "Solution", "Benefit", "CTA"],
+    copy: ["Customer problem", "Original explanation", "Supported benefit", "CTA"],
+    requirements: ["Do not reuse a competitor's problem framing verbatim."],
+  },
+  COMPARISON: {
+    name: "Comparison",
+    description: "Contrast two safe approaches without unsupported competitor claims.",
+    narrative: ["Comparison hook", "Approach one", "Approach two", "Recommendation", "CTA"],
+    copy: ["Original comparison", "Supported distinctions", "Safe recommendation"],
+    requirements: ["Use only factual, supportable comparisons."],
+  },
+  FEATURE_BREAKDOWN: {
+    name: "Feature breakdown",
+    description: "Connect a customer-approved feature to what it does, why it matters and who it helps.",
+    narrative: ["Feature", "What it does", "Why it matters", "Who it helps", "CTA"],
+    copy: ["Feature name", "Verified explanation", "Customer benefit", "CTA"],
+    requirements: ["Use only features present in the customer's brand knowledge."],
+  },
+  TESTIMONIAL_PROOF: {
+    name: "Testimonial or proof",
+    description: "Present verified proof with context and an original call to action.",
+    narrative: ["Proof", "Context", "Verified result", "Offer", "CTA"],
+    copy: ["Approved proof", "Context", "Evidence-backed outcome", "CTA"],
+    requirements: ["Never invent testimonials, results or statistics."],
+  },
+  OFFER_ANNOUNCEMENT: {
+    name: "Offer or announcement",
+    description: "Communicate a real offer, launch or announcement with clear availability and an original CTA.",
+    narrative: ["News or offer", "Main benefit", "Availability", "Supporting detail", "CTA"],
+    copy: ["Verified announcement", "Customer benefit", "Availability", "CTA"],
+    requirements: ["Use current, customer-confirmed offer and availability details."],
+  },
+};
+
+export function classifyCreativePatternFamily(
+  analysis: Pick<
+    CreativeAnalysisResult,
+    "objective" | "hookType" | "hookFormula" | "proofMechanism" | "primaryAngle" | "layoutStyle"
+  >,
+): CreativePatternFamily {
+  const signals = [
+    analysis.hookType,
+    analysis.hookFormula,
+    analysis.proofMechanism,
+    analysis.primaryAngle,
+    ...(analysis.layoutStyle ?? []),
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  if (analysis.objective === "PROMOTION" || /offer|launch|announcement|discount|sale/.test(signals))
+    return "OFFER_ANNOUNCEMENT";
+  if (analysis.objective === "SOCIAL_PROOF" || /testimonial|review|proof|case study|result/.test(signals))
+    return "TESTIMONIAL_PROOF";
+  if (/comparison|versus|vs\.?|before.?after|old way|new way/.test(signals))
+    return "COMPARISON";
+  if (/feature|product tour|breakdown|how it works/.test(signals))
+    return "FEATURE_BREAKDOWN";
+  if (analysis.objective === "EDUCATION" || /number|list|steps|reasons|tips|mistakes/.test(signals))
+    return "NUMBERED_EDUCATIONAL";
+  return "PROBLEM_SOLUTION";
+}
+
+function patternFormulaKey(value: string) {
+  return new Set(
+    value
+      .toLowerCase()
+      .replace(/\[[^\]]+\]/g, " ")
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((word) => word.length > 3),
+  );
+}
+
+function formulaSimilarity(first: string, second: string) {
+  const a = patternFormulaKey(first);
+  const b = patternFormulaKey(second);
+  const union = new Set([...a, ...b]).size || 1;
+  return [...a].filter((word) => b.has(word)).length / union;
+}
+
 export async function proposeCreativePattern(creativeId: string) {
   const database = createSupabaseAdminClient();
   const { data: row, error } = await database
@@ -776,29 +882,59 @@ export async function proposeCreativePattern(creativeId: string) {
     ? row.creative_analyses[0]
     : row.creative_analyses;
   if (!analysis || analysis.format === "UNKNOWN") return { proposed: false };
-  const name = [
-    analysis.hook_type ?? "Insight",
-    analysis.format === "CAROUSEL" ? "carousel" : "static",
-  ]
-    .join(" ")
-    .replace(/\b\w/g, (letter: string) => letter.toUpperCase());
+  const family = classifyCreativePatternFamily({
+    objective: analysis.objective,
+    hookType: analysis.hook_type ?? undefined,
+    hookFormula: analysis.hook_formula ?? undefined,
+    proofMechanism: analysis.proof_mechanism ?? undefined,
+    primaryAngle: analysis.primary_angle ?? undefined,
+    layoutStyle: analysis.layout_style ?? [],
+  });
+  const details = patternFamilyDetails[family];
+  const hookFormula = analysis.hook_formula ?? "A clear [outcome] for [audience]";
+  const qualityScore = Math.min(
+    0.95,
+    Math.max(
+      0.3,
+      Number(analysis.confidence_score) *
+        (1 - Number(analysis.originality_risk_score) * 0.35),
+    ),
+  );
+  const { data: existingPatterns, error: existingError } = await database
+    .from("creative_patterns")
+    .select("id,hook_formula,source_creative_ids,quality_score")
+    .eq("family", family)
+    .eq("format", analysis.format)
+    .in("status", ["PROPOSED", "APPROVED"])
+    .limit(100);
+  if (existingError) throw existingError;
+  const match = (existingPatterns ?? []).find(
+    (pattern) => formulaSimilarity(pattern.hook_formula, hookFormula) >= 0.72,
+  );
+  if (match) {
+    const { error: mergeError } = await database
+      .from("creative_patterns")
+      .update({
+        source_creative_ids: [
+          ...new Set([...(match.source_creative_ids ?? []), creativeId]),
+        ],
+        quality_score: Math.max(Number(match.quality_score), qualityScore),
+      })
+      .eq("id", match.id);
+    if (mergeError) throw mergeError;
+    return { proposed: false, mergedIntoPatternId: match.id };
+  }
   const { error: insertError } = await database
     .from("creative_patterns")
     .insert({
       platform: "INSTAGRAM",
       format: analysis.format,
-      name,
-      description: `A reusable ${analysis.primary_angle ?? "Instagram"} structure that focuses on the message pattern, not a source ad.`,
-      hook_formula: analysis.hook_formula ?? "A clear [outcome] for [audience]",
-      narrative_structure:
-        analysis.format === "CAROUSEL"
-          ? ["Hook", "Context", "Value", "Action"]
-          : ["Hook", "Value", "Action"],
-      copy_structure: [
-        "Original hook",
-        "Brand-specific proof or guidance",
-        "Short CTA",
-      ],
+      family,
+      name: `${details.name} ${analysis.format === "CAROUSEL" ? "carousel" : "post"}`,
+      description: details.description,
+      hook_formula: hookFormula,
+      narrative_structure: details.narrative,
+      copy_structure: details.copy,
       visual_structure: analysis.layout_style ?? [],
       objective: analysis.objective,
       awareness_stage: analysis.awareness_stage,
@@ -806,18 +942,12 @@ export async function proposeCreativePattern(creativeId: string) {
       use_cases: analysis.secondary_angles ?? [],
       required_assets: analysis.required_asset_types ?? [],
       source_creative_ids: [creativeId],
-      quality_score: Math.min(
-        0.95,
-        Math.max(
-          0.3,
-          Number(analysis.confidence_score) *
-            (1 - Number(analysis.originality_risk_score) * 0.35),
-        ),
-      ),
+      quality_score: qualityScore,
       originality_guidelines: [
         "Write every line from the customer’s own offer, evidence and brand voice.",
         "Use only customer-approved assets and the customer’s own visual identity.",
         "Change the composition when the reference has a distinctive visual treatment.",
+        ...details.requirements,
       ],
       forbidden_reuse_rules: [
         "Never reuse source copy, logos, product imagery, testimonials, claims or colours.",
@@ -830,17 +960,19 @@ export async function proposeCreativePattern(creativeId: string) {
 
 export async function refreshPatternMatchesForBrand(brandId: string) {
   const database = createSupabaseAdminClient();
+  const { data: brand, error: brandError } = await database
+    .from("brands")
+    .select("id,workspace_id,industry,short_description,visual_style")
+    .eq("id", brandId)
+    .single();
+  if (brandError) throw brandError;
+
   const [
-    { data: brand, error: brandError },
     { data: patterns, error: patternError },
     { count: assetCount, error: assetError },
     { data: recentUses, error: usageError },
+    { data: settings, error: settingsError },
   ] = await Promise.all([
-    database
-      .from("brands")
-      .select("id,workspace_id,industry,short_description,visual_style")
-      .eq("id", brandId)
-      .single(),
     database
       .from("creative_patterns")
       .select("*")
@@ -856,15 +988,27 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
       .select("creative_pattern_id,created_at")
       .eq("brand_id", brandId)
       .gte("created_at", new Date(Date.now() - 21 * 86400000).toISOString()),
+    database
+      .from("workspace_settings")
+      .select("creative_pattern_preferences")
+      .eq("workspace_id", brand.workspace_id)
+      .maybeSingle(),
   ]);
-  if (brandError || patternError || assetError || usageError)
-    throw brandError ?? patternError ?? assetError ?? usageError;
+  if (patternError || assetError || usageError || settingsError)
+    throw patternError ?? assetError ?? usageError ?? settingsError;
+  const preferences = parseCreativePatternPreferences(
+    settings?.creative_pattern_preferences,
+  );
   const brandText =
     `${brand.industry ?? ""} ${brand.short_description ?? ""}`.toLowerCase();
   const used = new Set(
     (recentUses ?? []).map((item) => item.creative_pattern_id),
   );
   const rows = (patterns ?? []).map((pattern) => {
+    const blocked = isPatternBlocked(preferences, {
+      patternId: pattern.id,
+      family: pattern.family,
+    });
     const businessTypes = (pattern.business_types ?? []).map((value: string) =>
       value.toLowerCase(),
     );
@@ -883,13 +1027,14 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
     const visualFitScore = brand.visual_style ? 85 : 70;
     const noveltyScore = used.has(pattern.id) ? 25 : 95;
     const confidenceScore = Number(pattern.quality_score) * 100;
-    const matchScore =
-      businessTypeScore * 0.2 +
-      objectiveScore * 0.2 +
-      assetScore * 0.15 +
-      visualFitScore * 0.15 +
-      noveltyScore * 0.1 +
-      confidenceScore * 0.2;
+    const matchScore = blocked
+      ? 0
+      : businessTypeScore * 0.2 +
+        objectiveScore * 0.2 +
+        assetScore * 0.15 +
+        visualFitScore * 0.15 +
+        noveltyScore * 0.1 +
+        confidenceScore * 0.2;
     return {
       workspace_id: brand.workspace_id,
       brand_id: brand.id,
@@ -901,17 +1046,19 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
       visual_fit_score: visualFitScore,
       novelty_score: noveltyScore,
       confidence_score: confidenceScore,
-      reasons: [
-        businessTypeScore >= 90
-          ? "Fits your business context"
-          : "Broadly suitable for your business",
-        assetScore >= 90
-          ? "Your approved assets can support this format"
-          : "Works as a branded text-led design",
-        noveltyScore >= 90
-          ? "Not used recently"
-          : "Used recently, so ranked lower",
-      ],
+      reasons: blocked
+        ? ["Blocked for this workspace"]
+        : [
+            businessTypeScore >= 90
+              ? "Fits your business context"
+              : "Broadly suitable for your business",
+            assetScore >= 90
+              ? "Your approved assets can support this format"
+              : "Works as a branded text-led design",
+            noveltyScore >= 90
+              ? "Not used recently"
+              : "Used recently, so ranked lower",
+          ],
     };
   });
   if (rows.length) {
@@ -921,6 +1068,66 @@ export async function refreshPatternMatchesForBrand(brandId: string) {
     if (upsertError) throw upsertError;
   }
   return { matched: rows.length };
+}
+
+/**
+ * Picks the best approved pattern for Instagram autopilot. Returns null when
+ * pattern autopilot is off or no unblocked match is available.
+ */
+export async function selectPatternForAutopilot(input: {
+  workspaceId: string;
+  brandId: string;
+}) {
+  if (!isCreativeIntelligenceEnabled()) return null;
+  const database = createSupabaseAdminClient();
+  const { data: settings, error: settingsError } = await database
+    .from("workspace_settings")
+    .select("creative_pattern_autopilot_enabled,creative_pattern_preferences")
+    .eq("workspace_id", input.workspaceId)
+    .maybeSingle();
+  if (settingsError) throw settingsError;
+  if (!settings?.creative_pattern_autopilot_enabled) return null;
+
+  const preferences = parseCreativePatternPreferences(
+    settings.creative_pattern_preferences,
+  );
+  const { data: matches, error: matchError } = await database
+    .from("pattern_matches")
+    .select(
+      "match_score,reasons,creative_patterns(id,name,description,hook_formula,narrative_structure,format,family,status,quality_score)",
+    )
+    .eq("workspace_id", input.workspaceId)
+    .eq("brand_id", input.brandId)
+    .gt("match_score", 0)
+    .order("match_score", { ascending: false })
+    .limit(12);
+  if (matchError) throw matchError;
+
+  for (const match of matches ?? []) {
+    const pattern = Array.isArray(match.creative_patterns)
+      ? match.creative_patterns[0]
+      : match.creative_patterns;
+    if (!pattern || pattern.status !== "APPROVED") continue;
+    if (
+      isPatternBlocked(preferences, {
+        patternId: pattern.id,
+        family: pattern.family,
+      })
+    )
+      continue;
+    return {
+      id: pattern.id as string,
+      name: pattern.name as string,
+      description: pattern.description as string,
+      hookFormula: pattern.hook_formula as string,
+      narrativeStructure: (pattern.narrative_structure ?? []) as string[],
+      format: pattern.format as "STATIC" | "CAROUSEL",
+      family: pattern.family as string | null,
+      matchScore: Number(match.match_score),
+      reasons: (match.reasons ?? []) as string[],
+    };
+  }
+  return null;
 }
 
 function contentTokens(value: string) {

@@ -26,17 +26,38 @@ export interface MetaAdCollectionProvider {
   collectAds(input: MetaAdCollectionInput): Promise<MetaAdCollectionOutput>;
 }
 
+function adLibrarySearchUrl(searchTerm: string, country: string) {
+  const url = new URL("https://www.facebook.com/ads/library/");
+  url.searchParams.set("active_status", "all");
+  url.searchParams.set("ad_type", "all");
+  url.searchParams.set("country", country);
+  url.searchParams.set("media_type", "all");
+  url.searchParams.set("search_type", "keyword_unordered");
+  url.searchParams.set("q", searchTerm);
+  return url.toString();
+}
+
 export function buildApifyActorInput(input: MetaAdCollectionInput) {
-  const searchTerm = input.pageId ?? input.libraryUrl ?? input.searchTerm;
-  if (!searchTerm)
+  const country = input.country?.trim().toUpperCase() || "ALL";
+  const sourceUrl = input.pageId
+    ? `https://www.facebook.com/profile.php?id=${encodeURIComponent(input.pageId)}`
+    : input.libraryUrl?.trim() ||
+      (input.searchTerm
+        ? adLibrarySearchUrl(input.searchTerm.trim(), country)
+        : undefined);
+  if (!sourceUrl)
     throw new Error("A Meta page, library URL or search term is required.");
 
+  // curious_coder/facebook-ads-library-scraper accepts page or Ad Library URLs,
+  // not a keyword-based API payload. Keyword sources are therefore converted to
+  // an equivalent public Ad Library search URL before the actor is called.
   return {
-    searchTerms: [searchTerm],
-    country: input.country,
-    activeStatus: input.activeStatus ?? "ALL",
-    mediaTypes: input.mediaTypes ?? ["IMAGE", "CAROUSEL"],
-    maxResults: input.maxResults,
+    urls: [{ url: sourceUrl }],
+    limitPerSource: input.maxResults,
+    scrapeAdDetails: true,
+    "scrapePageAds.activeStatus":
+      input.activeStatus === "ACTIVE" ? "active" : "all",
+    "scrapePageAds.countryCode": country,
   };
 }
 

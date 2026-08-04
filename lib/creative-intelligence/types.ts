@@ -1,5 +1,12 @@
 export type CreativeSourceType = "META_COMPETITOR" | "META_KEYWORD";
 export type CreativePatternFormat = "STATIC" | "CAROUSEL";
+export type CreativePatternFamily =
+  | "NUMBERED_EDUCATIONAL"
+  | "PROBLEM_SOLUTION"
+  | "COMPARISON"
+  | "FEATURE_BREAKDOWN"
+  | "TESTIMONIAL_PROOF"
+  | "OFFER_ANNOUNCEMENT";
 
 export type CreativeEligibilityResult = {
   eligible: boolean;

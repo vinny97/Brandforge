@@ -1,18 +1,34 @@
 import Link from "next/link";
 
 import {
+  archiveCreativePattern,
+  mergeCreativePatterns,
   queueInternalBrandRefresh,
   queueInternalCreativeSourceRefresh,
   queueInternalWorkspaceRefresh,
   reviewCreativePattern,
+  updateCreativePattern,
 } from "@/app/actions/internal-creative-intelligence";
 import { requireInternalAdmin } from "@/lib/brandforge/page-context";
 
+const PATTERN_FAMILIES = [
+  "NUMBERED_EDUCATIONAL",
+  "PROBLEM_SOLUTION",
+  "COMPARISON",
+  "FEATURE_BREAKDOWN",
+  "TESTIMONIAL_PROOF",
+  "OFFER_ANNOUNCEMENT",
+] as const;
+
 function statusClass(status?: string | null) {
   if (status === "FAILED") return "bg-[#5a2626] text-[#ffd5cd]";
-  if (status === "COMPLETE" || status === "SUCCEEDED")
+  if (status === "COMPLETE" || status === "SUCCEEDED" || status === "APPROVED")
     return "bg-[#274732] text-[#d4f2db]";
   return "bg-white/10 text-white/75";
+}
+
+function familyLabel(family?: string | null) {
+  return (family ?? "UNKNOWN").replaceAll("_", " ").toLowerCase();
 }
 
 export default async function InternalCreativeIntelligencePage() {
@@ -26,7 +42,7 @@ export default async function InternalCreativeIntelligencePage() {
     database
       .from("creative_patterns")
       .select(
-        "id,name,description,format,objective,hook_formula,narrative_structure,visual_structure,business_types,required_assets,quality_score,originality_guidelines,forbidden_reuse_rules,status,created_at",
+        "id,name,description,format,family,objective,hook_formula,narrative_structure,visual_structure,business_types,required_assets,quality_score,originality_guidelines,forbidden_reuse_rules,status,created_at",
       )
       .in("status", ["PROPOSED", "APPROVED"])
       .order("created_at", { ascending: false })
@@ -53,6 +69,10 @@ export default async function InternalCreativeIntelligencePage() {
       .order("created_at", { ascending: false })
       .limit(30),
   ]);
+
+  const mergeTargets = (patterns ?? []).filter(
+    (pattern) => pattern.status === "APPROVED" || pattern.status === "PROPOSED",
+  );
 
   return (
     <div>
@@ -216,15 +236,23 @@ export default async function InternalCreativeIntelligencePage() {
         {patterns?.length ? (
           patterns.map((pattern) => (
             <article key={pattern.id} className="rounded-2xl bg-white/5 p-5">
-              <div className="flex flex-col justify-between gap-4 sm:flex-row">
-                <div>
+              <div className="flex flex-col justify-between gap-4 lg:flex-row">
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-lg font-semibold">{pattern.name}</h3>
-                    <span className="rounded-full bg-white/10 px-2 py-1 text-[11px] font-bold">
+                    <span
+                      className={`rounded-full px-2 py-1 text-[11px] font-bold ${statusClass(pattern.status)}`}
+                    >
                       {pattern.status}
+                    </span>
+                    <span className="rounded-full bg-white/10 px-2 py-1 text-[11px] font-bold capitalize">
+                      {familyLabel(pattern.family)}
                     </span>
                     <span className="rounded-full bg-[#274732] px-2 py-1 text-[11px] font-bold">
                       {Math.round(Number(pattern.quality_score) * 100)} quality
+                    </span>
+                    <span className="rounded-full bg-white/10 px-2 py-1 text-[11px] font-bold">
+                      {pattern.format}
                     </span>
                   </div>
                   <p className="mt-3 max-w-3xl text-sm leading-6 text-white/70">
@@ -246,33 +274,111 @@ export default async function InternalCreativeIntelligencePage() {
                     <strong>Originality guardrails:</strong>{" "}
                     {(pattern.originality_guidelines ?? []).join(" ")}
                   </div>
+
+                  <form
+                    action={updateCreativePattern}
+                    className="mt-4 grid gap-2 rounded-xl bg-black/20 p-3 sm:grid-cols-[1fr_1fr_auto]"
+                  >
+                    <input type="hidden" name="patternId" value={pattern.id} />
+                    <label className="text-xs text-white/50">
+                      Family
+                      <select
+                        name="family"
+                        defaultValue={pattern.family ?? "PROBLEM_SOLUTION"}
+                        className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/30 px-2 text-sm text-white"
+                      >
+                        {PATTERN_FAMILIES.map((family) => (
+                          <option key={family} value={family}>
+                            {familyLabel(family)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="text-xs text-white/50">
+                      Required assets (comma separated)
+                      <input
+                        name="requiredAssets"
+                        defaultValue={(pattern.required_assets ?? []).join(
+                          ", ",
+                        )}
+                        className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/30 px-2 text-sm text-white"
+                      />
+                    </label>
+                    <button className="mt-5 h-9 rounded-full border border-white/20 px-4 text-xs font-semibold">
+                      Save edits
+                    </button>
+                  </form>
+
+                  {mergeTargets.length > 1 && (
+                    <form
+                      action={mergeCreativePatterns}
+                      className="mt-3 flex flex-wrap items-end gap-2 rounded-xl bg-black/20 p-3"
+                    >
+                      <input
+                        type="hidden"
+                        name="sourcePatternId"
+                        value={pattern.id}
+                      />
+                      <label className="min-w-[220px] flex-1 text-xs text-white/50">
+                        Merge into another pattern
+                        <select
+                          name="targetPatternId"
+                          required
+                          className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-black/30 px-2 text-sm text-white"
+                          defaultValue=""
+                        >
+                          <option value="" disabled>
+                            Choose target…
+                          </option>
+                          {mergeTargets
+                            .filter((target) => target.id !== pattern.id)
+                            .map((target) => (
+                              <option key={target.id} value={target.id}>
+                                {target.name} ({target.status})
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      <button className="h-9 rounded-full border border-white/20 px-4 text-xs font-semibold text-white/80">
+                        Merge & archive this
+                      </button>
+                    </form>
+                  )}
                 </div>
-                {pattern.status === "PROPOSED" && (
-                  <div className="flex shrink-0 gap-2">
-                    <form
-                      action={reviewCreativePattern.bind(
-                        null,
-                        pattern.id,
-                        "REJECTED",
-                      )}
-                    >
-                      <button className="h-10 rounded-full border border-white/20 px-4 text-sm font-semibold">
-                        Reject
-                      </button>
-                    </form>
-                    <form
-                      action={reviewCreativePattern.bind(
-                        null,
-                        pattern.id,
-                        "APPROVED",
-                      )}
-                    >
-                      <button className="h-10 rounded-full bg-[#ff6d4a] px-4 text-sm font-semibold text-white">
-                        Approve pattern
-                      </button>
-                    </form>
-                  </div>
-                )}
+
+                <div className="flex shrink-0 flex-col gap-2">
+                  {pattern.status === "PROPOSED" && (
+                    <>
+                      <form
+                        action={reviewCreativePattern.bind(
+                          null,
+                          pattern.id,
+                          "REJECTED",
+                        )}
+                      >
+                        <button className="h-10 w-full rounded-full border border-white/20 px-4 text-sm font-semibold">
+                          Reject
+                        </button>
+                      </form>
+                      <form
+                        action={reviewCreativePattern.bind(
+                          null,
+                          pattern.id,
+                          "APPROVED",
+                        )}
+                      >
+                        <button className="h-10 w-full rounded-full bg-[#ff6d4a] px-4 text-sm font-semibold text-white">
+                          Approve pattern
+                        </button>
+                      </form>
+                    </>
+                  )}
+                  <form action={archiveCreativePattern.bind(null, pattern.id)}>
+                    <button className="h-10 w-full rounded-full border border-white/10 px-4 text-sm font-semibold text-white/55">
+                      Archive
+                    </button>
+                  </form>
+                </div>
               </div>
             </article>
           ))
