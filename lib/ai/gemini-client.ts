@@ -152,10 +152,17 @@ export function toGeminiResponseSchema(schema: unknown): Record<string, unknown>
       continue;
     }
     // Only pass through primitive constraints Gemini accepts.
+    // Skip format/pattern — some Gemini model revisions reject them on responseSchema.
     if (
-      ["minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "format", "pattern", "nullable"].includes(
-        key,
-      )
+      [
+        "minimum",
+        "maximum",
+        "minLength",
+        "maxLength",
+        "minItems",
+        "maxItems",
+        "nullable",
+      ].includes(key)
     ) {
       out[key] = value;
     }
@@ -163,7 +170,25 @@ export function toGeminiResponseSchema(schema: unknown): Record<string, unknown>
   if (!out.type && out.properties) out.type = "OBJECT";
   if (!out.type && out.items) out.type = "ARRAY";
   if (!out.type && out.enum) out.type = "STRING";
+  // Gemini is picky: if enum is present, force STRING type.
+  if (Array.isArray(out.enum) && out.type !== "STRING") {
+    out.type = "STRING";
+    out.enum = (out.enum as unknown[]).map((item) => String(item));
+  }
   return out;
+}
+
+function isGeminiSchemaPayloadError(message: string) {
+  const value = message.toLowerCase();
+  return (
+    value.includes("response_schema") ||
+    value.includes("responseschema") ||
+    value.includes("unknown name") ||
+    value.includes("cannot find field") ||
+    value.includes("invalid json payload") ||
+    value.includes("invalid value at") ||
+    (value.includes("enum") && value.includes("type_string"))
+  );
 }
 
 export function isGeminiConfigured(
@@ -172,29 +197,27 @@ export function isGeminiConfigured(
   return Boolean(env.GEMINI_API_KEY);
 }
 
-export async function generateGeminiJson(input: {
+async function requestGeminiJson(input: {
   system: string;
   user: string;
-  jsonSchema: unknown;
-  model?: string;
-  apiKey?: string;
-  timeoutMs?: number;
+  model: string;
+  apiKey: string;
+  timeoutMs: number;
+  responseSchema?: Record<string, unknown>;
 }): Promise<unknown> {
-  const env = getServerEnvironment();
-  const apiKey = input.apiKey ?? env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
-  const model = input.model ?? env.GEMINI_TEXT_MODEL;
-  const response = await fetch(geminiUrl(model, apiKey), {
+  const response = await fetch(geminiUrl(input.model, input.apiKey), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(input.timeoutMs ?? env.OPENAI_REQUEST_TIMEOUT_MS),
+    signal: AbortSignal.timeout(input.timeoutMs),
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: input.system }] },
       contents: [{ role: "user", parts: [{ text: input.user }] }],
       generationConfig: {
         temperature: 0.4,
         responseMimeType: "application/json",
-        responseSchema: toGeminiResponseSchema(input.jsonSchema),
+        ...(input.responseSchema
+          ? { responseSchema: input.responseSchema }
+          : {}),
       },
     }),
   });
@@ -212,6 +235,48 @@ export async function generateGeminiJson(input: {
     .trim();
   if (!text) throw new Error("Gemini returned no JSON content.");
   return JSON.parse(text) as unknown;
+}
+
+export async function generateGeminiJson(input: {
+  system: string;
+  user: string;
+  jsonSchema: unknown;
+  model?: string;
+  apiKey?: string;
+  timeoutMs?: number;
+}): Promise<unknown> {
+  const env = getServerEnvironment();
+  const apiKey = input.apiKey ?? env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
+  const model = input.model ?? env.GEMINI_TEXT_MODEL;
+  const timeoutMs = input.timeoutMs ?? env.OPENAI_REQUEST_TIMEOUT_MS;
+  const responseSchema = toGeminiResponseSchema(input.jsonSchema);
+
+  try {
+    return await requestGeminiJson({
+      system: input.system,
+      user: input.user,
+      model,
+      apiKey,
+      timeoutMs,
+      responseSchema,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!isGeminiSchemaPayloadError(message)) throw error;
+    // Last-resort: JSON mime type only; Zod validates the payload upstream.
+    console.error(
+      "Gemini responseSchema rejected; retrying without schema constraint",
+      { message: message.slice(0, 240) },
+    );
+    return requestGeminiJson({
+      system: `${input.system}\n\nRespond with a single JSON object only. No markdown.`,
+      user: input.user,
+      model,
+      apiKey,
+      timeoutMs,
+    });
+  }
 }
 
 export async function generateGeminiImage(input: {

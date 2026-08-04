@@ -34,6 +34,18 @@ describe("toGeminiResponseSchema", () => {
     expect(JSON.stringify(gemini)).not.toMatch(/"enum":\s*\[\s*1\s*\]/);
   });
 
+  it("does not pass format/pattern fields through", () => {
+    const gemini = toGeminiResponseSchema({
+      type: "object",
+      properties: {
+        website: { type: "string", format: "uri", pattern: "^https" },
+      },
+    });
+    const website = (gemini.properties as Record<string, Record<string, unknown>>)
+      .website;
+    expect(website).toEqual({ type: "STRING" });
+  });
+
   it("strips additionalProperties and draft-2020 keywords", () => {
     const gemini = toGeminiResponseSchema({
       $schema: "https://json-schema.org/draft/2020-12/schema",
