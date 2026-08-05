@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { CheckCircle2, LoaderCircle, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { WaitingExperience, type WaitingTip } from "./waiting-experience";
 
 type Discovery = {
   id: string;
@@ -11,9 +11,31 @@ type Discovery = {
   done: boolean;
 };
 
+const tips: WaitingTip[] = [
+  {
+    title: "Consistency beats intensity",
+    body: "Brands that post regularly see ~67% more engagement than sporadic posters.",
+  },
+  {
+    title: "Real photos win trust",
+    body: "Your products, place and people outperform stock every time. Add them when you can.",
+  },
+  {
+    title: "Approval stays with you",
+    body: "We prepare drafts and a week of ideas — nothing goes live until you say so.",
+  },
+  {
+    title: "One brand voice, every channel",
+    body: "Instagram, TikTok, LinkedIn and more can all sound like you without rewriting from scratch.",
+  },
+  {
+    title: "Learning compounds",
+    body: "The more BrandForge understands your business, the sharper the next week of content gets.",
+  },
+];
+
 /**
  * Progressive strategy-session UI while deep scan / previews generate.
- * Polls the business research status endpoint when a runId is present.
  */
 export function ProgressiveDiscoveries({
   brandId,
@@ -56,12 +78,6 @@ export function ProgressiveDiscoveries({
       done: false,
     },
     {
-      id: "market",
-      label: "Finding your market",
-      detail: "Preparing competitor suggestions…",
-      done: false,
-    },
-    {
       id: "plan",
       label: "Planning your content",
       detail: "Building your first week…",
@@ -70,14 +86,13 @@ export function ProgressiveDiscoveries({
     {
       id: "posts",
       label: "Creating your posts",
-      detail: "Selecting and rendering three strong directions…",
+      detail: "Selecting and rendering strong directions…",
       done: false,
     },
   ]);
 
   useEffect(() => {
     if (!runId) {
-      // Still animate progressive labels without a run id.
       const timers = discoveries.map((item, index) =>
         window.setTimeout(() => {
           setDiscoveries((current) =>
@@ -88,7 +103,7 @@ export function ProgressiveDiscoveries({
                     done: true,
                     detail:
                       row.id === "posts"
-                        ? "Rendering your first three posts…"
+                        ? "Rendering your first posts…"
                         : row.detail.replace("…", " — done"),
                   }
                 : row,
@@ -136,7 +151,7 @@ export function ProgressiveDiscoveries({
               return {
                 ...row,
                 done: true,
-                detail: "Audience signals are ready to review.",
+                detail: "Audience signals are ready.",
               };
             if (
               row.id === "voice" &&
@@ -145,13 +160,7 @@ export function ProgressiveDiscoveries({
               return {
                 ...row,
                 done: true,
-                detail: "Brand voice cues captured from public pages.",
-              };
-            if (row.id === "market" && data.profile_ready)
-              return {
-                ...row,
-                done: true,
-                detail: "Competitor suggestions are ready when you continue.",
+                detail: "Brand voice cues captured.",
               };
             if (
               row.id === "plan" &&
@@ -166,7 +175,7 @@ export function ProgressiveDiscoveries({
               return {
                 ...row,
                 done: data.status === "COMPLETED",
-                detail: "Selecting and rendering three strong directions…",
+                detail: "Selecting and rendering strong directions…",
               };
             return row;
           }),
@@ -185,66 +194,41 @@ export function ProgressiveDiscoveries({
   }, [runId]);
 
   const doneCount = discoveries.filter((item) => item.done).length;
+  const active = discoveries.find((item) => !item.done) ?? discoveries.at(-1);
+  const progress = useMemo(
+    () => Math.min(96, Math.round((doneCount / discoveries.length) * 100)),
+    [doneCount, discoveries.length],
+  );
+  const ready = doneCount >= 4;
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <div className="text-center">
-        <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#f1e7f8] text-[#794d98]">
-          <Sparkles size={25} />
-        </span>
-        <p className="mt-5 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
-          Creating your posts
-        </p>
-        <h1 className="mt-2 text-4xl font-semibold tracking-[-.05em]">
-          BrandForge is learning your business
-        </h1>
-        <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
-          This is a short strategy session — real discoveries appear as they are
-          found, not a blank spinner.
-        </p>
-      </div>
-
-      <ul className="mt-8 grid gap-3">
-        {discoveries.map((item) => (
-          <li
-            key={item.id}
-            className="flex items-start gap-3 rounded-2xl border border-[#ebe6ea] bg-white p-4"
+    <WaitingExperience
+      eyebrow="Creating your posts"
+      title={ready ? "Amazing!" : "BrandForge is learning your business"}
+      subtitle={
+        ready
+          ? "Your first directions are coming together. You can continue whenever you’re ready."
+          : "A short strategy session while we work — tips rotate so the wait feels useful."
+      }
+      statusTitle={active?.label ?? "Working…"}
+      statusDetail={active?.detail}
+      progress={progress}
+      tips={tips}
+      done={ready}
+      action={
+        <div className="flex flex-col items-center gap-2">
+          <Link
+            href={continueHref}
+            className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
           >
-            {item.done ? (
-              <CheckCircle2
-                size={18}
-                className="mt-0.5 shrink-0 text-[#2f7046]"
-              />
-            ) : (
-              <LoaderCircle
-                size={18}
-                className="mt-0.5 shrink-0 animate-spin text-[#9161b0]"
-              />
-            )}
-            <div>
-              <p className="text-sm font-semibold">{item.label}</p>
-              <p className="mt-1 text-xs leading-5 text-[#6c6962]">
-                {item.detail}
-              </p>
-            </div>
-          </li>
-        ))}
-      </ul>
-
-      <div className="mt-8 flex flex-col items-center gap-3">
-        <p className="text-xs text-[#8a8490]">
-          {doneCount} of {discoveries.length} steps progressing
-        </p>
-        <Link
-          href={continueHref}
-          className="inline-flex h-12 items-center rounded-full bg-[#201f29] px-6 text-sm font-semibold text-white"
-        >
-          {doneCount >= 4 ? "See your first posts" : "Continue when ready"}
-        </Link>
-        <p className="text-center text-[11px] text-[#8a8490]">
-          Brand {brandId.slice(0, 8)}… · you can leave and return anytime
-        </p>
-      </div>
-    </div>
+            {ready ? "See your first posts →" : "Continue when ready"}
+          </Link>
+          <p className="text-[11px] text-[#8a8490]">
+            {doneCount} of {discoveries.length} steps · brand{" "}
+            {brandId.slice(0, 8)}…
+          </p>
+        </div>
+      }
+    />
   );
 }

@@ -73,25 +73,25 @@ export function AppShell({
         followUpEnabled={quickCreateFollowUpEnabled}
         workspaceId={currentWorkspaceId}
       >
-        <div className="min-h-screen bg-[#faf9f5] text-[#171716]">
-          <header className="border-b border-[#e4e1d9] bg-[#fbfaf6]/95 px-5 py-4 backdrop-blur sm:px-8">
-            <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
+        <div className="flex min-h-dvh flex-col bg-[#faf9f5] text-[#171716]">
+          {/* Compact setup chrome — keep form in view without a tall header */}
+          <header className="shrink-0 px-4 py-2.5 sm:px-6">
+            <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
               <BrandMark href="/app/onboarding" />
-              <div className="flex items-center gap-3">
-                {userEmail && (
-                  <p className="hidden max-w-56 truncate text-sm text-[#77736b] sm:block">
-                    {userEmail}
-                  </p>
-                )}
-                <form action={signOut}>
-                  <Button variant="ghost" type="submit">
-                    Sign out
-                  </Button>
-                </form>
-              </div>
+              <form action={signOut}>
+                <Button
+                  variant="ghost"
+                  type="submit"
+                  className="h-9 px-3 text-sm text-[#6c6962]"
+                >
+                  Sign out
+                </Button>
+              </form>
             </div>
           </header>
-          <main className="px-4 py-8 sm:px-6 sm:py-10">{children}</main>
+          <main className="flex min-h-0 flex-1 flex-col px-4 pb-6 pt-1 sm:px-6">
+            {children}
+          </main>
         </div>
       </QuickCreateProvider>
     );

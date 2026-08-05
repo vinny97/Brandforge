@@ -968,7 +968,8 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
       }
     }
     revalidatePath("/app");
-    const params = new URLSearchParams({ brandId, step: "preferences" });
+    // Photos first (optional) so posts can use real business imagery.
+    const params = new URLSearchParams({ brandId, step: "photos" });
     if (returnTo && returnTo !== "/app") params.set("returnTo", returnTo);
     redirect(`/app/onboarding?${params.toString()}`);
   }
@@ -1009,19 +1010,10 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     }
   }
   revalidatePath("/app");
-  const destination =
-    returnTo === "/app" ? "/app?welcome=ready&prepared=1" : returnTo;
-  // When Creative Intelligence is on, collect confirmed competitors before
-  // billing — without waiting for Meta Ad Library collection to finish.
-  if (isCreativeIntelligenceEnabled()) {
-    const params = new URLSearchParams({
-      brandId,
-      step: "competitors",
-    });
-    if (returnTo && returnTo !== "/app") params.set("returnTo", returnTo);
-    redirect(`/app/onboarding?${params.toString()}`);
-  }
-  redirect(`/app/subscribe?returnTo=${encodeURIComponent(destination)}`);
+  // Collect real business photos before competitors / subscribe.
+  const photosParams = new URLSearchParams({ brandId, step: "photos" });
+  if (returnTo && returnTo !== "/app") photosParams.set("returnTo", returnTo);
+  redirect(`/app/onboarding?${photosParams.toString()}`);
 }
 
 export async function uploadBrandLogo(formData: FormData) {

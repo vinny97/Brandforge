@@ -324,6 +324,16 @@
   isolation: isolate;
 }
 
+/* Homepage: hero starts at the top of the viewport so art sits under the nav */
+.pub-page-overlay-nav {
+  /* Nav is absolutely positioned; no extra page chrome behind it */
+}
+
+.pub-hero-under-nav {
+  /* Scene covers the full hero including the area behind the absolute nav */
+  margin-top: 0;
+}
+
 .pub-hero-scene {
   position: absolute;
   inset: 0;
@@ -388,13 +398,14 @@
   transform: scale(1.03);
 }
 
-/* Soft cream wash: readable centered copy, artsy scene still vivid around edges */
+/* Soft cream wash: readable centered copy, artsy scene still vivid around edges.
+   Lighter at the top so the image reads clearly behind the transparent nav. */
 .pub-hero-scene-fade {
   position: absolute;
   inset: 0;
   background:
     radial-gradient(
-      ellipse 58% 70% at 50% 42%,
+      ellipse 58% 70% at 50% 48%,
       rgba(251, 247, 241, 0.94) 0%,
       rgba(251, 247, 241, 0.72) 42%,
       rgba(251, 247, 241, 0.2) 70%,
@@ -402,14 +413,15 @@
     ),
     linear-gradient(
       180deg,
-      rgba(251, 247, 241, 0.55) 0%,
-      transparent 28%,
+      rgba(251, 247, 241, 0.18) 0%,
+      rgba(251, 247, 241, 0.08) 12%,
+      transparent 32%,
       transparent 70%,
       rgba(251, 247, 241, 0.5) 100%
     ),
     linear-gradient(
       105deg,
-      rgba(251, 247, 241, 0.35) 0%,
+      rgba(251, 247, 241, 0.28) 0%,
       transparent 35%,
       transparent 65%,
       rgba(251, 247, 241, 0.12) 100%

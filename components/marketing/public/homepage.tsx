@@ -142,9 +142,9 @@ export function PublicHomepage() {
   }
 
   return (
-    <PublicShell>
-      {/* Hero */}
-      <section className="pub-hero min-h-[min(88vh,820px)] pb-12 pt-12 sm:pb-16 sm:pt-16">
+    <PublicShell transparentNav>
+      {/* Hero — scene is full-bleed under the transparent nav */}
+      <section className="pub-hero pub-hero-under-nav min-h-[min(92vh,880px)] pb-12 pt-[5.5rem] sm:pb-16 sm:pt-28">
         <div className="pub-hero-scene" aria-hidden="true">
           <div className="pub-hero-scene-image">
             <Image

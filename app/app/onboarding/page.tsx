@@ -5,7 +5,6 @@ import {
   Check,
   CheckCircle2,
   Clock3,
-  Globe2,
   LockKeyhole,
   Zap,
 } from "lucide-react";
@@ -36,6 +35,7 @@ import { FastScanProgress } from "@/components/onboarding/fast-scan-progress";
 import { CompetitorSuggestionsStep } from "@/components/onboarding/competitor-suggestions";
 import { CoreBusinessReview } from "@/components/onboarding/core-business-review";
 import {
+  isConversionOnboardingV1Enabled,
   isCreativeIntelligenceEnabled,
   isFastDeepBusinessScanEnabled,
   isFirecrawlBusinessScanEnabled,
@@ -64,6 +64,7 @@ import { ContentPreview } from "@/components/onboarding/content-preview";
 import { OnboardingClaimField } from "@/components/onboarding/onboarding-claim-field";
 import { PersonalisationPreferences } from "@/components/onboarding/personalisation-preferences";
 import { ProgressiveDiscoveries } from "@/components/onboarding/progressive-discoveries";
+import { OnboardingPhotosStep } from "@/components/onboarding/onboarding-photos-step";
 import { listOnboardingPreview } from "@/lib/onboarding/preview-service";
 import { countPlannedOnboardingIdeas } from "@/lib/onboarding/conversion/activation";
 
@@ -88,14 +89,7 @@ const styles = [
   "Local and community-led",
 ];
 
-const onboardingSteps = [
-  "Business",
-  "Brand",
-  "Review",
-  "First content",
-  "Channels",
-  "Automation",
-] as const;
+
 
 const channelOptions = [
   {
@@ -147,17 +141,6 @@ const channelOptions = [
     Icon: SiFacebook,
   },
 ] as const;
-
-function stepIndex(step: string) {
-  if (step === "workspace") return 0;
-  if (step === "analyse" || step === "scan") return 1;
-  if (step === "review") return 2;
-  if (step === "preferences" || step === "competitors") return 2;
-  if (step === "creating" || step === "preview" || step === "generate")
-    return 3;
-  if (step === "channels") return 4;
-  return 5;
-}
 
 function previewState(post: WorkspacePost): StarterPreview["state"] {
   if (post.imageUrl) return "ready";
@@ -485,12 +468,12 @@ export default async function OnboardingPage({
           // ignore analytics
         }
         if (isConversionOnboardingV1Enabled()) {
-          const next = new URLSearchParams({
+          const nextParams = new URLSearchParams({
             brandId: result.data.id,
             step: "creating",
           });
-          if (params.returnTo) next.set("returnTo", params.returnTo);
-          redirect(`/app/onboarding?${next.toString()}`);
+          if (params.returnTo) nextParams.set("returnTo", params.returnTo);
+          redirect(`/app/onboarding?${nextParams.toString()}`);
         }
         const destination =
           !params.returnTo || params.returnTo === "/app"
@@ -501,7 +484,6 @@ export default async function OnboardingPage({
     }
   }
 
-  const activeIndex = stepIndex(step);
   const starterPreviews: StarterPreview[] = starterPosts.map((post) => ({
     id: post.id,
     projectId: post.project_id,
@@ -523,49 +505,24 @@ export default async function OnboardingPage({
     );
 
   return (
-    <div className="mx-auto max-w-5xl pb-12">
+    <div className="mx-auto w-full max-w-5xl flex-1">
       <GenerationRefresh active={generationActive} />
 
-      <ol
-        className="mx-auto mb-9 grid max-w-3xl grid-cols-6 gap-2"
-        aria-label="Setup progress"
-      >
-        {onboardingSteps.map((label, index) => (
-          <li key={label} className="min-w-0">
-            <div
-              className={`h-1.5 rounded-full ${
-                index <= activeIndex ? "bg-[#ff5c35]" : "bg-[#ddd9e1]"
-              }`}
-            />
-            <span
-              className={`mt-2 hidden truncate text-[10px] font-bold uppercase tracking-[.1em] md:block ${
-                index === activeIndex ? "text-[#3b3640]" : "text-[#aaa5af]"
-              }`}
-            >
-              {label}
-            </span>
-          </li>
-        ))}
-      </ol>
-
       {step === "workspace" && (
-        <div className="mx-auto max-w-2xl py-5 text-center">
-          <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#fff0eb] text-[#ff5c35]">
-            <Globe2 size={25} />
-          </span>
-          <p className="mt-6 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
+        <div className="mx-auto w-full max-w-xl text-center">
+          <p className="text-[11px] font-bold uppercase tracking-[.16em] text-[#9161b0]">
             Start with your website
           </p>
-          <h1 className="mt-2 text-4xl font-semibold tracking-[-.055em] sm:text-5xl">
+          <h1 className="mt-1.5 text-[1.75rem] font-semibold tracking-[-.04em] sm:text-3xl">
             Let BrandForge learn your business.
           </h1>
-          <p className="mx-auto mt-4 max-w-xl leading-7 text-[#6c6962]">
+          <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#6c6962]">
             {claimPrefill
               ? "We saved your website scan. Confirm the details below and continue — you should not need to re-enter your domain."
               : "Enter two details. We’ll build your brand profile and show you the first content before asking for anything else."}
           </p>
-          <Card className="mt-8 p-6 text-left sm:p-8">
-            <form action={createWorkspaceAndBrand} className="grid gap-6">
+          <Card className="mt-4 p-4 text-left sm:p-5">
+            <form action={createWorkspaceAndBrand} className="grid gap-4">
               {params.returnTo && (
                 <input type="hidden" name="returnTo" value={params.returnTo} />
               )}
@@ -877,6 +834,21 @@ export default async function OnboardingPage({
             </Card>
           </div>
         ))}
+
+      {step === "photos" && brand && (
+        <OnboardingPhotosStep
+          brandId={String(brand.id)}
+          returnTo={params.returnTo}
+          nextStep={
+            isConversionOnboardingV1Enabled()
+              ? "preferences"
+              : isCreativeIntelligenceEnabled()
+                ? "competitors"
+                : "channels"
+          }
+          existingCount={0}
+        />
+      )}
 
       {step === "preferences" && brand && (
         <PersonalisationPreferences
