@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_OPENROUTER_TEXT_MODEL,
+  shouldFallbackToOpenRouterText,
+} from "@/lib/ai/openrouter-text-client";
+
+describe("OpenRouter text fallback policy", () => {
+  it("defaults to the cheap OpenAI Luna model slug", () => {
+    expect(DEFAULT_OPENROUTER_TEXT_MODEL).toBe("openai/gpt-5.6-luna");
+  });
+
+  it("falls back when Gemini is out of credits or quota", () => {
+    expect(
+      shouldFallbackToOpenRouterText(
+        new Error("RESOURCE_EXHAUSTED: You exceeded your current quota"),
+      ),
+    ).toBe(true);
+    expect(
+      shouldFallbackToOpenRouterText(
+        new Error("Gemini has insufficient credits for this request"),
+      ),
+    ).toBe(true);
+    expect(shouldFallbackToOpenRouterText({ status: 429 })).toBe(true);
+    expect(shouldFallbackToOpenRouterText({ status: 402 })).toBe(true);
+  });
+
+  it("falls back on transient provider failures", () => {
+    expect(shouldFallbackToOpenRouterText({ status: 503 })).toBe(true);
+    expect(
+      shouldFallbackToOpenRouterText(new Error("fetch failed")),
+    ).toBe(true);
+  });
+});
