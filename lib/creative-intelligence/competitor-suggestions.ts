@@ -2,8 +2,6 @@ import "server-only";
 
 import {
   discoverRankedCompetitors,
-  generateCompetitorCandidates,
-  rankCompetitorSuggestions,
   type RankedCompetitorSuggestion,
 } from "@/lib/creative-intelligence/competitor-discovery";
 import { getServerEnvironment } from "@/lib/config/env";
@@ -32,11 +30,13 @@ export type CompetitorSuggestionInput = {
   targetAudience?: string | null;
   offerings?: string[];
   countryCode?: string | null;
+  location?: string | null;
+  region?: string | null;
 };
 
 /**
- * Deterministic peer suggestions when the model is unavailable. These stay
- * category-level so the customer can rename or replace them before collection.
+ * @deprecated Prefer returning an empty list for customer onboarding when Meta
+ * tracking is not possible. Kept for unit tests of the old placeholder shape.
  */
 export function fallbackCompetitorSuggestions(
   input: CompetitorSuggestionInput,
@@ -94,11 +94,11 @@ function toSuggestion(
 }
 
 /**
- * Suggest the best verified competitor candidates for Creative Intelligence.
+ * Suggest trackable competitors for Creative Intelligence.
  *
- * Internally generates ~8–10 candidates, attempts cheap page resolution from
- * websites, ranks them, and returns the top three. Expensive Apify preflight is
- * off by default so onboarding stays fast and cheap.
+ * Uses LLM discovery (business type + location), resolves Meta page IDs from
+ * public website signals, and only returns peers we can actually monitor in the
+ * Ads Library. Returns [] when nothing trackable is found so onboarding can skip.
  */
 export async function suggestCompetitorsForBrand(
   input: CompetitorSuggestionInput,
@@ -107,26 +107,31 @@ export async function suggestCompetitorsForBrand(
   if (
     env.AI_MOCK_MODE === "true" ||
     (!env.OPENAI_API_KEY && !env.GEMINI_API_KEY)
-  )
-    return fallbackCompetitorSuggestions(input);
+  ) {
+    return [];
+  }
 
   try {
-    // Onboarding path: generate + resolve + rank without paid preflight.
-    // Preflight can be enabled later for admin smoke or post-onboarding refresh.
+    const hasApify = Boolean(env.APIFY_TOKEN?.trim());
     const ranked = await discoverRankedCompetitors({
       ...input,
-      runPreflight: false,
+      // Cheap resolve always; paid ad preflight when Apify is configured so we
+      // can skip when pages exist but have no usable ads.
+      runPreflight: hasApify,
+      requireTrackable: true,
       limit: 3,
     });
-    if (ranked.length >= 3) return ranked.map(toSuggestion);
 
-    // If discovery returned fewer than 3, fill from raw candidates.
-    const candidates = await generateCompetitorCandidates(input);
-    const filled = rankCompetitorSuggestions(candidates)
-      .slice(0, 3)
+    // Only surface competitors with an exact Meta page — never "Needs Meta URL" placeholders.
+    const trackable = ranked
+      .filter((item) => Boolean(item.metaPageId))
       .map(toSuggestion);
-    return filled.length >= 3 ? filled : fallbackCompetitorSuggestions(input);
-  } catch {
-    return fallbackCompetitorSuggestions(input);
+
+    return trackable;
+  } catch (error) {
+    console.warn("suggestCompetitorsForBrand failed", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return [];
   }
 }

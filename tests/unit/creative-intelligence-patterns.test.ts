@@ -74,7 +74,7 @@ describe("creative pattern preferences", () => {
 });
 
 describe("competitor suggestion fallbacks", () => {
-  it("returns three peer-style suggestions without inventing Meta page ids", () => {
+  it("keeps a non-customer placeholder shape without inventing Meta page ids", () => {
     const suggestions = fallbackCompetitorSuggestions({
       businessName: "Canal Street Coffee",
       industry: "cafe",

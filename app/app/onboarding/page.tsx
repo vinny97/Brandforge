@@ -436,6 +436,21 @@ export default async function OnboardingPage({
         .eq("brand_id", result.data.id)
         .eq("is_active", true)
         .limit(12);
+      // Prefer confirmed location when Context Hub / BI has one.
+      const { data: primaryLocation } = await admin
+        .from("context_locations")
+        .select("display_name,country_code,subdivision_code,location_key")
+        .eq("brand_id", result.data.id)
+        .maybeSingle();
+      const locationLabel =
+        primaryLocation?.display_name ||
+        primaryLocation?.location_key ||
+        // Lightweight fallback: industry/audience text sometimes encodes place.
+        null;
+      const countryCode =
+        (primaryLocation?.country_code as string | null)?.toUpperCase() ||
+        "GB";
+
       competitorSuggestions = await suggestCompetitorsForBrand({
         businessName: String(result.data.name ?? "Business"),
         industry: result.data.industry,
@@ -444,8 +459,45 @@ export default async function OnboardingPage({
         websiteUrl: result.data.website_url,
         targetAudience: result.data.target_audience,
         offerings: (offerings ?? []).map((item) => item.name),
-        countryCode: "GB",
+        countryCode,
+        location: locationLabel,
+        region: primaryLocation?.subdivision_code ?? null,
       });
+
+      // No trackable Meta peers → skip this step entirely (do not show placeholders).
+      if (competitorSuggestions.length === 0) {
+        const { redirect } = await import("next/navigation");
+        const { isConversionOnboardingV1Enabled } = await import(
+          "@/lib/config/features"
+        );
+        try {
+          const {
+            conversionFunnelEvents,
+            recordConversionFunnelEvent,
+          } = await import("@/lib/onboarding/conversion/analytics");
+          await recordConversionFunnelEvent(admin, {
+            workspaceId: result.data.workspace_id,
+            brandId: result.data.id,
+            eventName: conversionFunnelEvents.COMPETITORS_SKIPPED,
+            metadata: { reason: "no_trackable_meta_peers" },
+          });
+        } catch {
+          // ignore analytics
+        }
+        if (isConversionOnboardingV1Enabled()) {
+          const next = new URLSearchParams({
+            brandId: result.data.id,
+            step: "creating",
+          });
+          if (params.returnTo) next.set("returnTo", params.returnTo);
+          redirect(`/app/onboarding?${next.toString()}`);
+        }
+        const destination =
+          !params.returnTo || params.returnTo === "/app"
+            ? "/app?welcome=ready&prepared=1"
+            : params.returnTo;
+        redirect(`/app/subscribe?returnTo=${encodeURIComponent(destination)}`);
+      }
     }
   }
 

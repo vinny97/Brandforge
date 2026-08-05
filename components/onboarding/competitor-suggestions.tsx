@@ -27,10 +27,9 @@ export function CompetitorSuggestionsStep({
           Who should BrandForge learn from?
         </h1>
         <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-[#6c6962]">
-          We found businesses competing for a similar audience. BrandForge learns
-          creative strategies from public Meta ads when available — never cloning
-          ads. Tracking uses an exact Ads Library page when possible, not a broad
-          keyword search.
+          We only show competitors we can track in the Meta Ads Library. BrandForge
+          learns creative strategies from public ads — never clones them. If none
+          are trackable, this step is skipped automatically.
         </p>
       </div>
 
@@ -41,6 +40,7 @@ export function CompetitorSuggestionsStep({
 
         <div className="grid gap-3">
           {suggestions.map((suggestion) => {
+            const trackable = Boolean(suggestion.metaPageId);
             const payload = JSON.stringify({
               name: suggestion.name,
               domain: suggestion.domain,
@@ -55,7 +55,7 @@ export function CompetitorSuggestionsStep({
                     type="checkbox"
                     name="selectedCompetitor"
                     value={payload}
-                    defaultChecked
+                    defaultChecked={trackable}
                     className="mt-1 size-4 accent-[#ff5c35]"
                   />
                   <span className="min-w-0 flex-1">
@@ -66,13 +66,13 @@ export function CompetitorSuggestionsStep({
                           {suggestion.domain}
                         </span>
                       )}
-                      {suggestion.metaPageId ? (
+                      {trackable ? (
                         <span className="rounded-full bg-[#edf7f0] px-2 py-0.5 text-[11px] font-bold text-[#2f7046]">
-                          Page ready to track
+                          Meta Ads Library ready
                         </span>
                       ) : (
                         <span className="rounded-full bg-[#fff6e8] px-2 py-0.5 text-[11px] font-bold text-[#8a5a12]">
-                          Needs Meta page URL
+                          Optional — paste Meta URL below
                         </span>
                       )}
                     </span>

@@ -116,8 +116,7 @@ function cleanHandle(value?: string) {
   return value.replace(/^@/, "").trim().slice(0, 100) || undefined;
 }
 
-/** Generate ~8–10 internal competitor candidates from confirmed BI. */
-export async function generateCompetitorCandidates(input: {
+export type CompetitorDiscoveryInput = {
   businessName: string;
   industry?: string | null;
   businessType?: string | null;
@@ -126,21 +125,41 @@ export async function generateCompetitorCandidates(input: {
   targetAudience?: string | null;
   offerings?: string[];
   countryCode?: string | null;
+  /** City, town, neighbourhood, or service area when known. */
+  location?: string | null;
+  region?: string | null;
   confirmedCompetitors?: string[];
-}): Promise<CompetitorCandidate[]> {
+};
+
+/** Generate ~8–10 real named competitor candidates from confirmed BI + location. */
+export async function generateCompetitorCandidates(
+  input: CompetitorDiscoveryInput,
+): Promise<CompetitorCandidate[]> {
   const env = getServerEnvironment();
   if (
     env.AI_MOCK_MODE === "true" ||
     (!env.OPENAI_API_KEY && !env.GEMINI_API_KEY)
   ) {
-    return fallbackCandidates(input);
+    // No inventing fake peers for customers — empty means skip Meta learning.
+    return [];
   }
   try {
+    const locationLine = [input.location, input.region, input.countryCode]
+      .map((part) => part?.trim())
+      .filter(Boolean)
+      .join(", ");
     const completed = await completeStructuredJson({
       schema: candidateSchema,
       schemaName: "competitor_candidates",
-      system:
-        "Propose 8–10 real competitor businesses for Meta Ad Library research. Prefer peers of similar size and market. Never invent Meta page IDs. Never include directories, news sites, marketplaces, or parent conglomerates unless they are direct product competitors. Return structured scores between 0 and 1.",
+      system: [
+        "You propose 8–10 REAL competitor businesses for Meta Ad Library research.",
+        "Each competitor must be a real-world business name (not 'Restaurant Peer 1' or generic placeholders).",
+        "Match the same business type / industry and the same geography (city, town, or service area) when provided.",
+        "Prefer direct local or regional peers of similar size — not global giants, directories, news sites, or marketplaces.",
+        "Include a plausible public website domain when you know one; omit domain rather than inventing nonsense.",
+        "Never invent Meta page IDs or Ads Library URLs.",
+        "Scores must be between 0 and 1. geographicFitScore should be high only when location matches.",
+      ].join(" "),
       user: {
         businessName: input.businessName,
         industry: input.industry,
@@ -150,7 +169,13 @@ export async function generateCompetitorCandidates(input: {
         targetAudience: input.targetAudience,
         offerings: input.offerings?.slice(0, 12),
         countryCode: input.countryCode ?? "GB",
+        location: input.location ?? null,
+        region: input.region ?? null,
+        locationSummary: locationLine || null,
         confirmedCompetitors: input.confirmedCompetitors?.slice(0, 8),
+        instructions: locationLine
+          ? `Find competitors of the same type near: ${locationLine}.`
+          : "Find competitors of the same type in the same country/market.",
         count: 10,
       },
     });
@@ -172,40 +197,20 @@ export async function generateCompetitorCandidates(input: {
       }))
       .filter((item) => {
         const key = item.name.toLowerCase();
+        // Reject generic placeholder peers from older fallbacks / bad model output.
+        if (/^[\w\s-]+ peer \d+$/i.test(item.name)) return false;
+        if (/\bpeer\s*\d+\b/i.test(item.name) && !item.domain) return false;
         if (!item.name || key === own || seen.has(key)) return false;
         seen.add(key);
         return true;
       })
       .slice(0, 10);
-  } catch {
-    return fallbackCandidates(input);
+  } catch (error) {
+    console.warn("Competitor LLM discovery failed", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return [];
   }
-}
-
-function fallbackCandidates(input: {
-  businessName: string;
-  industry?: string | null;
-  businessType?: string | null;
-  targetAudience?: string | null;
-  countryCode?: string | null;
-}): CompetitorCandidate[] {
-  const industry = (input.industry ?? input.businessType ?? "local business")
-    .trim()
-    .toLowerCase();
-  const audience = (input.targetAudience ?? "nearby customers").trim();
-  const market =
-    input.countryCode?.toUpperCase() === "US" ? "regional" : "local";
-  return [1, 2, 3, 4, 5, 6, 7, 8].map((index) => ({
-    name: `${industry} peer ${index}`
-      .replace(/\b\w/g, (letter) => letter.toUpperCase())
-      .slice(0, 120),
-    similarityReason: `Similar ${industry} focus for ${audience} in a ${market} market.`,
-    businessSimilarityScore: 0.45,
-    audienceSimilarityScore: 0.4,
-    productServiceSimilarityScore: 0.4,
-    geographicFitScore: 0.35,
-    confidenceScore: 0.3,
-  }));
 }
 
 function clamp01(value: number) {
@@ -532,22 +537,30 @@ export function rankCompetitorSuggestions(
 /**
  * Full discovery path for onboarding: generate candidates, resolve pages when
  * cheap signals exist, optionally preflight (costly — only top few when enabled).
+ *
+ * Only returns competitors that are useful for Meta learning when
+ * `requireTrackable` is true (default for customer onboarding).
  */
-export async function discoverRankedCompetitors(input: {
-  businessName: string;
-  industry?: string | null;
-  businessType?: string | null;
-  description?: string | null;
-  websiteUrl?: string | null;
-  targetAudience?: string | null;
-  offerings?: string[];
-  countryCode?: string | null;
-  /** When true, run Apify preflight for top resolved candidates (costs money). */
-  runPreflight?: boolean;
-  limit?: number;
-}): Promise<RankedCompetitorSuggestion[]> {
+export async function discoverRankedCompetitors(
+  input: CompetitorDiscoveryInput & {
+    /** When true, run Apify preflight for top resolved candidates (costs money). */
+    runPreflight?: boolean;
+    limit?: number;
+    /** Drop competitors without an exact Meta page ID (default true). */
+    requireTrackable?: boolean;
+  },
+): Promise<RankedCompetitorSuggestion[]> {
   const candidates = await generateCompetitorCandidates(input);
-  const resolved = await Promise.all(
+  if (!candidates.length) return [];
+
+  type ResolvedCandidate = CompetitorCandidate & {
+    metaPageId?: string;
+    metaLibraryUrl?: string;
+    facebookPageUrl?: string;
+    preflight?: CompetitorAdPreflight;
+  };
+
+  const resolved: ResolvedCandidate[] = await Promise.all(
     candidates.map(async (candidate) => {
       const page = await resolveMetaPageForCompetitor({
         name: candidate.name,
@@ -562,9 +575,18 @@ export async function discoverRankedCompetitors(input: {
     }),
   );
 
-  let withPreflight = resolved;
-  if (input.runPreflight) {
-    const top = [...resolved]
+  const requireTrackable = input.requireTrackable !== false;
+  let pool: ResolvedCandidate[] = requireTrackable
+    ? resolved.filter((item) => Boolean(item.metaPageId))
+    : resolved;
+
+  if (!pool.length) return [];
+
+  let withPreflight: ResolvedCandidate[] = pool;
+  const canPreflight =
+    Boolean(input.runPreflight) && Boolean(process.env.APIFY_TOKEN?.trim());
+  if (canPreflight) {
+    const top = [...pool]
       .sort(
         (a, b) =>
           (b.metaPageId ? 1 : 0) - (a.metaPageId ? 1 : 0) ||
@@ -582,9 +604,23 @@ export async function discoverRankedCompetitors(input: {
       }),
     );
     const byName = new Map(preflighted.map((item) => [item.name, item]));
-    withPreflight = resolved.map(
+    withPreflight = pool.map(
       (candidate) => byName.get(candidate.name) ?? candidate,
     );
+
+    // If we checked ads and none have any usable/historical ads, treat as empty.
+    const anyAds = withPreflight.some(
+      (item) =>
+        item.preflight?.status === "STRONG" ||
+        item.preflight?.status === "VALID_WITH_HISTORICAL_ADS" ||
+        (item.preflight?.usableStaticAdCount ?? 0) +
+          (item.preflight?.usableCarouselAdCount ?? 0) >
+          0,
+    );
+    const allChecked = withPreflight.every(
+      (item) => item.preflight && item.preflight.status !== "UNRESOLVED",
+    );
+    if (allChecked && !anyAds) return [];
   }
 
   return rankCompetitorSuggestions(withPreflight).slice(0, input.limit ?? 3);
