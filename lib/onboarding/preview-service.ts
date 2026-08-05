@@ -23,6 +23,7 @@ import {
 } from "@/lib/onboarding/conversion/pattern-context";
 import {
   conversionFunnelEvents,
+  mapOnboardingAnalyticsEventName,
   recordConversionFunnelEvent,
 } from "@/lib/onboarding/conversion/analytics";
 
@@ -285,17 +286,27 @@ export class OnboardingPreviewService {
     eventName: string,
     metadata: Record<string, unknown>,
   ) {
+    // Schema check constraint allows a fixed set of event names (see migrations).
+    // Map newer funnel names onto allowed ones so analytics never 23514s.
+    const allowedEventName = mapOnboardingAnalyticsEventName(eventName);
+    if (!allowedEventName) {
+      console.warn("Onboarding analytics event skipped (unmapped name)", {
+        eventName,
+      });
+      return;
+    }
     const { error } = await this.database
       .from("onboarding_analytics_events")
       .insert({
         workspace_id: workspaceId,
         brand_id: brandId,
-        event_name: eventName,
-        metadata,
+        event_name: allowedEventName,
+        metadata: { ...metadata, original_event_name: eventName },
       });
     if (error)
       console.warn("Onboarding analytics event was not recorded", {
-        eventName,
+        eventName: allowedEventName,
+        originalEventName: eventName,
         code: error.code,
       });
   }
@@ -466,7 +477,7 @@ export class OnboardingPreviewService {
       ? await this.database
           .from("creative_versions")
           .select(
-            "project_id,final_asset_id,assets!creative_versions_final_asset_id_fkey(storage_path),creative_projects(status)",
+            "project_id,final_asset_id,assets!creative_versions_final_asset_id_fkey(storage_path),creative_projects!creative_versions_project_id_fkey(status)",
           )
           .in("project_id", projectIds)
           .order("version_number", { ascending: false })
@@ -811,13 +822,24 @@ export async function listOnboardingPreview(
     ? await database
         .from("creative_versions")
         .select(
-          "project_id,id,final_asset_id,assets!creative_versions_final_asset_id_fkey(storage_path),creative_projects(status)",
+          "project_id,id,final_asset_id,assets!creative_versions_final_asset_id_fkey(storage_path),creative_projects!creative_versions_project_id_fkey(status)",
         )
         .in("project_id", projectIds)
         .order("version_number", { ascending: false })
     : { data: [], error: null };
-  if (versionsError) throw versionsError;
-  const versionByProject = new Map<string, (typeof versions)[number]>();
+  if (versionsError) {
+    // Never hard-crash the onboarding preview step on embed/query issues.
+    console.error("listOnboardingPreview versions query failed", {
+      brandId,
+      message: versionsError.message,
+      code: versionsError.code,
+      details: versionsError.details,
+    });
+  }
+  const versionByProject = new Map<
+    string,
+    NonNullable<typeof versions>[number]
+  >();
   for (const version of versions ?? [])
     if (!versionByProject.has(version.project_id))
       versionByProject.set(version.project_id, version);
@@ -828,7 +850,18 @@ export async function listOnboardingPreview(
         ? versionByProject.get(item.project_id)
         : null;
       const asset = relationOne(version?.assets);
-      const project = relationOne(version?.creative_projects);
+      const project = relationOne(
+        (
+          version as
+            | {
+                creative_projects?:
+                  | { status: string }
+                  | { status: string }[]
+                  | null;
+              }
+            | undefined
+        )?.creative_projects,
+      );
       return {
         ...item,
         creative_version_id: version?.id ?? null,

@@ -125,7 +125,9 @@ export async function generateContentIdeas() {
   ]);
   const recent = await context.database
     .from("creative_versions")
-    .select("headline, caption, creative_projects!inner(workspace_id)")
+    .select(
+      "headline, caption, creative_projects!creative_versions_project_id_fkey!inner(workspace_id)",
+    )
     .eq("creative_projects.workspace_id", context.workspaceId)
     .order("created_at", { ascending: false })
     .limit(20);

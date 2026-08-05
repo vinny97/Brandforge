@@ -242,7 +242,10 @@ export function FastScanProgress({
             : complete
               ? scan?.canonical_url ?? "Ready for review"
               : synthesisStuck
-                ? "Background profile job is slow or waiting for a worker. Safe to continue."
+                ? synthesisStatus === "SUCCEEDED" ||
+                  synthesisStatus === "COMPLETED"
+                  ? "Scan and profile job finished. Continue to review your brand details."
+                  : "Background profile job is still running or waiting for a worker. Safe to continue."
                 : scanComplete
                   ? `${synthesisLabel} · ${synthesisWaitSeconds}s since scan completed`
                   : secondsRemaining > 0
