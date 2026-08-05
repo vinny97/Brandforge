@@ -39,7 +39,7 @@ const pulseboardLaunchWeek = [
     time: "9:30 AM",
     status: "Published",
     caption:
-      "Something calmer is coming. Pulseboard turns scattered product signals into one clear view.",
+      "Pulseboard launch teaser: one home for product, growth and support signals.",
   },
   {
     day: "Tue",
@@ -50,7 +50,7 @@ const pulseboardLaunchWeek = [
     time: "12:15 PM",
     status: "Published",
     caption:
-      "Spreadsheets tell you what happened. Pulseboard shows where customers get stuck and what to fix next.",
+      "Spreadsheets say what happened. Pulseboard shows where customers get stuck next.",
   },
   {
     day: "Wed",
@@ -61,7 +61,7 @@ const pulseboardLaunchWeek = [
     time: "10:00 AM",
     status: "Scheduled",
     caption:
-      "Meet the live growth view: cohorts, retention and momentum in one dashboard built for small SaaS teams.",
+      "Shipped: live growth view for cohorts, retention and momentum in one dashboard.",
   },
   {
     day: "Thu",
@@ -72,7 +72,7 @@ const pulseboardLaunchWeek = [
     time: "4:45 PM",
     status: "Ready to approve",
     caption:
-      "Three people, one shared view. Give product, growth and support the same customer story.",
+      "Shorts plan: how three teammates share one customer story without five tools.",
   },
   {
     day: "Fri",
@@ -83,7 +83,7 @@ const pulseboardLaunchWeek = [
     time: "9:00 AM",
     status: "Launch day",
     caption:
-      "Pulseboard is live. One home for the signals that tell you what users love, miss and need next.",
+      "Pulseboard is live. One place for what users love, miss and need next.",
   },
   {
     day: "Sat",
@@ -94,7 +94,7 @@ const pulseboardLaunchWeek = [
     time: "11:30 AM",
     status: "Ready to approve",
     caption:
-      "Built by a founder tired of stitching together five dashboards before every product decision.",
+      "Built after one founder got tired of stitching five dashboards before every decision.",
   },
   {
     day: "Sun",
@@ -105,7 +105,7 @@ const pulseboardLaunchWeek = [
     time: "6:30 PM",
     status: "Next up",
     caption:
-      "One week in: faster questions, clearer priorities and a product team moving from the same truth.",
+      "Week one: faster questions, clearer priorities, same product truth for the whole team.",
   },
 ] as const satisfies readonly CalendarPost[];
 
@@ -241,10 +241,11 @@ export function PublicHomepage() {
             />
             <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs font-medium text-[#9a8790]">
               <span className="inline-flex items-center gap-1.5">
-                <Check size={14} className="text-[#F36A4A]" /> 3-day trial
+                <Check size={14} className="text-[#F36A4A]" /> Free website
+                preview
               </span>
+              <span>3-day trial on paid plans</span>
               <span>Approve before publishing</span>
-              <span>Cancel anytime</span>
             </div>
           </div>
         </div>
@@ -316,7 +317,7 @@ export function PublicHomepage() {
               badge={steps.badge}
               title={
                 <>
-                  From website to a full <em className="accent">week</em>
+                  From website to first <em className="accent">posts</em>
                 </>
               }
               subtitle={steps.subtitle}

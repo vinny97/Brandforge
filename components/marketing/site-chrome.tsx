@@ -3,7 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { BrandMark } from "@/components/brandforge/brand-mark";
 
 export function TrialCta({
-  children = "Start 3-day trial",
+  children = "Generate my first posts",
   compact = false,
 }: {
   children?: React.ReactNode;
@@ -26,8 +26,8 @@ export function MarketingHeader() {
       <nav className="marketing-shell bf-nav" aria-label="Main navigation">
         <BrandMark />
         <div className="bf-nav-links">
-          <Link href="/#examples">Examples</Link>
-          <Link href="/#how-it-works">How it works</Link>
+          <Link href="/how-it-works">How it works</Link>
+          <Link href="/website-intelligence">Website Intelligence</Link>
           <Link href="/pricing">Pricing</Link>
           <Link href="/blog">Blog</Link>
         </div>
@@ -48,13 +48,18 @@ export function MarketingFooter() {
       <div className="marketing-shell bf-footer-main">
         <div className="bf-footer-brand">
           <BrandMark />
-          <p>Better social content, handled.</p>
+          <p>
+            Free website preview to start. 3-day trial when you choose a plan.
+          </p>
         </div>
         <div className="bf-footer-links">
           <div>
             <strong>Product</strong>
-            <Link href="/#examples">Examples</Link>
-            <Link href="/#how-it-works">How it works</Link>
+            <Link href="/how-it-works">How it works</Link>
+            <Link href="/website-intelligence">Website Intelligence</Link>
+            <Link href="/creative-intelligence">Creative Intelligence</Link>
+            <Link href="/autopilot">Autopilot</Link>
+            <Link href="/scheduling">Scheduling</Link>
             <Link href="/pricing">Pricing</Link>
           </div>
           <div>
@@ -65,14 +70,17 @@ export function MarketingFooter() {
           </div>
           <div>
             <strong>Account</strong>
-            <Link href="/signup">Start 3-day trial</Link>
+            <Link href="/signup">Generate my first posts</Link>
             <Link href="/login">Sign in</Link>
           </div>
         </div>
       </div>
       <div className="marketing-shell bf-footer-bottom">
         <span>© {new Date().getFullYear()} BrandForge</span>
-        <span>Instagram and TikTok today. More integrations coming.</span>
+        <span>
+          Plans content for Instagram, TikTok, LinkedIn, X, YouTube and
+          Facebook. Direct publishing is live first on Instagram and TikTok.
+        </span>
       </div>
     </footer>
   );

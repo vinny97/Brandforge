@@ -21,27 +21,44 @@ export default function PricingPage() {
         <div className="pub-shell relative z-10">
           <FadeInSection className="mx-auto max-w-2xl text-center">
             <span className="pub-badge">Pricing</span>
-            <h1 className="pub-serif mt-5 text-[clamp(2.4rem,5vw,3.6rem)] text-[#2a211c]">
+            <h1 className="pub-serif mt-5 text-[clamp(2.4rem,5vw,3.6rem)] text-[#392A34]">
               Simple pricing for{" "}
-              <em className="italic text-[#e85d3b]">smarter publishing</em>
+              <em className="italic text-[#F36A4A]">smarter publishing</em>
             </h1>
-            <p className="mt-4 text-base leading-7 text-[#6f625a] sm:text-lg">
-              Two powerful plans. Start free, then choose the workspace that
-              matches how much content you need to ship.
+            <p className="mt-4 text-base leading-7 text-[#74606A] sm:text-lg">
+              Generate a free website preview first. Choose Starter or Growth
+              for a 3-day trial when you are ready to schedule, publish and keep
+              generating.
             </p>
           </FadeInSection>
           <div className="mt-10 flex flex-col items-center">
             <PricingPlans />
           </div>
-          <p className="mx-auto mt-8 max-w-xl text-center text-sm text-[#8a7f76]">
-            Need extra capacity? Buy a one-time credit pack from your billing
-            page — purchased credits never expire.
-          </p>
+          <div className="mx-auto mt-8 max-w-2xl space-y-3 text-center text-sm text-[#74606A]">
+            <p>
+              Annual prices show the monthly equivalent and are billed yearly.
+              Switch the toggle to see monthly pricing.
+            </p>
+            <p>
+              Credits power generation. Image posts use fewer credits than
+              carousels, slideshows or AI video. Exact usage appears before you
+              confirm each job in the product.
+            </p>
+            <p>
+              Starter includes five channel connections. Direct publishing is
+              production-ready first for Instagram and TikTok. Other connected
+              channels can still be planned and prepared in BrandForge.
+            </p>
+            <p>
+              Need extra capacity? Buy a one-time credit pack from billing.
+              Purchased credits never expire.
+            </p>
+          </div>
         </div>
       </section>
       <CtaSection
-        title="Start with your website. Leave with your first week of content."
-        body="Enter your domain and see how BrandForge turns your business into ready-to-review posts."
+        title="Start with your website. Leave with posts to review."
+        body="Free website preview first. Choose a plan when you want the full week, scheduling and publishing."
         source="pricing_final"
       />
     </PublicShell>

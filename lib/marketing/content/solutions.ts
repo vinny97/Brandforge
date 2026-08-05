@@ -61,14 +61,14 @@ export const solutions: SolutionContent[] = [
     useCases: [
       {
         title: "Feature launches",
-        body: "Package what shipped into clear stories for every channel.",
+        body: "Example path: team permissions launch becomes a LinkedIn lesson, X release note, Instagram carousel, TikTok slideshow and a scheduled campaign week.",
       },
       {
         title: "Customer pain points",
         body: "Turn support themes and product truth into useful educational content.",
       },
       {
-        title: "Product screenshots & demos",
+        title: "Product screenshots and demos",
         body: "Use product UI as the hero of visual posts and explainers.",
       },
       {
@@ -78,7 +78,7 @@ export const solutions: SolutionContent[] = [
     ],
     ctaTitle: "Ship the product. Let BrandForge keep the story moving.",
     ctaBody:
-      "Enter your product website and get founder-ready content shaped around what you sell.",
+      "Enter your product website for a free preview of founder-ready posts, then choose a plan to schedule and keep generating.",
   },
   {
     id: "small-business-marketing",
@@ -88,10 +88,10 @@ export const solutions: SolutionContent[] = [
     heroTitle: "Social media that keeps up with",
     heroHighlight: "your business.",
     heroBody:
-      "For salons, local services, ecommerce, hospitality and professional businesses that need consistent content without another full-time job.",
+      "For salons, local services, ecommerce, hospitality and professional businesses that need consistent content without another full-time job. Keep your most important channels active while you run the business.",
     metaTitle: "Small business social media content that stays consistent",
     metaDescription:
-      "BrandForge helps small businesses create and plan social content for Instagram, Facebook, TikTok and more — so marketing keeps up with the work.",
+      "BrandForge helps small businesses create and plan social content for Instagram, Facebook, TikTok and more so marketing keeps up with the work.",
     painPoints: [
       {
         title: "The day job comes first",
@@ -117,13 +117,13 @@ export const solutions: SolutionContent[] = [
       },
       {
         title: "Channels that stay active",
-        body: "Instagram, Facebook and more stay warm while you run the business.",
+        body: "Keep Instagram, Facebook and other key channels active while you run the business.",
       },
     ],
     useCases: [
       {
-        title: "Salons & beauty",
-        body: "Before/after energy, seasonal offers and service education.",
+        title: "Salons and beauty",
+        body: "Finish posts, seasonal offers and service education rooted in real treatments.",
       },
       {
         title: "Local services",
@@ -134,13 +134,13 @@ export const solutions: SolutionContent[] = [
         body: "Menus, events, atmosphere and last-minute availability content.",
       },
       {
-        title: "Ecommerce & retail",
+        title: "Ecommerce and retail",
         body: "Product drops, restocks and lifestyle posts that keep the brand present.",
       },
     ],
     ctaTitle: "Keep showing up online without burning the evening.",
     ctaBody:
-      "Enter your website and BrandForge will prepare content that matches the business you already run.",
+      "Enter your website for a free preview, then choose a plan to schedule and keep generating content that matches the business you run.",
   },
 ];
 

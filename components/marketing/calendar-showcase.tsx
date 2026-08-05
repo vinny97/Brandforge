@@ -36,7 +36,7 @@ const week = [
     Icon: SiTiktok,
     time: "12:15 PM",
     status: "Scheduled",
-    caption: "A quiet table, a good cup and ten minutes that belong to you.",
+    caption: "How we source beans this season, in five short slides.",
   },
   {
     day: "Wed",
@@ -47,7 +47,7 @@ const week = [
     time: "5:45 PM",
     status: "Ready to approve",
     caption:
-      "Day boat hake, summer herbs and the kind of sauce worth mopping up.",
+      "Day-boat hake special is on from 5pm. Two counters still open for walk-ins.",
   },
   {
     day: "Thu",
@@ -57,7 +57,7 @@ const week = [
     Icon: SiYoutube,
     time: "6:00 PM",
     status: "Scheduled",
-    caption: "The first pint of Friday always tastes a little better.",
+    caption: "Shorts plan: Friday tasting menu, shot list and title options.",
   },
   {
     day: "Fri",
@@ -68,7 +68,7 @@ const week = [
     time: "8:45 AM",
     status: "Ready to approve",
     caption:
-      "Clean work, clear communication and your home left exactly as we found it.",
+      "Clean work, clear communication and your home left as we found it.",
   },
   {
     day: "Sat",
@@ -79,7 +79,7 @@ const week = [
     time: "10:30 AM",
     status: "Scheduled",
     caption:
-      "One view of the numbers your team actually needs to make the next decision.",
+      "What changed after we shipped team permissions, told in five frames.",
   },
   {
     day: "Sun",
@@ -90,7 +90,7 @@ const week = [
     time: "6:30 PM",
     status: "Next up",
     caption:
-      "A little preview of the people and care behind every appointment.",
+      "This week’s appointments, restocks and two services worth booking early.",
   },
 ] as const satisfies readonly CalendarPost[];
 

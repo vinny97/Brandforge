@@ -73,28 +73,28 @@ export const platforms: PlatformContent[] = [
         body: "A steady rhythm of useful and beautiful posts beats occasional bursts of effort.",
       },
       {
-        title: "Education converts",
-        body: "Carousels that explain what you do are some of the highest-performing brand content.",
+        title: "Room to explain",
+        body: "Carousels give you more space to teach, show process and build trust than a single caption can.",
       },
     ],
     examples: [
       {
-        title: "Product spotlight",
-        body: "Small rituals. Big impact. — a polished product post with a calm, premium caption.",
+        title: "Salon finish post",
+        body: "Soft shape, natural movement, still feels like you — service language from a real salon brief.",
         image: "/comparisons/salon.webp",
-        imageAlt: "Example Instagram product post",
+        imageAlt: "Example Instagram salon finish post",
       },
       {
-        title: "Educational carousel",
-        body: "Simple frameworks and tips that show expertise without sounding like a hard sell.",
+        title: "Cafe educational carousel",
+        body: "How we source beans this season — multi-slide story rooted in a cafe menu and brand voice.",
         image: "/comparisons/cafe.webp",
-        imageAlt: "Example Instagram carousel concept",
+        imageAlt: "Example Instagram cafe carousel",
       },
       {
-        title: "Brand story",
-        body: "Founder and brand moments that feel human, not stock-photo generic.",
+        title: "Retail product spotlight",
+        body: "Shelf story with real product photography cues instead of generic lifestyle filler.",
         image: "/staging/audiences/shops-coffee.webp",
-        imageAlt: "Example Instagram brand story post",
+        imageAlt: "Example Instagram retail product post",
       },
     ],
     adapts: [
@@ -134,28 +134,28 @@ export const platforms: PlatformContent[] = [
     name: "TikTok",
     shortName: "TikTok",
     href: "/tiktok",
-    colour: "#111111",
+    colour: "#392A34",
     badge: "TikTok content",
     heroTitle: "Turn your product and ideas into",
-    heroHighlight: "TikTok-ready content.",
+    heroHighlight: "TikTok-ready slideshows.",
     heroBody:
-      "Hooks, slideshows and short-form story concepts built for discovery — without needing a full production team.",
-    teaser: "Short-form videos and hooks that capture attention.",
+      "BrandForge builds hook-led slideshows with slide copy, imagery direction and captions — complete short-form packages to review, not loose “concepts” waiting for another tool.",
+    teaser: "Hook-led slideshows and short-form posts ready to review.",
     metaTitle: "TikTok marketing content for growing brands",
     metaDescription:
       "Create TikTok slideshows, hooks and short-form concepts with BrandForge. Built for founders and small businesses who need discovery without the drama.",
     creates: [
       {
-        title: "Slideshow concepts",
-        body: "Slide-by-slide story flows with strong opening hooks.",
+        title: "Complete slideshow packages",
+        body: "Slide order, on-screen text, supporting visuals and caption drafted together.",
       },
       {
-        title: "Hook-based posts",
-        body: "Scroll-stopping openers that make people stop and watch.",
+        title: "Hook-led openers",
+        body: "First frame and first line written to earn the next second.",
       },
       {
-        title: "Feature explainers",
-        body: "Simple, visual ways to show what your product or service does.",
+        title: "Product and service explainers",
+        body: "Simple visual stories that show what you do without a full video crew.",
       },
     ],
     whyMatters: [
@@ -174,22 +174,22 @@ export const platforms: PlatformContent[] = [
     ],
     examples: [
       {
-        title: "Hook slideshow",
-        body: "3 marketing habits that actually work — short slides with a clear payoff.",
+        title: "Onboarding slideshow",
+        body: "What changed after we simplified onboarding — five frames with a concrete payoff.",
         image: "/launch-content/tiktok-slides/slide-1.webp",
-        imageAlt: "Example TikTok slideshow concept",
+        imageAlt: "Example TikTok onboarding slideshow",
       },
       {
         title: "Product story",
-        body: "Show the problem, the shift, and the result in a few tight beats.",
+        body: "Problem, shift and result told in tight beats from the website offer.",
         image: "/launch-content/tiktok-slides/slide-2.webp",
         imageAlt: "Example TikTok product story",
       },
       {
         title: "Founder take",
-        body: "A direct, human take that sounds like someone who actually runs the business.",
+        body: "A direct take that sounds like someone who runs the business, not a stock script.",
         image: "/staging/audiences/founders-micro-saas.webp",
-        imageAlt: "Example founder TikTok concept",
+        imageAlt: "Example founder TikTok post",
       },
     ],
     adapts: [
@@ -199,7 +199,7 @@ export const platforms: PlatformContent[] = [
       },
       {
         title: "Keep structure simple",
-        body: "Problem → insight → proof → next step, without fluff.",
+        body: "Problem, insight, proof, next step, without fluff.",
       },
       {
         title: "Native short-form tone",
@@ -208,8 +208,8 @@ export const platforms: PlatformContent[] = [
     ],
     strategy: [
       {
-        title: "Ship concepts often",
-        body: "Volume of clear ideas beats waiting for one perfect video.",
+        title: "Ship complete packages",
+        body: "Review finished slideshow drafts instead of waiting for one perfect shoot day.",
       },
       {
         title: "Talk to one person",
@@ -220,33 +220,33 @@ export const platforms: PlatformContent[] = [
         body: "When a hook works, spin it into related slideshows and posts.",
       },
     ],
-    ctaTitle: "Get your first TikTok concepts from your website.",
+    ctaTitle: "Get your first TikTok slideshow package from your website.",
     ctaBody:
-      "BrandForge turns what you sell and stand for into short-form content ready to review.",
+      "BrandForge turns what you sell into short-form posts ready to review, schedule and publish where supported.",
   },
   {
     id: "x",
     name: "X / Twitter",
     shortName: "X",
     href: "/x",
-    colour: "#111111",
-    badge: "X content",
+    colour: "#392A34",
+    badge: "Best for founders and product teams",
     heroTitle: "Keep your product story",
     heroHighlight: "moving on X.",
     heroBody:
-      "Founder thoughts, launch notes, build-in-public updates and sharp short posts — without writing every line yourself.",
-    teaser: "Timely takes and threads that spark conversations.",
+      "Founder notes, launch updates and build-in-public posts for SaaS and product teams. Less relevant for many local service businesses, and that is intentional.",
+    teaser: "Launch notes and founder updates for product teams.",
     metaTitle: "X / Twitter content for founders and product teams",
     metaDescription:
       "Stay present on X with BrandForge. Founder updates, launch posts and insight content shaped around your product story.",
     creates: [
       {
         title: "Founder updates",
-        body: "What you are shipping, learning and deciding — in a voice that sounds real.",
+        body: "What you are shipping, learning and deciding in a voice that sounds real.",
       },
       {
         title: "Launch posts",
-        body: "Clear, punchy announcements that explain why the update matters.",
+        body: "Clear announcements that explain why the update matters.",
       },
       {
         title: "Mini-threads",
@@ -255,12 +255,12 @@ export const platforms: PlatformContent[] = [
     ],
     whyMatters: [
       {
-        title: "Founders are expected to show up",
-        body: "X rewards presence. Silence makes a product feel quieter than it is.",
+        title: "Founder-led accounts feel closer",
+        body: "Customers get a more direct connection to the product and the people building it.",
       },
       {
         title: "Short posts can carry big signal",
-        body: "One sharp sentence about the problem you solve is often enough.",
+        body: "One concrete sentence about what shipped is often enough.",
       },
       {
         title: "Build-in-public compounds",
@@ -269,14 +269,14 @@ export const platforms: PlatformContent[] = [
     ],
     examples: [
       {
-        title: "Insight post",
-        body: "Good content builds trust. Trust builds growth. — short, clear, shareable.",
+        title: "Release note",
+        body: "Shipped team roles with audit history. Support tickets about who changed that should drop this week.",
         image: "/comparisons/saas.webp",
-        imageAlt: "Example X insight post",
+        imageAlt: "Example X product release post",
       },
       {
         title: "Launch note",
-        body: "What shipped, who it helps, and one concrete next step.",
+        body: "What shipped, who it helps, and one concrete next step from a real release.",
         image: "/launch-content/instagram/dashboard.webp",
         imageAlt: "Example product launch post for X",
       },
@@ -350,8 +350,8 @@ export const platforms: PlatformContent[] = [
     ],
     whyMatters: [
       {
-        title: "Trust is the product",
-        body: "LinkedIn is where buyers evaluate whether you sound credible.",
+        title: "Trust supports the sale",
+        body: "LinkedIn is where buyers evaluate whether you sound credible enough to take seriously.",
       },
       {
         title: "Authority compounds slowly",
@@ -364,8 +364,8 @@ export const platforms: PlatformContent[] = [
     ],
     examples: [
       {
-        title: "Leadership post",
-        body: "We help early-stage startups grow with clarity and focus.",
+        title: "Release lesson",
+        body: "We almost shipped permissions without a migration plan. Here is what we changed before customers felt it.",
         image: "/comparisons/saas.webp",
         imageAlt: "Example LinkedIn leadership post",
       },
@@ -431,16 +431,16 @@ export const platforms: PlatformContent[] = [
       "Plan YouTube Shorts, educational topics and supporting content with BrandForge. A clearer video plan without overpromising production.",
     creates: [
       {
-        title: "Shorts ideas",
-        body: "Short, focused video concepts with a hook and a single payoff.",
+        title: "Shorts plans",
+        body: "Topic, title options, hook and script beats for a short mobile video.",
       },
       {
         title: "Series topics",
         body: "Educational themes your audience would actually search for and watch.",
       },
       {
-        title: "Supporting visuals",
-        body: "Titles, framing and thumbnail direction that match the brand.",
+        title: "Thumbnail and title direction",
+        body: "Clear subject, readable title and brand-consistent framing. BrandForge directs thumbnails rather than replacing a full design studio.",
       },
     ],
     whyMatters: [
@@ -454,27 +454,27 @@ export const platforms: PlatformContent[] = [
       },
       {
         title: "Planning beats improvisation",
-        body: "Most brands do not fail at recording — they fail at knowing what to say.",
+        body: "Most brands do not fail at recording. They fail at knowing what to say.",
       },
     ],
     examples: [
       {
-        title: "Shorts concept",
-        body: "A tight founder tip or product walkthrough designed for mobile.",
+        title: "Shorts workflow",
+        body: "How we explain team permissions in 45 seconds — topic, titles, script beats.",
         image: "/staging/calendar/pulseboard/day-4-team.webp",
-        imageAlt: "Example YouTube Shorts concept",
+        imageAlt: "Example YouTube Shorts plan",
       },
       {
-        title: "Educational series",
-        body: "A multi-episode theme around the problems your customers already have.",
+        title: "Educational series plan",
+        body: "A multi-episode theme around problems customers already bring to the business.",
         image: "/comparisons/local-service.webp",
-        imageAlt: "Example educational YouTube series idea",
+        imageAlt: "Example educational YouTube series plan",
       },
       {
-        title: "Thumbnail direction",
-        body: "Clear subject, readable title and brand-consistent framing.",
+        title: "Repurposed posts",
+        body: "One video topic becomes captions and carousels for other channels.",
         image: "/staging/calendar/pulseboard/day-3-feature.webp",
-        imageAlt: "Example YouTube thumbnail direction",
+        imageAlt: "Example repurposed social posts from a video topic",
       },
     ],
     adapts: [
@@ -484,11 +484,11 @@ export const platforms: PlatformContent[] = [
       },
       {
         title: "Honest scope",
-        body: "BrandForge helps plan and support video-led workflows — it does not pretend to replace your camera crew.",
+        body: "BrandForge plans and supports video workflows. It does not replace a camera crew for long-form production, and long-form upload support depends on your connected publishing path.",
       },
       {
         title: "Cross-channel reuse",
-        body: "Video topics can feed captions, carousels and short posts elsewhere.",
+        body: "Video topics feed captions, carousels and short posts elsewhere.",
       },
     ],
     strategy: [
@@ -507,7 +507,7 @@ export const platforms: PlatformContent[] = [
     ],
     ctaTitle: "Plan the next thing your audience should watch.",
     ctaBody:
-      "Enter your website and get YouTube topics and Shorts ideas shaped around your business.",
+      "Enter your website and get YouTube topics, Shorts direction and repurposed posts shaped around your business.",
   },
   {
     id: "facebook",
@@ -515,32 +515,32 @@ export const platforms: PlatformContent[] = [
     shortName: "Facebook",
     href: "/facebook",
     colour: "#1877F2",
-    badge: "Facebook content",
-    heroTitle: "Stay visible where your",
-    heroHighlight: "customers already are.",
+    badge: "Facebook for local and community brands",
+    heroTitle: "Community posts, offers and local updates",
+    heroHighlight: "customers already follow.",
     heroBody:
-      "Community posts, offers, local visibility and product updates for audiences who still live on Facebook.",
-    teaser: "Engage your audience with posts that connect.",
+      "Keep your page active with availability updates, events, offers and product notes for local and community-driven businesses.",
+    teaser: "Local updates, offers and community posts that stay useful.",
     metaTitle: "Facebook content planning for local and growing brands",
     metaDescription:
       "Create consistent Facebook posts for community, offers and product updates with BrandForge. Built for local and everyday businesses.",
     creates: [
       {
-        title: "Community posts",
-        body: "Warm, human updates that keep your page feeling active.",
+        title: "Availability and event posts",
+        body: "Opening hours, tasting menus, bookable slots and this-week updates.",
       },
       {
         title: "Offer and promo content",
         body: "Clear promotions without sounding desperate or spammy.",
       },
       {
-        title: "Local and product highlights",
-        body: "Services, events and product moments that matter this week.",
+        title: "Project and product highlights",
+        body: "Finished jobs, restocks and service results with local context.",
       },
     ],
     whyMatters: [
       {
-        title: "Your customers may already be here",
+        title: "Your customers may already follow you here",
         body: "Especially for local services, hospitality and community businesses.",
       },
       {
@@ -554,22 +554,22 @@ export const platforms: PlatformContent[] = [
     ],
     examples: [
       {
-        title: "Community moment",
-        body: "Grateful for our community — soft, human, easy to engage with.",
+        title: "Hospitality update",
+        body: "Friday tasting menu is live from 5pm. Two tables left for walk-ins.",
         image: "/comparisons/pub.webp",
-        imageAlt: "Example Facebook community post",
+        imageAlt: "Example Facebook hospitality availability post",
       },
       {
-        title: "Local offer",
-        body: "A clear promotion with a reason to act this week.",
+        title: "Seasonal offer",
+        body: "A clear promotion with a reason to act this week, tied to a real service.",
         image: "/comparisons/restaurant.webp",
         imageAlt: "Example Facebook offer post",
       },
       {
-        title: "Product highlight",
-        body: "What is new, who it is for, and why it is worth a look.",
-        image: "/comparisons/cafe.webp",
-        imageAlt: "Example Facebook product highlight",
+        title: "Local project result",
+        body: "Before and after from a finished job, written for neighbours and regulars.",
+        image: "/comparisons/local-service.webp",
+        imageAlt: "Example Facebook local service result post",
       },
     ],
     adapts: [

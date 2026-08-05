@@ -184,7 +184,7 @@ export function PublicNavbar({
             className="pub-btn-primary !min-h-10 !px-4 !text-sm"
             onClick={() => trackMarketingEvent(marketingEvents.navTrialClick)}
           >
-            Start Free Trial
+            Generate my first posts
           </Link>
         </div>
 
@@ -249,7 +249,7 @@ export function PublicNavbar({
                 className="pub-btn-primary"
                 onClick={() => setOpen(false)}
               >
-                Start Free Trial
+                Generate my first posts
               </Link>
             </div>
           </div>

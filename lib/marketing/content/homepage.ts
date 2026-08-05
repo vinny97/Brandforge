@@ -2,20 +2,20 @@ import { platformTeasers } from "./platforms";
 
 export const homepageContent = {
   meta: {
-    title: "Social content while you build — BrandForge",
+    title: "Social media that keeps up with your business — BrandForge",
     description:
-      "BrandForge learns your business, creates a week of on-brand social content, and keeps the calendar moving so founders and local businesses can focus on the work.",
+      "Enter your website for a free preview. BrandForge learns the brand, prepares platform-specific posts, and helps you schedule and publish with approval controls.",
   },
   hero: {
-    badge: "AI-powered marketing",
-    titleLead: "Create content",
-    titleAccent: "while you build.",
-    outcome: "Save 5–8 hours every week.",
-    body: "BrandForge learns your business, creates scroll-stopping posts for every platform, and keeps your calendar moving — on brand, on trend, and on time.",
+    badge: "Social content for real businesses",
+    titleLead: "Social media that",
+    titleAccent: "keeps up with your business.",
+    outcome: "Enter your website. Review your brand. Get first posts to approve.",
+    body: "BrandForge learns what you sell, prepares platform-specific posts, and puts them in a calendar you control. Preview free from your website, then choose a plan to schedule, publish and keep generating.",
     inputPlaceholder: "yourbusiness.com",
-    ctaLabel: "Generate My Content",
-    secondaryCta: "Watch BrandForge work",
-    worksWithLabel: "Works with",
+    ctaLabel: "Generate my first posts",
+    secondaryCta: "See how it works",
+    worksWithLabel: "Plans content for",
     rotatingAudiences: [
       "busy founders",
       "local businesses",
@@ -26,41 +26,41 @@ export const homepageContent = {
     ] as const,
   },
   video: {
-    badge: "BrandForge in action",
-    title: "Give it the goal. Get the content week.",
-    body: "BrandForge turns one business goal into timely, channel-ready content, then puts it where you can edit, approve and schedule it.",
+    badge: "Website to posts",
+    title: "See the full path, not just the pretty outputs.",
+    body: "Scan the site, confirm the brand profile, review channel-ready posts, then schedule what you approve. Captions and creative are prepared together so you are not assembling five tools.",
     bullets: [
-      "Brand context learned once and reused",
-      "Captions and creative made together",
-      "Your approval stays in the loop",
+      "Brand profile learned from your website",
+      "First platform-specific posts ready to review",
+      "Approval before anything can publish",
     ],
     src: "/videos/brandforge-autopilot-reel.mp4",
   },
   steps: {
     badge: "How it works",
-    title: "From website to a full week",
+    title: "Three steps to your first posts",
     subtitle:
-      "A simple workflow for people who have a business to run, not a content department to manage.",
+      "A short conversion path for people running a business, not a content department. The deeper system is on How it works.",
     items: [
       {
         number: "01",
-        title: "Add your website",
-        body: "Share your domain and goals. BrandForge learns products, services, tone and visual style.",
+        title: "Enter your website",
+        body: "BrandForge scans products, services, tone and visual style from the pages that define the brand.",
       },
       {
         number: "02",
-        title: "Review your first posts",
-        body: "Get tailored ideas and previews across channels. Edit anything before it goes further.",
+        title: "Review your brand profile",
+        body: "Confirm what is right. Correct what is not. Confirmed details are not silently overwritten later.",
       },
       {
         number: "03",
-        title: "Plan the week",
-        body: "See drafts, approvals and schedules in one calm calendar view.",
+        title: "Receive platform-specific posts",
+        body: "Get first posts to review across channels, then choose a plan to schedule, publish and keep generating.",
       },
       {
         number: "04",
-        title: "Approve and publish",
-        body: "Publish when ready — or turn on Autopilot with controls that keep you in charge.",
+        title: "Approve, schedule or automate",
+        body: "Publish when ready, or turn on Autopilot with approval controls that keep you in charge.",
       },
     ],
   },
@@ -225,14 +225,19 @@ export const homepageContent = {
   },
   faqs: [
     {
-      question: "Is there a free trial?",
+      question: "What is free, and what needs a plan?",
       answer:
-        "Yes. Choose Starter or Growth after setup, add a payment card securely through Stripe, and get three days to try BrandForge before the first charge.",
+        "You can generate a free website preview to see brand understanding and first posts. Scheduling, publishing and ongoing generation run on a paid plan with a 3-day trial after you choose Starter or Growth.",
     },
     {
-      question: "Will the content feel like my business?",
+      question: "What do I receive after the website scan?",
       answer:
-        "BrandForge learns your colours, tone of voice, services, audience and visual preferences. Those details guide the ideas, captions and creative it prepares.",
+        "A brand profile to confirm, then platform-specific posts to review. That typically includes captions with designed image posts, carousels or short-form slideshows depending on the channel, not bare ideas alone.",
+    },
+    {
+      question: "How long does generation usually take?",
+      answer:
+        "A first website preview often appears within a few minutes after the scan completes. Deeper research and fuller weeks can continue improving in the background.",
     },
     {
       question: "Does BrandForge publish automatically?",
@@ -240,19 +245,14 @@ export const homepageContent = {
         "Only when you want it to. Start in approval mode, edit anything you like, then turn on Autopilot when you are comfortable.",
     },
     {
-      question: "Which platforms are supported?",
+      question: "Which platforms can publish directly?",
       answer:
-        "BrandForge creates content for Instagram, TikTok, Facebook, X, LinkedIn and YouTube. Direct publishing availability varies by platform as integrations complete their production rollout.",
+        "BrandForge plans content for Instagram, TikTok, Facebook, X, LinkedIn and YouTube. Direct publishing is production-ready for Instagram and TikTok first, with other connections rolling out as they complete production readiness.",
     },
     {
       question: "Can I cancel a paid plan?",
       answer:
-        "Yes. Cancel from your billing page at any time. Cancel during the trial and you will not be charged.",
-    },
-    {
-      question: "Is this replacing a designer or social media manager?",
-      answer:
-        "It is built to remove the repetitive blank-page work. You still own the taste, context and final decision, and can edit or pause anything before it goes live.",
+        "Yes. Cancel from your billing page at any time. Cancel during the 3-day trial and you will not be charged.",
     },
   ],
   testimonials: [
@@ -287,58 +287,58 @@ export const homepageContent = {
   },
   finalCta: {
     title: "Give the business your time. Let BrandForge handle the blank page.",
-    body: "Start with your website. Leave with a clearer path to a full week of content.",
+    body: "Enter your website for a free preview. Choose a plan when you are ready to schedule, publish and keep generating.",
     trust: [
+      "Free website preview to start",
       "3-day trial on paid plans",
       "Approve before publishing",
-      "Cancel anytime",
     ],
-    ctaLabel: "Generate My Content",
+    ctaLabel: "Generate my first posts",
   },
   contentRail: [
     {
       platform: "instagram" as const,
-      title: "Small rituals. Big impact.",
-      body: "Skincare inspired by nature.",
-      brand: "AURORA",
+      title: "Soft shape, natural movement, still feels like you.",
+      body: "Salon finish post built from real service language.",
+      brand: "STUDIO MUSE",
       image: "/comparisons/salon.webp",
       variant: "product" as const,
     },
     {
       platform: "tiktok" as const,
-      title: "3 marketing habits that actually work",
-      body: "Short-form story content built to stop the scroll.",
+      title: "What changed after we simplified onboarding",
+      body: "Five-frame slideshow from a real product story.",
       image: "/launch-content/tiktok-slides/slide-1.webp",
       variant: "video" as const,
-      meta: "12.8K",
+      meta: "0:18",
     },
     {
       platform: "linkedin" as const,
-      title: "We help early stage startups grow with clarity and focus.",
-      body: "Read the full story →",
-      brand: "BRANDFORGE",
+      title: "We almost shipped permissions without a migration plan.",
+      body: "Founder lesson from a SaaS release week.",
+      brand: "PULSEBOARD",
       image: "/comparisons/saas.webp",
       variant: "article" as const,
     },
     {
       platform: "x" as const,
-      title: "Good content builds trust. Trust builds growth.",
-      body: "Short founder insight, ready to post.",
+      title: "Shipped: team roles with audit history. Support tickets about “who changed that?” should drop this week.",
+      body: "Launch note tied to a concrete product change.",
       variant: "text" as const,
-      meta: "12 · 46 · 231",
+      meta: "18 · 64 · 412",
     },
     {
       platform: "youtube" as const,
-      title: "Founder Marketing Playbook",
-      body: "Educational video concept with a clear promise.",
+      title: "How we explain team permissions in 45 seconds",
+      body: "Shorts plan: topic, title options, script beats.",
       image: "/staging/calendar/pulseboard/day-3-feature.webp",
       variant: "video" as const,
-      meta: "5:42",
+      meta: "0:45",
     },
     {
       platform: "facebook" as const,
-      title: "Behind every strong brand is a clear message.",
-      body: "Community-first post that still feels on brand.",
+      title: "Friday tasting menu is live from 5pm. Two tables left for walk-ins.",
+      body: "Local availability update, not generic community filler.",
       image: "/comparisons/pub.webp",
       variant: "community" as const,
     },

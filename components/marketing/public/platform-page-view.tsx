@@ -96,9 +96,9 @@ export function PlatformPageView({ platform }: { platform: PlatformContent }) {
         <div className="pub-shell">
           <FadeInSection>
             <SectionHeading
-              badge="What BrandForge creates"
-              title={`Built for ${platform.name}`}
-              subtitle="Formats and angles that match how this platform actually works."
+              badge={`What BrandForge prepares for ${platform.shortName}`}
+              title={`Built for the way ${platform.name} actually works`}
+              subtitle={platform.teaser}
               align="left"
             />
           </FadeInSection>
@@ -121,8 +121,8 @@ export function PlatformPageView({ platform }: { platform: PlatformContent }) {
         <div className="pub-shell">
           <FadeInSection>
             <SectionHeading
-              badge="Why it matters"
-              title={`Why ${platform.name} still deserves a plan`}
+              badge="Why this channel"
+              title={`When ${platform.name} is worth the plan`}
               align="left"
             />
           </FadeInSection>
@@ -146,8 +146,8 @@ export function PlatformPageView({ platform }: { platform: PlatformContent }) {
           <FadeInSection>
             <SectionHeading
               badge="Examples"
-              title="Content examples"
-              subtitle="Realistic concepts you can adapt to your brand."
+              title={`${platform.shortName} examples rooted in real businesses`}
+              subtitle="Specific posts and packages, not generic motivational filler."
             />
           </FadeInSection>
           <div className="pub-stagger mt-8 grid gap-5 md:grid-cols-3">
@@ -247,7 +247,7 @@ export function PlatformPageView({ platform }: { platform: PlatformContent }) {
       <CtaSection
         title={platform.ctaTitle}
         body={platform.ctaBody}
-        ctaLabel="Generate My Content"
+        ctaLabel="Generate my first posts"
         source={`platform_${platform.id}`}
         eventName={marketingEvents.platformPageCta}
       />

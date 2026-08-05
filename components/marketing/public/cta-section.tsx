@@ -6,11 +6,11 @@ import { marketingEvents } from "@/lib/marketing/analytics";
 export function CtaSection({
   title,
   body,
-  ctaLabel = "Start Free Trial",
+  ctaLabel = "Generate my first posts",
   trust = [
-    "No credit card required to start",
+    "Free website preview to start",
     "3-day trial on paid plans",
-    "Cancel anytime",
+    "Approve before publishing",
   ],
   source = "final_cta",
   eventName = marketingEvents.finalCtaClick,

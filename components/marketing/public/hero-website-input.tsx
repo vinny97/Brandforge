@@ -21,7 +21,7 @@ type Props = {
 
 export function HeroWebsiteInput({
   variant = "hero",
-  ctaLabel = "Generate My Content",
+  ctaLabel = "Generate my first posts",
   placeholder = "yourbusiness.com",
   source = "marketing",
   eventName = marketingEvents.websiteSubmit,
@@ -148,8 +148,8 @@ export function HeroWebsiteInput({
         <p
           className={`mt-3 text-xs text-[#74606A] ${isHero ? "text-center" : ""}`}
         >
-          No credit card required to start. We&apos;ll learn your brand from
-          your website.
+          Free website preview to start. We learn your brand from the site, then
+          you choose a plan to schedule and publish.
         </p>
       )}
     </div>

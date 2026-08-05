@@ -101,7 +101,7 @@ export function SolutionPageView({ solution }: { solution: SolutionContent }) {
       <CtaSection
         title={solution.ctaTitle}
         body={solution.ctaBody}
-        ctaLabel="Generate My Content"
+        ctaLabel="Generate my first posts"
         source={`solution_${solution.id}`}
         eventName={marketingEvents.solutionPageCta}
       />

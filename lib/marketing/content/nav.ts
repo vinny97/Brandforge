@@ -9,10 +9,10 @@ export const platformLinks = [
 
 export const featureLinks = [
   { href: "/how-it-works", label: "How it works" },
-  { href: "/how-it-works#website-intelligence", label: "Website Intelligence" },
-  { href: "/how-it-works#create", label: "Creative Intelligence" },
-  { href: "/how-it-works#autopilot", label: "Autopilot" },
-  { href: "/how-it-works#plan", label: "Scheduling" },
+  { href: "/website-intelligence", label: "Website Intelligence" },
+  { href: "/creative-intelligence", label: "Creative Intelligence" },
+  { href: "/autopilot", label: "Autopilot" },
+  { href: "/scheduling", label: "Scheduling" },
 ] as const;
 
 export const solutionLinks = [
