@@ -98,6 +98,8 @@ export function ContentCard({
                 src={image}
                 alt=""
                 fill
+                unoptimized
+                loading="lazy"
                 className="object-cover"
                 sizes="280px"
               />

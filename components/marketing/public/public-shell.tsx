@@ -15,14 +15,20 @@ export function PublicShell({
   children,
   /** Homepage: transparent nav so hero art sits behind the bar. */
   transparentNav = false,
+  /** Optional LCP image to preload (static public path). */
+  preloadImage,
 }: {
   children: React.ReactNode;
   transparentNav?: boolean;
+  preloadImage?: string;
 }) {
   return (
     <div
       className={`pub-page ${instrumentSerif.variable}${transparentNav ? " pub-page-overlay-nav" : ""}`}
     >
+      {preloadImage ? (
+        <link rel="preload" as="image" href={preloadImage} />
+      ) : null}
       <PublicNavbar transparent={transparentNav} />
       <main>{children}</main>
       <PublicFooter />

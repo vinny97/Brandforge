@@ -142,17 +142,25 @@ export function PublicHomepage() {
   }
 
   return (
-    <PublicShell transparentNav>
+    <PublicShell
+      transparentNav
+      preloadImage="/marketing/brandforge-hero-world.webp"
+    >
       {/* Hero — scene is full-bleed under the transparent nav */}
       <section className="pub-hero pub-hero-under-nav pb-16 pt-[5.5rem] sm:pb-20 sm:pt-28">
         <div className="pub-hero-scene" aria-hidden="true">
           <div className="pub-hero-scene-image">
+            {/*
+              Serve the static webp as-is. Free Render next/image optimization
+              (Sharp on a 512MB box) is the main reason the hero felt slow.
+            */}
             <Image
               src="/marketing/brandforge-hero-world.webp"
               alt=""
               fill
               priority
-              sizes="100vw"
+              unoptimized
+              sizes="(max-width: 768px) 100vw, 1600px"
               className="object-cover"
             />
           </div>
@@ -427,6 +435,7 @@ export function PublicHomepage() {
                 src={activeAudience.image}
                 alt={activeAudience.imageAlt}
                 fill
+                unoptimized
                 className="object-cover"
                 sizes="(max-width: 1024px) 100vw, 50vw"
               />

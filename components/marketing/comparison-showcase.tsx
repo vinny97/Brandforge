@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import {
   Bookmark,
   ChevronDown,
@@ -71,12 +71,37 @@ const examples = [
   },
 ] as const;
 
+const comparisonImageSrc = (id: (typeof examples)[number]["id"]) =>
+  `/comparisons/${id}.webp`;
+
 export function ComparisonShowcase() {
   const [activeId, setActiveId] =
     useState<(typeof examples)[number]["id"]>("salon");
   const [position, setPosition] = useState(58);
   const active = examples.find((example) => example.id === activeId)!;
-  const image = `/comparisons/${active.id}.webp`;
+  const image = comparisonImageSrc(active.id);
+
+  // Warm the default slide immediately, then idle-prefetch the rest so tab
+  // switches do not wait on free-tier origin latency.
+  useEffect(() => {
+    const preload = (src: string) => {
+      const img = new window.Image();
+      img.decoding = "async";
+      img.src = src;
+    };
+    preload(comparisonImageSrc("salon"));
+    const warmRest = () => {
+      for (const example of examples) {
+        if (example.id !== "salon") preload(comparisonImageSrc(example.id));
+      }
+    };
+    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+      const idleId = window.requestIdleCallback(warmRest, { timeout: 2500 });
+      return () => window.cancelIdleCallback(idleId);
+    }
+    const timer = window.setTimeout(warmRest, 400);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   return (
     <div className="bf-comparison-wrap">

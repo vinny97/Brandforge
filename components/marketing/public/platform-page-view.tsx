@@ -161,6 +161,8 @@ export function PlatformPageView({ platform }: { platform: PlatformContent }) {
                     src={example.image}
                     alt={example.imageAlt}
                     fill
+                    unoptimized
+                    loading="lazy"
                     className="object-cover"
                     sizes="(max-width: 768px) 100vw, 33vw"
                   />
