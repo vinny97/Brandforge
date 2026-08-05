@@ -1,5 +1,5 @@
-import Image from "next/image";
 import { FadeInSection } from "./fade-in-section";
+import { StaticImage } from "./static-image";
 
 export function StepCard({
   number,
@@ -27,7 +27,7 @@ export function StepCard({
       <p className="mt-2 flex-1 text-sm leading-6 text-[#74606A]">{body}</p>
       {image ? (
         <div className="relative mt-5 aspect-[16/10] overflow-hidden rounded-xl bg-[#f3ebe1]">
-          <Image
+          <StaticImage
             src={image}
             alt={imageAlt ?? ""}
             fill

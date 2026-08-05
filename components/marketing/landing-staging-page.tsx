@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { StaticImage } from "@/components/marketing/public/static-image";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -676,7 +676,7 @@ export function LandingStagingPage() {
             </div>
             <div className={styles.audienceVisual}>
               <div className={styles.audienceImage}>
-                <Image
+                <StaticImage
                   src={activeAudience.image}
                   alt={activeAudience.imageAlt}
                   fill
@@ -836,8 +836,8 @@ export function LandingStagingPage() {
         <div className={`${styles.shell} ${styles.storyGrid}`}>
           <div className={styles.storyPortrait} aria-hidden="true">
             <div className={styles.storyIcon}>
-              <Image
-                src="/brand/brandforge-app-icon-1024.png"
+              <StaticImage
+                src="/brand/brandforge-app-icon-128.webp"
                 alt=""
                 width={124}
                 height={124}

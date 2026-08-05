@@ -308,7 +308,7 @@ export const homepageContent = {
       platform: "tiktok" as const,
       title: "3 marketing habits that actually work",
       body: "Short-form story content built to stop the scroll.",
-      image: "/launch-content/tiktok-slides/slide-1.jpg",
+      image: "/launch-content/tiktok-slides/slide-1.webp",
       variant: "video" as const,
       meta: "12.8K",
     },

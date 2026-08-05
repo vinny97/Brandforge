@@ -148,7 +148,14 @@ export function CalendarShowcase({
                 {post.day} <b>{post.date}</b>
               </span>
               <span className="bf-calendar-thumbnail">
-                <img src={post.image} alt="" />
+                <img
+                  src={post.image}
+                  alt=""
+                  loading={selectedPost ? "eager" : "lazy"}
+                  decoding="async"
+                  width={120}
+                  height={120}
+                />
                 <i aria-hidden="true">
                   <Icon />
                 </i>
@@ -161,7 +168,14 @@ export function CalendarShowcase({
 
       <div id="selected-post" className="bf-calendar-inspector" role="tabpanel">
         <div className="bf-calendar-inspector-image">
-          <img src={selected.image} alt="" />
+          <img
+            src={selected.image}
+            alt=""
+            loading="eager"
+            decoding="async"
+            width={480}
+            height={480}
+          />
         </div>
         <div className="bf-calendar-inspector-copy">
           <div className="bf-calendar-inspector-meta">

@@ -1,4 +1,3 @@
-import Image from "next/image";
 import {
   SiFacebook,
   SiInstagram,
@@ -8,6 +7,7 @@ import {
 } from "react-icons/si";
 import { FaLinkedin } from "react-icons/fa6";
 import { Heart, MessageCircle, Play, Repeat2 } from "lucide-react";
+import { StaticImage } from "./static-image";
 
 const platformMeta = {
   instagram: { label: "Instagram", Icon: SiInstagram, colour: "#E1306C" },
@@ -94,12 +94,10 @@ export function ContentCard({
         <>
           <div className="relative mx-3.5 mt-3 aspect-[4/3] overflow-hidden rounded-xl bg-[#f0e7dc]">
             {image ? (
-              <Image
+              <StaticImage
                 src={image}
                 alt=""
                 fill
-                unoptimized
-                loading="lazy"
                 className="object-cover"
                 sizes="280px"
               />

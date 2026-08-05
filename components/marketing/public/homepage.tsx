@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -27,6 +26,7 @@ import { PlatformPageCard } from "./platform-page-card";
 import { PublicShell } from "./public-shell";
 import { ScrollingContentRail } from "./scrolling-content-rail";
 import { SectionHeading } from "./section-heading";
+import { StaticImage } from "./static-image";
 import { marketingEvents } from "@/lib/marketing/analytics";
 
 const pulseboardLaunchWeek = [
@@ -130,6 +130,36 @@ export function PublicHomepage() {
     return () => window.clearInterval(timer);
   }, [hero.rotatingAudiences.length]);
 
+  // Start the product video only when it enters the viewport so hero LCP
+  // images and the first paint are not competing with a multi-MB download.
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      el.pause();
+      setVideoPlaying(false);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        if (entry.isIntersecting) {
+          void el.play().then(() => setVideoPlaying(true)).catch(() => {
+            setVideoPlaying(false);
+          });
+        } else {
+          el.pause();
+          setVideoPlaying(false);
+        }
+      },
+      { rootMargin: "120px 0px", threshold: 0.2 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   function toggleVideo() {
     if (!videoRef.current) return;
     if (videoRef.current.paused) {
@@ -150,16 +180,11 @@ export function PublicHomepage() {
       <section className="pub-hero pub-hero-under-nav pb-16 pt-[5.5rem] sm:pb-20 sm:pt-28">
         <div className="pub-hero-scene" aria-hidden="true">
           <div className="pub-hero-scene-image">
-            {/*
-              Serve the static webp as-is. Free Render next/image optimization
-              (Sharp on a 512MB box) is the main reason the hero felt slow.
-            */}
-            <Image
+            <StaticImage
               src="/marketing/brandforge-hero-world.webp"
               alt=""
               fill
               priority
-              unoptimized
               sizes="(max-width: 768px) 100vw, 1600px"
               className="object-cover"
             />
@@ -259,11 +284,11 @@ export function PublicHomepage() {
               ref={videoRef}
               className="aspect-[16/10] w-full object-cover"
               aria-label="BrandForge creating and preparing social content"
-              autoPlay
               loop
               muted
               playsInline
-              preload="metadata"
+              // Don't contend with LCP images for bandwidth on first paint.
+              preload="none"
             >
               <source src={video.src} type="video/mp4" />
             </video>
@@ -431,11 +456,10 @@ export function PublicHomepage() {
               </Link>
             </div>
             <div className="relative min-h-[280px] bg-[#f0e7dc] lg:min-h-full">
-              <Image
+              <StaticImage
                 src={activeAudience.image}
                 alt={activeAudience.imageAlt}
                 fill
-                unoptimized
                 className="object-cover"
                 sizes="(max-width: 1024px) 100vw, 50vw"
               />
@@ -595,8 +619,8 @@ export function PublicHomepage() {
       <section id="story" className="pub-band pub-band-soft">
         <div className="pub-shell grid items-center gap-10 lg:grid-cols-[0.85fr_1.15fr]">
           <FadeInSection className="pub-card flex flex-col items-center justify-center p-10 text-center">
-            <Image
-              src="/brand/brandforge-app-icon-1024.png"
+            <StaticImage
+              src="/brand/brandforge-app-icon-128.webp"
               alt=""
               width={96}
               height={96}

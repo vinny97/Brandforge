@@ -10,6 +10,12 @@ const nextConfig: NextConfig = {
     : ["sharp", "@remotion/bundler", "@remotion/renderer", "remotion", "fabric"],
   // Keep free-tier builds lean (Render free ≈ 512MB).
   productionBrowserSourceMaps: false,
+  // Free Render (~512MB): runtime /_next/image + Sharp competes with the app
+  // for CPU/RAM and makes landings feel broken. Serve static/public assets as
+  // already-compressed files. Re-enable when on a larger plan + CDN if needed.
+  images: {
+    unoptimized: true,
+  },
   experimental: {
     // Prefer lower peak memory during production builds when available.
     webpackMemoryOptimizations: true,

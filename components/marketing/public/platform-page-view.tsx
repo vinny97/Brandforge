@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import {
   SiFacebook,
@@ -14,6 +13,7 @@ import { CtaSection } from "./cta-section";
 import { FadeInSection } from "./fade-in-section";
 import { PublicShell } from "./public-shell";
 import { SectionHeading } from "./section-heading";
+import { StaticImage } from "./static-image";
 import { marketingEvents } from "@/lib/marketing/analytics";
 
 const icons = {
@@ -157,12 +157,10 @@ export function PlatformPageView({ platform }: { platform: PlatformContent }) {
                 className="pub-card overflow-hidden"
               >
                 <div className="relative aspect-[4/3] bg-[#f0e7dc]">
-                  <Image
+                  <StaticImage
                     src={example.image}
                     alt={example.imageAlt}
                     fill
-                    unoptimized
-                    loading="lazy"
                     className="object-cover"
                     sizes="(max-width: 768px) 100vw, 33vw"
                   />

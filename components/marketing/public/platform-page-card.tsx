@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import {
@@ -12,6 +11,7 @@ import {
 } from "react-icons/si";
 import { FaLinkedin } from "react-icons/fa6";
 import { FadeInSection } from "./fade-in-section";
+import { StaticImage } from "./static-image";
 import {
   marketingEvents,
   trackMarketingEvent,
@@ -69,12 +69,10 @@ export function PlatformPageCard({
           {teaser}
         </p>
         <div className="relative mx-4 mt-4 aspect-[4/3] overflow-hidden rounded-xl bg-[#f0e7dc]">
-          <Image
+          <StaticImage
             src={image}
             alt={imageAlt}
             fill
-            unoptimized
-            loading="lazy"
             className="object-cover transition duration-500 group-hover:scale-[1.03]"
             sizes="(max-width: 768px) 100vw, 33vw"
           />

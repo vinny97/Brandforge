@@ -176,13 +176,13 @@ export const platforms: PlatformContent[] = [
       {
         title: "Hook slideshow",
         body: "3 marketing habits that actually work — short slides with a clear payoff.",
-        image: "/launch-content/tiktok-slides/slide-1.jpg",
+        image: "/launch-content/tiktok-slides/slide-1.webp",
         imageAlt: "Example TikTok slideshow concept",
       },
       {
         title: "Product story",
         body: "Show the problem, the shift, and the result in a few tight beats.",
-        image: "/launch-content/tiktok-slides/slide-2.jpg",
+        image: "/launch-content/tiktok-slides/slide-2.webp",
         imageAlt: "Example TikTok product story",
       },
       {
@@ -277,7 +277,7 @@ export const platforms: PlatformContent[] = [
       {
         title: "Launch note",
         body: "What shipped, who it helps, and one concrete next step.",
-        image: "/launch-content/instagram/dashboard.png",
+        image: "/launch-content/instagram/dashboard.webp",
         imageAlt: "Example product launch post for X",
       },
       {
@@ -378,7 +378,7 @@ export const platforms: PlatformContent[] = [
       {
         title: "Educational take",
         body: "A framework or checklist your ideal customer can use immediately.",
-        image: "/launch-content/instagram/campaign-workspace.png",
+        image: "/launch-content/instagram/campaign-workspace.webp",
         imageAlt: "Example LinkedIn educational post",
       },
     ],

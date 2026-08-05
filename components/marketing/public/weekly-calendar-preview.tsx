@@ -1,4 +1,3 @@
-import Image from "next/image";
 import {
   SiFacebook,
   SiInstagram,
@@ -8,6 +7,7 @@ import {
 } from "react-icons/si";
 import { FaLinkedin } from "react-icons/fa6";
 import { FadeInSection } from "./fade-in-section";
+import { StaticImage } from "./static-image";
 
 const icons = {
   instagram: SiInstagram,
@@ -74,7 +74,7 @@ export function WeeklyCalendarPreview({
                 </span>
               </div>
               <div className="relative aspect-[4/3] bg-[#f0e7dc]">
-                <Image
+                <StaticImage
                   src={day.image}
                   alt=""
                   fill

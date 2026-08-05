@@ -31,13 +31,18 @@ export async function generateMetadata(): Promise<Metadata> {
     icons: {
       icon: [
         {
-          url: "/brand/brandforge-app-icon-1024.png",
-          type: "image/png",
-          sizes: "1024x1024",
+          url: "/brand/brandforge-app-icon-64.webp",
+          type: "image/webp",
+          sizes: "64x64",
+        },
+        {
+          url: "/brand/brandforge-app-icon-128.webp",
+          type: "image/webp",
+          sizes: "128x128",
         },
       ],
-      shortcut: "/brand/brandforge-app-icon-1024.png",
-      apple: "/brand/brandforge-app-icon-1024.png",
+      shortcut: "/brand/brandforge-app-icon-64.webp",
+      apple: "/brand/brandforge-app-icon-128.webp",
     },
     openGraph: {
       type: "website",
