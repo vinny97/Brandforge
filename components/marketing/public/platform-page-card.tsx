@@ -63,9 +63,9 @@ export function PlatformPageCard({
           >
             <Icon size={14} color={colour} aria-hidden="true" />
           </span>
-          <span className="text-sm font-bold text-[#2a211c]">{name}</span>
+          <span className="text-sm font-bold text-[#392A34]">{name}</span>
         </div>
-        <p className="mt-3 flex-1 px-4 text-sm leading-6 text-[#6f625a]">
+        <p className="mt-3 flex-1 px-4 text-sm leading-6 text-[#74606A]">
           {teaser}
         </p>
         <div className="relative mx-4 mt-4 aspect-[4/3] overflow-hidden rounded-xl bg-[#f0e7dc]">
@@ -77,7 +77,7 @@ export function PlatformPageCard({
             sizes="(max-width: 768px) 100vw, 33vw"
           />
         </div>
-        <div className="flex items-center gap-1.5 px-4 py-4 text-sm font-semibold text-[#e85d3b]">
+        <div className="flex items-center gap-1.5 px-4 py-4 text-sm font-semibold text-[#F36A4A]">
           View page
           <ArrowRight
             size={15}

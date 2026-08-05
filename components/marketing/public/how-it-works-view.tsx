@@ -13,15 +13,14 @@ export function HowItWorksView() {
 
   return (
     <PublicShell>
-      <section className="relative overflow-hidden pb-12 pt-14 sm:pt-20">
-        <div className="pub-hero-scene opacity-70" aria-hidden="true" />
+      <section className="relative overflow-hidden bg-gradient-to-b from-[#FFF1E8] via-[#FCE7DA] to-[#FFF8F3] pb-12 pt-14 sm:pt-20">
         <div className="pub-shell relative z-10 max-w-3xl">
           <div className="pub-hero-animate">
             <span className="pub-badge">{content.hero.badge}</span>
-            <h1 className="pub-serif mt-5 text-[clamp(2.5rem,5.5vw,4rem)] text-[#2a211c]">
+            <h1 className="pub-serif mt-5 text-[clamp(2.5rem,5.5vw,4rem)] text-[#392A34]">
               {content.hero.title}
             </h1>
-            <p className="mt-5 max-w-2xl text-lg leading-8 text-[#6f625a]">
+            <p className="mt-5 max-w-2xl text-lg leading-8 text-[#74606A]">
               {content.hero.body}
             </p>
             <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center">
@@ -40,7 +39,7 @@ export function HowItWorksView() {
         </div>
       </section>
 
-      <section className="py-16 sm:py-20">
+      <section className="pub-band pub-band-cream">
         <div className="pub-shell">
           <FadeInSection>
             <SectionHeading
@@ -55,21 +54,21 @@ export function HowItWorksView() {
             />
           </FadeInSection>
 
-          <ol className="relative mt-12 space-y-6 before:absolute before:bottom-4 before:left-[1.35rem] before:top-4 before:w-px before:bg-[rgba(232,93,59,0.2)] sm:before:left-[1.6rem]">
+          <ol className="relative mt-12 space-y-6 before:absolute before:bottom-4 before:left-[1.35rem] before:top-4 before:w-px before:bg-[rgba(243,106,74,0.22)] sm:before:left-[1.6rem]">
             {content.steps.map((step) => (
               <FadeInSection key={step.id} as="li">
                 <div
                   id={step.id}
                   className="pub-card relative grid gap-4 p-5 sm:grid-cols-[auto_1fr] sm:gap-6 sm:p-7"
                 >
-                  <span className="relative z-10 grid size-11 place-items-center rounded-2xl bg-[#e85d3b] text-sm font-bold text-white shadow-[0_10px_24px_rgba(232,93,59,0.28)] sm:size-12">
+                  <span className="relative z-10 grid size-11 place-items-center rounded-2xl bg-gradient-to-br from-[#F47A5A] to-[#EA5C48] text-sm font-bold text-[#fffaf7] shadow-[0_10px_24px_rgba(234,92,72,0.28)] sm:size-12">
                     {step.number}
                   </span>
                   <div>
-                    <h3 className="text-xl font-semibold tracking-[-0.03em] text-[#2a211c] sm:text-2xl">
+                    <h3 className="text-xl font-semibold tracking-[-0.03em] text-[#392A34] sm:text-2xl">
                       {step.title}
                     </h3>
-                    <p className="mt-2 max-w-2xl text-sm leading-7 text-[#6f625a] sm:text-base">
+                    <p className="mt-2 max-w-2xl text-sm leading-7 text-[#74606A] sm:text-base">
                       {step.body}
                     </p>
                   </div>
@@ -80,7 +79,7 @@ export function HowItWorksView() {
         </div>
       </section>
 
-      <section className="py-16 sm:py-20">
+      <section className="pub-band pub-band-soft">
         <div className="pub-shell">
           <FadeInSection>
             <SectionHeading
@@ -92,10 +91,10 @@ export function HowItWorksView() {
           <div className="pub-stagger mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {content.creates.items.map((item) => (
               <FadeInSection key={item.title} className="pub-card p-5 sm:p-6">
-                <h3 className="text-lg font-semibold tracking-[-0.02em] text-[#2a211c]">
+                <h3 className="text-lg font-semibold tracking-[-0.02em] text-[#392A34]">
                   {item.title}
                 </h3>
-                <p className="mt-2 text-sm leading-6 text-[#6f625a]">
+                <p className="mt-2 text-sm leading-6 text-[#74606A]">
                   {item.body}
                 </p>
               </FadeInSection>
@@ -104,7 +103,7 @@ export function HowItWorksView() {
         </div>
       </section>
 
-      <section className="py-16 sm:py-20">
+      <section className="pub-band pub-band-lavender">
         <div className="pub-shell">
           <FadeInSection>
             <SectionHeading
@@ -118,13 +117,13 @@ export function HowItWorksView() {
                 key={item.title}
                 className={`pub-card p-5 sm:p-6 ${index === content.why.items.length - 1 ? "md:col-span-2 lg:col-span-1" : ""}`}
               >
-                <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#e85d3b]">
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#F36A4A]">
                   0{index + 1}
                 </p>
-                <h3 className="mt-3 text-lg font-semibold tracking-[-0.02em] text-[#2a211c]">
+                <h3 className="mt-3 text-lg font-semibold tracking-[-0.02em] text-[#392A34]">
                   {item.title}
                 </h3>
-                <p className="mt-2 text-sm leading-6 text-[#6f625a]">
+                <p className="mt-2 text-sm leading-6 text-[#74606A]">
                   {item.body}
                 </p>
               </FadeInSection>

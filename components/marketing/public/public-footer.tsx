@@ -9,11 +9,11 @@ import {
 
 export function PublicFooter() {
   return (
-    <footer className="border-t border-[rgba(70,52,40,0.08)] bg-[#f6efe6]">
+    <footer className="pub-footer">
       <div className="pub-shell grid gap-10 py-14 md:grid-cols-[1.2fr_2fr]">
         <div>
           <BrandMark href="/" />
-          <p className="mt-4 max-w-xs text-sm leading-6 text-[#6f625a]">
+          <p className="mt-4 max-w-xs text-sm leading-6 text-[#74606A]">
             Create content while you build. BrandForge learns your business and
             keeps social media moving.
           </p>
@@ -25,16 +25,16 @@ export function PublicFooter() {
           <FooterCol title="Company" links={companyLinks} />
         </div>
       </div>
-      <div className="pub-shell flex flex-col gap-2 border-t border-[rgba(70,52,40,0.08)] py-5 text-xs text-[#8a7f76] sm:flex-row sm:items-center sm:justify-between">
+      <div className="pub-shell flex flex-col gap-2 border-t border-[rgba(106,75,88,0.12)] py-5 text-xs text-[#9a8790] sm:flex-row sm:items-center sm:justify-between">
         <span>© {new Date().getFullYear()} BrandForge</span>
         <div className="flex gap-4">
-          <Link href="/privacy" className="hover:text-[#2a211c]">
+          <Link href="/privacy" className="hover:text-[#392A34]">
             Privacy
           </Link>
-          <Link href="/terms" className="hover:text-[#2a211c]">
+          <Link href="/terms" className="hover:text-[#392A34]">
             Terms
           </Link>
-          <Link href="/login" className="hover:text-[#2a211c]">
+          <Link href="/login" className="hover:text-[#392A34]">
             Contact
           </Link>
         </div>
@@ -52,7 +52,7 @@ function FooterCol({
 }) {
   return (
     <div>
-      <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#8a7f76]">
+      <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#9a8790]">
         {title}
       </p>
       <ul className="mt-3 space-y-2">
@@ -60,7 +60,7 @@ function FooterCol({
           <li key={title + link.href + link.label}>
             <Link
               href={link.href}
-              className="text-sm font-medium text-[#4f463f] transition hover:text-[#e85d3b]"
+              className="text-sm font-medium text-[#392A34] transition hover:text-[#F36A4A]"
             >
               {link.label}
             </Link>

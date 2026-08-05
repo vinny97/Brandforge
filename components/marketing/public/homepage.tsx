@@ -144,11 +144,11 @@ export function PublicHomepage() {
   return (
     <PublicShell transparentNav>
       {/* Hero — scene is full-bleed under the transparent nav */}
-      <section className="pub-hero pub-hero-under-nav min-h-[min(92vh,880px)] pb-12 pt-[5.5rem] sm:pb-16 sm:pt-28">
+      <section className="pub-hero pub-hero-under-nav pb-16 pt-[5.5rem] sm:pb-20 sm:pt-28">
         <div className="pub-hero-scene" aria-hidden="true">
           <div className="pub-hero-scene-image">
             <Image
-              src="/marketing/hero-sunset.webp"
+              src="/marketing/brandforge-hero-world.webp"
               alt=""
               fill
               priority
@@ -156,31 +156,30 @@ export function PublicHomepage() {
               className="object-cover"
             />
           </div>
-          <div className="pub-hero-scene-glow" />
           <div className="pub-hero-scene-fade" />
         </div>
 
-        <div className="pub-shell relative z-10 flex min-h-[min(72vh,680px)] flex-col justify-center">
+        <div className="pub-shell relative z-10 flex min-h-[min(68vh,640px)] flex-col justify-center">
           <div className="pub-hero-animate mx-auto w-full max-w-3xl text-center">
             <span className="pub-badge">✦ {hero.badge}</span>
-            <p className="mt-5 text-sm font-semibold tracking-wide text-[#6f625a]">
+            <p className="mt-5 text-sm font-semibold tracking-wide text-[#74606A]">
               {hero.outcome}{" "}
-              <span className="text-[#2a211c]">
+              <span className="text-[#392A34]">
                 Built for{" "}
                 <strong
                   key={hero.rotatingAudiences[audienceIndex]}
-                  className="text-[#e85d3b]"
+                  className="text-[#F36A4A]"
                   aria-live="polite"
                 >
                   {hero.rotatingAudiences[audienceIndex]}
                 </strong>
               </span>
             </p>
-            <h1 className="pub-serif mt-3 text-[clamp(2.6rem,6.2vw,4.6rem)] text-[#2a211c]">
+            <h1 className="pub-serif mt-3 text-[clamp(2.6rem,6.2vw,4.6rem)] text-[#392A34]">
               {hero.titleLead}{" "}
-              <span className="italic text-[#e85d3b]">{hero.titleAccent}</span>
+              <span className="italic text-[#F36A4A]">{hero.titleAccent}</span>
             </h1>
-            <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-[#6f625a] sm:text-lg sm:leading-8">
+            <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-[#74606A] sm:text-lg sm:leading-8">
               {hero.body}
             </p>
             <div className="mt-8">
@@ -196,7 +195,10 @@ export function PublicHomepage() {
                 <Play size={15} fill="currentColor" aria-hidden="true" />
                 {hero.secondaryCta}
               </a>
-              <Link href="/signup" className="text-sm font-semibold text-[#5c524b] underline-offset-4 hover:underline">
+              <Link
+                href="/signup"
+                className="text-sm font-semibold text-[#74606A] underline-offset-4 hover:text-[#392A34] hover:underline"
+              >
                 Or start 3-day trial
               </Link>
             </div>
@@ -204,9 +206,9 @@ export function PublicHomepage() {
               label={hero.worksWithLabel}
               className="mt-7 justify-center"
             />
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs font-medium text-[#8a7f76]">
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs font-medium text-[#9a8790]">
               <span className="inline-flex items-center gap-1.5">
-                <Check size={14} className="text-[#e85d3b]" /> 3-day trial
+                <Check size={14} className="text-[#F36A4A]" /> 3-day trial
               </span>
               <span>Approve before publishing</span>
               <span>Cancel anytime</span>
@@ -218,7 +220,7 @@ export function PublicHomepage() {
       <ScrollingContentRail items={[...contentRail]} />
 
       {/* Video */}
-      <section id="video" className="py-16 sm:py-20">
+      <section id="video" className="pub-band pub-band-soft">
         <div className="pub-shell grid items-center gap-10 lg:grid-cols-2">
           <FadeInSection>
             <span className="pub-badge">{video.badge}</span>
@@ -228,11 +230,11 @@ export function PublicHomepage() {
               {video.bullets.map((bullet) => (
                 <li
                   key={bullet}
-                  className="flex items-start gap-2.5 text-sm font-medium leading-6 text-[#4f463f]"
+                  className="flex items-start gap-2.5 text-sm font-medium leading-6 text-[#392A34]"
                 >
                   <CheckCircle2
                     size={18}
-                    className="mt-0.5 shrink-0 text-[#e85d3b]"
+                    className="mt-0.5 shrink-0 text-[#F36A4A]"
                     aria-hidden="true"
                   />
                   {bullet}
@@ -244,7 +246,7 @@ export function PublicHomepage() {
               <ArrowRight size={17} aria-hidden="true" />
             </Link>
           </FadeInSection>
-          <FadeInSection className="relative overflow-hidden rounded-[1.75rem] border border-[rgba(70,52,40,0.1)] bg-[#1a1614] shadow-[0_30px_80px_rgba(90,50,30,0.16)]">
+          <FadeInSection className="pub-card relative overflow-hidden !p-0 shadow-[0_24px_60px_rgba(89,55,70,0.14)]">
             <video
               ref={videoRef}
               className="aspect-[16/10] w-full object-cover"
@@ -260,7 +262,7 @@ export function PublicHomepage() {
             <button
               type="button"
               onClick={toggleVideo}
-              className="absolute bottom-4 right-4 grid size-12 place-items-center rounded-full bg-white/95 text-[#2a211c] shadow-lg transition hover:scale-105"
+              className="absolute bottom-4 right-4 grid size-12 place-items-center rounded-full bg-[rgba(255,252,248,0.95)] text-[#392A34] shadow-lg transition hover:scale-105"
               aria-label={videoPlaying ? "Pause product video" : "Play product video"}
             >
               {videoPlaying ? (
@@ -274,7 +276,7 @@ export function PublicHomepage() {
       </section>
 
       {/* How it works */}
-      <section id="how-it-works" className="py-16 sm:py-20">
+      <section id="how-it-works" className="pub-band pub-band-warm">
         <div className="pub-shell">
           <FadeInSection>
             <SectionHeading
@@ -290,26 +292,26 @@ export function PublicHomepage() {
           <div className="pub-stagger mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {steps.items.map((step) => (
               <FadeInSection key={step.number} className="pub-card h-full p-5 sm:p-6">
-                <span className="grid size-10 place-items-center rounded-2xl bg-[rgba(232,93,59,0.1)] text-sm font-bold text-[#e85d3b]">
+                <span className="grid size-10 place-items-center rounded-2xl bg-[rgba(243,106,74,0.12)] text-sm font-bold text-[#F36A4A]">
                   {step.number}
                 </span>
-                <h3 className="mt-4 text-lg font-semibold tracking-[-0.02em] text-[#2a211c]">
+                <h3 className="mt-4 text-lg font-semibold tracking-[-0.02em] text-[#392A34]">
                   {step.title}
                 </h3>
-                <p className="mt-2 text-sm leading-6 text-[#6f625a]">{step.body}</p>
+                <p className="mt-2 text-sm leading-6 text-[#74606A]">{step.body}</p>
               </FadeInSection>
             ))}
           </div>
           <div className="mt-8 text-center">
-            <Link href="/how-it-works" className="text-sm font-semibold text-[#e85d3b]">
+            <Link href="/how-it-works" className="text-sm font-semibold text-[#F36A4A]">
               See the full journey →
             </Link>
           </div>
         </div>
       </section>
 
-      {/* Benefits */}
-      <section className="py-16 sm:py-20">
+      {/* Benefits / Creative Intelligence */}
+      <section className="pub-band pub-band-lavender">
         <div className="pub-shell">
           <FadeInSection>
             <SectionHeading badge={benefits.badge} title={benefits.title} />
@@ -317,13 +319,13 @@ export function PublicHomepage() {
           <div className="pub-stagger mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {benefits.items.map((item) => (
               <FadeInSection key={item.number} className="pub-card p-5 sm:p-6">
-                <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#e85d3b]">
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#F36A4A]">
                   {item.number}
                 </p>
-                <h3 className="mt-3 text-lg font-semibold text-[#2a211c]">
+                <h3 className="mt-3 text-lg font-semibold text-[#392A34]">
                   {item.title}
                 </h3>
-                <p className="mt-2 text-sm leading-6 text-[#6f625a]">{item.body}</p>
+                <p className="mt-2 text-sm leading-6 text-[#74606A]">{item.body}</p>
               </FadeInSection>
             ))}
           </div>
@@ -331,7 +333,7 @@ export function PublicHomepage() {
       </section>
 
       {/* Calendar */}
-      <section className="py-16 sm:py-20">
+      <section className="pub-band pub-band-cream">
         <div className="pub-shell">
           <FadeInSection>
             <SectionHeading
@@ -354,7 +356,7 @@ export function PublicHomepage() {
       </section>
 
       {/* Industries / audiences */}
-      <section id="built-for" className="py-16 sm:py-20">
+      <section id="built-for" className="pub-band pub-band-soft">
         <div className="pub-shell">
           <FadeInSection>
             <SectionHeading
@@ -377,8 +379,8 @@ export function PublicHomepage() {
                 onClick={() => setAudienceTab(audience.id)}
                 className={`rounded-full px-4 py-2.5 text-sm font-semibold transition ${
                   activeAudience.id === audience.id
-                    ? "bg-[#2a211c] text-white shadow-md"
-                    : "border border-[rgba(70,52,40,0.12)] bg-white/80 text-[#5c524b] hover:bg-white"
+                    ? "bg-[#392A34] text-[#FFF8F3] shadow-md"
+                    : "border border-[rgba(106,75,88,0.12)] bg-[rgba(255,252,248,0.8)] text-[#74606A] hover:bg-[rgba(255,252,248,0.95)]"
                 }`}
               >
                 {audience.tab}
@@ -391,24 +393,24 @@ export function PublicHomepage() {
             key={activeAudience.id}
           >
             <div className="flex flex-col p-6 sm:p-8">
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#e85d3b]">
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#F36A4A]">
                 {activeAudience.eyebrow}
               </p>
-              <h3 className="mt-3 text-2xl font-semibold tracking-[-0.03em] text-[#2a211c] sm:text-3xl">
+              <h3 className="mt-3 text-2xl font-semibold tracking-[-0.03em] text-[#392A34] sm:text-3xl">
                 {activeAudience.title}
               </h3>
-              <p className="mt-3 text-sm leading-7 text-[#6f625a] sm:text-base">
+              <p className="mt-3 text-sm leading-7 text-[#74606A] sm:text-base">
                 {activeAudience.body}
               </p>
               <ul className="mt-5 space-y-2.5">
                 {activeAudience.bullets.map((bullet) => (
                   <li
                     key={bullet}
-                    className="flex items-start gap-2 text-sm font-medium leading-6 text-[#4f463f]"
+                    className="flex items-start gap-2 text-sm font-medium leading-6 text-[#392A34]"
                   >
                     <Check
                       size={16}
-                      className="mt-0.5 shrink-0 text-[#e85d3b]"
+                      className="mt-0.5 shrink-0 text-[#F36A4A]"
                       aria-hidden="true"
                     />
                     {bullet}
@@ -428,23 +430,23 @@ export function PublicHomepage() {
                 className="object-cover"
                 sizes="(max-width: 1024px) 100vw, 50vw"
               />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/55 to-transparent p-5 pt-16">
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[rgba(57,42,52,0.72)] to-transparent p-5 pt-16">
                 <div className="grid grid-cols-3 gap-3">
                   {activeAudience.metrics.map(([value, label]) => (
                     <div
                       key={label}
-                      className="rounded-xl border border-white/20 bg-white/15 px-2 py-2 text-center backdrop-blur"
+                      className="rounded-xl border border-[rgba(255,248,243,0.22)] bg-[rgba(255,252,248,0.18)] px-2 py-2 text-center backdrop-blur"
                     >
-                      <strong className="block text-sm font-bold text-white sm:text-base">
+                      <strong className="block text-sm font-bold text-[#FFF8F3] sm:text-base">
                         {value}
                       </strong>
-                      <span className="text-[10px] font-medium text-white/80">
+                      <span className="text-[10px] font-medium text-[rgba(255,248,243,0.82)]">
                         {label}
                       </span>
                     </div>
                   ))}
                 </div>
-                <p className="mt-2 text-center text-[10px] text-white/70">
+                <p className="mt-2 text-center text-[10px] text-[rgba(255,248,243,0.7)]">
                   Illustrative examples. Results vary.
                 </p>
               </div>
@@ -462,7 +464,7 @@ export function PublicHomepage() {
       </section>
 
       {/* Comparison by industry */}
-      <section id="examples" className="py-16 sm:py-20">
+      <section id="examples" className="pub-band pub-band-cream">
         <div className="pub-shell">
           <FadeInSection>
             <SectionHeading
@@ -479,7 +481,7 @@ export function PublicHomepage() {
       </section>
 
       {/* Platform pages */}
-      <section className="py-16 sm:py-20">
+      <section className="pub-band pub-band-soft">
         <div className="pub-shell">
           <FadeInSection>
             <SectionHeading
@@ -497,7 +499,7 @@ export function PublicHomepage() {
       </section>
 
       {/* Fit check */}
-      <section className="py-16 sm:py-20">
+      <section className="pub-band pub-band-lavender">
         <div className="pub-shell">
           <FadeInSection>
             <SectionHeading
@@ -511,14 +513,14 @@ export function PublicHomepage() {
               <span className="rounded-full bg-[#fde8e4] px-3 py-1 text-xs font-bold uppercase tracking-[0.12em] text-[#c2410c]">
                 Probably not
               </span>
-              <h3 className="mt-4 text-xl font-semibold text-[#2a211c]">
+              <h3 className="mt-4 text-xl font-semibold text-[#392A34]">
                 This is not for you if…
               </h3>
               <ul className="mt-5 space-y-3">
                 {fit.no.map((item) => (
                   <li
                     key={item}
-                    className="flex items-start gap-2.5 text-sm leading-6 text-[#6f625a]"
+                    className="flex items-start gap-2.5 text-sm leading-6 text-[#74606A]"
                   >
                     <Close
                       size={16}
@@ -534,14 +536,14 @@ export function PublicHomepage() {
               <span className="rounded-full bg-[#e4f7ec] px-3 py-1 text-xs font-bold uppercase tracking-[0.12em] text-[#16734b]">
                 Sounds like you
               </span>
-              <h3 className="mt-4 text-xl font-semibold text-[#2a211c]">
+              <h3 className="mt-4 text-xl font-semibold text-[#392A34]">
                 This is for you if…
               </h3>
               <ul className="mt-5 space-y-3">
                 {fit.yes.map((item) => (
                   <li
                     key={item}
-                    className="flex items-start gap-2.5 text-sm leading-6 text-[#6f625a]"
+                    className="flex items-start gap-2.5 text-sm leading-6 text-[#74606A]"
                   >
                     <Check
                       size={16}
@@ -558,7 +560,7 @@ export function PublicHomepage() {
       </section>
 
       {/* Pricing */}
-      <section id="pricing" className="py-16 sm:py-20">
+      <section id="pricing" className="pub-band pub-band-cream">
         <div className="pub-shell">
           <FadeInSection>
             <SectionHeading
@@ -570,10 +572,10 @@ export function PublicHomepage() {
           <div className="mt-10 flex flex-col items-center">
             <PricingPlans />
           </div>
-          <p className="mx-auto mt-8 max-w-xl text-center text-sm text-[#8a7f76]">
+          <p className="mx-auto mt-8 max-w-xl text-center text-sm text-[#74606A]">
             Choose Starter or Growth, add your card securely, and try BrandForge
             for three days.{" "}
-            <Link href="/pricing" className="font-semibold text-[#e85d3b]">
+            <Link href="/pricing" className="font-semibold text-[#F36A4A]">
               Compare every plan
             </Link>
           </p>
@@ -581,7 +583,7 @@ export function PublicHomepage() {
       </section>
 
       {/* Story */}
-      <section id="story" className="py-16 sm:py-20">
+      <section id="story" className="pub-band pub-band-soft">
         <div className="pub-shell grid items-center gap-10 lg:grid-cols-[0.85fr_1.15fr]">
           <FadeInSection className="pub-card flex flex-col items-center justify-center p-10 text-center">
             <Image
@@ -589,9 +591,9 @@ export function PublicHomepage() {
               alt=""
               width={96}
               height={96}
-              className="rounded-[22px] shadow-[0_16px_40px_rgba(255,92,53,0.25)]"
+              className="rounded-[22px] shadow-[0_16px_40px_rgba(243,106,74,0.25)]"
             />
-            <p className="mt-5 text-sm font-semibold text-[#6f625a]">
+            <p className="mt-5 text-sm font-semibold text-[#74606A]">
               Built for the people doing the work.
             </p>
           </FadeInSection>
@@ -599,18 +601,21 @@ export function PublicHomepage() {
             <span className="pub-badge">{story.badge}</span>
             <h2 className="pub-section-title mt-4">{story.title}</h2>
             {story.paragraphs.map((paragraph) => (
-              <p key={paragraph.slice(0, 24)} className="mt-4 text-base leading-7 text-[#6f625a]">
+              <p
+                key={paragraph.slice(0, 24)}
+                className="mt-4 text-base leading-7 text-[#74606A]"
+              >
                 {paragraph}
               </p>
             ))}
-            <blockquote className="mt-6 border-l-4 border-[#e85d3b] pl-5 text-lg font-medium leading-8 text-[#2a211c]">
+            <blockquote className="mt-6 border-l-4 border-[#F36A4A] pl-5 text-lg font-medium leading-8 text-[#392A34]">
               {story.quote}
             </blockquote>
             <div className="mt-5">
-              <strong className="block text-sm text-[#2a211c]">
+              <strong className="block text-sm text-[#392A34]">
                 The BrandForge team
               </strong>
-              <span className="text-xs text-[#8a7f76]">
+              <span className="text-xs text-[#9a8790]">
                 Building a calmer way to grow
               </span>
             </div>
@@ -619,7 +624,7 @@ export function PublicHomepage() {
       </section>
 
       {/* FAQ */}
-      <section id="faq" className="py-16 sm:py-20">
+      <section id="faq" className="pub-band pub-band-cream">
         <div className="pub-shell grid gap-10 lg:grid-cols-[0.9fr_1.1fr]">
           <FadeInSection>
             <span className="pub-badge">Questions, answered</span>
@@ -634,17 +639,14 @@ export function PublicHomepage() {
           <div className="space-y-3">
             {faqs.map((faq, index) => (
               <FadeInSection key={faq.question}>
-                <details
-                  className="pub-card group p-5"
-                  open={index === 0}
-                >
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-left text-base font-semibold text-[#2a211c]">
+                <details className="pub-card group p-5" open={index === 0}>
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-left text-base font-semibold text-[#392A34]">
                     {faq.question}
-                    <span className="text-[#e85d3b] transition group-open:rotate-45">
+                    <span className="text-[#F36A4A] transition group-open:rotate-45">
                       +
                     </span>
                   </summary>
-                  <p className="mt-3 text-sm leading-7 text-[#6f625a]">
+                  <p className="mt-3 text-sm leading-7 text-[#74606A]">
                     {faq.answer}
                   </p>
                 </details>
@@ -655,7 +657,7 @@ export function PublicHomepage() {
       </section>
 
       {/* Testimonials */}
-      <section className="py-16 sm:py-20">
+      <section className="pub-band pub-band-blush">
         <div className="pub-shell">
           <FadeInSection>
             <SectionHeading
@@ -666,13 +668,13 @@ export function PublicHomepage() {
           <div className="pub-stagger mt-10 grid gap-5 md:grid-cols-3">
             {testimonials.map((item) => (
               <FadeInSection key={item.role} className="pub-card p-6">
-                <p className="text-amber-500" aria-label="Five stars">
+                <p className="text-[#F3C27D]" aria-label="Five stars">
                   ★★★★★
                 </p>
-                <blockquote className="mt-3 text-base font-medium leading-7 text-[#2a211c]">
+                <blockquote className="mt-3 text-base font-medium leading-7 text-[#392A34]">
                   “{item.quote}”
                 </blockquote>
-                <p className="mt-4 text-sm font-semibold text-[#6f625a]">
+                <p className="mt-4 text-sm font-semibold text-[#74606A]">
                   {item.role}
                 </p>
               </FadeInSection>

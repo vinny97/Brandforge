@@ -20,8 +20,8 @@ const icons = {
 
 const colours = {
   instagram: "#E1306C",
-  tiktok: "#111111",
-  x: "#111111",
+  tiktok: "#392A34",
+  x: "#392A34",
   linkedin: "#0A66C2",
   youtube: "#FF0033",
   facebook: "#1877F2",
@@ -51,7 +51,7 @@ export function WeeklyCalendarPreview({
           <span className="size-2 rounded-full bg-amber-500" /> Needs Review
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-slate-400" /> Draft
+          <span className="size-2 rounded-full bg-[#c4b0b8]" /> Draft
         </span>
       </div>
 
@@ -65,7 +65,7 @@ export function WeeklyCalendarPreview({
               className="pub-card min-w-[150px] flex-1 overflow-hidden md:min-w-0"
             >
               <div className="flex items-center justify-between border-b border-[rgba(70,52,40,0.06)] px-3 py-2.5">
-                <span className="text-xs font-bold text-[#2a211c]">
+                <span className="text-xs font-bold text-[#392A34]">
                   {day.day}
                 </span>
                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#8a7f76]">

@@ -93,25 +93,19 @@ export function HeroWebsiteInput({
   const isCompact = variant === "compact";
   const isHero = variant === "hero";
 
+  const shellClass =
+    isHero || isCta
+      ? "pub-input-shell"
+      : "flex w-full max-w-xl flex-col gap-3 sm:flex-row sm:items-center";
+
   return (
     <div
       className={`${isHero ? "pub-hero-form text-center" : ""} ${className}`.trim()}
     >
-      <form
-        onSubmit={onSubmit}
-        className={
-          isCta || isHero
-            ? "flex w-full flex-col gap-3 sm:flex-row sm:items-center"
-            : "flex w-full max-w-xl flex-col gap-3 sm:flex-row sm:items-center"
-        }
-      >
+      <form onSubmit={onSubmit} className={shellClass}>
         <label className="relative min-w-0 flex-1">
           <span className="sr-only">Website</span>
-          <Globe
-            aria-hidden="true"
-            size={16}
-            className="pub-input-icon"
-          />
+          <Globe aria-hidden="true" size={16} className="pub-input-icon" />
           <input
             className="pub-input pub-input-with-icon"
             type="text"
@@ -152,7 +146,7 @@ export function HeroWebsiteInput({
       )}
       {!isCompact && (
         <p
-          className={`mt-3 text-xs text-[#8a7f76] ${isHero ? "text-center" : ""}`}
+          className={`mt-3 text-xs text-[#74606A] ${isHero ? "text-center" : ""}`}
         >
           No credit card required to start. We&apos;ll learn your brand from
           your website.

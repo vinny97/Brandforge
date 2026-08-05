@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ComponentType } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import { ChevronDown, Menu, Store, X, Rocket } from "lucide-react";
 import {
   SiFacebook,
@@ -22,20 +22,21 @@ import {
   trackMarketingEvent,
 } from "@/lib/marketing/analytics";
 
-type NavIcon = ComponentType<{ size?: number; color?: string; className?: string }>;
+type NavIcon = ComponentType<{
+  size?: number;
+  color?: string;
+  className?: string;
+}>;
 
-const solutionIcons: Record<
-  string,
-  { Icon: NavIcon; colour: string }
-> = {
+const solutionIcons: Record<string, { Icon: NavIcon; colour: string }> = {
   "/instagram": { Icon: SiInstagram, colour: "#E1306C" },
-  "/tiktok": { Icon: SiTiktok, colour: "#111111" },
-  "/x": { Icon: SiX, colour: "#111111" },
+  "/tiktok": { Icon: SiTiktok, colour: "#392A34" },
+  "/x": { Icon: SiX, colour: "#392A34" },
   "/linkedin": { Icon: FaLinkedin, colour: "#0A66C2" },
   "/youtube": { Icon: SiYoutube, colour: "#FF0033" },
   "/facebook": { Icon: SiFacebook, colour: "#1877F2" },
-  "/saas-marketing": { Icon: Rocket, colour: "#e85d3b" },
-  "/small-business-marketing": { Icon: Store, colour: "#e85d3b" },
+  "/saas-marketing": { Icon: Rocket, colour: "#F36A4A" },
+  "/small-business-marketing": { Icon: Store, colour: "#F36A4A" },
 };
 
 function SolutionIcon({ href }: { href: string }) {
@@ -64,10 +65,7 @@ function NavDropdown({
 }) {
   return (
     <div className="group relative">
-      <button
-        type="button"
-        className="inline-flex items-center gap-1 text-sm font-semibold text-[#5c524b] transition hover:text-[#2a211c]"
-      >
+      <button type="button" className="pub-nav-link inline-flex items-center gap-1">
         {label}
         <ChevronDown
           size={14}
@@ -76,9 +74,9 @@ function NavDropdown({
         />
       </button>
       <div className="invisible absolute left-1/2 top-full z-40 w-60 -translate-x-1/2 pt-3 opacity-0 transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
-        <div className="rounded-2xl border border-[rgba(70,52,40,0.1)] bg-white/95 p-2 shadow-[0_20px_50px_rgba(90,50,30,0.12)] backdrop-blur">
+        <div className="rounded-2xl border border-[rgba(106,75,88,0.12)] bg-[rgba(255,252,248,0.95)] p-2 shadow-[0_20px_50px_rgba(89,55,70,0.12)] backdrop-blur">
           {withIcons && (
-            <p className="px-3 pb-1 pt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#9a8d84]">
+            <p className="px-3 pb-1 pt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#9a8790]">
               Platforms
             </p>
           )}
@@ -90,13 +88,13 @@ function NavDropdown({
             return (
               <div key={item.href + item.label}>
                 {isFirstNonPlatform && (
-                  <p className="mt-1 border-t border-[rgba(70,52,40,0.08)] px-3 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#9a8d84]">
+                  <p className="mt-1 border-t border-[rgba(106,75,88,0.1)] px-3 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#9a8790]">
                     Audiences
                   </p>
                 )}
                 <Link
                   href={item.href}
-                  className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-[#4f463f] transition hover:bg-[#fbf4ec] hover:text-[#2a211c]"
+                  className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-[#392A34] transition hover:bg-[#fff1e8]"
                 >
                   {withIcons ? <SolutionIcon href={item.href} /> : null}
                   {item.label}
@@ -116,15 +114,24 @@ export function PublicNavbar({
   transparent?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    if (!transparent) return;
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [transparent]);
+
+  const headerClass = transparent
+    ? scrolled
+      ? "pub-nav-scrolled"
+      : "pub-nav"
+    : "pub-nav-solid";
 
   return (
-    <header
-      className={
-        transparent
-          ? "absolute inset-x-0 top-0 z-50 border-b border-transparent bg-transparent"
-          : "sticky top-0 z-50 border-b border-[rgba(70,52,40,0.08)] bg-[rgba(251,247,241,0.82)] backdrop-blur-xl"
-      }
-    >
+    <header className={headerClass}>
       <nav
         className="pub-shell flex min-h-[4.4rem] items-center justify-between gap-4"
         aria-label="Main navigation"
@@ -145,21 +152,15 @@ export function PublicNavbar({
               },
             ]}
           />
-          <Link
-            href="/#built-for"
-            className="text-sm font-semibold text-[#5c524b] transition hover:text-[#2a211c]"
-          >
+          <Link href="/#built-for" className="pub-nav-link">
             Built for
           </Link>
-          <Link
-            href="/#examples"
-            className="text-sm font-semibold text-[#5c524b] transition hover:text-[#2a211c]"
-          >
+          <Link href="/#examples" className="pub-nav-link">
             Examples
           </Link>
           <Link
             href="/pricing"
-            className="text-sm font-semibold text-[#5c524b] transition hover:text-[#2a211c]"
+            className="pub-nav-link"
             onClick={() =>
               trackMarketingEvent(marketingEvents.pricingClick, {
                 source: "nav",
@@ -173,19 +174,15 @@ export function PublicNavbar({
         <div className="hidden items-center gap-3 sm:flex">
           <Link
             href="/login"
-            className="text-sm font-semibold text-[#5c524b] transition hover:text-[#2a211c]"
-            onClick={() =>
-              trackMarketingEvent(marketingEvents.navLoginClick)
-            }
+            className="pub-nav-link"
+            onClick={() => trackMarketingEvent(marketingEvents.navLoginClick)}
           >
             Log in
           </Link>
           <Link
             href="/signup"
             className="pub-btn-primary !min-h-10 !px-4 !text-sm"
-            onClick={() =>
-              trackMarketingEvent(marketingEvents.navTrialClick)
-            }
+            onClick={() => trackMarketingEvent(marketingEvents.navTrialClick)}
           >
             Start Free Trial
           </Link>
@@ -193,7 +190,7 @@ export function PublicNavbar({
 
         <button
           type="button"
-          className="grid size-10 place-items-center rounded-full border border-[rgba(70,52,40,0.1)] bg-white/80 text-[#2a211c] lg:hidden"
+          className="grid size-10 place-items-center rounded-full border border-[rgba(106,75,88,0.12)] bg-[rgba(255,252,248,0.85)] text-[#392A34] lg:hidden"
           aria-expanded={open}
           aria-label={open ? "Close menu" : "Open menu"}
           onClick={() => setOpen((value) => !value)}
@@ -203,35 +200,29 @@ export function PublicNavbar({
       </nav>
 
       {open && (
-        <div
-          className={
-            transparent
-              ? "border-t border-white/30 bg-white/90 backdrop-blur-xl lg:hidden"
-              : "border-t border-[rgba(70,52,40,0.08)] bg-[#fbf7f1] lg:hidden"
-          }
-        >
+        <div className="border-t border-[rgba(106,75,88,0.1)] bg-[rgba(255,248,243,0.96)] backdrop-blur-xl lg:hidden">
           <div className="pub-shell flex flex-col gap-1 py-4">
-            <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#9a8d84]">
+            <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#9a8790]">
               Features
             </p>
             {featureLinks.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#3d342e]"
+                className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#392A34]"
                 onClick={() => setOpen(false)}
               >
                 {item.label}
               </Link>
             ))}
-            <p className="mt-3 px-2 pb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#9a8d84]">
+            <p className="mt-3 px-2 pb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#9a8790]">
               Solutions
             </p>
             {solutionLinks.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#3d342e]"
+                className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#392A34]"
                 onClick={() => setOpen(false)}
               >
                 <SolutionIcon href={item.href} />
@@ -240,12 +231,12 @@ export function PublicNavbar({
             ))}
             <Link
               href="/pricing"
-              className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#3d342e]"
+              className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#392A34]"
               onClick={() => setOpen(false)}
             >
               Pricing
             </Link>
-            <div className="mt-3 flex flex-col gap-2 border-t border-[rgba(70,52,40,0.08)] pt-3">
+            <div className="mt-3 flex flex-col gap-2 border-t border-[rgba(106,75,88,0.1)] pt-3">
               <Link
                 href="/login"
                 className="pub-btn-ghost"

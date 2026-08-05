@@ -23,20 +23,16 @@ export function CtaSection({
   eventName?: string;
 }) {
   return (
-    <section className="relative py-16 sm:py-20">
+    <section className="pub-band pub-band-cream">
       <div className="pub-shell">
-        <FadeInSection className="relative overflow-hidden rounded-[2rem] border border-[rgba(70,52,40,0.08)] bg-gradient-to-br from-[#fff9f3] via-[#fdeedf] to-[#f7d8c2] px-6 py-12 shadow-[0_30px_80px_rgba(90,50,30,0.08)] sm:px-12">
-          <div
-            className="pointer-events-none absolute -right-10 bottom-0 h-48 w-48 rounded-full bg-[radial-gradient(circle,rgba(232,93,59,0.18),transparent_70%)]"
-            aria-hidden="true"
-          />
+        <FadeInSection className="pub-final-cta relative overflow-hidden px-6 py-12 sm:px-12">
           <div className="relative grid items-center gap-8 lg:grid-cols-[1.1fr_1fr]">
             <div>
-              <h2 className="pub-serif text-[clamp(2rem,4vw,3rem)] text-[#2a211c]">
+              <h2 className="pub-serif text-[clamp(2rem,4vw,3rem)] text-[#392A34]">
                 {title}
               </h2>
               {body ? (
-                <p className="mt-3 max-w-md text-base leading-7 text-[#6f625a]">
+                <p className="mt-3 max-w-md text-base leading-7 text-[#74606A]">
                   {body}
                 </p>
               ) : null}
@@ -45,11 +41,11 @@ export function CtaSection({
                   {trust.map((item) => (
                     <li
                       key={item}
-                      className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5c524b]"
+                      className="inline-flex items-center gap-1.5 text-sm font-medium text-[#74606A]"
                     >
                       <Check
                         size={15}
-                        className="text-[#e85d3b]"
+                        className="text-[#F36A4A]"
                         aria-hidden="true"
                       />
                       {item}

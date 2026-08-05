@@ -17,14 +17,14 @@ export function StepCard({
   return (
     <FadeInSection className="pub-card flex h-full flex-col p-5 sm:p-6">
       <div className="flex items-start justify-between gap-3">
-        <span className="grid size-11 place-items-center rounded-2xl bg-[rgba(232,93,59,0.1)] text-sm font-bold text-[#e85d3b]">
+        <span className="grid size-11 place-items-center rounded-2xl bg-[rgba(243,106,74,0.12)] text-sm font-bold text-[#F36A4A]">
           {number}
         </span>
       </div>
-      <h3 className="mt-5 text-xl font-semibold tracking-[-0.03em] text-[#2a211c]">
+      <h3 className="mt-5 text-xl font-semibold tracking-[-0.03em] text-[#392A34]">
         {title}
       </h3>
-      <p className="mt-2 flex-1 text-sm leading-6 text-[#6f625a]">{body}</p>
+      <p className="mt-2 flex-1 text-sm leading-6 text-[#74606A]">{body}</p>
       {image ? (
         <div className="relative mt-5 aspect-[16/10] overflow-hidden rounded-xl bg-[#f3ebe1]">
           <Image

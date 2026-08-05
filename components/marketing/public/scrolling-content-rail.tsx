@@ -10,12 +10,12 @@ export function ScrollingContentRail({
   const loop = [...items, ...items];
 
   return (
-    <section className="relative py-4" aria-label={label}>
-      <p className="mb-5 text-center text-xs font-medium tracking-wide text-[#9a8d84]">
+    <section className="pub-rail-band relative" aria-label={label}>
+      <p className="relative z-[1] mb-5 text-center text-xs font-medium tracking-wide text-[#74606A]">
         {label}
-        <span className="mt-1 block text-[#c4b6ab]">↓</span>
+        <span className="mt-1 block text-[#c4b0b8]">↓</span>
       </p>
-      <div className="pub-marquee-wrap">
+      <div className="pub-marquee-wrap relative z-[1]">
         <div className="pub-marquee-track px-4">
           {loop.map((item, index) => (
             <ContentCard
