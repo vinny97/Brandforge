@@ -46,8 +46,8 @@ const serverEnvironmentSchema = z.object({
     .min(3)
     .default("google/gemini-3.1-flash-image"),
   /**
-   * Cheap OpenAI text model via OpenRouter when Gemini is out of credits.
-   * Routed with provider.order=["openai"] and allow_fallbacks=false.
+   * Primary structured text model via OpenRouter (OpenAI provider only).
+   * Direct OPENAI_API_KEY is the fallback; Gemini is last resort.
    */
   OPENROUTER_TEXT_MODEL: z.string().min(3).default("openai/gpt-5.6-luna"),
   OPENROUTER_SITE_URL: z.string().url().optional(),

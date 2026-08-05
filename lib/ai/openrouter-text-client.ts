@@ -53,7 +53,7 @@ export function shouldFallbackToOpenRouterText(error: unknown): boolean {
 }
 
 /**
- * Cheap structured JSON via OpenRouter, forced onto the OpenAI provider only
+ * Primary structured JSON via OpenRouter, forced onto the OpenAI provider only
  * (no Azure / other hosts for the same model slug).
  */
 export async function generateOpenRouterStructuredJson<T>(input: {

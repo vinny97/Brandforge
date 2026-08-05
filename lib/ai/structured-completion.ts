@@ -16,7 +16,7 @@ import {
 } from "@/lib/ai/openrouter-text-client";
 import { getServerEnvironment } from "@/lib/config/env";
 
-export type StructuredTextProvider = "openai" | "gemini" | "openrouter";
+export type StructuredTextProvider = "openrouter" | "openai" | "gemini";
 
 export type StructuredCompletionResult<T> = {
   data: T;
@@ -32,10 +32,9 @@ export type StructuredCompletionResult<T> = {
 
 /**
  * Structured JSON completion:
- * 1. OpenAI (direct) when configured
- * 2. Gemini when OpenAI is missing/out of credits/unavailable
- * 3. OpenRouter `openai/gpt-5.6-luna` (OpenAI provider only) when Gemini
- *    fails or is out of credits
+ * 1. OpenRouter `openai/gpt-5.6-luna` (OpenAI provider only) — primary
+ * 2. OpenAI direct — fallback
+ * 3. Gemini — last resort when both of the above fail or are missing
  */
 export async function completeStructuredJson<T>(input: {
   schema: ZodType<T>;
@@ -52,12 +51,58 @@ export async function completeStructuredJson<T>(input: {
   const openAiModel = input.openAiModel ?? env.OPENAI_TEXT_MODEL;
   const attempted: StructuredTextProvider[] = [];
   let lastError: unknown;
-  const requestedProvider: StructuredTextProvider = env.OPENAI_API_KEY
-    ? "openai"
-    : isGeminiConfigured(env)
-      ? "gemini"
-      : "openrouter";
+  const requestedProvider: StructuredTextProvider = isOpenRouterTextConfigured(
+    env,
+  )
+    ? "openrouter"
+    : env.OPENAI_API_KEY
+      ? "openai"
+      : "gemini";
 
+  // 1) OpenRouter primary — cheap OpenAI Luna, forced onto OpenAI only.
+  if (isOpenRouterTextConfigured(env)) {
+    attempted.push("openrouter");
+    try {
+      const result = await generateOpenRouterStructuredJson({
+        schema: input.schema,
+        schemaName: input.schemaName,
+        system: input.system,
+        user: userContent,
+        model: input.openRouterModel ?? env.OPENROUTER_TEXT_MODEL,
+      });
+      return {
+        data: result.data,
+        provider: "openrouter",
+        model: result.model,
+        requestedProvider,
+        providerAttempted: attempted,
+        providerUsed: "openrouter",
+        fallbackUsed: false,
+        fallbackReason: null,
+      };
+    } catch (error) {
+      lastError = error;
+      const canFallback =
+        Boolean(env.OPENAI_API_KEY) || isGeminiConfigured(env);
+      if (!canFallback || !shouldFallbackToOpenRouterText(error)) {
+        // shouldFallbackToOpenRouterText is also a good "transient" detector
+        // for OpenRouter failures; if it is not fallback-worthy, rethrow.
+        if (!canFallback) throw error;
+        if (!shouldFallbackToGemini(error) && !isTransientProviderError(error)) {
+          throw error;
+        }
+      }
+      console.error(
+        "OpenRouter structured completion failed; falling back to OpenAI",
+        {
+          schema: input.schemaName,
+          message: error instanceof Error ? error.message : "unknown",
+        },
+      );
+    }
+  }
+
+  // 2) OpenAI direct fallback.
   if (env.OPENAI_API_KEY) {
     attempted.push("openai");
     try {
@@ -86,16 +131,20 @@ export async function completeStructuredJson<T>(input: {
         requestedProvider,
         providerAttempted: attempted,
         providerUsed: "openai",
-        fallbackUsed: false,
-        fallbackReason: null,
+        fallbackUsed: attempted.length > 1,
+        fallbackReason: lastError
+          ? lastError instanceof Error
+            ? lastError.message
+            : "OpenRouter unavailable"
+          : null,
       };
     } catch (error) {
       lastError = error;
-      if (!shouldFallbackToGemini(error) && !shouldFallbackToOpenRouterText(error)) {
+      if (!isGeminiConfigured(env) || !shouldFallbackToGemini(error)) {
         throw error;
       }
       console.error(
-        "OpenAI structured completion failed; trying fallback providers",
+        "OpenAI structured completion failed; falling back to Gemini",
         {
           schema: input.schemaName,
           message: error instanceof Error ? error.message : "unknown",
@@ -104,83 +153,41 @@ export async function completeStructuredJson<T>(input: {
     }
   }
 
+  // 3) Gemini last resort.
   if (isGeminiConfigured(env)) {
     attempted.push("gemini");
-    try {
-      const jsonSchema = z.toJSONSchema(input.schema);
-      const geminiModel = input.geminiModel ?? env.GEMINI_TEXT_MODEL;
-      const raw = await generateGeminiJson({
-        system: input.system,
-        user: userContent,
-        jsonSchema,
-        model: geminiModel,
-      });
-      return {
-        data: input.schema.parse(raw),
-        provider: "gemini",
-        model: geminiModel,
-        requestedProvider,
-        providerAttempted: attempted,
-        providerUsed: "gemini",
-        fallbackUsed: attempted.length > 1,
-        fallbackReason: lastError
-          ? lastError instanceof Error
-            ? lastError.message
-            : "Primary provider unavailable"
-          : null,
-      };
-    } catch (error) {
-      lastError = error;
-      if (
-        !isOpenRouterTextConfigured(env) ||
-        !shouldFallbackToOpenRouterText(error)
-      ) {
-        throw error;
-      }
-      console.error(
-        "Gemini structured completion failed; falling back to OpenRouter OpenAI Luna",
-        {
-          schema: input.schemaName,
-          message: error instanceof Error ? error.message : "unknown",
-        },
-      );
-    }
-  }
-
-  if (isOpenRouterTextConfigured(env)) {
-    attempted.push("openrouter");
-    try {
-      const result = await generateOpenRouterStructuredJson({
-        schema: input.schema,
-        schemaName: input.schemaName,
-        system: input.system,
-        user: userContent,
-        model: input.openRouterModel ?? env.OPENROUTER_TEXT_MODEL,
-      });
-      return {
-        data: result.data,
-        provider: "openrouter",
-        model: result.model,
-        requestedProvider,
-        providerAttempted: attempted,
-        providerUsed: "openrouter",
-        fallbackUsed: attempted.length > 1,
-        fallbackReason: lastError
-          ? lastError instanceof Error
-            ? lastError.message
-            : "Upstream provider unavailable"
-          : null,
-      };
-    } catch (error) {
-      lastError = error;
-      throw error;
-    }
+    const jsonSchema = z.toJSONSchema(input.schema);
+    const geminiModel = input.geminiModel ?? env.GEMINI_TEXT_MODEL;
+    const raw = await generateGeminiJson({
+      system: input.system,
+      user: userContent,
+      jsonSchema,
+      model: geminiModel,
+    });
+    return {
+      data: input.schema.parse(raw),
+      provider: "gemini",
+      model: geminiModel,
+      requestedProvider,
+      providerAttempted: attempted,
+      providerUsed: "gemini",
+      fallbackUsed: attempted.length > 1,
+      fallbackReason: lastError
+        ? lastError instanceof Error
+          ? lastError.message
+          : "Upstream provider unavailable"
+        : null,
+    };
   }
 
   throw (
     lastError ??
     new Error(
-      "No text provider is configured. Set OPENAI_API_KEY, GEMINI_API_KEY, or OPENROUTER_API_KEY.",
+      "No text provider is configured. Set OPENROUTER_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY.",
     )
   );
+}
+
+function isTransientProviderError(error: unknown): boolean {
+  return shouldFallbackToGemini(error) || shouldFallbackToOpenRouterText(error);
 }
