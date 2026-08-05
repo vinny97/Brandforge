@@ -8,14 +8,25 @@ import {
 
 describe("business description synthesis", () => {
   it("rejects provenance boilerplate at the data boundary", () => {
-    expect(validateBusinessDescription({ description: "Public information collected from Treat Street UK's website.", hasOfferingEvidence: true })).toMatchObject({
+    expect(
+      validateBusinessDescription({
+        description:
+          "Public information collected from Treat Street UK's website.",
+        hasOfferingEvidence: true,
+      }),
+    ).toMatchObject({
       valid: false,
       code: "BUSINESS_DESCRIPTION_BOILERPLATE",
     });
   });
 
   it("requires evidence of an offering instead of inventing a profile", () => {
-    expect(validateBusinessDescription({ description: "Treat Street UK is a local dessert business.", hasOfferingEvidence: false })).toMatchObject({
+    expect(
+      validateBusinessDescription({
+        description: "Treat Street UK is a local dessert business.",
+        hasOfferingEvidence: false,
+      }),
+    ).toMatchObject({
       valid: false,
       code: "BUSINESS_DESCRIPTION_MISSING_OFFERING",
     });
@@ -28,8 +39,15 @@ describe("business description synthesis", () => {
       products: ["Waffles", "Crepes", "Milkshakes"],
       services: [],
     });
-    expect(description).toContain("offering Waffles, Crepes, Milkshakes");
-    expect(validateBusinessDescription({ description, hasOfferingEvidence: true }).valid).toBe(true);
+    expect(description).toBe(
+      "Treat Street UK is a dessert known for waffles, crepes, and milkshakes.",
+    );
+    expect(
+      validateBusinessDescription({
+        description,
+        hasOfferingEvidence: true,
+      }).valid,
+    ).toBe(true);
   });
 
   it("uses the canonical homepage title when explicit offerings are unavailable", () => {
@@ -76,8 +94,16 @@ describe("business description synthesis", () => {
         "ROI reporting - Secure",
         "Get started ## Build a complete website using the assistance {=$span-text}",
         "creatively",
+        "Shopping Cart",
+        "Page",
+        "£4.50",
+        "Banoffee waffle",
       ]),
-    ).toEqual(["Campaign creation", "Creator management"]);
+    ).toEqual([
+      "Campaign creation",
+      "Creator management",
+      "Banoffee waffle",
+    ]);
     expect(
       sourceBusinessDescription("Start your free trial and learn more"),
     ).toBeNull();
@@ -91,5 +117,55 @@ describe("business description synthesis", () => {
       valid: false,
       code: "BUSINESS_DESCRIPTION_BOILERPLATE",
     });
+  });
+
+  it("rejects scraped Treat Street style listings with cart and price junk", () => {
+    expect(
+      validateBusinessDescription({
+        description:
+          "Treat Street is a Restaurant business offering Shopping Cart, Page, Banoffee waffle, £4.50.",
+        hasOfferingEvidence: true,
+      }),
+    ).toMatchObject({
+      valid: false,
+      code: "BUSINESS_DESCRIPTION_BOILERPLATE",
+    });
+
+    const description = deterministicBusinessDescription({
+      name: "Treat Street",
+      category: "Restaurant",
+      products: ["Shopping Cart", "Page", "Banoffee waffle", "£4.50"],
+      services: [],
+    });
+    expect(description).toBe(
+      "Treat Street is a restaurant known for banoffee waffle.",
+    );
+    expect(
+      validateBusinessDescription({
+        description,
+        hasOfferingEvidence: true,
+      }).valid,
+    ).toBe(true);
+  });
+
+  it("normalizes em dashes out of source copy", () => {
+    const description = sourceBusinessDescription(
+      "Treat Street serves fresh waffles and crepes — made to order in the heart of town. Visit us today.",
+    );
+    expect(description).toBe(
+      "Treat Street serves fresh waffles and crepes, made to order in the heart of town.",
+    );
+    expect(description).not.toMatch(/[–—]/);
+  });
+
+  it("returns null when only navigation labels are available", () => {
+    expect(
+      deterministicBusinessDescription({
+        name: "Treat Street",
+        category: "Restaurant",
+        products: ["Shopping Cart", "Page", "£4.50"],
+        services: [],
+      }),
+    ).toBeNull();
   });
 });

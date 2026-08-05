@@ -58,6 +58,7 @@ import { publicProfileFields } from "@/lib/onboarding/public-profiles";
 import {
   deterministicBusinessDescription,
   meaningfulOfferingCandidates,
+  validateBusinessDescription,
 } from "@/lib/business-research/synthesis";
 import { ConnectedAccountAvatar } from "@/components/social/connected-account-avatar";
 import { ContentPreview } from "@/components/onboarding/content-preview";
@@ -292,8 +293,31 @@ export default async function OnboardingPage({
       reviewOfferings = (offeringsResult.data ?? []).filter((offering) =>
         meaningfulNames.has(offering.name),
       );
-      if (!String(result.data.short_description ?? "").trim()) {
-        suggestedBusinessDescription = deterministicBusinessDescription({
+
+      const hasOfferingEvidence =
+        reviewOfferings.length > 0 || Boolean(result.data.industry);
+      const existingDescription = String(
+        result.data.short_description ?? "",
+      ).trim();
+      if (existingDescription) {
+        const existingCheck = validateBusinessDescription({
+          description: existingDescription,
+          hasOfferingEvidence,
+        });
+        if (existingCheck.valid) {
+          // Prefer normalized human copy (e.g. em dashes converted to commas).
+          brand = {
+            ...result.data,
+            short_description: existingCheck.description,
+          };
+        } else {
+          // Do not show scraper junk; leave blank for the user.
+          brand = { ...result.data, short_description: null };
+        }
+      }
+
+      if (!String(brand.short_description ?? "").trim()) {
+        const draft = deterministicBusinessDescription({
           name: String(result.data.name ?? ""),
           category: String(result.data.industry ?? ""),
           products: reviewOfferings
@@ -310,6 +334,14 @@ export default async function OnboardingPage({
               ? String(homepageSourceResult.data.metadata.description ?? "")
               : null,
         });
+        // Only prefill when the sentence passes human-sounding checks.
+        if (draft) {
+          const check = validateBusinessDescription({
+            description: draft,
+            hasOfferingEvidence,
+          });
+          if (check.valid) suggestedBusinessDescription = check.description;
+        }
       }
     }
 

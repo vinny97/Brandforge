@@ -79,8 +79,22 @@ export function CoreBusinessReview({
               defaultValue={String(
                 brand.short_description ?? suggestedDescription ?? "",
               )}
-              placeholder="Describe what you offer in one or two clear sentences."
+              placeholder="e.g. Neighbourhood dessert spot known for waffles, crepes and milkshakes."
             />
+            {!String(
+              brand.short_description ?? suggestedDescription ?? "",
+            ).trim() ? (
+              <p className="mt-2 text-xs leading-5 text-[#74606A]">
+                We left this blank because we could not draft a clear summary
+                from the site yet. A short sentence in your own words works
+                best.
+              </p>
+            ) : (
+              <p className="mt-2 text-xs leading-5 text-[#74606A]">
+                Edit freely. This is what we will use to sound like your
+                business in content.
+              </p>
+            )}
           </FormField>
         </Card>
         <Card className="p-6">
