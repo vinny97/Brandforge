@@ -138,7 +138,7 @@ export async function generateCompetitorCandidates(
   const env = getServerEnvironment();
   if (
     env.AI_MOCK_MODE === "true" ||
-    (!env.OPENAI_API_KEY && !env.GEMINI_API_KEY)
+    (!env.OPENAI_API_KEY && !env.GEMINI_API_KEY && !env.OPENROUTER_API_KEY)
   ) {
     // No inventing fake peers for customers — empty means skip Meta learning.
     return [];

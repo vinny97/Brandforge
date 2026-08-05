@@ -1,9 +1,8 @@
 import "server-only";
 
-import {
-  discoverRankedCompetitors,
-  type RankedCompetitorSuggestion,
-} from "@/lib/creative-intelligence/competitor-discovery";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { discoverCompetitorsForBrand } from "@/lib/creative-intelligence/discovery/pipeline";
+import type { DiscoveredCompetitor } from "@/lib/creative-intelligence/discovery/types";
 import { getServerEnvironment } from "@/lib/config/env";
 
 export type CompetitorSuggestion = {
@@ -19,12 +18,19 @@ export type CompetitorSuggestion = {
   availabilityLabel?: string;
   preflightStatus?: string;
   customerStatus: "PROPOSED" | "APPROVED" | "REJECTED";
+  /** Direct market peer vs CI-ready Meta source */
+  group?: "direct" | "creative_intelligence";
+  competitorType?: string;
+  metaAdsAvailable?: boolean;
+  creativeIntelligenceEligible?: boolean;
+  discoverySource?: string;
 };
 
 export type CompetitorSuggestionInput = {
   businessName: string;
   industry?: string | null;
   businessType?: string | null;
+  businessModel?: string | null;
   description?: string | null;
   websiteUrl?: string | null;
   targetAudience?: string | null;
@@ -32,11 +38,13 @@ export type CompetitorSuggestionInput = {
   countryCode?: string | null;
   location?: string | null;
   region?: string | null;
+  workspaceId?: string | null;
+  brandId?: string | null;
+  database?: SupabaseClient;
 };
 
 /**
- * @deprecated Prefer returning an empty list for customer onboarding when Meta
- * tracking is not possible. Kept for unit tests of the old placeholder shape.
+ * @deprecated Kept for unit tests of the old placeholder shape.
  */
 export function fallbackCompetitorSuggestions(
   input: CompetitorSuggestionInput,
@@ -74,60 +82,94 @@ export function fallbackCompetitorSuggestions(
   }));
 }
 
+function handleFromUrl(url?: string | null) {
+  if (!url) return undefined;
+  const match = url.match(/instagram\.com\/([^/?#]+)/i);
+  return match?.[1]?.replace(/^@/, "") || undefined;
+}
+
 function toSuggestion(
-  item: RankedCompetitorSuggestion,
+  item: DiscoveredCompetitor,
+  group: "direct" | "creative_intelligence",
 ): CompetitorSuggestion {
+  const ci = item.creativeIntelligenceEligible;
+  const ads = item.metaAdsAvailable;
   return {
     name: item.name,
     domain: item.domain,
-    instagramHandle: item.likelyInstagramHandle,
+    instagramHandle: handleFromUrl(item.instagramUrl),
     metaPageId: item.metaPageId,
     metaLibraryUrl: item.metaLibraryUrl,
-    facebookPageUrl: item.facebookPageUrl,
-    similarityReason: item.similarityReason,
-    confidenceScore: item.confidenceScore,
-    suggestionScore: item.suggestionScore,
-    availabilityLabel: item.availabilityLabel,
-    preflightStatus: item.preflight?.status,
+    facebookPageUrl: item.facebookUrl ?? undefined,
+    similarityReason: item.aiReason,
+    confidenceScore: item.confidence,
+    suggestionScore: item.relevanceScore,
+    availabilityLabel: ci
+      ? ads
+        ? "Creative Intelligence ready — Meta ads found"
+        : "Meta page ready — ads may be limited"
+      : "Direct competitor — add Meta URL for Creative Intelligence",
+    preflightStatus: item.preflightStatus,
     customerStatus: "PROPOSED",
+    group,
+    competitorType: item.competitorType,
+    metaAdsAvailable: item.metaAdsAvailable,
+    creativeIntelligenceEligible: item.creativeIntelligenceEligible,
+    discoverySource: item.discoverySource,
   };
 }
 
 /**
- * Suggest trackable competitors for Creative Intelligence.
+ * Suggest competitors for onboarding.
  *
- * Uses LLM discovery (business type + location), resolves Meta page IDs from
- * public website signals, and only returns peers we can actually monitor in the
- * Ads Library. Returns [] when nothing trackable is found so onboarding can skip.
+ * Firecrawl path (when enabled): live search → filter → AI rank → scrape → Meta enrich.
+ * Returns direct competitors even without Meta ads; CI group is the Meta-eligible subset.
  */
 export async function suggestCompetitorsForBrand(
   input: CompetitorSuggestionInput,
 ): Promise<CompetitorSuggestion[]> {
   const env = getServerEnvironment();
-  if (
-    env.AI_MOCK_MODE === "true" ||
-    (!env.OPENAI_API_KEY && !env.GEMINI_API_KEY)
-  ) {
+  if (env.AI_MOCK_MODE === "true") {
     return [];
   }
 
   try {
     const hasApify = Boolean(env.APIFY_TOKEN?.trim());
-    const ranked = await discoverRankedCompetitors({
-      ...input,
-      // Cheap resolve always; paid ad preflight when Apify is configured so we
-      // can skip when pages exist but have no usable ads.
+    const result = await discoverCompetitorsForBrand({
+      brand: {
+        workspaceId: input.workspaceId,
+        brandId: input.brandId,
+        businessName: input.businessName,
+        industry: input.industry,
+        businessType: input.businessType,
+        businessModel: input.businessModel,
+        description: input.description,
+        websiteUrl: input.websiteUrl,
+        targetAudience: input.targetAudience,
+        offerings: input.offerings,
+        countryCode: input.countryCode,
+        location: input.location,
+        region: input.region,
+      },
+      database: input.database,
       runPreflight: hasApify,
-      requireTrackable: true,
-      limit: 3,
     });
 
-    // Only surface competitors with an exact Meta page — never "Needs Meta URL" placeholders.
-    const trackable = ranked
-      .filter((item) => Boolean(item.metaPageId))
-      .map(toSuggestion);
+    const direct = result.direct.map((item) => toSuggestion(item, "direct"));
+    const ciKeys = new Set(
+      result.creativeIntelligence.map(
+        (item) => `${item.name.toLowerCase()}|${item.domain ?? ""}`,
+      ),
+    );
 
-    return trackable;
+    // Prefer CI group label when eligible; keep all directs.
+    return direct.map((item) => {
+      const key = `${item.name.toLowerCase()}|${item.domain ?? ""}`;
+      if (ciKeys.has(key) && item.creativeIntelligenceEligible) {
+        return { ...item, group: "creative_intelligence" as const };
+      }
+      return item;
+    });
   } catch (error) {
     console.warn("suggestCompetitorsForBrand failed", {
       message: error instanceof Error ? error.message : String(error),

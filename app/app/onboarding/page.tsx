@@ -466,10 +466,17 @@ export default async function OnboardingPage({
         (primaryLocation?.country_code as string | null)?.toUpperCase() ||
         "GB";
 
+      const { data: classification } = await admin
+        .from("brand_content_classifications")
+        .select("business_model")
+        .eq("brand_id", result.data.id)
+        .maybeSingle();
+
       competitorSuggestions = await suggestCompetitorsForBrand({
         businessName: String(result.data.name ?? "Business"),
         industry: result.data.industry,
         businessType: result.data.business_type,
+        businessModel: classification?.business_model ?? null,
         description: result.data.short_description,
         websiteUrl: result.data.website_url,
         targetAudience: result.data.target_audience,
@@ -477,9 +484,12 @@ export default async function OnboardingPage({
         countryCode,
         location: locationLabel,
         region: primaryLocation?.subdivision_code ?? null,
+        workspaceId: result.data.workspace_id,
+        brandId: result.data.id,
+        database: admin,
       });
 
-      // No trackable Meta peers → skip this step entirely (do not show placeholders).
+      // Skip only when discovery found nobody — not merely when Meta ads are empty.
       if (competitorSuggestions.length === 0) {
         const { redirect } = await import("next/navigation");
         const { isConversionOnboardingV1Enabled } = await import(
@@ -494,7 +504,7 @@ export default async function OnboardingPage({
             workspaceId: result.data.workspace_id,
             brandId: result.data.id,
             eventName: conversionFunnelEvents.COMPETITORS_SKIPPED,
-            metadata: { reason: "no_trackable_meta_peers" },
+            metadata: { reason: "no_competitors_found" },
           });
         } catch {
           // ignore analytics

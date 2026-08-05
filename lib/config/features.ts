@@ -333,6 +333,33 @@ export function isCreativeIntelligenceEnabled() {
   return process.env.FEATURE_CREATIVE_INTELLIGENCE === "true";
 }
 
+/** Firecrawl search → filter → AI rank competitor discovery. */
+export function isFirecrawlCompetitorDiscoveryEnabled() {
+  return process.env.FIRECRAWL_COMPETITOR_DISCOVERY_ENABLED === "true";
+}
+
+export function getCompetitorDiscoveryLimit() {
+  const value = Number(process.env.COMPETITOR_DISCOVERY_LIMIT ?? "12");
+  if (!Number.isFinite(value)) return 12;
+  return Math.min(20, Math.max(5, Math.floor(value)));
+}
+
+export function getCompetitorShortlistLimit() {
+  const value = Number(process.env.COMPETITOR_SHORTLIST_LIMIT ?? "5");
+  if (!Number.isFinite(value)) return 5;
+  return Math.min(10, Math.max(2, Math.floor(value)));
+}
+
+export function getCompetitorMinRelevanceScore() {
+  const value = Number(process.env.COMPETITOR_MIN_RELEVANCE_SCORE ?? "0.55");
+  if (!Number.isFinite(value)) return 0.55;
+  return Math.min(1, Math.max(0, value));
+}
+
+export function isCompetitorAiFallbackEnabled() {
+  return process.env.COMPETITOR_AI_FALLBACK_ENABLED !== "false";
+}
+
 export function isAiSupportingImagesEnabled() {
   return process.env.AI_SUPPORTING_IMAGES_ENABLED === "true";
 }

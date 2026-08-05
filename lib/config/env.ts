@@ -127,6 +127,10 @@ const serverEnvironmentSchema = z.object({
     .default(5_000_000),
   WEBSITE_MAX_REDIRECTS: z.coerce.number().int().min(0).max(10).default(5),
   FIRECRAWL_API_KEY: z.string().min(10).optional(),
+  /** When true, competitor discovery uses Firecrawl search before AI ranking. */
+  FIRECRAWL_COMPETITOR_DISCOVERY_ENABLED: z
+    .enum(["true", "false"])
+    .optional(),
   PEXELS_API_KEY: z.string().min(10).optional(),
   APIFY_TOKEN: z.string().min(10).optional(),
   APIFY_META_ADS_ACTOR_ID: z.string().min(3).optional(),
