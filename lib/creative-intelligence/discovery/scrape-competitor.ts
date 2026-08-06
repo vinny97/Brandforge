@@ -4,8 +4,9 @@ import {
   buildMetaLibraryPageUrl,
   extractMetaPageId,
 } from "@/lib/creative-intelligence/meta-page";
-import { getServerEnvironment } from "@/lib/config/env";
+import { getFirecrawlCompetitorApiKey } from "@/lib/config/features";
 import { normalizeDomain } from "./blocklist";
+import { extractProfileFromHomepageText } from "./homepage-extract";
 import type { ScrapedCompetitorProfile } from "./types";
 
 const API_BASE = "https://api.firecrawl.dev/v2";
@@ -41,8 +42,8 @@ export async function scrapeCompetitorHomepage(input: {
   apiKey?: string;
   fetcher?: typeof fetch;
 }): Promise<ScrapedCompetitorProfile | null> {
-  const env = getServerEnvironment();
-  const apiKey = input.apiKey ?? env.FIRECRAWL_API_KEY;
+  // Competitor shortlist scrape uses KEY_2 (separate from website-scan key).
+  const apiKey = input.apiKey ?? getFirecrawlCompetitorApiKey();
   if (!apiKey?.trim()) return null;
 
   const fetcher = input.fetcher ?? fetch;
@@ -96,24 +97,40 @@ export async function scrapeCompetitorHomepage(input: {
 
     const links = collectLinks(payload.data.links, homepageUrl);
     const facebookUrl =
-      links.find((link) => /facebook\.com\//i.test(link) && !/\/(sharer|share|dialog|groups)\//i.test(link)) ||
-      null;
+      links.find(
+        (link) =>
+          /facebook\.com\//i.test(link) &&
+          !/\/(sharer|share|dialog|groups)\//i.test(link),
+      ) || null;
     const instagramUrl =
       links.find((link) => /instagram\.com\//i.test(link)) || null;
     const metaPageId = facebookUrl
       ? extractMetaPageId({ pageUrl: facebookUrl, libraryUrl: facebookUrl })
       : null;
 
+    const extracted = extractProfileFromHomepageText({
+      title,
+      description,
+      markdown: payload.data.markdown ?? null,
+    });
+
     return {
       name: title.replace(/\s*[|–—-].*$/, "").trim().slice(0, 120),
       websiteUrl: homepageUrl,
       domain: normalizeDomain(homepageUrl),
-      shortDescription: description?.slice(0, 400) ?? null,
+      locationText: extracted.locationText ?? null,
+      shortDescription: extracted.shortDescription ?? null,
+      positioning: extracted.positioning ?? null,
+      offerings: extracted.offerings,
       facebookUrl,
       instagramUrl,
       metaPageId: metaPageId ?? null,
       metaLibraryUrl: metaPageId
-        ? buildMetaLibraryPageUrl(metaPageId)
+        ? buildMetaLibraryPageUrl({
+            pageId: metaPageId,
+            activeStatus: "active",
+            countryCode: "ALL",
+          })
         : null,
     };
   } catch {

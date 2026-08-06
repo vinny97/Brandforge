@@ -338,6 +338,17 @@ export function isFirecrawlCompetitorDiscoveryEnabled() {
   return process.env.FIRECRAWL_COMPETITOR_DISCOVERY_ENABLED === "true";
 }
 
+/**
+ * API key for competitor discovery only (search + shortlist scrape).
+ * Prefer FIRECRAWL_API_KEY_2 so scan and competitor credit pools stay separate.
+ */
+export function getFirecrawlCompetitorApiKey(): string | undefined {
+  const dedicated = process.env.FIRECRAWL_API_KEY_2?.trim();
+  if (dedicated) return dedicated;
+  const shared = process.env.FIRECRAWL_API_KEY?.trim();
+  return shared || undefined;
+}
+
 export function getCompetitorDiscoveryLimit() {
   const value = Number(process.env.COMPETITOR_DISCOVERY_LIMIT ?? "12");
   if (!Number.isFinite(value)) return 12;

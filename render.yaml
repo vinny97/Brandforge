@@ -98,6 +98,9 @@ services:
         value: "true"
       - key: FIRECRAWL_API_KEY
         sync: false
+      # Competitor discovery (search + scrape); keep separate from scan key
+      - key: FIRECRAWL_API_KEY_2
+        sync: false
       - key: BUSINESS_RESEARCH_PROVIDER
         value: firecrawl
       - key: FIRECRAWL_ASSET_DISCOVERY_ENABLED

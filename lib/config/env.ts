@@ -126,7 +126,14 @@ const serverEnvironmentSchema = z.object({
     .positive()
     .default(5_000_000),
   WEBSITE_MAX_REDIRECTS: z.coerce.number().int().min(0).max(10).default(5),
+  /** Firecrawl key for website / business scans and asset discovery. */
   FIRECRAWL_API_KEY: z.string().min(10).optional(),
+  /**
+   * Separate Firecrawl key for competitor discovery (search + shortlist scrape).
+   * Keeps competitor credit usage off the website-scan account.
+   * Falls back to FIRECRAWL_API_KEY when unset (local/dev convenience only).
+   */
+  FIRECRAWL_API_KEY_2: z.string().min(10).optional(),
   /** When true, competitor discovery uses Firecrawl search before AI ranking. */
   FIRECRAWL_COMPETITOR_DISCOVERY_ENABLED: z
     .enum(["true", "false"])

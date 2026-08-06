@@ -10,6 +10,7 @@ import {
 import {
   getCompetitorDiscoveryLimit,
   getCompetitorShortlistLimit,
+  getFirecrawlCompetitorApiKey,
   isCompetitorAiFallbackEnabled,
   isFirecrawlCompetitorDiscoveryEnabled,
 } from "@/lib/config/features";
@@ -58,25 +59,47 @@ export async function runFirecrawlCompetitorDiscovery(input: {
   let credits = 0;
   const allHits: FirecrawlSearchHit[] = [];
   const queriesUsed: string[] = [];
+  let filtered = filterSearchResults({
+    hits: [],
+    ownDomain,
+    ownName: input.brand.businessName,
+  });
 
+  // Progressive search: keep broadening queries until we have enough kept hits.
+  // Do not stop on raw hit count alone — directories often fill the first page.
   for (const query of built.queries) {
+    if (filtered.kept.length >= limit) break;
     queriesUsed.push(query);
     try {
+      // Drop geo targeting on broader queries (no city / product-only tails).
+      const useGeo =
+        Boolean(built.location) &&
+        !/alternatives|SaaS tools|online stores|ecommerce brands/i.test(query) &&
+        (query.includes(built.location!) ||
+          (input.brand.region
+            ? query.includes(input.brand.region.trim())
+            : false));
       const search = await searchFirecrawlWeb({
         query,
         limit,
-        location: built.location,
+        location: useGeo ? built.location : undefined,
         country: built.country,
       });
       credits += search.creditsUsed ?? 0;
       resultsReturned += search.results.length;
       for (const hit of search.results) {
         if (!allHits.some((existing) => existing.url === hit.url)) {
-          allHits.push(hit);
+          allHits.push({
+            ...hit,
+            position: allHits.length + 1,
+          });
         }
       }
-      // Enough unique results to rank.
-      if (allHits.length >= limit) break;
+      filtered = filterSearchResults({
+        hits: allHits,
+        ownDomain,
+        ownName: input.brand.businessName,
+      });
     } catch (error) {
       console.warn("Firecrawl competitor search failed", {
         query,
@@ -85,11 +108,6 @@ export async function runFirecrawlCompetitorDiscovery(input: {
     }
   }
 
-  const filtered = filterSearchResults({
-    hits: allHits,
-    ownDomain,
-    ownName: input.brand.businessName,
-  });
   for (const [key, value] of Object.entries(filtered.filterReasons)) {
     filterReasons[key] = (filterReasons[key] ?? 0) + value;
   }
@@ -272,6 +290,9 @@ export async function runFirecrawlCompetitorDiscovery(input: {
     ranked: ranked.length,
     saved: discovered.length,
     ciEligible: creativeIntelligence.length,
+    metaAdsAvailable: discovered.filter((item) => item.metaAdsAvailable).length,
+    aiFallback: usedAiFallback,
+    firecrawlCredits: credits || null,
     filterReasons,
   });
 
@@ -396,7 +417,7 @@ export async function discoverCompetitorsForBrand(input: {
 }): Promise<CompetitorDiscoveryResult> {
   if (
     isFirecrawlCompetitorDiscoveryEnabled() &&
-    getServerEnvironment().FIRECRAWL_API_KEY
+    getFirecrawlCompetitorApiKey()
   ) {
     return runFirecrawlCompetitorDiscovery(input);
   }

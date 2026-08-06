@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getServerEnvironment } from "@/lib/config/env";
+import { getFirecrawlCompetitorApiKey } from "@/lib/config/features";
 
 const API_BASE = "https://api.firecrawl.dev/v2";
 
@@ -18,6 +18,7 @@ export type FirecrawlSearchResponse = {
 
 /**
  * Firecrawl v2 web search — title/description/URL only (no full page scrape).
+ * Uses FIRECRAWL_API_KEY_2 (competitor pool), not the website-scan key.
  * @see https://api.firecrawl.dev/v2/search
  */
 export async function searchFirecrawlWeb(input: {
@@ -28,10 +29,11 @@ export async function searchFirecrawlWeb(input: {
   apiKey?: string;
   fetcher?: typeof fetch;
 }): Promise<FirecrawlSearchResponse> {
-  const env = getServerEnvironment();
-  const apiKey = input.apiKey ?? env.FIRECRAWL_API_KEY;
+  const apiKey = input.apiKey ?? getFirecrawlCompetitorApiKey();
   if (!apiKey?.trim()) {
-    throw new Error("FIRECRAWL_API_KEY is not configured.");
+    throw new Error(
+      "FIRECRAWL_API_KEY_2 is not configured for competitor discovery.",
+    );
   }
   const fetcher = input.fetcher ?? fetch;
   const limit = Math.min(20, Math.max(1, input.limit ?? 12));
