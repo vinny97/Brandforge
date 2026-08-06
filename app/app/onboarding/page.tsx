@@ -255,10 +255,10 @@ export default async function OnboardingPage({
   let suggestedBusinessDescription: string | null = null;
   let contentPreview: Awaited<ReturnType<typeof listOnboardingPreview>> = null;
   let onboardingPrefs: {
-    posting_frequency_preference?: string | null;
+    main_goal_preference?: string | null;
     content_priority_preferences?: string[] | null;
-    approval_preference?: string | null;
     visual_preference?: string | null;
+    notes_preference?: string | null;
   } | null = null;
   let plannedIdeaCount = 0;
 
@@ -465,7 +465,7 @@ export default async function OnboardingPage({
       const { data: onboardingRow } = await admin
         .from("workspace_onboarding")
         .select(
-          "posting_frequency_preference,content_priority_preferences,approval_preference,visual_preference",
+          "main_goal_preference,content_priority_preferences,visual_preference,notes_preference",
         )
         .eq("workspace_id", result.data.workspace_id)
         .maybeSingle();
@@ -847,10 +847,10 @@ export default async function OnboardingPage({
           brandId={String(brand.id)}
           returnTo={params.returnTo}
           defaults={{
-            postingFrequency: onboardingPrefs?.posting_frequency_preference,
+            mainGoal: onboardingPrefs?.main_goal_preference,
             contentPriorities: onboardingPrefs?.content_priority_preferences,
-            approvalPreference: onboardingPrefs?.approval_preference,
             visualPreference: onboardingPrefs?.visual_preference,
+            notes: onboardingPrefs?.notes_preference,
           }}
         />
       )}
@@ -859,6 +859,7 @@ export default async function OnboardingPage({
         <ProgressiveDiscoveries
           brandId={String(brand.id)}
           runId={params.runId}
+          returnTo={params.returnTo}
           continueHref={`/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=preview${
             params.returnTo
               ? `&returnTo=${encodeURIComponent(params.returnTo)}`

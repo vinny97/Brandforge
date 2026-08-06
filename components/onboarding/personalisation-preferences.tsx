@@ -2,32 +2,27 @@ import { saveOnboardingPreferences } from "@/app/actions/onboarding-preferences"
 import { Card } from "@/components/ui/card";
 import { OnboardingSubmitButton } from "./onboarding-submit-button";
 
-const frequencies = [
+const mainGoals = [
   {
-    value: "TWICE_WEEKLY",
-    label: "2 times per week",
-    detail: "A lighter, consistent presence",
-  },
-  {
-    value: "THREE_WEEKLY",
-    label: "3 times per week",
-    detail: "Recommended for most businesses",
+    value: "GET_CUSTOMERS",
+    label: "Get more customers or enquiries",
     recommended: true,
   },
   {
-    value: "FIVE_WEEKLY",
-    label: "5 times per week",
-    detail: "Active weekday publishing",
+    value: "BUILD_AWARENESS",
+    label: "Build brand awareness",
   },
   {
-    value: "DAILY",
-    label: "Every day",
-    detail: "Maximum consistency and visibility",
+    value: "PROMOTE_OFFERS",
+    label: "Promote products, services or offers",
   },
   {
-    value: "UNDECIDED",
-    label: "I’ll decide later",
-    detail: "You can set this anytime in settings",
+    value: "EDUCATE",
+    label: "Educate my audience",
+  },
+  {
+    value: "STAY_CONSISTENT",
+    label: "Stay consistent online",
   },
 ] as const;
 
@@ -38,21 +33,6 @@ const priorities = [
   "Customer proof",
   "Founder or behind-the-scenes",
   "Industry insights",
-] as const;
-
-const approvals = [
-  {
-    value: "REVIEW_EVERYTHING",
-    label: "Review everything before publishing",
-  },
-  {
-    value: "AUTO_APPROVED_TYPES",
-    label: "Automatically schedule approved content types",
-  },
-  {
-    value: "FULL_AUTOPILOT_LATER",
-    label: "I want full Autopilot later",
-  },
 ] as const;
 
 const visuals = [
@@ -83,10 +63,10 @@ export function PersonalisationPreferences({
   brandId: string;
   returnTo?: string;
   defaults?: {
-    postingFrequency?: string | null;
+    mainGoal?: string | null;
     contentPriorities?: string[] | null;
-    approvalPreference?: string | null;
     visualPreference?: string | null;
+    notes?: string | null;
   };
 }) {
   return (
@@ -96,11 +76,11 @@ export function PersonalisationPreferences({
           Your content
         </p>
         <h1 className="mt-2 text-4xl font-semibold tracking-[-.05em]">
-          A few choices that shape your first week
+          Shape your first posts
         </h1>
         <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
-          While BrandForge explores your website and market, tell us how you
-          want to show up. You can change these later.
+          Four quick choices so BrandForge can generate stronger previews.
+          You can change these later.
         </p>
       </div>
 
@@ -109,36 +89,28 @@ export function PersonalisationPreferences({
         {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
 
         <Card className="p-6">
-          <h2 className="text-lg font-semibold">
-            How often would you like BrandForge to post?
-          </h2>
+          <h2 className="text-lg font-semibold">What is your main goal?</h2>
           <div className="mt-4 grid gap-2">
-            {frequencies.map((option) => (
+            {mainGoals.map((option) => (
               <label
                 key={option.value}
                 className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#ebe6ea] p-4 has-[:checked]:border-[#c9a4df] has-[:checked]:bg-[#faf6ff]"
               >
                 <input
                   type="radio"
-                  name="postingFrequency"
+                  name="mainGoal"
                   value={option.value}
                   defaultChecked={
-                    defaults?.postingFrequency === option.value ||
-                    (!defaults?.postingFrequency &&
-                      option.value === "THREE_WEEKLY")
+                    defaults?.mainGoal === option.value ||
+                    (!defaults?.mainGoal && option.value === "GET_CUSTOMERS")
                   }
                   className="mt-1"
                 />
-                <span>
-                  <span className="block text-sm font-semibold">
-                    {option.label}
-                    {"recommended" in option && option.recommended
-                      ? " · Recommended"
-                      : ""}
-                  </span>
-                  <span className="mt-0.5 block text-xs text-[#6c6962]">
-                    {option.detail}
-                  </span>
+                <span className="text-sm font-semibold">
+                  {option.label}
+                  {"recommended" in option && option.recommended
+                    ? " · Recommended"
+                    : ""}
                 </span>
               </label>
             ))}
@@ -171,33 +143,8 @@ export function PersonalisationPreferences({
         </Card>
 
         <Card className="p-6">
-          <h2 className="text-lg font-semibold">How much control would you like?</h2>
-          <div className="mt-4 grid gap-2">
-            {approvals.map((option) => (
-              <label
-                key={option.value}
-                className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#ebe6ea] p-4 has-[:checked]:border-[#c9a4df] has-[:checked]:bg-[#faf6ff]"
-              >
-                <input
-                  type="radio"
-                  name="approvalPreference"
-                  value={option.value}
-                  defaultChecked={
-                    defaults?.approvalPreference === option.value ||
-                    (!defaults?.approvalPreference &&
-                      option.value === "REVIEW_EVERYTHING")
-                  }
-                  className="mt-1"
-                />
-                <span className="text-sm font-semibold">{option.label}</span>
-              </label>
-            ))}
-          </div>
-        </Card>
-
-        <Card className="p-6">
           <h2 className="text-lg font-semibold">
-            Which visual style should BrandForge prioritise?
+            Which visual style should we prioritise?
           </h2>
           <div className="mt-4 grid gap-2">
             {visuals.map((option) => (
@@ -225,6 +172,18 @@ export function PersonalisationPreferences({
               </label>
             ))}
           </div>
+        </Card>
+
+        <Card className="p-6">
+          <h2 className="text-lg font-semibold">Anything else we should know?</h2>
+          <p className="mt-1 text-xs text-[#6c6962]">Optional.</p>
+          <textarea
+            name="notes"
+            rows={3}
+            defaultValue={defaults?.notes ?? ""}
+            placeholder="e.g. We’re launching a summer menu next week…"
+            className="mt-4 w-full rounded-2xl border border-[#ebe6ea] bg-white px-4 py-3 text-sm leading-6 text-[#302b34] outline-none focus:border-[#c9a4df]"
+          />
         </Card>
 
         <OnboardingSubmitButton

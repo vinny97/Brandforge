@@ -133,6 +133,39 @@ export async function rebuildInternalPreview(internalTestWorkspaceId: string) {
   revalidatePath(`/app/onboarding`);
 }
 
+/**
+ * Customer recovery from the creating step when preview renders fail or hang.
+ */
+export async function retryOnboardingPreview(formData: FormData) {
+  const user = await requireUser();
+  const brandId = String(formData.get("brandId") ?? "");
+  if (!brandId) throw new Error("Brand is required.");
+  const admin = createSupabaseAdminClient();
+  const { data: brand, error } = await admin
+    .from("brands")
+    .select("id,workspace_id")
+    .eq("id", brandId)
+    .single();
+  if (error) throw error;
+  await requireWorkspaceAccess(user.id, brand.workspace_id, [
+    "OWNER",
+    "ADMIN",
+    "EDITOR",
+  ]);
+
+  await new OnboardingPreviewService(admin).retryFailedFreePreviews({
+    workspaceId: brand.workspace_id,
+    brandId: brand.id,
+    userId: user.id,
+  });
+
+  revalidatePath("/app/onboarding");
+  const params = new URLSearchParams({ brandId: brand.id, step: "creating" });
+  const returnTo = String(formData.get("returnTo") ?? "").trim();
+  if (returnTo.startsWith("/")) params.set("returnTo", returnTo);
+  redirect(`/app/onboarding?${params.toString()}`);
+}
+
 export async function beginPreviewUpgrade(formData: FormData) {
   const user = await requireUser();
   const brandId = String(formData.get("brandId") ?? "");

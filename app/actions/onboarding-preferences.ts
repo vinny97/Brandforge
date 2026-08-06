@@ -6,8 +6,6 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth/require-user";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import {
-  isConversionOnboardingEnabledForWorkspace,
-  isCreativeIntelligenceEnabled,
   isFastDeepBusinessScanEnabled,
   isFirecrawlBusinessScanEnabled,
 } from "@/lib/config/features";
@@ -16,17 +14,12 @@ import { OnboardingPreviewService } from "@/lib/onboarding/preview-service";
 import { safeOnboardingReturnPath } from "@/lib/onboarding/state";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-const frequencySchema = z.enum([
-  "TWICE_WEEKLY",
-  "THREE_WEEKLY",
-  "FIVE_WEEKLY",
-  "DAILY",
-  "UNDECIDED",
-]);
-const approvalSchema = z.enum([
-  "REVIEW_EVERYTHING",
-  "AUTO_APPROVED_TYPES",
-  "FULL_AUTOPILOT_LATER",
+const mainGoalSchema = z.enum([
+  "GET_CUSTOMERS",
+  "BUILD_AWARENESS",
+  "PROMOTE_OFFERS",
+  "EDUCATE",
+  "STAY_CONSISTENT",
 ]);
 const visualSchema = z.enum([
   "REAL_PHOTOS",
@@ -41,12 +34,9 @@ export async function saveOnboardingPreferences(formData: FormData) {
   const returnTo = safeOnboardingReturnPath(
     String(formData.get("returnTo") ?? ""),
   );
-  const postingFrequency = frequencySchema.catch("THREE_WEEKLY").parse(
-    String(formData.get("postingFrequency") ?? "THREE_WEEKLY"),
-  );
-  const approvalPreference = approvalSchema
-    .catch("REVIEW_EVERYTHING")
-    .parse(String(formData.get("approvalPreference") ?? "REVIEW_EVERYTHING"));
+  const mainGoal = mainGoalSchema
+    .catch("GET_CUSTOMERS")
+    .parse(String(formData.get("mainGoal") ?? "GET_CUSTOMERS"));
   const visualPreference = visualSchema
     .catch("MIXED_TEMPLATES")
     .parse(String(formData.get("visualPreference") ?? "MIXED_TEMPLATES"));
@@ -55,6 +45,9 @@ export async function saveOnboardingPreferences(formData: FormData) {
     .map(String)
     .filter(Boolean)
     .slice(0, 3);
+  const notes = String(formData.get("notes") ?? "")
+    .trim()
+    .slice(0, 1000);
 
   const admin = createSupabaseAdminClient();
   const { data: brand, error } = await admin
@@ -72,10 +65,13 @@ export async function saveOnboardingPreferences(formData: FormData) {
   await admin
     .from("workspace_onboarding")
     .update({
-      posting_frequency_preference: postingFrequency,
+      main_goal_preference: mainGoal,
       content_priority_preferences: contentPriorities,
-      approval_preference: approvalPreference,
       visual_preference: visualPreference,
+      notes_preference: notes || null,
+      // Keep legacy columns stable for older readers.
+      posting_frequency_preference: "THREE_WEEKLY",
+      approval_preference: "REVIEW_EVERYTHING",
       brand_id: brandId,
     })
     .eq("workspace_id", brand.workspace_id);
@@ -88,10 +84,10 @@ export async function saveOnboardingPreferences(formData: FormData) {
     brandId,
     eventName: conversionFunnelEvents.PREFERENCES_SAVED,
     metadata: {
-      posting_frequency: postingFrequency,
-      approval: approvalPreference,
+      main_goal: mainGoal,
       visual: visualPreference,
       priorities: contentPriorities,
+      has_notes: Boolean(notes),
     },
   });
 
@@ -144,7 +140,6 @@ export async function saveOnboardingPreferences(formData: FormData) {
     });
   }
 
-  // Conversion path: go straight to creating/preview — competitors run post-pay.
   const params = new URLSearchParams({ brandId, step: "creating" });
   if (runId) params.set("runId", runId);
   if (returnTo !== "/app") params.set("returnTo", returnTo);

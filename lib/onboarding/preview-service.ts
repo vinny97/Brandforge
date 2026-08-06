@@ -736,6 +736,264 @@ export class OnboardingPreviewService {
     return { ready: false as const, passed: passes.length, replaced };
   }
 
+  /**
+   * Lightweight status for the creating step (poll + timeout UI).
+   */
+  async getPreviewGenerationStatus(input: {
+    brandId: string;
+  }): Promise<{
+    ready: boolean;
+    freeCount: number;
+    readyCount: number;
+    failedCount: number;
+    pendingCount: number;
+    status: string | null;
+    batchId: string | null;
+  }> {
+    const { data: batch } = await this.database
+      .from("onboarding_preview_batches")
+      .select("id")
+      .eq("brand_id", input.brandId)
+      .eq("version", 1)
+      .maybeSingle();
+    if (!batch) {
+      return {
+        ready: false,
+        freeCount: 0,
+        readyCount: 0,
+        failedCount: 0,
+        pendingCount: 0,
+        status: null,
+        batchId: null,
+      };
+    }
+
+    const { data: items } = await this.database
+      .from("onboarding_preview_items")
+      .select(
+        "id,project_id,headline,caption,cta,format,access_state,generation_status",
+      )
+      .eq("batch_id", batch.id)
+      .in("access_state", ["FREE_PREVIEW", "UNLOCKED"]);
+
+    const free = items ?? [];
+    const projectIds = free.flatMap((item) =>
+      item.project_id ? [item.project_id] : [],
+    );
+    const { data: projects } = projectIds.length
+      ? await this.database
+          .from("creative_projects")
+          .select("id,status")
+          .in("id", projectIds)
+      : { data: [] as Array<{ id: string; status: string }> };
+    const projectStatus = new Map(
+      (projects ?? []).map((row) => [row.id, row.status]),
+    );
+
+    const { data: versions } = projectIds.length
+      ? await this.database
+          .from("creative_versions")
+          .select(
+            "project_id,final_asset_id,assets!creative_versions_final_asset_id_fkey(storage_path)",
+          )
+          .in("project_id", projectIds)
+          .order("version_number", { ascending: false })
+      : { data: [] as Array<{ project_id: string; final_asset_id: string | null; assets: unknown }> };
+
+    const imageByProject = new Map<string, string | null>();
+    for (const version of versions ?? []) {
+      if (imageByProject.has(version.project_id)) continue;
+      const asset = relationOne(version.assets) as {
+        storage_path?: string;
+      } | null;
+      imageByProject.set(
+        version.project_id,
+        asset?.storage_path ? asset.storage_path : null,
+      );
+    }
+
+    let readyCount = 0;
+    let failedCount = 0;
+    let pendingCount = 0;
+    for (const item of free) {
+      const pStatus = item.project_id
+        ? projectStatus.get(item.project_id) ?? null
+        : null;
+      const imageUrl = item.project_id
+        ? imageByProject.get(item.project_id) ?? null
+        : null;
+      const report = evaluateOnboardingPreviewQuality({
+        generatedPostId: item.id,
+        headline: item.headline,
+        caption: item.caption,
+        cta: item.cta,
+        imageUrl,
+        projectStatus: pStatus,
+        format: item.format,
+      });
+      if (report.result === "PASS") readyCount += 1;
+      else if (
+        pStatus === "FAILED" ||
+        item.generation_status === "FAILED" ||
+        report.hasBrokenMedia
+      ) {
+        // Count hard fails only when project failed; missing media while queued is pending.
+        if (pStatus === "FAILED" || item.generation_status === "FAILED")
+          failedCount += 1;
+        else pendingCount += 1;
+      } else pendingCount += 1;
+    }
+
+    const { data: onboarding } = await this.database
+      .from("workspace_onboarding")
+      .select("status")
+      .eq("brand_id", input.brandId)
+      .maybeSingle();
+
+    return {
+      ready: readyCount >= 3,
+      freeCount: free.length,
+      readyCount,
+      failedCount,
+      pendingCount,
+      status: onboarding?.status ?? null,
+      batchId: batch.id,
+    };
+  }
+
+  /**
+   * User-facing recovery: re-queue free preview renders that failed or never started.
+   */
+  async retryFailedFreePreviews(input: {
+    workspaceId: string;
+    brandId: string;
+    userId: string;
+  }) {
+    const { data: batch } = await this.database
+      .from("onboarding_preview_batches")
+      .select("id")
+      .eq("brand_id", input.brandId)
+      .eq("version", 1)
+      .maybeSingle();
+    if (!batch) {
+      // No batch yet — full prepare from latest run.
+      const { data: latestRun } = await this.database
+        .from("business_research_runs")
+        .select("id")
+        .eq("brand_id", input.brandId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      return this.prepare({
+        runId: latestRun?.id ?? input.brandId,
+        workspaceId: input.workspaceId,
+        brandId: input.brandId,
+      });
+    }
+
+    const status = await this.getPreviewGenerationStatus({
+      brandId: input.brandId,
+    });
+    if (status.ready) {
+      return { ready: true as const, retried: 0 };
+    }
+
+    // Soft-reset free items so materialize creates fresh projects/jobs.
+    const { data: freeItems } = await this.database
+      .from("onboarding_preview_items")
+      .select("id,project_id,generation_status")
+      .eq("batch_id", batch.id)
+      .eq("access_state", "FREE_PREVIEW");
+
+    const free = freeItems ?? [];
+    const projectIds = free.flatMap((item) =>
+      item.project_id ? [item.project_id] : [],
+    );
+    if (projectIds.length) {
+      await this.database
+        .from("creative_projects")
+        .update({ status: "FAILED" })
+        .in("id", projectIds)
+        .neq("status", "READY");
+      // Clear fingerprints so materialize can insert new projects.
+      await this.database
+        .from("creative_projects")
+        .update({
+          content_fingerprint: null,
+        })
+        .in("id", projectIds);
+    }
+
+    const retryToken = Date.now().toString(36);
+    for (const item of free) {
+      // Unique item_key forces new fingerprints/jobs (old FAILED jobs block re-queue).
+      const { data: row } = await this.database
+        .from("onboarding_preview_items")
+        .select(
+          "item_key,platform,format,objective,content_pillar,topic,headline,caption,cta,rationale,recommended_day,template_key,preview_score,preview_rank",
+        )
+        .eq("id", item.id)
+        .maybeSingle();
+      if (!row) continue;
+      await this.database
+        .from("onboarding_preview_items")
+        .update({ access_state: "DISCARDED", generation_status: "FAILED" })
+        .eq("id", item.id);
+      await this.database.from("onboarding_preview_items").insert({
+        batch_id: batch.id,
+        item_key: `${row.item_key}-retry-${retryToken}`,
+        platform: row.platform,
+        format: row.format,
+        objective: row.objective,
+        content_pillar: row.content_pillar,
+        topic: row.topic,
+        headline: row.headline,
+        caption: row.caption,
+        cta: row.cta,
+        rationale: row.rationale,
+        recommended_day: row.recommended_day,
+        template_key: row.template_key,
+        preview_score: row.preview_score,
+        preview_rank: row.preview_rank,
+        access_state: "FREE_PREVIEW",
+        generation_status: "COPY_READY",
+        project_id: null,
+      });
+    }
+
+    // If we have fewer than 3 free slots, promote replacements first.
+    await this.ensurePremiumPreviewReady({
+      workspaceId: input.workspaceId,
+      brandId: input.brandId,
+      userId: input.userId,
+    });
+
+    await this.materializePreviewItems({
+      batchId: batch.id,
+      workspaceId: input.workspaceId,
+      brandId: input.brandId,
+      userId: input.userId,
+      accessStates: ["FREE_PREVIEW"],
+    });
+
+    await this.database
+      .from("workspace_onboarding")
+      .update({
+        status: "GENERATING_PREVIEW_POSTS",
+        brand_id: input.brandId,
+      })
+      .eq("workspace_id", input.workspaceId);
+
+    await this.recordEvent(
+      input.workspaceId,
+      input.brandId,
+      "preview_generation_started",
+      { batch_id: batch.id, retried: free.length, source: "user_retry" },
+    );
+
+    return { ready: false as const, retried: free.length };
+  }
+
   async unlockForWorkspace(workspaceId: string) {
     const { data: batches, error: batchesError } = await this.database
       .from("onboarding_preview_batches")
