@@ -301,7 +301,7 @@ export const homepageContent = {
       title: "Soft shape, natural movement, still feels like you.",
       body: "Salon finish post built from real service language.",
       brand: "STUDIO MUSE",
-      image: "/comparisons/salon.webp",
+      image: "/staging/content-rail/salon-finish.webp",
       variant: "product" as const,
     },
     {
@@ -317,7 +317,7 @@ export const homepageContent = {
       title: "We almost shipped permissions without a migration plan.",
       body: "Founder lesson from a SaaS release week.",
       brand: "PULSEBOARD",
-      image: "/comparisons/saas.webp",
+      image: "/staging/content-rail/saas-permissions.webp",
       variant: "article" as const,
     },
     {
@@ -339,7 +339,7 @@ export const homepageContent = {
       platform: "facebook" as const,
       title: "Friday tasting menu is live from 5pm. Two tables left for walk-ins.",
       body: "Local availability update, not generic community filler.",
-      image: "/comparisons/pub.webp",
+      image: "/staging/content-rail/pub-taps.webp",
       variant: "community" as const,
     },
   ],
