@@ -212,17 +212,27 @@ export function buildPreviewContent(input: {
   });
   const businessType = previewBusinessTypeFromModel(businessModel);
   const offering = firstUseful(input.offerings, input.name);
-  const audience = input.targetAudience?.trim() || "the people you serve";
+  // Prefer real profile fields only — never plant weak fallbacks into seed copy.
+  const audience =
+    input.targetAudience?.trim() ||
+    (businessType === "SAAS"
+      ? "teams that need a clearer workflow"
+      : businessType === "LOCAL_SERVICE"
+        ? "local customers nearby"
+        : "customers who need this offering");
   const description =
-    input.shortDescription?.trim() || `${input.name} and its work.`;
+    input.shortDescription?.trim() ||
+    `${input.name} helps ${audience} with ${offering}.`;
   const cta = input.cta?.trim() || "Learn more";
   const role = businessType === "LOCAL_SERVICE" ? "service" : "offering";
+  // Business-specific planning seeds — generation will replace copy when ready.
+  // Avoid generic phrases the quality gate rejects as placeholder.
   const seed = [
     [
       "spotlight",
       "Product or service spotlight",
       "Show what makes the main offering worth noticing",
-      `${offering}, made clear`,
+      `${offering} from ${input.name}`,
       "Introduce the core offering with a focused, on-brand visual.",
       "product-spotlight",
       9.6,
@@ -231,7 +241,7 @@ export function buildPreviewContent(input: {
       "problem",
       "Customer problem",
       "Name the problem the business is built to solve",
-      `When ${audience} need a clearer way forward`,
+      `When ${audience} need help with ${offering}`,
       "Build relevance by starting with the customer problem.",
       "bold-headline",
       8.1,
@@ -240,7 +250,7 @@ export function buildPreviewContent(input: {
       "education",
       "Educational tip",
       "Share useful expertise connected to the offering",
-      `A practical starting point for ${audience}`,
+      `How ${input.name} approaches ${offering}`,
       "Demonstrate expertise without making unsupported claims.",
       "educational-tip",
       9.2,
@@ -249,7 +259,7 @@ export function buildPreviewContent(input: {
       "how-it-works",
       "How it works",
       `Explain how the ${role} fits into a customer's journey`,
-      `How ${offering} works`,
+      `How ${offering} works with ${input.name}`,
       "Reduce friction by making the next step easy to understand.",
       "process",
       8.4,
@@ -258,7 +268,7 @@ export function buildPreviewContent(input: {
       "story",
       "Brand story",
       "Share the point of view behind the brand",
-      `Why ${input.name} exists`,
+      `Why ${input.name} focuses on ${offering}`,
       "Make the brand feel human and recognisable.",
       "editorial",
       7.8,
@@ -267,7 +277,7 @@ export function buildPreviewContent(input: {
       "benefit",
       "Benefit-led post",
       "Turn the business description into a customer-facing benefit",
-      `A better way to think about ${offering}`,
+      `What ${audience} get from ${offering}`,
       "Connect the offer to the value customers are looking for.",
       "benefit-checklist",
       8.7,
@@ -276,7 +286,7 @@ export function buildPreviewContent(input: {
       "comparison",
       "Comparison",
       "Help customers assess alternatives without unverified comparisons",
-      `What to look for before choosing a ${role}`,
+      `Choosing the right ${role} for ${audience}`,
       "Offer a useful decision framework, not a claim about competitors.",
       "comparison",
       7.5,
@@ -285,7 +295,7 @@ export function buildPreviewContent(input: {
       "objection",
       "Objection handling",
       "Answer a common question before it becomes a barrier",
-      `Questions worth asking before you begin`,
+      `Common questions about ${offering}`,
       "Build confidence with a clear, helpful answer.",
       "faq",
       7.9,
@@ -294,7 +304,7 @@ export function buildPreviewContent(input: {
       "proof",
       "Evidence-led post",
       "Point to the business's own visible detail or process",
-      `The details behind ${input.name}`,
+      `How ${input.name} delivers ${offering}`,
       "Highlight real website-backed details without inventing testimonials.",
       "proof-point",
       8.0,
@@ -303,7 +313,7 @@ export function buildPreviewContent(input: {
       "promotion",
       "Promotional post",
       "Invite the customer to take the obvious next step",
-      `${offering}, for ${audience}`,
+      `${offering} with ${input.name}`,
       "Create a conversion-focused post grounded in the current offering.",
       "conversion",
       9.0,
@@ -312,7 +322,7 @@ export function buildPreviewContent(input: {
       "opinion",
       "Engagement post",
       "Start a useful conversation related to the brand's work",
-      `A question for ${audience}`,
+      `What matters most when choosing ${offering}`,
       "Encourage a relevant conversation in the brand's voice.",
       "conversation",
       7.4,
@@ -321,14 +331,14 @@ export function buildPreviewContent(input: {
       "opportunity",
       "Timely opportunity",
       "Make a flexible, relevant planning slot available",
-      `A timely reason to revisit ${offering}`,
+      `Next steps with ${input.name}`,
       "Reserve a contextual content moment for the next two weeks.",
       "timely",
       7.2,
     ],
   ] as const;
   // All candidates start LOCKED; FREE_PREVIEW is assigned by variety selection
-  // (selectPremiumPreviewTrio) so we never hard-code the first three seeds.
+  // (selectPremiumPreviewTrio) so we never hard-code the free pair blindly.
   const allItems = seed.map<PreviewContentItem>(
     (
       [

@@ -5,12 +5,11 @@ import { canShowUpgradeMoment } from "@/lib/onboarding/conversion/quality-gate";
 import {
   FREE_PREVIEW_RENDER_COUNT,
   LOCKED_PLAN_PLUS_COUNT,
+  LOCKED_PLAN_VISIBLE_COUNT,
+  freePreviewPurposeLabel,
 } from "@/lib/onboarding/conversion/free-preview-policy";
 import { previewLoadingLabel } from "@/lib/onboarding/preview-writeback";
-import {
-  beginPreviewUpgrade,
-  retryOnboardingPreview,
-} from "@/app/actions/onboarding-preview";
+import { retryOnboardingPreview } from "@/app/actions/onboarding-preview";
 
 function isInstagramPlatform(platform?: string | null) {
   return (platform ?? "").toUpperCase().includes("INSTAGRAM");
@@ -44,53 +43,34 @@ function teaserText(item: PreviewItem) {
   return `${raw.slice(0, 42).trim()}…`;
 }
 
-/** Third grid slot: locked teaser that sells the rest of the plan (+20 more). */
-function LockedPlanTeaserCard({
-  brandId,
-  sample,
-  plusCount = LOCKED_PLAN_PLUS_COUNT,
-}: {
-  brandId: string;
-  sample?: PreviewItem | null;
-  plusCount?: number;
-}) {
-  const teaser = sample
-    ? teaserText(sample)
-    : "Your next brand posts";
+/** Compact locked card — proves plan value without exposing full creative. */
+function LockedPlanCard({ item }: { item: PreviewItem }) {
+  const teaser = teaserText(item);
   return (
-    <article className="relative overflow-hidden rounded-[24px] border border-[#ded9e1] bg-white/97 p-4 shadow-[0_14px_36px_rgba(35,31,49,.08)] sm:p-5">
-      <div className="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-[.12em] text-[#8255a5]">
-        <span>{sample?.platform?.replaceAll("_", " ") ?? "Instagram"}</span>
-        <span className="inline-flex items-center gap-1 text-[#8a8391]">
-          <LockKeyhole size={12} /> Locked
+    <article className="relative overflow-hidden rounded-2xl border border-[#e0dce3] bg-white/95 p-3.5 shadow-[0_8px_22px_rgba(35,31,49,.05)]">
+      <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-[.12em] text-[#8255a5]">
+        <span className="truncate">
+          {item.platform.replaceAll("_", " ")} · {item.format.replaceAll("_", " ")}
         </span>
+        <LockKeyhole size={13} className="shrink-0 text-[#8a8391]" />
       </div>
-      <div className="relative mt-3 flex aspect-[4/5] flex-col items-center justify-center overflow-hidden rounded-2xl bg-[linear-gradient(145deg,#2f2a38,#5c4670)] px-5 text-center text-white">
+      <div className="relative mt-2.5 aspect-[4/5] overflow-hidden rounded-xl bg-[linear-gradient(145deg,#3a3344,#6b4d82)]">
         <div className="absolute inset-0 bg-white/10 backdrop-blur-[5px]" />
-        <p className="absolute inset-x-5 bottom-16 select-none text-left text-xl font-semibold leading-snug tracking-[-.03em] text-white/35 blur-[1.5px]">
+        <p className="absolute inset-x-3 bottom-10 select-none text-base font-semibold leading-snug tracking-[-.03em] text-white/40 blur-[1.5px]">
           {teaser}
         </p>
-        <div className="relative z-10 flex flex-col items-center gap-2">
-          <span className="grid size-12 place-items-center rounded-full bg-black/40">
-            <LockKeyhole size={22} />
+        <div className="absolute inset-0 grid place-items-center">
+          <span className="rounded-full bg-black/45 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[.12em] text-white">
+            Locked
           </span>
-          <p className="text-2xl font-semibold tracking-[-.04em]">
-            +{plusCount} more
-          </p>
-          <p className="max-w-[12rem] text-xs leading-5 text-white/75">
-            Unlock your full plan to open the rest of your posts.
-          </p>
         </div>
       </div>
-      <form action={beginPreviewUpgrade} className="mt-3">
-        <input type="hidden" name="brandId" value={brandId} />
-        <button
-          type="submit"
-          className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#201f29] px-4 text-xs font-bold text-white"
-        >
-          Unlock plan <LockKeyhole size={14} />
-        </button>
-      </form>
+      <p className="mt-2 line-clamp-1 text-xs font-medium text-[#302b34]">
+        {teaser}
+      </p>
+      <p className="mt-0.5 line-clamp-1 text-[11px] text-[#8a8391]">
+        {item.content_pillar}
+      </p>
     </article>
   );
 }
@@ -127,9 +107,17 @@ function FreePreviewCard({
   });
   const useInstagramMock = isInstagramPlatform(item.platform);
 
+  const purpose = freePreviewPurposeLabel(
+    item.visual_treatment_label,
+    item.content_pillar,
+  );
+
   if (useInstagramMock) {
     return (
       <div className="flex flex-col items-center gap-2">
+        <p className="w-full max-w-[340px] text-center text-[11px] font-bold uppercase tracking-[.12em] text-[#8255a5]">
+          {purpose}
+        </p>
         <InstagramPostMockup
           brandName={brandName}
           imageUrl={state === "ready" ? item.image_url : null}
@@ -162,7 +150,10 @@ function FreePreviewCard({
   if (state === "ready" && item.image_url) {
     return (
       <article className="rounded-[24px] border border-[#ded9e1] bg-white/97 p-4 shadow-[0_14px_36px_rgba(35,31,49,.08)] backdrop-blur-sm sm:p-5">
-        <div className="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-[.12em] text-[#8255a5]">
+        <p className="text-[11px] font-bold uppercase tracking-[.12em] text-[#8255a5]">
+          {purpose}
+        </p>
+        <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-[.12em] text-[#a89bb0]">
           <span>{item.platform.replaceAll("_", " ")}</span>
           <span>{item.format.replaceAll("_", " ")}</span>
         </div>
@@ -272,7 +263,7 @@ function statusCopy(input: {
   return {
     eyebrow: "First content preview",
     title: "Your first posts are ready",
-    detail: `Two free posts to review — unlock for +${LOCKED_PLAN_PLUS_COUNT} more ideas.`,
+    detail: `Two posts that prove we understand your business — unlock +${LOCKED_PLAN_PLUS_COUNT} more ideas.`,
     badge: `${input.renderedCount} ready`,
     badgeTone: "green" as const,
   };
@@ -315,7 +306,7 @@ export function ContentPreview({
     )
     .slice(0, FREE_PREVIEW_RENDER_COUNT);
   const locked = preview.items.filter((item) => item.access_state === "LOCKED");
-  const lockedSample = locked[0] ?? null;
+  const lockedVisible = locked.slice(0, LOCKED_PLAN_VISIBLE_COUNT);
   const unlocked = locked.length === 0 && free.length > 0;
   const upgradeGate = canShowUpgradeMoment(free);
   const renderedCount = upgradeGate.renderedCount;
@@ -333,7 +324,7 @@ export function ContentPreview({
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col pb-8">
       <div className="sticky top-0 z-20 -mx-1 mb-3 rounded-2xl border border-[#e8e3ea]/80 bg-[#faf9f5]/88 px-3 py-2.5 shadow-[0_8px_24px_rgba(35,31,49,.05)] backdrop-blur-md sm:mx-0 sm:px-4">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -365,11 +356,11 @@ export function ContentPreview({
         </div>
       </div>
 
-      <section
-        aria-label="Your free preview posts"
-        className="flex min-h-[min(72dvh,760px)] flex-1 flex-col justify-center"
-      >
-        <div className="grid gap-4 md:grid-cols-3">
+      <section aria-label="Your free preview posts" className="mt-2">
+        <p className="mb-3 text-center text-sm text-[#6c6962]">
+          Two examples based on your business — not generic templates.
+        </p>
+        <div className="mx-auto grid max-w-3xl gap-5 sm:grid-cols-2">
           {free.map((item) => (
             <FreePreviewCard
               key={item.id}
@@ -378,15 +369,32 @@ export function ContentPreview({
               brandName={brandName}
             />
           ))}
-          {!unlocked ? (
-            <LockedPlanTeaserCard
-              brandId={brandId}
-              sample={lockedSample}
-              plusCount={plusCount}
-            />
-          ) : null}
         </div>
       </section>
+
+      {!unlocked && lockedVisible.length > 0 ? (
+        <section aria-label="Locked content plan" className="mt-10">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="text-sm font-semibold text-[#2a2430]">
+                Your full content plan
+              </p>
+              <p className="mt-1 text-xs text-[#777382]">
+                +{plusCount} more ideas planned. Unlock to open, edit and
+                schedule them.
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f1e7f8] px-3 py-1 text-[11px] font-bold text-[#794d98]">
+              <LockKeyhole size={12} /> Locked
+            </span>
+          </div>
+          <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+            {lockedVisible.map((item) => (
+              <LockedPlanCard key={item.id} item={item} />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {!unlocked && upgradeGate.ready ? (
         <UpgradeMoment

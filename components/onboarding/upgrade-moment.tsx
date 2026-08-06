@@ -30,13 +30,12 @@ export function UpgradeMoment({
             {customerCopyForPlannedIdeas(plusCount, 0)}
           </h2>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-white/70">
-            You have {renderedFreeCount} free posts ready to review
-            {renderedFreeCount >= FREE_PREVIEW_RENDER_COUNT
-              ? ""
-              : " (more finishing)"}.
-            Choose a plan to unlock +{plusCount} more ideas, connect your
-            channels and start publishing. Locked posts are planned content
-            ideas—not fully rendered yet.
+            Your first {FREE_PREVIEW_RENDER_COUNT} posts are ready. Choose a
+            plan to unlock the full content plan (+{plusCount} more ideas),
+            editing, scheduling and publishing.
+            {renderedFreeCount < FREE_PREVIEW_RENDER_COUNT
+              ? " Finishing remaining free previews…"
+              : ""}
           </p>
           <ul className="mt-4 space-y-2 text-sm text-white/75">
             <li className="flex items-start gap-2">
@@ -64,8 +63,7 @@ export function UpgradeMoment({
             </button>
           </form>
           <p className="max-w-[16rem] text-center text-xs leading-5 text-white/55">
-            Choose a plan to unlock all posts, connect your channels and start
-            publishing.
+            Unlock editing, scheduling and the rest of your plan after checkout.
           </p>
         </div>
       </div>

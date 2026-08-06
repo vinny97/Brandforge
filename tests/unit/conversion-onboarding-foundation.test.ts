@@ -179,6 +179,7 @@ describe("conversion onboarding foundation", () => {
     );
     expect(policy).toContain("FREE_PREVIEW_RENDER_COUNT = 2");
     expect(policy).toContain("LOCKED_PLAN_PLUS_COUNT = 20");
+    expect(policy).toContain("LOCKED_PLAN_VISIBLE_COUNT = 8");
   });
 
   it("ships Phase D pattern cues and funnel analytics", () => {
@@ -213,7 +214,8 @@ describe("conversion onboarding foundation", () => {
       "utf8",
     );
     expect(upgrade).toContain("Connect your channels once");
-    expect(upgrade).toContain("not fully rendered");
+    expect(upgrade).toContain("Unlock your content plan");
+    expect(upgrade).toContain("full content plan");
 
     const activation = readFileSync(
       resolve(
