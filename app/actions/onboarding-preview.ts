@@ -134,12 +134,16 @@ export async function rebuildInternalPreview(internalTestWorkspaceId: string) {
 }
 
 /**
- * Customer recovery from the creating step when preview renders fail or hang.
+ * Customer recovery from the creating step.
+ * mode=failed_only (default): retry only failed free posts.
+ * mode=all: regenerate all non-ready free posts (same batch).
  */
 export async function retryOnboardingPreview(formData: FormData) {
   const user = await requireUser();
   const brandId = String(formData.get("brandId") ?? "");
   if (!brandId) throw new Error("Brand is required.");
+  const modeRaw = String(formData.get("mode") ?? "failed_only");
+  const mode = modeRaw === "all" ? "all" : "failed_only";
   const admin = createSupabaseAdminClient();
   const { data: brand, error } = await admin
     .from("brands")
@@ -153,10 +157,19 @@ export async function retryOnboardingPreview(formData: FormData) {
     "EDITOR",
   ]);
 
-  await new OnboardingPreviewService(admin).retryFailedFreePreviews({
+  const result = await new OnboardingPreviewService(
+    admin,
+  ).retryFailedFreePreviews({
     workspaceId: brand.workspace_id,
     brandId: brand.id,
     userId: user.id,
+    mode,
+  });
+
+  console.info("retryOnboardingPreview completed", {
+    brandId: brand.id,
+    mode,
+    result,
   });
 
   revalidatePath("/app/onboarding");

@@ -21,6 +21,8 @@ type PreviewStatus = {
   pendingCount: number;
   status: string | null;
   recoverable?: boolean;
+  paymentEligible?: boolean;
+  failureReasons?: string[];
 };
 
 const tips: WaitingTip[] = [
@@ -50,7 +52,8 @@ const SOFT_TIMEOUT_MS = 90_000;
 const HARD_TIMEOUT_MS = 180_000;
 
 /**
- * Progressive UI while previews generate, with timeout + regenerate recovery.
+ * Progressive UI while previews generate, with timeout + retry/regenerate recovery.
+ * Never shows a payment path from this step.
  */
 export function ProgressiveDiscoveries({
   brandId,
@@ -67,6 +70,7 @@ export function ProgressiveDiscoveries({
   const [pending, startTransition] = useTransition();
   const [startedAt] = useState(() => Date.now());
   const [elapsedMs, setElapsedMs] = useState(0);
+  const [retryCount, setRetryCount] = useState(0);
   const [previewStatus, setPreviewStatus] = useState<PreviewStatus | null>(
     null,
   );
@@ -140,8 +144,8 @@ export function ProgressiveDiscoveries({
               done: status.ready,
               detail: status.ready
                 ? "Your first posts are ready."
-                : status.failedCount >= 2
-                  ? "Some renders failed — you can retry."
+                : status.failedCount >= 1
+                  ? `${status.failedCount} render(s) failed — you can retry.`
                   : `Rendered ${status.readyCount} of 3…`,
             };
           return row;
@@ -174,11 +178,8 @@ export function ProgressiveDiscoveries({
         const response = await fetch(`/api/business-research/status/${runId}`);
         if (!response.ok || stopped) return;
         const data = (await response.json()) as {
-          profile_ready?: boolean;
           selected_page_count?: number;
-          offerings_count?: number;
           image_count?: number;
-          status?: string;
         };
         if (stopped) return;
         setDiscoveries((current) =>
@@ -221,22 +222,36 @@ export function ProgressiveDiscoveries({
   const progress = useMemo(() => {
     if (previewStatus?.ready) return 100;
     const base = Math.round((doneCount / discoveries.length) * 100);
-    const renderBoost = Math.min(
-      30,
-      (previewStatus?.readyCount ?? 0) * 10,
-    );
+    const renderBoost = Math.min(30, (previewStatus?.readyCount ?? 0) * 10);
     return Math.min(96, Math.max(base, 20 + renderBoost));
   }, [doneCount, discoveries.length, previewStatus]);
 
   const hardTimeout = elapsedMs >= HARD_TIMEOUT_MS;
   const softTimeout = elapsedMs >= SOFT_TIMEOUT_MS;
-  const failedOut =
-    (previewStatus?.failedCount ?? 0) >= 2 &&
+  const allThreeFailed =
+    (previewStatus?.failedCount ?? 0) >= 3 &&
+    (previewStatus?.readyCount ?? 0) === 0;
+  const someFailed =
+    (previewStatus?.failedCount ?? 0) >= 1 &&
     (previewStatus?.readyCount ?? 0) < 3;
+  const hungWithNone =
+    softTimeout && (previewStatus?.readyCount ?? 0) === 0;
   const showRecovery =
-    hardTimeout || failedOut || (softTimeout && (previewStatus?.readyCount ?? 0) === 0);
+    hardTimeout || allThreeFailed || someFailed || hungWithNone;
+  const showSupport = showRecovery && retryCount >= 2;
 
   const ready = Boolean(previewStatus?.ready);
+
+  const runRecovery = (mode: "failed_only" | "all") => {
+    const formData = new FormData();
+    formData.set("brandId", brandId);
+    formData.set("mode", mode);
+    if (returnTo) formData.set("returnTo", returnTo);
+    startTransition(async () => {
+      setRetryCount((count) => count + 1);
+      await retryOnboardingPreview(formData);
+    });
+  };
 
   return (
     <WaitingExperience
@@ -252,7 +267,7 @@ export function ProgressiveDiscoveries({
         ready
           ? "Opening your preview…"
           : showRecovery
-            ? "You can regenerate the free previews. Nothing is stuck permanently."
+            ? "Retry failed posts first. If that does not work, regenerate the free previews. You stay in onboarding — payment unlocks only after three valid posts."
             : softTimeout
               ? "Still working — high-quality renders can take a couple of minutes."
               : "Learning your brand, planning content, and rendering three on-brand posts."
@@ -265,28 +280,27 @@ export function ProgressiveDiscoveries({
       action={
         <div className="flex w-full flex-col items-center gap-3">
           {showRecovery ? (
-            <form
-              action={(formData) => {
-                startTransition(async () => {
-                  await retryOnboardingPreview(formData);
-                });
-              }}
-              className="w-full"
-            >
-              <input type="hidden" name="brandId" value={brandId} />
-              {returnTo ? (
-                <input type="hidden" name="returnTo" value={returnTo} />
-              ) : null}
+            <>
               <button
-                type="submit"
+                type="button"
                 disabled={pending}
+                onClick={() => runRecovery("failed_only")}
                 className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#171716] px-5 text-sm font-semibold text-white disabled:opacity-60"
               >
-                {pending ? "Regenerating…" : "Regenerate my first posts"}
+                {pending ? "Retrying…" : "Retry failed posts"}
               </button>
-            </form>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => runRecovery("all")}
+                className="inline-flex h-11 w-full items-center justify-center rounded-full border border-[#d9d4df] bg-white px-5 text-sm font-semibold text-[#302b34] disabled:opacity-60"
+              >
+                {pending ? "Working…" : "Regenerate preview"}
+              </button>
+            </>
           ) : null}
 
+          {/* Never a payment CTA here — only preview when quality gate passes. */}
           <Link
             href={continueHref}
             className={`inline-flex h-11 w-full items-center justify-center rounded-full px-5 text-sm font-semibold ${
@@ -298,13 +312,24 @@ export function ProgressiveDiscoveries({
             {ready ? "See your first posts →" : "Check preview status"}
           </Link>
 
+          {showSupport ? (
+            <a
+              href="mailto:hello@brand-forge.co.uk?subject=Onboarding%20preview%20stuck"
+              className="text-xs font-semibold text-[#6c6962] underline-offset-2 hover:underline"
+            >
+              Contact support
+            </a>
+          ) : null}
+
           <p className="text-center text-[11px] text-[#8a8490]">
             {previewStatus
-              ? `${previewStatus.readyCount} of 3 posts ready`
+              ? `${previewStatus.readyCount} of 3 posts ready${
+                  previewStatus.failedCount
+                    ? ` · ${previewStatus.failedCount} failed`
+                    : ""
+                }`
               : `${doneCount} of ${discoveries.length} steps`}
-            {elapsedMs > 0
-              ? ` · ${Math.floor(elapsedMs / 1000)}s`
-              : ""}
+            {elapsedMs > 0 ? ` · ${Math.floor(elapsedMs / 1000)}s` : ""}
           </p>
         </div>
       }

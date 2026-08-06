@@ -749,6 +749,9 @@ export class OnboardingPreviewService {
     pendingCount: number;
     status: string | null;
     batchId: string | null;
+    failureReasons: string[];
+    failedItemIds: string[];
+    readyItemIds: string[];
   }> {
     const { data: batch } = await this.database
       .from("onboarding_preview_batches")
@@ -765,6 +768,9 @@ export class OnboardingPreviewService {
         pendingCount: 0,
         status: null,
         batchId: null,
+        failureReasons: ["no_preview_batch"],
+        failedItemIds: [],
+        readyItemIds: [],
       };
     }
 
@@ -798,7 +804,13 @@ export class OnboardingPreviewService {
           )
           .in("project_id", projectIds)
           .order("version_number", { ascending: false })
-      : { data: [] as Array<{ project_id: string; final_asset_id: string | null; assets: unknown }> };
+      : {
+          data: [] as Array<{
+            project_id: string;
+            final_asset_id: string | null;
+            assets: unknown;
+          }>,
+        };
 
     const imageByProject = new Map<string, string | null>();
     for (const version of versions ?? []) {
@@ -815,12 +827,16 @@ export class OnboardingPreviewService {
     let readyCount = 0;
     let failedCount = 0;
     let pendingCount = 0;
+    const failureReasons: string[] = [];
+    const failedItemIds: string[] = [];
+    const readyItemIds: string[] = [];
+
     for (const item of free) {
       const pStatus = item.project_id
-        ? projectStatus.get(item.project_id) ?? null
+        ? (projectStatus.get(item.project_id) ?? null)
         : null;
       const imageUrl = item.project_id
-        ? imageByProject.get(item.project_id) ?? null
+        ? (imageByProject.get(item.project_id) ?? null)
         : null;
       const report = evaluateOnboardingPreviewQuality({
         generatedPostId: item.id,
@@ -831,17 +847,27 @@ export class OnboardingPreviewService {
         projectStatus: pStatus,
         format: item.format,
       });
-      if (report.result === "PASS") readyCount += 1;
-      else if (
-        pStatus === "FAILED" ||
-        item.generation_status === "FAILED" ||
-        report.hasBrokenMedia
-      ) {
-        // Count hard fails only when project failed; missing media while queued is pending.
-        if (pStatus === "FAILED" || item.generation_status === "FAILED")
-          failedCount += 1;
-        else pendingCount += 1;
-      } else pendingCount += 1;
+      if (report.result === "PASS") {
+        readyCount += 1;
+        readyItemIds.push(item.id);
+        continue;
+      }
+      if (pStatus === "FAILED" || item.generation_status === "FAILED") {
+        failedCount += 1;
+        failedItemIds.push(item.id);
+        failureReasons.push(
+          ...report.reasons.map((reason) => `${item.id}:${reason}`),
+        );
+        if (!report.reasons.length)
+          failureReasons.push(`${item.id}:project_failed`);
+        continue;
+      }
+      // Queued / rendering / missing media without hard failure = pending.
+      pendingCount += 1;
+      if (report.reasons.length)
+        failureReasons.push(
+          ...report.reasons.map((reason) => `${item.id}:${reason}`),
+        );
     }
 
     const { data: onboarding } = await this.database
@@ -858,17 +884,25 @@ export class OnboardingPreviewService {
       pendingCount,
       status: onboarding?.status ?? null,
       batchId: batch.id,
+      failureReasons: [...new Set(failureReasons)].slice(0, 20),
+      failedItemIds,
+      readyItemIds,
     };
   }
 
   /**
-   * User-facing recovery: re-queue free preview renders that failed or never started.
+   * User-facing recovery.
+   * - mode `failed_only`: re-queue only failed free items; keep successful ones
+   * - mode `all`: discard all free free-preview items and re-queue (same batch)
+   * Never creates a second batch (version=1 is unique per brand).
    */
   async retryFailedFreePreviews(input: {
     workspaceId: string;
     brandId: string;
     userId: string;
+    mode?: "failed_only" | "all";
   }) {
+    const mode = input.mode ?? "failed_only";
     const { data: batch } = await this.database
       .from("onboarding_preview_batches")
       .select("id")
@@ -876,7 +910,6 @@ export class OnboardingPreviewService {
       .eq("version", 1)
       .maybeSingle();
     if (!batch) {
-      // No batch yet — full prepare from latest run.
       const { data: latestRun } = await this.database
         .from("business_research_runs")
         .select("id")
@@ -895,73 +928,70 @@ export class OnboardingPreviewService {
       brandId: input.brandId,
     });
     if (status.ready) {
-      return { ready: true as const, retried: 0 };
+      return { ready: true as const, retried: 0, mode, failureReasons: [] };
     }
 
-    // Soft-reset free items so materialize creates fresh projects/jobs.
     const { data: freeItems } = await this.database
       .from("onboarding_preview_items")
-      .select("id,project_id,generation_status")
+      .select(
+        "id,project_id,generation_status,item_key,platform,format,objective,content_pillar,topic,headline,caption,cta,rationale,recommended_day,template_key,preview_score,preview_rank",
+      )
       .eq("batch_id", batch.id)
       .eq("access_state", "FREE_PREVIEW");
 
     const free = freeItems ?? [];
-    const projectIds = free.flatMap((item) =>
-      item.project_id ? [item.project_id] : [],
-    );
-    if (projectIds.length) {
-      await this.database
-        .from("creative_projects")
-        .update({ status: "FAILED" })
-        .in("id", projectIds)
-        .neq("status", "READY");
-      // Clear fingerprints so materialize can insert new projects.
-      await this.database
-        .from("creative_projects")
-        .update({
-          content_fingerprint: null,
-        })
-        .in("id", projectIds);
-    }
+    const readySet = new Set(status.readyItemIds);
+    const failedSet = new Set(status.failedItemIds);
+    // failed_only: retry hard failures first; if none, re-queue hung pending items.
+    // all: discard every non-ready free item (successful posts stay).
+    const toRetry =
+      mode === "all"
+        ? free.filter((item) => !readySet.has(item.id))
+        : failedSet.size > 0
+          ? free.filter((item) => failedSet.has(item.id))
+          : free.filter((item) => !readySet.has(item.id));
 
     const retryToken = Date.now().toString(36);
-    for (const item of free) {
-      // Unique item_key forces new fingerprints/jobs (old FAILED jobs block re-queue).
-      const { data: row } = await this.database
-        .from("onboarding_preview_items")
-        .select(
-          "item_key,platform,format,objective,content_pillar,topic,headline,caption,cta,rationale,recommended_day,template_key,preview_score,preview_rank",
-        )
-        .eq("id", item.id)
-        .maybeSingle();
-      if (!row) continue;
+    let retried = 0;
+    for (const item of toRetry) {
+      if (item.project_id) {
+        await this.database
+          .from("creative_projects")
+          .update({
+            status: "FAILED",
+            content_fingerprint: null,
+          })
+          .eq("id", item.project_id)
+          .neq("status", "READY");
+      }
       await this.database
         .from("onboarding_preview_items")
         .update({ access_state: "DISCARDED", generation_status: "FAILED" })
         .eq("id", item.id);
       await this.database.from("onboarding_preview_items").insert({
         batch_id: batch.id,
-        item_key: `${row.item_key}-retry-${retryToken}`,
-        platform: row.platform,
-        format: row.format,
-        objective: row.objective,
-        content_pillar: row.content_pillar,
-        topic: row.topic,
-        headline: row.headline,
-        caption: row.caption,
-        cta: row.cta,
-        rationale: row.rationale,
-        recommended_day: row.recommended_day,
-        template_key: row.template_key,
-        preview_score: row.preview_score,
-        preview_rank: row.preview_rank,
+        item_key: `${item.item_key}-retry-${retryToken}`,
+        platform: item.platform,
+        format: item.format,
+        objective: item.objective,
+        content_pillar: item.content_pillar,
+        topic: item.topic,
+        headline: item.headline,
+        caption: item.caption,
+        cta: item.cta,
+        rationale: item.rationale,
+        recommended_day: item.recommended_day,
+        template_key: item.template_key,
+        preview_score: item.preview_score,
+        preview_rank: item.preview_rank,
         access_state: "FREE_PREVIEW",
         generation_status: "COPY_READY",
         project_id: null,
       });
+      retried += 1;
     }
 
-    // If we have fewer than 3 free slots, promote replacements first.
+    // Promote replacements if free slots dropped below 3.
     await this.ensurePremiumPreviewReady({
       workspaceId: input.workspaceId,
       brandId: input.brandId,
@@ -984,14 +1014,33 @@ export class OnboardingPreviewService {
       })
       .eq("workspace_id", input.workspaceId);
 
+    console.warn("onboarding_preview_retry", {
+      brandId: input.brandId,
+      batchId: batch.id,
+      mode,
+      retried,
+      failureReasons: status.failureReasons,
+    });
+
     await this.recordEvent(
       input.workspaceId,
       input.brandId,
       "preview_generation_started",
-      { batch_id: batch.id, retried: free.length, source: "user_retry" },
+      {
+        batch_id: batch.id,
+        retried,
+        mode,
+        source: "user_retry",
+        failure_reasons: status.failureReasons,
+      },
     );
 
-    return { ready: false as const, retried: free.length };
+    return {
+      ready: false as const,
+      retried,
+      mode,
+      failureReasons: status.failureReasons,
+    };
   }
 
   async unlockForWorkspace(workspaceId: string) {

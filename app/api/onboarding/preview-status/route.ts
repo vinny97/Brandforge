@@ -50,7 +50,12 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     ...status,
-    /** Soft timeout hint for the client (seconds since epoch not needed). */
-    recoverable: status.failedCount >= 2 || status.readyCount === 0,
+    /** Soft timeout hint for the client. */
+    recoverable:
+      status.failedCount >= 1 ||
+      status.readyCount === 0 ||
+      status.pendingCount > 0,
+    /** Payment must never unlock without three quality-passing posts. */
+    paymentEligible: status.ready,
   });
 }

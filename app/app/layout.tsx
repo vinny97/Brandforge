@@ -65,6 +65,10 @@ export default async function AuthenticatedLayout({
   );
   if (membership && !currentTestWorkspace)
     await ensureWorkspaceBilling(membership.workspace_id);
+  // Billing gate: normal customers need trialing/active subscription for product routes.
+  // Bypass only when the current workspace is an explicit internal test workspace
+  // (INTERNAL_TEST billing_mode + publishing_disabled), not for arbitrary admins
+  // browsing a normal customer workspace.
   if (
     membership &&
     !currentTestWorkspace &&
