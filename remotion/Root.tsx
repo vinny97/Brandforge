@@ -5,6 +5,13 @@ import { BrandForgeReel } from "./BrandForgeReel";
 import { FounderReality } from "./FounderReality";
 import { ProductFeatures } from "./ProductFeatures";
 import { ApplicationTour } from "./ApplicationTour";
+import {
+  BrandForgeUsp,
+  USP_DURATION,
+  USP_FPS,
+  USP_HEIGHT,
+  USP_WIDTH,
+} from "./BrandForgeUsp";
 import { BrandForgeLaunch } from "./launch/BrandForgeLaunch";
 import { brandForgeLaunchSchema, defaultBrandForgeLaunchProps } from "./launch/schema";
 import { launchTimings } from "./launch/timings";
@@ -137,6 +144,14 @@ export function RemotionRoot() {
         fps={30}
         width={1920}
         height={1080}
+      />
+      <Composition
+        id="BrandForgeUsp"
+        component={BrandForgeUsp}
+        durationInFrames={USP_DURATION}
+        fps={USP_FPS}
+        width={USP_WIDTH}
+        height={USP_HEIGHT}
       />
       <Composition
         id="BrandForgeLaunch"

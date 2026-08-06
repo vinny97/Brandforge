@@ -34,7 +34,7 @@ export const homepageContent = {
       "First platform-specific posts ready to review",
       "Approval before anything can publish",
     ],
-    src: "/videos/brandforge-autopilot-reel.mp4",
+    src: "/videos/brandforge-usp.mp4",
   },
   steps: {
     badge: "How it works",

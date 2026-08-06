@@ -541,7 +541,7 @@ export function LandingStagingPage() {
               preload="metadata"
             >
               <source
-                src="/videos/brandforge-autopilot-reel.mp4"
+                src="/videos/brandforge-usp.mp4"
                 type="video/mp4"
               />
             </video>

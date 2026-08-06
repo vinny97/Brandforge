@@ -283,7 +283,7 @@ export function PublicHomepage() {
           <FadeInSection className="pub-card relative overflow-hidden !p-0 shadow-[0_24px_60px_rgba(89,55,70,0.14)]">
             <video
               ref={videoRef}
-              className="aspect-[16/10] w-full object-cover"
+              className="aspect-video w-full object-cover"
               aria-label="BrandForge creating and preparing social content"
               loop
               muted
