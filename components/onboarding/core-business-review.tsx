@@ -19,31 +19,22 @@ export function CoreBusinessReview({
   returnTo?: string;
 }) {
   return (
-    <div className="mx-auto max-w-4xl">
-      <div className="text-center">
-        <p className="eyebrow mb-3">Review your profile</p>
-        <h1 className="text-4xl font-semibold tracking-[-.055em]">
-          Does this look like your business?
-        </h1>
-        <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-[#6c6962]">
-          Confirm the essentials now. Next we&apos;ll ask how often you want to
-          post, then build your first content plan. BrandForge will never
-          silently replace the details you confirm.
-        </p>
-      </div>
-      <form action={confirmCoreBusinessProfile} className="mt-8 grid gap-6">
+    <div>
+      <form action={confirmCoreBusinessProfile} className="grid gap-5">
         {errorMessage && (
           <p
             role="alert"
-            className="rounded-xl border border-[#f4c5b8] bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
+            className="rounded-2xl border border-[#f4c5b8] bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
           >
             {errorMessage}
           </p>
         )}
         <input type="hidden" name="brandId" value={String(brand.id)} />
         {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
-        <Card className="p-6">
-          <h2 className="text-xl font-semibold">Your business</h2>
+        <Card className="p-6 shadow-[0_12px_40px_rgba(35,31,49,.05)]">
+          <h2 className="text-base font-semibold tracking-[-0.02em] text-[#2a2430]">
+            About your business
+          </h2>
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <FormField label="Business name" htmlFor="name">
               <Input
@@ -97,9 +88,11 @@ export function CoreBusinessReview({
             )}
           </FormField>
         </Card>
-        <Card className="p-6">
-          <h2 className="text-xl font-semibold">Products and services</h2>
-          <p className="mt-2 text-sm text-[#6c6962]">
+        <Card className="p-6 shadow-[0_12px_40px_rgba(35,31,49,.05)]">
+          <h2 className="text-base font-semibold tracking-[-0.02em] text-[#2a2430]">
+            What you offer
+          </h2>
+          <p className="mt-1.5 text-sm text-[#6c6962]">
             Keep the relevant discoveries, or add your own. Separate items with
             commas or new lines.
           </p>

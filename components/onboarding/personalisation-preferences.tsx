@@ -70,26 +70,15 @@ export function PersonalisationPreferences({
   };
 }) {
   return (
-    <div className="mx-auto max-w-3xl">
-      <div className="text-center">
-        <p className="text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
-          Your content
-        </p>
-        <h1 className="mt-2 text-4xl font-semibold tracking-[-.05em]">
-          Shape your first posts
-        </h1>
-        <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
-          Four quick choices so BrandForge can generate stronger previews.
-          You can change these later.
-        </p>
-      </div>
-
-      <form action={saveOnboardingPreferences} className="mt-8 grid gap-5">
+    <div>
+      <form action={saveOnboardingPreferences} className="grid gap-4">
         <input type="hidden" name="brandId" value={brandId} />
         {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
 
-        <Card className="p-6">
-          <h2 className="text-lg font-semibold">What is your main goal?</h2>
+        <Card className="p-5 shadow-[0_12px_40px_rgba(35,31,49,.05)] sm:p-6">
+          <h2 className="text-base font-semibold tracking-[-0.02em]">
+            Main goal
+          </h2>
           <div className="mt-4 grid gap-2">
             {mainGoals.map((option) => (
               <label
@@ -187,7 +176,7 @@ export function PersonalisationPreferences({
         </Card>
 
         <OnboardingSubmitButton
-          label="Continue — build my first posts"
+          label="Create my preview"
           pendingLabel="Preparing your content…"
         />
       </form>

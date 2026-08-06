@@ -325,41 +325,34 @@ export function ContentPreview({
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col pb-8">
-      <div className="sticky top-0 z-20 -mx-1 mb-3 rounded-2xl border border-[#e8e3ea]/80 bg-[#faf9f5]/88 px-3 py-2.5 shadow-[0_8px_24px_rgba(35,31,49,.05)] backdrop-blur-md sm:mx-0 sm:px-4">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-[#f1e7f8] text-[#794d98]">
-              <Sparkles size={15} />
-            </span>
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#9161b0]">
-                {status.eyebrow}
-              </p>
-              <p className="truncate text-sm font-semibold tracking-[-.02em] text-[#171716]">
-                {status.title}
-                <span className="hidden font-normal text-[#6c6962] sm:inline">
-                  {" "}
-                  · {status.detail}
-                </span>
-              </p>
-            </div>
-          </div>
-          <span
-            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ${
-              status.badgeTone === "warm"
-                ? "bg-[#fff0eb] text-[#9d402a]"
-                : "bg-[#eaf7ee] text-[#2f7046]"
-            }`}
-          >
-            {status.badge}
-          </span>
-        </div>
+      <div className="mb-5 text-center">
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#9161b0]">
+          {status.eyebrow}
+        </p>
+        <h1 className="mt-1.5 text-[1.65rem] font-semibold tracking-[-0.045em] text-[#171716] sm:text-[2rem]">
+          {status.title}
+        </h1>
+        <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[#6c6962]">
+          {status.detail}
+          {brandName ? (
+            <>
+              {" "}
+              Built for <span className="font-semibold text-[#392A34]">{brandName}</span>.
+            </>
+          ) : null}
+        </p>
+        <span
+          className={`mt-3 inline-flex rounded-full px-3 py-1.5 text-xs font-bold ${
+            status.badgeTone === "warm"
+              ? "bg-[#fff0eb] text-[#9d402a]"
+              : "bg-[#eaf7ee] text-[#2f7046]"
+          }`}
+        >
+          {status.badge}
+        </span>
       </div>
 
       <section aria-label="Your free preview posts" className="mt-2">
-        <p className="mb-3 text-center text-sm text-[#6c6962]">
-          Two examples based on your business — not generic templates.
-        </p>
         <div className="mx-auto grid max-w-3xl gap-5 sm:grid-cols-2">
           {free.map((item) => (
             <FreePreviewCard

@@ -59,36 +59,15 @@ export function OnboardingPhotosStep({
   }
 
   return (
-    <div className="relative mx-auto w-full max-w-xl">
-      <div
-        className="pointer-events-none absolute inset-0 -z-10"
-        aria-hidden="true"
-      >
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_55%_at_50%_0%,#fff0e6_0%,transparent_55%)]" />
-      </div>
-
-      <div className="text-center">
-        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#9161b0]">
-          Your photos
+    <div>
+      {existingCount > 0 ? (
+        <p className="mb-3 text-center text-xs font-medium text-[#2f7046]">
+          You already have {existingCount} uploaded image
+          {existingCount === 1 ? "" : "s"} on this brand.
         </p>
-        <h1 className="mt-1.5 text-[1.75rem] font-semibold tracking-[-0.04em] sm:text-3xl">
-          Got photos on your phone?
-        </h1>
-        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#6c6962]">
-          Add a few real shots of your product, place or team. BrandForge will
-          use{" "}
-          <strong className="font-semibold text-[#171716]">your business</strong>
-          , not generic stock photos.
-        </p>
-        {existingCount > 0 ? (
-          <p className="mt-2 text-xs font-medium text-[#2f7046]">
-            You already have {existingCount} uploaded image
-            {existingCount === 1 ? "" : "s"} on this brand.
-          </p>
-        ) : null}
-      </div>
+      ) : null}
 
-      <Card className="mt-5 p-4 sm:p-5">
+      <Card className="p-4 shadow-[0_12px_40px_rgba(35,31,49,.05)] sm:p-5">
         <form action={uploadOnboardingPhotos} className="grid gap-4">
           <input type="hidden" name="brandId" value={brandId} />
           <input type="hidden" name="nextStep" value={nextStep} />

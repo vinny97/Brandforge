@@ -63,6 +63,7 @@ import { OnboardingClaimField } from "@/components/onboarding/onboarding-claim-f
 import { PersonalisationPreferences } from "@/components/onboarding/personalisation-preferences";
 import { ProgressiveDiscoveries } from "@/components/onboarding/progressive-discoveries";
 import { OnboardingPhotosStep } from "@/components/onboarding/onboarding-photos-step";
+import { OnboardingShell } from "@/components/onboarding/onboarding-shell";
 import { listOnboardingPreview } from "@/lib/onboarding/preview-service";
 import { countPlannedOnboardingIdeas } from "@/lib/onboarding/conversion/activation";
 
@@ -510,28 +511,35 @@ export default async function OnboardingPage({
       ),
     );
 
+  const brandDisplayName =
+    brand && typeof brand.name === "string" ? brand.name : null;
+  const shellBack =
+    step === "photos" && brand
+      ? `/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=review`
+      : step === "preferences" && brand
+        ? `/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=photos`
+        : step === "preview" && brand
+          ? null
+          : step === "mode" && brand
+            ? `/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=channels`
+            : null;
+
   return (
-    <div
-      className={`mx-auto flex w-full max-w-5xl flex-1 flex-col ${
-        step === "preview" ? "min-h-0" : ""
-      }`}
+    <OnboardingShell
+      step={step}
+      businessName={brandDisplayName}
+      backHref={shellBack}
+      description={
+        step === "workspace" && claimPrefill
+          ? "We saved your website scan. Confirm the details below and continue."
+          : undefined
+      }
     >
       <GenerationRefresh active={generationActive} />
 
       {step === "workspace" && (
-        <div className="mx-auto w-full max-w-xl text-center">
-          <p className="text-[11px] font-bold uppercase tracking-[.16em] text-[#9161b0]">
-            Start with your website
-          </p>
-          <h1 className="mt-1.5 text-[1.75rem] font-semibold tracking-[-.04em] sm:text-3xl">
-            Let BrandForge learn your business.
-          </h1>
-          <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#6c6962]">
-            {claimPrefill
-              ? "We saved your website scan. Confirm the details below and continue — you should not need to re-enter your domain."
-              : "Enter two details. We’ll build your brand profile and show you the first content before asking for anything else."}
-          </p>
-          <Card className="mt-4 p-4 text-left sm:p-5">
+        <div className="text-center">
+          <Card className="mt-1 p-5 text-left shadow-[0_12px_40px_rgba(35,31,49,.06)] sm:p-6">
             <form action={createWorkspaceAndBrand} className="grid gap-4">
               {params.returnTo && (
                 <input type="hidden" name="returnTo" value={params.returnTo} />
@@ -627,13 +635,13 @@ export default async function OnboardingPage({
                 </div>
               </details>
               <OnboardingSubmitButton
-                label="Build my brand profile"
+                label="Create my content"
                 pendingLabel="Scanning your website…"
               />
             </form>
           </Card>
-          <p className="mt-4 flex items-center justify-center gap-2 text-xs text-[#777382]">
-            <LockKeyhole size={13} /> You review everything before it is used.
+          <p className="mt-5 flex items-center justify-center gap-2 text-xs text-[#777382]">
+            <LockKeyhole size={13} /> You review everything before anything is used.
           </p>
         </div>
       )}
@@ -895,27 +903,8 @@ export default async function OnboardingPage({
       )}
 
       {step === "channels" && brand && (
-        <div className="mx-auto max-w-3xl">
-          <div className="text-center">
-            <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#f1e7f8] text-[#794d98]">
-              <Zap size={25} />
-            </span>
-            <p className="mt-5 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
-              Connect your channels
-            </p>
-            <h1 className="mt-2 text-4xl font-semibold tracking-[-.05em]">
-              Where should your content go?
-            </h1>
-            <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
-              Connect your channels once, then approve and schedule from
-              BrandForge. We adapt caption length, format, and layout for each
-              network—we do not publish the identical post everywhere
-              automatically. Content stays in BrandForge until you connect and
-              approve.
-            </p>
-          </div>
-
-          <div className="mt-8 grid gap-3">
+        <div>
+          <div className="grid gap-3">
             {channelOptions.map(
               ({ provider, slug, query, label, detail, Icon }) => {
                 const active = connections.find(
@@ -991,24 +980,8 @@ export default async function OnboardingPage({
       )}
 
       {step === "mode" && brand && (
-        <div className="mx-auto max-w-3xl">
-          <div className="text-center">
-            <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#fff0eb] text-[#ff5c35]">
-              <Clock3 size={25} />
-            </span>
-            <p className="mt-5 text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
-              Final choice
-            </p>
-            <h1 className="mt-2 text-4xl font-semibold tracking-[-.05em]">
-              How hands-off should BrandForge be?
-            </h1>
-            <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
-              Start safely with review, or let Autopilot keep the calendar
-              filled. You can change this whenever you like.
-            </p>
-          </div>
-
-          <Card className="mt-8 p-6 sm:p-8">
+        <div>
+          <Card className="p-6 shadow-[0_12px_40px_rgba(35,31,49,.06)] sm:p-8">
             <form
               action={confirmBrand.bind(null, String(brand.id))}
               className="grid gap-6"
@@ -1095,6 +1068,6 @@ export default async function OnboardingPage({
           </Card>
         </div>
       )}
-    </div>
+    </OnboardingShell>
   );
 }
