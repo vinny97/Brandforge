@@ -1,4 +1,5 @@
 import { Loader2, LockKeyhole, RefreshCw, Sparkles } from "lucide-react";
+import { InstagramPostMockup } from "@/components/onboarding/instagram-post-mockup";
 import { UpgradeMoment } from "@/components/onboarding/upgrade-moment";
 import { canShowUpgradeMoment } from "@/lib/onboarding/conversion/quality-gate";
 import {
@@ -10,6 +11,10 @@ import {
   beginPreviewUpgrade,
   retryOnboardingPreview,
 } from "@/app/actions/onboarding-preview";
+
+function isInstagramPlatform(platform?: string | null) {
+  return (platform ?? "").toUpperCase().includes("INSTAGRAM");
+}
 
 type PreviewItem = {
   id: string;
@@ -108,9 +113,11 @@ function freeCardState(item: PreviewItem): "ready" | "loading" | "failed" {
 function FreePreviewCard({
   item,
   brandId,
+  brandName,
 }: {
   item: PreviewItem;
   brandId: string;
+  brandName?: string | null;
 }) {
   const state = freeCardState(item);
   const loadingLabel = previewLoadingLabel({
@@ -118,6 +125,39 @@ function FreePreviewCard({
     contentPillar: item.content_pillar,
     visualTreatmentLabel: item.visual_treatment_label,
   });
+  const useInstagramMock = isInstagramPlatform(item.platform);
+
+  if (useInstagramMock) {
+    return (
+      <div className="flex flex-col items-center gap-2">
+        <InstagramPostMockup
+          brandName={brandName}
+          imageUrl={state === "ready" ? item.image_url : null}
+          caption={item.caption}
+          headline={item.headline}
+          format={item.format}
+          state={state === "ready" && item.image_url ? "ready" : state}
+          loadingLabel={loadingLabel}
+        />
+        {state === "failed" ? (
+          <form action={retryOnboardingPreview} className="w-full max-w-[340px]">
+            <input type="hidden" name="brandId" value={brandId} />
+            <input type="hidden" name="mode" value="failed_only" />
+            <button
+              type="submit"
+              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#f0d9d3] bg-white px-4 text-xs font-bold text-[#6b3a32]"
+            >
+              <RefreshCw size={14} /> Retry post
+            </button>
+          </form>
+        ) : (
+          <p className="text-center text-[11px] text-[#8a8391]">
+            Created from what we learned about your brand
+          </p>
+        )}
+      </div>
+    );
+  }
 
   if (state === "ready" && item.image_url) {
     return (
@@ -240,10 +280,12 @@ function statusCopy(input: {
 
 export function ContentPreview({
   brandId,
+  brandName,
   preview,
   plannedIdeaCount = 0,
 }: {
   brandId: string;
+  brandName?: string | null;
   preview: { period_label: string; items: PreviewItem[] } | null;
   /** @deprecated Feedback/approve controls were removed from free preview. */
   swipeEnabled?: boolean;
@@ -329,7 +371,12 @@ export function ContentPreview({
       >
         <div className="grid gap-4 md:grid-cols-3">
           {free.map((item) => (
-            <FreePreviewCard key={item.id} item={item} brandId={brandId} />
+            <FreePreviewCard
+              key={item.id}
+              item={item}
+              brandId={brandId}
+              brandName={brandName}
+            />
           ))}
           {!unlocked ? (
             <LockedPlanTeaserCard
