@@ -182,20 +182,21 @@ export default async function OnboardingPage({
   let step = params.step || "workspace";
   const admin = createSupabaseAdminClient();
 
-  // Conversion path: competitors are post-pay background work — never block preview.
+  // Conversion path: competitors are post-pay background work — never block the wizard.
+  // Always resume at review so customers cannot skip photos/preferences into creating.
   if (step === "competitors") {
     const brandId = params.brandId;
     if (brandId) {
       const { redirect } = await import("next/navigation");
       const nextParams = new URLSearchParams({
         brandId,
-        step: "creating",
+        step: "review",
       });
       if (params.runId) nextParams.set("runId", params.runId);
       if (params.returnTo) nextParams.set("returnTo", params.returnTo);
       redirect(`/app/onboarding?${nextParams.toString()}`);
     }
-    step = "creating";
+    step = "review";
   }
   let claimPrefill: {
     businessName?: string;
@@ -279,6 +280,30 @@ export default async function OnboardingPage({
     // `.single()` is typed as possibly null even after error throw; keep a
     // non-null local for review-step fields TypeScript cannot narrow on `brand`.
     const brandRow = result.data;
+
+    // Free preview generation only after the customer confirmed the profile,
+    // optional photos step, and preferences — not right after scan.
+    if (
+      isConversionOnboardingV1Enabled() &&
+      (step === "creating" || step === "preview" || step === "generate")
+    ) {
+      const { data: gateRow } = await admin
+        .from("workspace_onboarding")
+        .select("main_goal_preference,status")
+        .eq("workspace_id", result.data.workspace_id)
+        .maybeSingle();
+      if (!gateRow?.main_goal_preference) {
+        const { redirect } = await import("next/navigation");
+        const nextParams = new URLSearchParams({
+          brandId: result.data.id,
+          // Preferences is the last pre-create step; photos remains reachable via back.
+          step: "preferences",
+        });
+        if (params.returnTo) nextParams.set("returnTo", params.returnTo);
+        if (params.runId) nextParams.set("runId", params.runId);
+        redirect(`/app/onboarding?${nextParams.toString()}`);
+      }
+    }
 
     // Post-pay steps require an active subscription (no URL bypass).
     if (step === "channels" || step === "mode") {

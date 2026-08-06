@@ -9,11 +9,7 @@ import {
   validateBusinessDescription,
 } from "./synthesis";
 import { extractBusinessFacts } from "./extraction";
-import {
-  isDeepScanAfterPreviewEnabled,
-  isOnboardingPreviewPostsEnabled,
-} from "@/lib/config/features";
-import { OnboardingPreviewService } from "@/lib/onboarding/preview-service";
+import { isDeepScanAfterPreviewEnabled } from "@/lib/config/features";
 import { shouldReplaceBusinessFact } from "./source-priority";
 import { BusinessResearchService } from "./service";
 
@@ -242,44 +238,35 @@ export class BusinessProfileSynthesisService {
         proposed_source_type: proposedSource,
       });
     }
+    // Never generate free previews here — the customer must still review the
+    // profile, choose photos, and set preferences first.
     await this.database
       .from("workspace_onboarding")
       .update({ status: "REVIEW_REQUIRED", brand_id: run.brand_id })
       .eq("workspace_id", run.workspace_id);
-    let previewBatchId: string | null = null;
-    if (isOnboardingPreviewPostsEnabled() && validation.valid) {
-      // Deep enrichment is intentionally best-effort: a failed secondary scan
-      // must never take the customer back to an empty onboarding experience.
-      if (
-        isDeepScanAfterPreviewEnabled() &&
-        run.requested_url &&
-        run.created_by_user_id
-      ) {
-        try {
-          await new BusinessResearchService(this.database).startDeepScan({
-            workspaceId: run.workspace_id,
-            brandId: run.brand_id,
-            userId: run.created_by_user_id,
-            requestedUrl: run.requested_url,
-          });
-        } catch {
-          // The quick scan and its preview remain useful without deep research.
-        }
-      }
-      const preview = await new OnboardingPreviewService(this.database).prepare(
-        {
-          runId,
+    // Deep enrichment stays best-effort and non-blocking for review.
+    if (
+      isDeepScanAfterPreviewEnabled() &&
+      validation.valid &&
+      run.requested_url &&
+      run.created_by_user_id
+    ) {
+      try {
+        await new BusinessResearchService(this.database).startDeepScan({
           workspaceId: run.workspace_id,
           brandId: run.brand_id,
-        },
-      );
-      previewBatchId = preview.batchId;
+          userId: run.created_by_user_id,
+          requestedUrl: run.requested_url,
+        });
+      } catch {
+        // Quick-scan profile remains usable without deep research.
+      }
     }
     return {
       runId,
       description: validation.valid ? validation.description : null,
       needsManualDescription: !validation.valid,
-      previewBatchId,
+      previewBatchId: null,
     };
   }
 }

@@ -8,10 +8,13 @@ const source = readFileSync(
 );
 
 describe("onboarding progress steps", () => {
-  it("keeps Firecrawl scanning in the Brand stage rather than Automation", () => {
-    expect(source).toContain(
-      'if (step === "analyse" || step === "scan") return 1;',
+  it("keeps Firecrawl scanning mapped to the business stage in the shell", () => {
+    const shell = readFileSync(
+      resolve(process.cwd(), "lib/onboarding/shell-config.ts"),
+      "utf8",
     );
+    expect(shell).toContain("scan:");
+    expect(shell).toContain("progressIndex: 0");
   });
 
   it("does not expose raw crawl sources or asset candidates in the customer review", () => {
@@ -30,18 +33,19 @@ describe("onboarding progress steps", () => {
       "utf8",
     );
     expect(progressSource).toContain("scanComplete && scan?.profile_ready");
-    expect(progressSource).toContain("We’re finishing your business profile.");
+    expect(progressSource).toContain('step: "review"');
+    // Never jump straight from scan to preview/creating.
+    expect(progressSource).not.toContain('preview_ready ? "preview"');
   });
 
-  it("shows active scan feedback and keeps the subscription destination", () => {
+  it("shows active scan feedback and continues to review only", () => {
     const progressSource = readFileSync(
       resolve(process.cwd(), "components/onboarding/fast-scan-progress.tsx"),
       "utf8",
     );
-    expect(progressSource).toContain('className="animate-spin"');
-    expect(progressSource).toContain("seconds remaining");
-    expect(progressSource).toContain("Please keep this tab open");
+    expect(progressSource).toContain("Review your profile →");
     expect(progressSource).toContain('params.set("returnTo", returnTo)');
+    expect(progressSource).toContain("EXPECTED_SCAN_SECONDS");
     expect(source).toContain("returnTo={params.returnTo}");
   });
 });

@@ -171,15 +171,17 @@ export function FastScanProgress({
             ),
           );
 
+  // Always continue to business review after scan — never jump to creating/preview
+  // before photos and preferences.
   const reviewUrl = useMemo(() => {
     const params = new URLSearchParams({
       brandId,
-      step: scan?.preview_ready ? "preview" : "review",
+      step: "review",
       runId,
     });
     if (returnTo) params.set("returnTo", returnTo);
     return `/app/onboarding?${params.toString()}`;
-  }, [brandId, returnTo, runId, scan?.preview_ready]);
+  }, [brandId, returnTo, runId]);
 
   const failedReviewUrl = useMemo(() => {
     const params = new URLSearchParams({
@@ -262,13 +264,9 @@ export function FastScanProgress({
             href={failed && !synthesisStuck ? failedReviewUrl : reviewUrl}
             className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
           >
-            {complete
-              ? scan?.preview_ready
-                ? "See your content plan →"
-                : "Review your profile →"
-              : synthesisStuck
-                ? "Continue to review →"
-                : "Continue manually →"}
+            {complete || synthesisStuck
+              ? "Review your profile →"
+              : "Continue manually →"}
           </Link>
         ) : null
       }

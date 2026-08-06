@@ -98,15 +98,16 @@ export function safeOnboardingReturnPath(value: string | null | undefined) {
 }
 
 export function defaultStepForOnboarding(status: WorkspaceOnboardingState) {
+  // Preview generation statuses only after the customer has finished preferences.
+  // Scan synthesis must leave status at REVIEW_REQUIRED, not jump here early.
+  if (status === "PREVIEW_READY" || status === "AWAITING_UPGRADE") {
+    return "preview";
+  }
   if (
-    status === "PREVIEW_READY" ||
-    status === "AWAITING_UPGRADE" ||
     status === "GENERATING_PREVIEW_POSTS" ||
     status === "CREATING_CONTENT_PLAN"
   ) {
-    if (status === "GENERATING_PREVIEW_POSTS" || status === "CREATING_CONTENT_PLAN")
-      return "creating";
-    return "preview";
+    return "creating";
   }
   if (status === "SUBSCRIPTION_ACTIVE" || status === "CHANNEL_SETUP")
     return "channels";
@@ -183,7 +184,7 @@ export function onboardingRouteFor(input: {
     );
   }
 
-  // Legacy competitors step in conversion path → skip to creating.
+  // Legacy competitors step → resume at business review (never jump to creating).
   if (
     url.pathname === "/app/onboarding" &&
     requestedStep === "competitors"
@@ -191,7 +192,7 @@ export function onboardingRouteFor(input: {
     return onboardingUrl(
       input.onboarding.brand_id,
       requestedPath,
-      "creating",
+      "review",
     );
   }
 

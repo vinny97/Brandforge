@@ -260,7 +260,7 @@ describe("workspace onboarding state", () => {
     ).toBe("/app/onboarding?brandId=brand-1&step=channels");
   });
 
-  it("redirects legacy competitors step to creating", () => {
+  it("redirects legacy competitors step to review", () => {
     expect(
       onboardingRouteFor({
         featureEnabled: true,
@@ -270,7 +270,7 @@ describe("workspace onboarding state", () => {
         requestedPath: "/app/onboarding?brandId=brand-1&step=competitors",
         hasActiveSubscription: false,
       }),
-    ).toBe("/app/onboarding?brandId=brand-1&step=creating");
+    ).toBe("/app/onboarding?brandId=brand-1&step=review");
   });
 
   it("keeps normal routes available to active non-owner members", () => {
