@@ -37,7 +37,6 @@ import {
   isConversionOnboardingV1Enabled,
   isFastDeepBusinessScanEnabled,
   isFirecrawlBusinessScanEnabled,
-  isOnboardingSwipeFeedEnabled,
   isOnboardingVisualScanEnabled,
   isPostRegistrationOnboardingEnabled,
 } from "@/lib/config/features";
@@ -887,7 +886,6 @@ export default async function OnboardingPage({
         <ContentPreview
           brandId={String(brand.id)}
           preview={contentPreview}
-          swipeEnabled={isOnboardingSwipeFeedEnabled()}
           plannedIdeaCount={plannedIdeaCount}
         />
       )}

@@ -1,5 +1,4 @@
-import { CheckCircle2, Loader2, LockKeyhole, RefreshCw, Sparkles } from "lucide-react";
-import { PreviewFeedbackControls } from "@/components/onboarding/preview-feedback-controls";
+import { Loader2, LockKeyhole, RefreshCw, Sparkles } from "lucide-react";
 import { UpgradeMoment } from "@/components/onboarding/upgrade-moment";
 import { canShowUpgradeMoment } from "@/lib/onboarding/conversion/quality-gate";
 import {
@@ -109,11 +108,9 @@ function freeCardState(item: PreviewItem): "ready" | "loading" | "failed" {
 function FreePreviewCard({
   item,
   brandId,
-  swipeEnabled = false,
 }: {
   item: PreviewItem;
   brandId: string;
-  swipeEnabled?: boolean;
 }) {
   const state = freeCardState(item);
   const loadingLabel = previewLoadingLabel({
@@ -147,14 +144,9 @@ function FreePreviewCard({
             {item.caption}
           </p>
         ) : null}
-        <div className="mt-3 flex items-center gap-2 text-xs font-semibold text-[#39734b]">
-          <CheckCircle2 size={15} className="shrink-0" />
-          <span className="line-clamp-2">{item.rationale}</span>
-        </div>
-        <PreviewFeedbackControls
-          previewItemId={item.id}
-          swipeEnabled={swipeEnabled}
-        />
+        <p className="mt-3 text-xs leading-5 text-[#8a8391]">
+          Created from what we learned about your brand
+        </p>
       </article>
     );
   }
@@ -249,11 +241,11 @@ function statusCopy(input: {
 export function ContentPreview({
   brandId,
   preview,
-  swipeEnabled = false,
   plannedIdeaCount = 0,
 }: {
   brandId: string;
   preview: { period_label: string; items: PreviewItem[] } | null;
+  /** @deprecated Feedback/approve controls were removed from free preview. */
   swipeEnabled?: boolean;
   plannedIdeaCount?: number;
 }) {
@@ -337,12 +329,7 @@ export function ContentPreview({
       >
         <div className="grid gap-4 md:grid-cols-3">
           {free.map((item) => (
-            <FreePreviewCard
-              key={item.id}
-              item={item}
-              brandId={brandId}
-              swipeEnabled={swipeEnabled}
-            />
+            <FreePreviewCard key={item.id} item={item} brandId={brandId} />
           ))}
           {!unlocked ? (
             <LockedPlanTeaserCard
