@@ -178,7 +178,9 @@ export async function beginPreviewUpgrade(formData: FormData) {
   } catch {
     // never block upgrade redirect
   }
+  // After checkout, return to post-pay onboarding (channels), never bare dashboard.
+  const returnTo = `/app/onboarding?brandId=${encodeURIComponent(brand.id)}&step=channels`;
   redirect(
-    `/app/subscribe?returnTo=${encodeURIComponent(`/app?welcome=ready&prepared=1`)}`,
+    `/app/subscribe?returnTo=${encodeURIComponent(returnTo)}`,
   );
 }

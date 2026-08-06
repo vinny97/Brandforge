@@ -6,7 +6,6 @@ import { relationOne } from "@/lib/supabase/relations";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import {
   isConversionOnboardingV1Enabled,
-  isOnboardingLockedContentEnabled,
   isOnboardingProgressiveResultsEnabled,
   isPreviewPostRankingEnabled,
 } from "@/lib/config/features";
@@ -109,6 +108,7 @@ export class OnboardingPreviewService {
       .update({ status: "CREATING_CONTENT_PLAN", brand_id: input.brandId })
       .eq("workspace_id", input.workspaceId);
     const evidenceIds = (sources ?? []).map((source) => source.id);
+    // Always include locked teaser items (7–10) for the conversion preview grid.
     const previewItems = buildPreviewContent({
       name: brand.name,
       shortDescription: brand.short_description,
@@ -117,7 +117,7 @@ export class OnboardingPreviewService {
       industry: brand.industry,
       offerings: cleanedOfferings,
       cta: brand.default_call_to_action,
-      includeLocked: isOnboardingLockedContentEnabled(),
+      includeLocked: true,
     }).items;
     const plan = isPreviewPostRankingEnabled()
       ? rankPreviewItems(previewItems)
@@ -183,6 +183,7 @@ export class OnboardingPreviewService {
           .map((item) => item.itemKey),
       );
       // Expand toward ~20 planned ideas for truthful upgrade copy.
+      // ~3 free + 7–10 locked teaser posts (total plan ~10–12 seeds, expand to 12).
       const fullPlan = expandToPlannedConceptCount(
         buildPreviewContent({
           name: brand.name,
@@ -194,7 +195,7 @@ export class OnboardingPreviewService {
           cta: brand.default_call_to_action,
           includeLocked: true,
         }).items,
-        20,
+        12,
       );
       await persistOnboardingPlannedConcepts({
         database: this.database,

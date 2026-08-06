@@ -144,13 +144,8 @@ export async function saveOnboardingPreferences(formData: FormData) {
     });
   }
 
-  // Conversion path: competitors (market) then creating posts when CI is on.
-  const nextStep =
-    isCreativeIntelligenceEnabled() &&
-    isConversionOnboardingEnabledForWorkspace(brand.workspace_id)
-      ? "competitors"
-      : "creating";
-  const params = new URLSearchParams({ brandId, step: nextStep });
+  // Conversion path: go straight to creating/preview — competitors run post-pay.
+  const params = new URLSearchParams({ brandId, step: "creating" });
   if (runId) params.set("runId", runId);
   if (returnTo !== "/app") params.set("returnTo", returnTo);
   redirect(`/app/onboarding?${params.toString()}`);

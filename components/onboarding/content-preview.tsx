@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { ArrowRight, CheckCircle2, LockKeyhole, Sparkles } from "lucide-react";
+import { CheckCircle2, LockKeyhole, Sparkles } from "lucide-react";
 import { PreviewFeedbackControls } from "@/components/onboarding/preview-feedback-controls";
 import { UpgradeMoment } from "@/components/onboarding/upgrade-moment";
 import { canShowUpgradeMoment } from "@/lib/onboarding/conversion/quality-gate";
@@ -21,6 +20,44 @@ type PreviewItem = {
   project_status: string | null;
   image_url: string | null;
 };
+
+function teaserText(item: PreviewItem) {
+  const raw = item.headline || item.topic || "Upcoming post";
+  if (raw.length <= 42) return raw;
+  return `${raw.slice(0, 42).trim()}…`;
+}
+
+function LockedPreviewCard({ item }: { item: PreviewItem }) {
+  const teaser = teaserText(item);
+  return (
+    <article className="relative overflow-hidden rounded-2xl border border-[#e0dce3] bg-white p-5">
+      <LockKeyhole
+        className="absolute right-4 top-4 z-10 text-[#8a8391]"
+        size={17}
+      />
+      <p className="pr-8 text-[11px] font-bold uppercase tracking-[.12em] text-[#8255a5]">
+        {item.platform.replaceAll("_", " ")} · {item.content_pillar}
+      </p>
+      <div className="relative mt-4 aspect-[4/5] overflow-hidden rounded-xl bg-[linear-gradient(145deg,#3a3344,#6b4d82)]">
+        <div className="absolute inset-0 bg-white/10 backdrop-blur-[6px]" />
+        <div className="absolute inset-0 flex flex-col justify-end p-4">
+          <p className="select-none text-lg font-semibold leading-snug tracking-[-.03em] text-white/40 blur-[1.5px]">
+            {teaser}
+          </p>
+        </div>
+        <div className="absolute inset-0 grid place-items-center">
+          <span className="rounded-full bg-black/45 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[.12em] text-white">
+            Locked
+          </span>
+        </div>
+      </div>
+      <p className="mt-3 text-sm font-medium text-[#302b34]">{teaser}</p>
+      <p className="mt-1 text-xs text-[#8a8391]">
+        Unlock to see full caption and creative
+      </p>
+    </article>
+  );
+}
 
 export function ContentPreview({
   brandId,
@@ -47,17 +84,19 @@ export function ContentPreview({
       </div>
     );
   }
+
   const free = preview.items.filter(
     (item) =>
       item.access_state === "FREE_PREVIEW" || item.access_state === "UNLOCKED",
   );
-  const locked = preview.items.filter((item) => item.access_state === "LOCKED");
-  const unlocked = locked.length === 0;
+  const locked = preview.items
+    .filter((item) => item.access_state === "LOCKED")
+    .slice(0, 10);
+  const unlocked = locked.length === 0 && free.length > 0;
   const upgradeGate = canShowUpgradeMoment(free);
-  // Only count posts with real media + non-template copy as "rendered".
   const renderedCount = upgradeGate.renderedCount;
-  const refining =
-    free.length > 0 && !upgradeGate.ready && free.length >= 1;
+  const refining = free.length > 0 && !upgradeGate.ready;
+
   return (
     <div className="mx-auto max-w-5xl">
       <div className="mx-auto max-w-2xl text-center">
@@ -69,15 +108,15 @@ export function ContentPreview({
         </p>
         <h1 className="mt-2 text-4xl font-semibold tracking-[-.055em]">
           {refining
-            ? "We’re refining your first posts."
+            ? "We are refining your first posts."
             : unlocked
               ? "Your full content plan is unlocked."
-              : "Your next two weeks of content are ready."}
+              : "Your first posts are ready."}
         </h1>
         <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
           {refining
             ? "BrandForge is finishing brand-specific visuals for your strongest three directions. This page updates as each post completes."
-            : "These first posts are grounded in the business, offers and visual cues found on your website. You can refine your profile at any time."}
+            : "These posts are grounded in your business, offers and visual cues. Unlock a plan to edit, schedule and publish."}
         </p>
       </div>
 
@@ -85,10 +124,10 @@ export function ContentPreview({
         <div className="mb-4 flex items-end justify-between gap-4">
           <div>
             <p className="text-sm font-semibold">
-              {refining ? "Creating your posts" : "Ready to use"}
+              {refining ? "Creating your posts" : "Your free preview"}
             </p>
             <p className="mt-1 text-xs text-[#777382]">
-              Three varied posts, selected for relevance and value.
+              Three varied posts — promo, education and brand story.
             </p>
           </div>
           <span
@@ -100,7 +139,7 @@ export function ContentPreview({
           >
             {refining
               ? `${renderedCount} of ${Math.min(3, free.length)} rendered`
-              : `${free.length} unlocked`}
+              : `${renderedCount} ready`}
           </span>
         </div>
         <div className="grid gap-4 md:grid-cols-3">
@@ -115,6 +154,7 @@ export function ContentPreview({
               </div>
               <div className="relative mt-6 aspect-[4/5] overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#2c2633,#8255a5)] text-white">
                 {item.image_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={item.image_url}
                     alt={`Preview for ${item.headline ?? item.topic}`}
@@ -152,70 +192,39 @@ export function ContentPreview({
         </div>
       </section>
 
-      {/* Conversion rule: upgrade only after 3 finished posts (media + real copy). */}
-      {!unlocked && upgradeGate.ready && (
+      {locked.length > 0 ? (
+        <section className="mt-10">
+          <div className="mb-4">
+            <p className="text-sm font-semibold">
+              Your next {locked.length} posts are ready
+            </p>
+            <p className="mt-1 text-xs text-[#777382]">
+              Choose a plan to unlock, edit and schedule them.
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {locked.map((item) => (
+              <LockedPreviewCard key={item.id} item={item} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {!unlocked && upgradeGate.ready ? (
         <UpgradeMoment
           brandId={brandId}
           plannedIdeaCount={Math.max(plannedIdeaCount, locked.length)}
           renderedFreeCount={renderedCount}
         />
-      )}
-      {!unlocked && !upgradeGate.ready && (
+      ) : null}
+
+      {!unlocked && !upgradeGate.ready ? (
         <p className="mt-8 text-center text-sm text-[#6c6962]">
           {free.length === 0
-            ? "We’re still gathering enough brand detail to create your first posts. You can refine your profile and try again."
-            : "Unlock options appear once three finished posts with brand-specific visuals are ready to review."}
+            ? "We are still gathering enough brand detail to create your first posts. You can refine your profile and try again."
+            : "Unlock appears once three finished posts with brand-specific visuals are ready."}
         </p>
-      )}
-
-      {locked.length > 0 && (
-        <section className="mt-8">
-          <div className="mb-4">
-            <p className="text-sm font-semibold">Prepared for your plan</p>
-            <p className="mt-1 text-xs text-[#777382]">
-              Each card has a real topic, format and recommended place in your
-              calendar.
-            </p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {locked.map((item) => (
-              <article
-                key={item.id}
-                className="relative overflow-hidden rounded-2xl border border-[#e0dce3] bg-white p-5"
-              >
-                <LockKeyhole
-                  className="absolute right-4 top-4 text-[#8a8391]"
-                  size={17}
-                />
-                <p className="pr-8 text-[11px] font-bold uppercase tracking-[.12em] text-[#8255a5]">
-                  {item.platform.replaceAll("_", " ")} ·{" "}
-                  {item.format.replaceAll("_", " ")}
-                </p>
-                <h3 className="mt-3 text-lg font-semibold leading-6 text-[#302b34]">
-                  {item.topic}
-                </h3>
-                <p className="mt-2 text-sm text-[#6c6962]">{item.objective}</p>
-                <div className="mt-4 flex items-center justify-between border-t border-[#eeeaf0] pt-3 text-xs text-[#777382]">
-                  <span>{item.content_pillar}</span>
-                  <span>Day {item.recommended_day ?? "—"}</span>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-        <Link
-          href={`/app/onboarding?brandId=${encodeURIComponent(brandId)}&step=channels`}
-          className="inline-flex h-12 items-center gap-2 rounded-full bg-[#201f29] px-6 font-semibold text-white"
-        >
-          Continue to channels <ArrowRight size={17} />
-        </Link>
-        <span className="text-xs text-[#777382]">
-          Connect accounts next, or skip and choose automation.
-        </span>
-      </div>
+      ) : null}
     </div>
   );
 }

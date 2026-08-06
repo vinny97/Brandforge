@@ -37,9 +37,51 @@ export async function GET(request: NextRequest) {
     }
     await requireWorkspaceAccess(user.id, workspaceId, ["OWNER", "ADMIN"]);
     await syncCheckoutSession(session);
+
+    // Conversion onboarding: after pay, land on channels (not dashboard).
+    const { createSupabaseAdminClient } = await import(
+      "@/lib/supabase/admin"
+    );
+    const admin = createSupabaseAdminClient();
+    const { data: onboarding } = await admin
+      .from("workspace_onboarding")
+      .select("brand_id,status")
+      .eq("workspace_id", workspaceId)
+      .maybeSingle();
+
+    let destination = returnTo;
+    const brandId = onboarding?.brand_id;
+    if (brandId) {
+      await admin
+        .from("workspace_onboarding")
+        .update({
+          status: "SUBSCRIPTION_ACTIVE",
+          brand_id: brandId,
+        })
+        .eq("workspace_id", workspaceId)
+        .in("status", [
+          "AWAITING_UPGRADE",
+          "PREVIEW_READY",
+          "GENERATING_PREVIEW_POSTS",
+          "REVIEW_REQUIRED",
+          "PROFILE_CONFIRMED",
+          "SUBSCRIPTION_ACTIVE",
+        ]);
+
+      // Prefer explicit onboarding channels return; rewrite bare /app returns.
+      if (
+        !returnTo.includes("step=channels") &&
+        (returnTo === "/app" ||
+          returnTo.startsWith("/app?") ||
+          returnTo.includes("welcome=ready"))
+      ) {
+        destination = `/app/onboarding?brandId=${encodeURIComponent(brandId)}&step=channels`;
+      }
+    }
+
     return NextResponse.redirect(
       new URL(
-        `${returnTo}${returnTo.includes("?") ? "&" : "?"}checkout=subscription_success`,
+        `${destination}${destination.includes("?") ? "&" : "?"}checkout=subscription_success`,
         publicOrigin,
       ),
       303,

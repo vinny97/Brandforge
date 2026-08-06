@@ -32,18 +32,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/form-field";
 import { WebsiteAnalysisProgress } from "@/components/onboarding/website-analysis-progress";
 import { FastScanProgress } from "@/components/onboarding/fast-scan-progress";
-import { CompetitorSuggestionsStep } from "@/components/onboarding/competitor-suggestions";
 import { CoreBusinessReview } from "@/components/onboarding/core-business-review";
 import {
   isConversionOnboardingV1Enabled,
-  isCreativeIntelligenceEnabled,
   isFastDeepBusinessScanEnabled,
   isFirecrawlBusinessScanEnabled,
   isOnboardingSwipeFeedEnabled,
   isOnboardingVisualScanEnabled,
   isPostRegistrationOnboardingEnabled,
 } from "@/lib/config/features";
-import { suggestCompetitorsForBrand } from "@/lib/creative-intelligence/competitor-suggestions";
 import { OnboardingSubmitButton } from "@/components/onboarding/onboarding-submit-button";
 import {
   StarterContentProgress,
@@ -181,8 +178,24 @@ export default async function OnboardingPage({
 }) {
   const user = await requireUser();
   const params = await searchParams;
-  const step = params.step || "workspace";
+  let step = params.step || "workspace";
   const admin = createSupabaseAdminClient();
+
+  // Conversion path: competitors are post-pay background work — never block preview.
+  if (step === "competitors") {
+    const brandId = params.brandId;
+    if (brandId) {
+      const { redirect } = await import("next/navigation");
+      const nextParams = new URLSearchParams({
+        brandId,
+        step: "creating",
+      });
+      if (params.runId) nextParams.set("runId", params.runId);
+      if (params.returnTo) nextParams.set("returnTo", params.returnTo);
+      redirect(`/app/onboarding?${nextParams.toString()}`);
+    }
+    step = "creating";
+  }
   let claimPrefill: {
     businessName?: string;
     websiteUrl?: string;
@@ -241,9 +254,6 @@ export default async function OnboardingPage({
   }> = [];
   let suggestedBusinessDescription: string | null = null;
   let contentPreview: Awaited<ReturnType<typeof listOnboardingPreview>> = null;
-  let competitorSuggestions: Awaited<
-    ReturnType<typeof suggestCompetitorsForBrand>
-  > = [];
   let onboardingPrefs: {
     posting_frequency_preference?: string | null;
     content_priority_preferences?: string[] | null;
@@ -268,6 +278,32 @@ export default async function OnboardingPage({
     // `.single()` is typed as possibly null even after error throw; keep a
     // non-null local for review-step fields TypeScript cannot narrow on `brand`.
     const brandRow = result.data;
+
+    // Post-pay steps require an active subscription (no URL bypass).
+    if (step === "channels" || step === "mode") {
+      const { getWorkspaceBilling } = await import("@/lib/billing/stripe");
+      const { billingStatusAllowsAccess } = await import(
+        "@/lib/billing/policies"
+      );
+      const { getInternalTestWorkspaceForWorkspace } = await import(
+        "@/lib/internal-testing/access"
+      );
+      const testWs = await getInternalTestWorkspaceForWorkspace(
+        result.data.workspace_id,
+      );
+      if (!testWs) {
+        const billing = await getWorkspaceBilling(result.data.workspace_id);
+        if (!billingStatusAllowsAccess(billing?.status)) {
+          const { redirect } = await import("next/navigation");
+          const nextParams = new URLSearchParams({
+            brandId: result.data.id,
+            step: "preview",
+          });
+          if (params.returnTo) nextParams.set("returnTo", params.returnTo);
+          redirect(`/app/onboarding?${nextParams.toString()}`);
+        }
+      }
+    }
 
     if (step === "review" && isPostRegistrationOnboardingEnabled()) {
       const [offeringsResult, homepageSourceResult] = await Promise.all([
@@ -452,86 +488,6 @@ export default async function OnboardingPage({
       }
     }
 
-    if (step === "competitors" && isCreativeIntelligenceEnabled()) {
-      const { data: offerings } = await admin
-        .from("products_services")
-        .select("name")
-        .eq("brand_id", result.data.id)
-        .eq("is_active", true)
-        .limit(12);
-      // Prefer confirmed location when Context Hub / BI has one.
-      const { data: primaryLocation } = await admin
-        .from("context_locations")
-        .select("display_name,country_code,subdivision_code,location_key")
-        .eq("brand_id", result.data.id)
-        .maybeSingle();
-      const locationLabel =
-        primaryLocation?.display_name ||
-        primaryLocation?.location_key ||
-        // Lightweight fallback: industry/audience text sometimes encodes place.
-        null;
-      const countryCode =
-        (primaryLocation?.country_code as string | null)?.toUpperCase() ||
-        "GB";
-
-      const { data: classification } = await admin
-        .from("brand_content_classifications")
-        .select("business_model")
-        .eq("brand_id", result.data.id)
-        .maybeSingle();
-
-      competitorSuggestions = await suggestCompetitorsForBrand({
-        businessName: String(result.data.name ?? "Business"),
-        industry: result.data.industry,
-        businessType: result.data.business_type,
-        businessModel: classification?.business_model ?? null,
-        description: result.data.short_description,
-        websiteUrl: result.data.website_url,
-        targetAudience: result.data.target_audience,
-        offerings: (offerings ?? []).map((item) => item.name),
-        countryCode,
-        location: locationLabel,
-        region: primaryLocation?.subdivision_code ?? null,
-        workspaceId: result.data.workspace_id,
-        brandId: result.data.id,
-        database: admin,
-      });
-
-      // Skip only when discovery found nobody — not merely when Meta ads are empty.
-      if (competitorSuggestions.length === 0) {
-        const { redirect } = await import("next/navigation");
-        const { isConversionOnboardingV1Enabled } = await import(
-          "@/lib/config/features"
-        );
-        try {
-          const {
-            conversionFunnelEvents,
-            recordConversionFunnelEvent,
-          } = await import("@/lib/onboarding/conversion/analytics");
-          await recordConversionFunnelEvent(admin, {
-            workspaceId: result.data.workspace_id,
-            brandId: result.data.id,
-            eventName: conversionFunnelEvents.COMPETITORS_SKIPPED,
-            metadata: { reason: "no_competitors_found" },
-          });
-        } catch {
-          // ignore analytics
-        }
-        if (isConversionOnboardingV1Enabled()) {
-          const nextParams = new URLSearchParams({
-            brandId: result.data.id,
-            step: "creating",
-          });
-          if (params.returnTo) nextParams.set("returnTo", params.returnTo);
-          redirect(`/app/onboarding?${nextParams.toString()}`);
-        }
-        const destination =
-          !params.returnTo || params.returnTo === "/app"
-            ? "/app?welcome=ready&prepared=1"
-            : params.returnTo;
-        redirect(`/app/subscribe?returnTo=${encodeURIComponent(destination)}`);
-      }
-    }
   }
 
   const starterPreviews: StarterPreview[] = starterPosts.map((post) => ({
@@ -701,14 +657,6 @@ export default async function OnboardingPage({
             returnTo={params.returnTo}
           />
         )}
-
-      {step === "competitors" && brand && isCreativeIntelligenceEnabled() && (
-        <CompetitorSuggestionsStep
-          brandId={String(brand.id)}
-          suggestions={competitorSuggestions}
-          returnTo={params.returnTo}
-        />
-      )}
 
       {step === "review" &&
         brand &&
@@ -889,13 +837,7 @@ export default async function OnboardingPage({
         <OnboardingPhotosStep
           brandId={String(brand.id)}
           returnTo={params.returnTo}
-          nextStep={
-            isConversionOnboardingV1Enabled()
-              ? "preferences"
-              : isCreativeIntelligenceEnabled()
-                ? "competitors"
-                : "channels"
-          }
+          nextStep="preferences"
           existingCount={0}
         />
       )}

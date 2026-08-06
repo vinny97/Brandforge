@@ -2,6 +2,8 @@ import "server-only";
 
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { isPostRegistrationOnboardingEnabled } from "@/lib/config/features";
+import { billingStatusAllowsAccess } from "@/lib/billing/policies";
+import { getWorkspaceBilling } from "@/lib/billing/stripe";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   getWorkspaceOnboarding,
@@ -28,6 +30,14 @@ export async function resolvePostAuthDestinationForUser(input: {
       ? requestedPath
       : `/app/onboarding${requestedPath === "/app" ? "" : `?returnTo=${encodeURIComponent(requestedPath)}`}`;
 
+  let hasActiveSubscription = false;
+  try {
+    const billing = await getWorkspaceBilling(membership.workspace_id);
+    hasActiveSubscription = billingStatusAllowsAccess(billing?.status);
+  } catch {
+    hasActiveSubscription = false;
+  }
+
   return resolvePostAuthDestination({
     featureEnabled: true,
     membershipRole: membership.role,
@@ -37,5 +47,6 @@ export async function resolvePostAuthDestinationForUser(input: {
       membership.workspace_id,
     ),
     requestedPath,
+    hasActiveSubscription,
   });
 }

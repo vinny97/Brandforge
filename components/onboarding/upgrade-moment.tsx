@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { ArrowRight, LockKeyhole, Share2 } from "lucide-react";
+import { LockKeyhole, Share2 } from "lucide-react";
 import { beginPreviewUpgrade } from "@/app/actions/onboarding-preview";
 import { customerCopyForPlannedIdeas } from "@/lib/onboarding/conversion/copy";
 
@@ -20,15 +19,16 @@ export function UpgradeMoment({
       <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
         <div>
           <p className="text-xs font-bold uppercase tracking-[.16em] text-[#ffb49f]">
-            Unlock BrandForge
+            Unlock your content plan
           </p>
           <h2 className="mt-2 text-3xl font-semibold tracking-[-.045em]">
             {customerCopyForPlannedIdeas(plannedIdeaCount, 0)}
           </h2>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-white/70">
-            You have {renderedFreeCount} finished onboarding posts ready to
-            review. The rest are planned content ideas (topic, format and
-            timing)—not all fully rendered yet.
+            You have {renderedFreeCount} finished posts ready to review.
+            Choose a plan to unlock all posts, connect your channels and start
+            publishing. The rest are planned content ideas—not fully rendered
+            yet.
           </p>
           <ul className="mt-4 space-y-2 text-sm text-white/75">
             <li className="flex items-start gap-2">
@@ -52,15 +52,13 @@ export function UpgradeMoment({
               type="submit"
               className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-[#201f29] sm:w-auto"
             >
-              Unlock full plan <LockKeyhole size={16} />
+              Unlock your content plan <LockKeyhole size={16} />
             </button>
           </form>
-          <Link
-            href={`/app/onboarding?brandId=${encodeURIComponent(brandId)}&step=channels`}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-white/25 px-5 text-sm font-semibold text-white"
-          >
-            Connect channels <ArrowRight size={16} />
-          </Link>
+          <p className="max-w-[16rem] text-center text-xs leading-5 text-white/55">
+            Choose a plan to unlock all posts, connect your channels and start
+            publishing.
+          </p>
         </div>
       </div>
     </section>

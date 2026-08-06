@@ -1108,14 +1108,9 @@ export async function confirmBrand(brandId: string, formData: FormData) {
     "ADMIN",
     "EDITOR",
   ]);
-  if (
-    !brand.name ||
-    !brand.short_description ||
-    !brand.target_audience ||
-    !brand.brand_voice
-  )
+  if (!brand.name || !brand.short_description)
     throw new Error(
-      "Complete the business summary, audience and brand voice before confirming.",
+      "Complete the business name and summary before finishing setup.",
     );
   const autopilotEnabled = formData.get("autopilotEnabled") === "true";
   const approvalRequired = formData.get("approvalRequired") === "on";
@@ -1182,12 +1177,46 @@ export async function confirmBrand(brandId: string, formData: FormData) {
       brandId,
       code: starterPostError.code,
     });
+  // Finish wizard only after mode selection (post-subscription).
+  const { error: onboardingDoneError } = await admin
+    .from("workspace_onboarding")
+    .update({
+      brand_id: brandId,
+      status: "CORE_COMPLETE",
+      core_completed_at: new Date().toISOString(),
+    })
+    .eq("workspace_id", brand.workspace_id);
+  if (onboardingDoneError)
+    console.warn("Workspace onboarding could not be marked CORE_COMPLETE", {
+      brandId,
+      code: onboardingDoneError.code,
+    });
+
+  // Post-payment intelligence: competitors + deep enrichment in the background.
+  try {
+    const { startPostPaymentOnboardingJobs } = await import(
+      "@/lib/onboarding/post-payment-jobs"
+    );
+    await startPostPaymentOnboardingJobs({
+      database: admin,
+      workspaceId: brand.workspace_id,
+      brandId,
+      userId: user.id,
+    });
+  } catch (error) {
+    console.warn("Post-payment onboarding jobs failed to start", {
+      brandId,
+      reason: error instanceof Error ? error.message : "UNKNOWN",
+    });
+  }
+
   revalidatePath("/app");
   revalidatePath("/app/autopilot");
   revalidatePath("/app/calendar");
   revalidatePath("/app/library");
+  revalidatePath("/app/inspiration");
   redirect(
-    `/app/subscribe?returnTo=${encodeURIComponent(`/app?setup=${autopilotEnabled ? "starter-posts" : "review-first"}`)}`,
+    `/app?setup=${autopilotEnabled ? "autopilot" : "review-first"}&welcome=ready`,
   );
 }
 

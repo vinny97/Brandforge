@@ -15,6 +15,10 @@ export const workspaceOnboardingStates = [
   "PREVIEW_READY",
   "AWAITING_UPGRADE",
   "REVIEW_REQUIRED",
+  "PROFILE_CONFIRMED",
+  "SUBSCRIPTION_ACTIVE",
+  "CHANNEL_SETUP",
+  "MODE_SETUP",
   "CORE_COMPLETE",
   "DEEP_SCAN_QUEUED",
   "DEEP_SCAN_RUNNING",
@@ -34,20 +38,17 @@ export type WorkspaceOnboardingRecord = {
 };
 
 /**
- * States where /app (dashboard) is allowed.
- * PREVIEW_READY / AWAITING_UPGRADE still need channels + mode in the wizard —
- * do not force users off /app/onboarding for those.
+ * Dashboard / main product access only after wizard completes (post-pay mode step).
+ * PREVIEW_READY and AWAITING_UPGRADE deliberately do NOT allow the dashboard.
  */
 const dashboardStates = new Set<WorkspaceOnboardingState>([
-  "PREVIEW_READY",
-  "AWAITING_UPGRADE",
   "CORE_COMPLETE",
   "DEEP_SCAN_QUEUED",
   "DEEP_SCAN_RUNNING",
   "COMPLETE",
 ]);
 
-/** Wizard finished: stale /app/onboarding URLs may leave for returnTo or /app. */
+/** Wizard finished: user may leave /app/onboarding for returnTo or /app. */
 const wizardFinishedStates = new Set<WorkspaceOnboardingState>([
   "CORE_COMPLETE",
   "DEEP_SCAN_QUEUED",
@@ -55,18 +56,27 @@ const wizardFinishedStates = new Set<WorkspaceOnboardingState>([
   "COMPLETE",
 ]);
 
-const onboardingSteps = new Set([
+/** Pre-payment wizard steps (no subscription required). */
+export const prePaymentOnboardingSteps = new Set([
   "workspace",
   "analyse",
   "scan",
   "review",
+  "photos",
   "preferences",
   "creating",
-  "competitors",
   "preview",
   "generate",
-  "channels",
-  "mode",
+]);
+
+/** Post-payment wizard steps (subscription required). */
+export const postPaymentOnboardingSteps = new Set(["channels", "mode"]);
+
+const onboardingSteps = new Set([
+  ...prePaymentOnboardingSteps,
+  ...postPaymentOnboardingSteps,
+  "competitors", // legacy URL — redirected away in conversion path
+  "subscribe",
 ]);
 
 export function onboardingAllowsDashboard(status: WorkspaceOnboardingState) {
@@ -78,24 +88,37 @@ export function onboardingWizardFinished(status: WorkspaceOnboardingState) {
   return wizardFinishedStates.has(status);
 }
 
+/** Steps that require an active subscription before rendering. */
+export function onboardingStepRequiresSubscription(step: string) {
+  return postPaymentOnboardingSteps.has(step);
+}
+
 export function safeOnboardingReturnPath(value: string | null | undefined) {
   return safeAppReturnPath(value);
 }
 
-function defaultStepForOnboarding(status: WorkspaceOnboardingState) {
+export function defaultStepForOnboarding(status: WorkspaceOnboardingState) {
+  if (
+    status === "PREVIEW_READY" ||
+    status === "AWAITING_UPGRADE" ||
+    status === "GENERATING_PREVIEW_POSTS" ||
+    status === "CREATING_CONTENT_PLAN"
+  ) {
+    if (status === "GENERATING_PREVIEW_POSTS" || status === "CREATING_CONTENT_PLAN")
+      return "creating";
+    return "preview";
+  }
+  if (status === "SUBSCRIPTION_ACTIVE" || status === "CHANNEL_SETUP")
+    return "channels";
+  if (status === "MODE_SETUP") return "mode";
   if (
     status === "FAST_SCAN_QUEUED" ||
     status === "FAST_SCAN_RUNNING" ||
-    status === "CREATING_CONTENT_PLAN" ||
-    status === "GENERATING_PREVIEW_POSTS" ||
-    status === "PREVIEW_READY" ||
-    status === "AWAITING_UPGRADE" ||
     status === "REVIEW_REQUIRED" ||
+    status === "PROFILE_CONFIRMED" ||
     status === "FAILED_RECOVERABLE"
   ) {
-    return status === "PREVIEW_READY" || status === "AWAITING_UPGRADE"
-      ? "preview"
-      : "review";
+    return "review";
   }
   return "workspace";
 }
@@ -134,12 +157,44 @@ export function onboardingRouteFor(input: {
   userId: string;
   onboarding: WorkspaceOnboardingRecord | null;
   requestedPath?: string;
+  /** When false, post-pay steps redirect to preview. */
+  hasActiveSubscription?: boolean;
 }) {
   if (!input.featureEnabled || input.membershipRole !== "OWNER") return null;
   if (!input.onboarding || input.onboarding.owner_user_id !== input.userId)
     return onboardingUrl(null, input.requestedPath);
+
   const requestedPath = safeOnboardingReturnPath(input.requestedPath);
   const defaultStep = defaultStepForOnboarding(input.onboarding.status);
+  const url = new URL(requestedPath, "https://brandforge.local");
+  const requestedStep = url.searchParams.get("step") || "workspace";
+  const subscribed = input.hasActiveSubscription !== false;
+
+  // Post-pay steps without an active subscription → force preview.
+  if (
+    url.pathname === "/app/onboarding" &&
+    onboardingStepRequiresSubscription(requestedStep) &&
+    !subscribed
+  ) {
+    return onboardingUrl(
+      input.onboarding.brand_id,
+      requestedPath,
+      "preview",
+    );
+  }
+
+  // Legacy competitors step in conversion path → skip to creating.
+  if (
+    url.pathname === "/app/onboarding" &&
+    requestedStep === "competitors"
+  ) {
+    return onboardingUrl(
+      input.onboarding.brand_id,
+      requestedPath,
+      "creating",
+    );
+  }
+
   if (
     isCurrentOnboardingPath(
       requestedPath,
@@ -149,21 +204,40 @@ export function onboardingRouteFor(input: {
   )
     return null;
 
-  // Dashboard is open at PREVIEW_READY, but channels/mode still belong in the
-  // wizard. Only skip the forced onboarding URL once the wizard is finished.
+  // Only leave the wizard once fully complete (mode confirmed).
   if (onboardingAllowsDashboard(input.onboarding.status)) {
     if (onboardingWizardFinished(input.onboarding.status)) return null;
-    const url = new URL(requestedPath, "https://brandforge.local");
-    // Bare or invalid onboarding URL → canonical preview step.
+  }
+
+  // Incomplete users always forced back to onboarding (never bare /app).
+  if (!onboardingAllowsDashboard(input.onboarding.status)) {
     if (url.pathname === "/app/onboarding") {
+      // Bare onboarding URL (no step) → canonical step for status.
+      if (!url.searchParams.get("step")) {
+        return onboardingUrl(
+          input.onboarding.brand_id,
+          requestedPath,
+          defaultStep,
+        );
+      }
+      // Stay on valid pre-pay steps; otherwise canonical default.
+      if (
+        prePaymentOnboardingSteps.has(requestedStep) ||
+        (postPaymentOnboardingSteps.has(requestedStep) && subscribed)
+      ) {
+        return null;
+      }
       return onboardingUrl(
         input.onboarding.brand_id,
         requestedPath,
         defaultStep,
       );
     }
-    // /app and other app routes are allowed while preview is ready.
-    return null;
+    return onboardingUrl(
+      input.onboarding.brand_id,
+      requestedPath,
+      defaultStep,
+    );
   }
 
   return onboardingUrl(input.onboarding.brand_id, requestedPath, defaultStep);
@@ -175,6 +249,7 @@ export function resolvePostAuthDestination(input: {
   userId: string;
   onboarding: WorkspaceOnboardingRecord | null;
   requestedPath?: string;
+  hasActiveSubscription?: boolean;
 }) {
   const requestedPath = safeOnboardingReturnPath(input.requestedPath);
   const onboardingRoute = onboardingRouteFor({ ...input, requestedPath });

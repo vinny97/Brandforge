@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   onboardingAllowsDashboard,
   onboardingRouteFor,
+  onboardingStepRequiresSubscription,
   onboardingWizardFinished,
   resolvePostAuthDestination,
   safeOnboardingReturnPath,
@@ -17,15 +18,25 @@ const onboarding: WorkspaceOnboardingRecord = {
 };
 
 describe("workspace onboarding state", () => {
-  it("allows the dashboard only after core onboarding", () => {
+  it("blocks dashboard until CORE_COMPLETE — not at preview", () => {
     expect(onboardingAllowsDashboard("REVIEW_REQUIRED")).toBe(false);
-    expect(onboardingAllowsDashboard("PREVIEW_READY")).toBe(true);
+    expect(onboardingAllowsDashboard("PREVIEW_READY")).toBe(false);
+    expect(onboardingAllowsDashboard("AWAITING_UPGRADE")).toBe(false);
+    expect(onboardingAllowsDashboard("SUBSCRIPTION_ACTIVE")).toBe(false);
+    expect(onboardingAllowsDashboard("CHANNEL_SETUP")).toBe(false);
+    expect(onboardingAllowsDashboard("MODE_SETUP")).toBe(false);
     expect(onboardingAllowsDashboard("CORE_COMPLETE")).toBe(true);
     expect(onboardingAllowsDashboard("DEEP_SCAN_QUEUED")).toBe(true);
-    expect(onboardingAllowsDashboard("DEEP_SCAN_RUNNING")).toBe(true);
     expect(onboardingWizardFinished("PREVIEW_READY")).toBe(false);
     expect(onboardingWizardFinished("AWAITING_UPGRADE")).toBe(false);
     expect(onboardingWizardFinished("CORE_COMPLETE")).toBe(true);
+  });
+
+  it("requires subscription for channels and mode only", () => {
+    expect(onboardingStepRequiresSubscription("preview")).toBe(false);
+    expect(onboardingStepRequiresSubscription("creating")).toBe(false);
+    expect(onboardingStepRequiresSubscription("channels")).toBe(true);
+    expect(onboardingStepRequiresSubscription("mode")).toBe(true);
   });
 
   it("routes incomplete owners but never invited members", () => {
@@ -130,6 +141,7 @@ describe("workspace onboarding state", () => {
           core_completed_at: "2026-07-29T12:00:00Z",
         },
         requestedPath: "/app/settings/billing?plan=PRO",
+        hasActiveSubscription: true,
       }),
     ).toBe("/app/settings/billing?plan=PRO");
   });
@@ -147,13 +159,14 @@ describe("workspace onboarding state", () => {
         },
         requestedPath:
           "/app/subscribe?returnTo=%2Fapp%3Fwelcome%3Dready%26prepared%3D1",
+        hasActiveSubscription: true,
       }),
     ).toBe(
       "/app/subscribe?returnTo=%2Fapp%3Fwelcome%3Dready%26prepared%3D1",
     );
   });
 
-  it("leaves a stale onboarding URL for its subscription destination once complete", () => {
+  it("leaves a stale onboarding URL for its return destination once complete", () => {
     expect(
       resolvePostAuthDestination({
         featureEnabled: true,
@@ -165,12 +178,13 @@ describe("workspace onboarding state", () => {
           core_completed_at: "2026-07-31T13:29:39Z",
         },
         requestedPath:
-          "/app/onboarding?brandId=brand-1&returnTo=%2Fapp%2Fsubscribe%3FreturnTo%3D%252Fapp%253Fwelcome%253Dready",
+          "/app/onboarding?brandId=brand-1&returnTo=%2Fapp%2Fcalendar",
+        hasActiveSubscription: true,
       }),
-    ).toBe("/app/subscribe?returnTo=%2Fapp%3Fwelcome%3Dready");
+    ).toBe("/app/calendar");
   });
 
-  it("keeps preview and later wizard steps when previews are ready", () => {
+  it("forces preview and blocks dashboard when previews are ready but unpaid", () => {
     const previewReady = {
       ...onboarding,
       status: "PREVIEW_READY" as const,
@@ -182,8 +196,10 @@ describe("workspace onboarding state", () => {
         userId: "owner-1",
         onboarding: previewReady,
         requestedPath: "/app/onboarding?brandId=brand-1&step=preview",
+        hasActiveSubscription: false,
       }),
     ).toBe("/app/onboarding?brandId=brand-1&step=preview");
+    // Channels without subscription → preview
     expect(
       resolvePostAuthDestination({
         featureEnabled: true,
@@ -191,8 +207,10 @@ describe("workspace onboarding state", () => {
         userId: "owner-1",
         onboarding: previewReady,
         requestedPath: "/app/onboarding?brandId=brand-1&step=channels",
+        hasActiveSubscription: false,
       }),
-    ).toBe("/app/onboarding?brandId=brand-1&step=channels");
+    ).toBe("/app/onboarding?brandId=brand-1&step=preview");
+    // Mode without subscription → preview
     expect(
       resolvePostAuthDestination({
         featureEnabled: true,
@@ -200,8 +218,10 @@ describe("workspace onboarding state", () => {
         userId: "owner-1",
         onboarding: previewReady,
         requestedPath: "/app/onboarding?brandId=brand-1&step=mode",
+        hasActiveSubscription: false,
       }),
-    ).toBe("/app/onboarding?brandId=brand-1&step=mode");
+    ).toBe("/app/onboarding?brandId=brand-1&step=preview");
+    // Dashboard blocked
     expect(
       resolvePostAuthDestination({
         featureEnabled: true,
@@ -209,8 +229,9 @@ describe("workspace onboarding state", () => {
         userId: "owner-1",
         onboarding: previewReady,
         requestedPath: "/app",
+        hasActiveSubscription: false,
       }),
-    ).toBe("/app");
+    ).toBe("/app/onboarding?brandId=brand-1&step=preview");
     expect(
       resolvePostAuthDestination({
         featureEnabled: true,
@@ -218,8 +239,38 @@ describe("workspace onboarding state", () => {
         userId: "owner-1",
         onboarding: previewReady,
         requestedPath: "/app/onboarding?brandId=brand-1",
+        hasActiveSubscription: false,
       }),
     ).toBe("/app/onboarding?brandId=brand-1&step=preview");
+  });
+
+  it("allows channels after subscription while wizard unfinished", () => {
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: {
+          ...onboarding,
+          status: "SUBSCRIPTION_ACTIVE",
+        },
+        requestedPath: "/app/onboarding?brandId=brand-1&step=channels",
+        hasActiveSubscription: true,
+      }),
+    ).toBe("/app/onboarding?brandId=brand-1&step=channels");
+  });
+
+  it("redirects legacy competitors step to creating", () => {
+    expect(
+      onboardingRouteFor({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: { ...onboarding, status: "PREVIEW_READY" },
+        requestedPath: "/app/onboarding?brandId=brand-1&step=competitors",
+        hasActiveSubscription: false,
+      }),
+    ).toBe("/app/onboarding?brandId=brand-1&step=creating");
   });
 
   it("keeps normal routes available to active non-owner members", () => {
