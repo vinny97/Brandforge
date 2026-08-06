@@ -26,6 +26,10 @@ import {
   mapOnboardingAnalyticsEventName,
   recordConversionFunnelEvent,
 } from "@/lib/onboarding/conversion/analytics";
+import {
+  isBrandReadyForContentPreview,
+  meaningfulOfferingCandidates,
+} from "@/lib/business-research/synthesis";
 
 export class OnboardingPreviewService {
   constructor(private readonly database: SupabaseClient) {}
@@ -88,6 +92,18 @@ export class OnboardingPreviewService {
         onboardingLookupError
       );
 
+    const cleanedOfferings = meaningfulOfferingCandidates(
+      (offerings ?? []).map((offering) => offering.name),
+    );
+    const readiness = isBrandReadyForContentPreview({
+      name: brand.name,
+      shortDescription: brand.short_description,
+      targetAudience: brand.target_audience,
+      industry: brand.industry,
+      businessType: brand.business_type,
+      offerings: cleanedOfferings,
+    });
+
     await this.database
       .from("workspace_onboarding")
       .update({ status: "CREATING_CONTENT_PLAN", brand_id: input.brandId })
@@ -99,7 +115,7 @@ export class OnboardingPreviewService {
       targetAudience: brand.target_audience,
       businessType: brand.business_type,
       industry: brand.industry,
-      offerings: (offerings ?? []).map((offering) => offering.name),
+      offerings: cleanedOfferings,
       cta: brand.default_call_to_action,
       includeLocked: isOnboardingLockedContentEnabled(),
     }).items;
@@ -174,7 +190,7 @@ export class OnboardingPreviewService {
           targetAudience: brand.target_audience,
           businessType: brand.business_type,
           industry: brand.industry,
-          offerings: (offerings ?? []).map((offering) => offering.name),
+          offerings: cleanedOfferings,
           cta: brand.default_call_to_action,
           includeLocked: true,
         }).items,
@@ -217,8 +233,9 @@ export class OnboardingPreviewService {
       metadata: { batch_id: batch.id, item_count: plan.length },
     });
     const shouldMaterialize =
-      isOnboardingProgressiveResultsEnabled() ||
-      isConversionOnboardingV1Enabled();
+      readiness.ready &&
+      (isOnboardingProgressiveResultsEnabled() ||
+        isConversionOnboardingV1Enabled());
     if (shouldMaterialize && onboarding?.owner_user_id) {
       try {
         await this.database
@@ -254,6 +271,21 @@ export class OnboardingPreviewService {
           reason: error instanceof Error ? error.name : "UNKNOWN",
         });
       }
+    } else if (!readiness.ready) {
+      console.warn("Onboarding preview generation skipped — brand not ready", {
+        brandId: input.brandId,
+        reasons: readiness.reasons,
+      });
+      await this.recordEvent(
+        input.workspaceId,
+        input.brandId,
+        "content_plan_created",
+        {
+          batch_id: batch.id,
+          skipped_generation: true,
+          readiness_reasons: readiness.reasons,
+        },
+      );
     }
     const { error: batchError } = await this.database
       .from("onboarding_preview_batches")
@@ -261,11 +293,12 @@ export class OnboardingPreviewService {
       .eq("id", batch.id);
     if (batchError) throw batchError;
 
-    // Conversion path: stay on GENERATING until media is ready for free posts.
-    // Legacy path: PREVIEW_READY immediately so existing UX is unchanged.
-    const nextStatus = isConversionOnboardingV1Enabled()
-      ? "GENERATING_PREVIEW_POSTS"
-      : "PREVIEW_READY";
+    // Conversion path: stay on GENERATING only when we actually queued renders.
+    // Weak brand profile: do not pretend previews are generating.
+    const nextStatus =
+      isConversionOnboardingV1Enabled() && shouldMaterialize
+        ? "GENERATING_PREVIEW_POSTS"
+        : "PREVIEW_READY";
     const { error: onboardingError } = await this.database
       .from("workspace_onboarding")
       .update({ status: nextStatus, brand_id: input.brandId })
@@ -275,9 +308,15 @@ export class OnboardingPreviewService {
       await this.recordEvent(input.workspaceId, input.brandId, "preview_ready", {
         batch_id: batch.id,
         item_count: plan.length,
+        generation_skipped: !shouldMaterialize,
       });
     }
-    return { batchId: batch.id, reused: Boolean(existing) };
+    return {
+      batchId: batch.id,
+      reused: Boolean(existing),
+      brandReady: readiness.ready,
+      readinessReasons: readiness.reasons,
+    };
   }
 
   private async recordEvent(

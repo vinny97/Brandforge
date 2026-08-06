@@ -20,7 +20,14 @@ const malformedDescription =
 const sourceBoilerplate =
   /(?:get started|start (?:your )?(?:free )?trial|sign up|log in|learn more|click here|cookie|privacy policy|terms of use|build a complete website|using the assistance|\{=|#{1,6})/i;
 const offeringBoilerplate =
-  /(?:get started|start (?:your )?(?:free )?trial|sign up|log in|learn more|click here|build a complete website|using the assistance|\{=|#{1,6}|https?:\/\/)/i;
+  /(?:get started|start (?:your )?(?:free )?trial|sign up|log in|learn more|click here|build a complete website|using the assistance|\{=|#{1,6}|https?:\/\/|see what our customers|read (?:more|our)|subscribe|limited time offer)/i;
+
+/**
+ * Blog titles, listicles, CTAs and content-marketing junk common on large DTC sites.
+ * These must never become products/services for previews.
+ */
+const offeringContentJunk =
+  /(?:\bvs\.?\b|compared to|top\s*\d+|how to\b|why you need|what happens if|complete guide|everything you need|green card|uscis|blog|article|faq|testimonial|customer stor(?:y|ies)|see what our|get help with|send money to|exchange rate|fee comparison|from the united states to|around the world)/i;
 
 /** Navigation, chrome, and non-product labels that should never become offerings. */
 const offeringNavChrome =
@@ -169,8 +176,10 @@ export function meaningfulOfferingCandidates(values: string[]) {
         .filter(
           (item) =>
             item.length >= 3 &&
-            item.length <= 90 &&
+            item.length <= 70 &&
+            !item.endsWith("?") &&
             !offeringBoilerplate.test(item) &&
+            !offeringContentJunk.test(item) &&
             !offeringNavChrome.test(item) &&
             !barePrice.test(item) &&
             !hasEmOrEnDash.test(item) &&
@@ -179,11 +188,70 @@ export function meaningfulOfferingCandidates(values: string[]) {
             !/^(?:creatively|easily|quickly|simple|everything|more)$/i.test(
               item,
             ) &&
+            // Sentence-length marketing blurbs are not product names.
+            !(item.split(/\s+/).length >= 10 && /,|\./.test(item)) &&
             // Reject multi-word chrome like "Shopping Cart" even if regex word boundaries fail
             !isMostlyUiWords(item),
         ),
     ),
   ];
+}
+
+/**
+ * Brand facts must be strong enough before we queue free onboarding preview posts.
+ * Empty description + no real offerings produces generic “and its work” placeholders.
+ */
+export function isBrandReadyForContentPreview(input: {
+  name?: string | null;
+  shortDescription?: string | null;
+  targetAudience?: string | null;
+  industry?: string | null;
+  businessType?: string | null;
+  offerings?: string[];
+}): { ready: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  const name = (input.name ?? "").trim();
+  if (name.length < 2) reasons.push("missing_business_name");
+
+  const offerings = meaningfulOfferingCandidates(input.offerings ?? []);
+  const hasOfferingEvidence = offerings.length > 0;
+  const descriptionCheck = validateBusinessDescription({
+    description: input.shortDescription,
+    hasOfferingEvidence:
+      hasOfferingEvidence || Boolean(input.industry?.trim()),
+  });
+  if (!descriptionCheck.valid) reasons.push("weak_or_missing_description");
+
+  if (!hasOfferingEvidence && !(input.industry?.trim() || input.businessType?.trim()))
+    reasons.push("missing_offerings_and_industry");
+
+  // Audience is preferred but not required when description + offering exist.
+  const audience = (input.targetAudience ?? "").trim();
+  if (
+    audience &&
+    (audience.length < 4 ||
+      /^(?:the people you serve|customers|users|everyone)$/i.test(audience))
+  ) {
+    reasons.push("generic_audience");
+  }
+
+  // Hard block: no description AND no offerings → never ready.
+  if (
+    !descriptionCheck.valid &&
+    !hasOfferingEvidence
+  ) {
+    return { ready: false, reasons: [...new Set(reasons)] };
+  }
+
+  // Soft: allow when description is solid with industry, even without offerings.
+  if (descriptionCheck.valid && (hasOfferingEvidence || input.industry?.trim())) {
+    return {
+      ready: true,
+      reasons: reasons.filter((r) => r === "generic_audience"),
+    };
+  }
+
+  return { ready: false, reasons: [...new Set(reasons)] };
 }
 
 function formatOfferingList(offerings: string[]) {

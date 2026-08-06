@@ -24,7 +24,27 @@ export type OnboardingPreviewQualityReport = {
 const PLACEHOLDER_PATTERNS =
   /\b(lorem ipsum|placeholder|sample caption|your business here|coming soon|todo)\b/i;
 const WEAK_COPY =
-  /\b(a practical starting point for the people you serve|when the people you serve need a clearer way forward)\b/i;
+  /\b(a practical starting point for the people you serve|when the people you serve need a clearer way forward|the people you serve|and its work\.?|a question for the people you serve|a timely reason to revisit|what to look for before choosing a service|brandforge preview)\b/i;
+
+/** True when copy is still the template plan, not brand-specific finished content. */
+export function isFallbackPreviewCopy(input: {
+  headline?: string | null;
+  caption?: string | null;
+  cta?: string | null;
+}): boolean {
+  const text = [input.headline, input.caption, input.cta]
+    .filter(Boolean)
+    .join(" ");
+  if (!text.trim()) return true;
+  if (PLACEHOLDER_PATTERNS.test(text) || WEAK_COPY.test(text)) return true;
+  // Template caption shape: "Headline. {Name} and its work. Learn more."
+  if (/\band its work\b/i.test(text)) return true;
+  if (/^learn more\.?$/i.test((input.cta ?? "").trim())) {
+    const body = `${input.headline ?? ""} ${input.caption ?? ""}`;
+    if (body.length < 48) return true;
+  }
+  return false;
+}
 
 export function evaluateOnboardingPreviewQuality(input: {
   generatedPostId: string;
@@ -45,8 +65,11 @@ export function evaluateOnboardingPreviewQuality(input: {
   const text = [input.headline, input.caption, input.cta]
     .filter(Boolean)
     .join(" ");
-  const hasPlaceholderCopy =
-    PLACEHOLDER_PATTERNS.test(text) || WEAK_COPY.test(text);
+  const hasPlaceholderCopy = isFallbackPreviewCopy({
+    headline: input.headline,
+    caption: input.caption,
+    cta: input.cta,
+  });
   if (hasPlaceholderCopy) reasons.push("placeholder_or_generic_copy");
 
   const hasBrokenMedia =
@@ -132,4 +155,51 @@ export function canShowAsPremiumPreview(
 ) {
   const passes = reports.filter((report) => report.result === "PASS");
   return passes.length >= 3;
+}
+
+/**
+ * UI / upgrade gate: three free posts with real media and non-fallback copy.
+ * Does not require the full scoring report when list hydration already has URLs.
+ */
+export function canShowUpgradeMoment(items: Array<{
+  access_state?: string | null;
+  image_url?: string | null;
+  headline?: string | null;
+  caption?: string | null;
+  cta?: string | null;
+  project_status?: string | null;
+}>): {
+  ready: boolean;
+  renderedCount: number;
+  freeCount: number;
+  reasons: string[];
+} {
+  const free = items.filter(
+    (item) =>
+      item.access_state === "FREE_PREVIEW" || item.access_state === "UNLOCKED",
+  );
+  const reasons: string[] = [];
+  const premium = free.filter((item) => {
+    const hasMedia = Boolean(item.image_url?.trim());
+    const notFailed = !["FAILED", "CANCELLED"].includes(
+      item.project_status ?? "",
+    );
+    const copyOk = !isFallbackPreviewCopy({
+      headline: item.headline,
+      caption: item.caption,
+      cta: item.cta,
+    });
+    return hasMedia && notFailed && copyOk;
+  });
+  if (premium.length < 3) {
+    reasons.push(
+      `need_3_finished_posts_have_${premium.length}`,
+    );
+  }
+  return {
+    ready: premium.length >= 3,
+    renderedCount: premium.length,
+    freeCount: free.length,
+    reasons,
+  };
 }

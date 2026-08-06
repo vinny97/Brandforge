@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, LockKeyhole, Sparkles } from "lucide-react";
 import { PreviewFeedbackControls } from "@/components/onboarding/preview-feedback-controls";
 import { UpgradeMoment } from "@/components/onboarding/upgrade-moment";
+import { canShowUpgradeMoment } from "@/lib/onboarding/conversion/quality-gate";
 
 type PreviewItem = {
   id: string;
@@ -52,8 +53,11 @@ export function ContentPreview({
   );
   const locked = preview.items.filter((item) => item.access_state === "LOCKED");
   const unlocked = locked.length === 0;
-  const renderedCount = free.filter((item) => item.image_url).length;
-  const refining = free.length > 0 && renderedCount < Math.min(3, free.length);
+  const upgradeGate = canShowUpgradeMoment(free);
+  // Only count posts with real media + non-template copy as "rendered".
+  const renderedCount = upgradeGate.renderedCount;
+  const refining =
+    free.length > 0 && !upgradeGate.ready && free.length >= 1;
   return (
     <div className="mx-auto max-w-5xl">
       <div className="mx-auto max-w-2xl text-center">
@@ -148,18 +152,19 @@ export function ContentPreview({
         </div>
       </section>
 
-      {/* Conversion rule: do not pitch upgrade until three visuals are ready. */}
-      {!unlocked && !refining && renderedCount >= Math.min(3, free.length || 3) && (
+      {/* Conversion rule: upgrade only after 3 finished posts (media + real copy). */}
+      {!unlocked && upgradeGate.ready && (
         <UpgradeMoment
           brandId={brandId}
           plannedIdeaCount={Math.max(plannedIdeaCount, locked.length)}
           renderedFreeCount={renderedCount}
         />
       )}
-      {!unlocked && refining && (
+      {!unlocked && !upgradeGate.ready && (
         <p className="mt-8 text-center text-sm text-[#6c6962]">
-          Unlock options appear once your three finished posts are ready to
-          review.
+          {free.length === 0
+            ? "We’re still gathering enough brand detail to create your first posts. You can refine your profile and try again."
+            : "Unlock options appear once three finished posts with brand-specific visuals are ready to review."}
         </p>
       )}
 

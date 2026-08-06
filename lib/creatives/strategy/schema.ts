@@ -7,58 +7,61 @@ import {
   PREFERRED_ASSET_TYPES,
 } from "./types";
 
-export const creativeStrategySchema = z
+/**
+ * Lightweight schema for LLM structured output.
+ * Avoid long maxLength / nested min-max bounds that blow Gemini's state budget.
+ * Full semantic validation still runs in validateCreativeStrategy after parse.
+ */
+export const creativeStrategyLlmSchema = z
   .object({
     version: z.literal(1),
     contentGoal: z.enum(CONTENT_GOALS),
     creativeFormat: z.enum(CREATIVE_FORMATS),
-    contentPillar: z.string().min(1).max(120),
-    visualSubject: z.string().min(1).max(500),
-    visualConcept: z.string().min(1).max(1200),
-    platformReasoning: z.string().min(1).max(1200),
-    formatReasoning: z.string().min(1).max(1200),
-    preferredAssetTypes: z.array(z.enum(PREFERRED_ASSET_TYPES)).max(8),
+    contentPillar: z.string().min(1),
+    visualSubject: z.string().min(1),
+    visualConcept: z.string().min(1),
+    platformReasoning: z.string().min(1),
+    formatReasoning: z.string().min(1),
+    preferredAssetTypes: z.array(z.enum(PREFERRED_ASSET_TYPES)).max(6),
     requiredEvidence: z
       .array(
-        z
-          .object({
-            type: z.enum(EVIDENCE_TYPES),
-            description: z.string().min(1).max(500),
-            sourceRequired: z.boolean(),
-          })
-          .strict(),
+        z.object({
+          type: z.enum(EVIDENCE_TYPES),
+          description: z.string().min(1),
+          sourceRequired: z.boolean(),
+        }),
       )
-      .max(12),
-    factualClaims: z.array(z.string().min(1).max(500)).max(20),
-    aiGeneration: z
-      .object({
-        allowed: z.boolean(),
-        role: z.enum([
-          "none",
-          "background",
-          "supporting_scene",
-          "conceptual_metaphor",
-          "decorative_elements",
-          "illustration",
-        ]),
-        restrictions: z.array(z.string().min(1).max(500)).max(20),
-      })
-      .strict(),
-    layoutRequirements: z
-      .object({
-        assetCountMin: z.number().int().min(0).max(10),
-        assetCountMax: z.number().int().min(0).max(10),
-        requiresHeadline: z.boolean(),
-        requiresBody: z.boolean(),
-        requiresCta: z.boolean(),
-        requiresAnnotations: z.boolean(),
-        preferredSlideCount: z.number().int().min(1).max(10).nullable(),
-      })
-      .strict(),
-    fallbackFormats: z.array(z.enum(CREATIVE_FORMATS)).min(1).max(8),
-    confidence: z.number().min(0).max(1),
+      .max(6),
+    factualClaims: z.array(z.string().min(1)).max(8),
+    aiGeneration: z.object({
+      allowed: z.boolean(),
+      role: z.enum([
+        "none",
+        "background",
+        "supporting_scene",
+        "conceptual_metaphor",
+        "decorative_elements",
+        "illustration",
+      ]),
+      restrictions: z.array(z.string().min(1)).max(8),
+    }),
+    layoutRequirements: z.object({
+      assetCountMin: z.number().int(),
+      assetCountMax: z.number().int(),
+      requiresHeadline: z.boolean(),
+      requiresBody: z.boolean(),
+      requiresCta: z.boolean(),
+      requiresAnnotations: z.boolean(),
+      preferredSlideCount: z.number().int().nullable(),
+    }),
+    fallbackFormats: z.array(z.enum(CREATIVE_FORMATS)).min(1).max(6),
+    confidence: z.number(),
   })
-  .strict()
+  .passthrough();
+
+/** Strict app-side schema (post-model validation / storage). */
+export const creativeStrategySchema = creativeStrategyLlmSchema
+  .strip()
   .superRefine((strategy, context) => {
     if (
       strategy.layoutRequirements.assetCountMin >

@@ -46,6 +46,32 @@ describe("toGeminiResponseSchema", () => {
     expect(website).toEqual({ type: "STRING" });
   });
 
+  it("strips minLength/maxLength and number bounds that explode Gemini state budget", () => {
+    const gemini = toGeminiResponseSchema({
+      type: "object",
+      properties: {
+        visualConcept: {
+          type: "string",
+          minLength: 1,
+          maxLength: 1200,
+        },
+        confidence: {
+          type: "number",
+          minimum: 0,
+          maximum: 1,
+        },
+      },
+    });
+    const properties = gemini.properties as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(properties.visualConcept).toEqual({ type: "STRING" });
+    expect(properties.confidence).toEqual({ type: "NUMBER" });
+    expect(JSON.stringify(gemini)).not.toContain("minLength");
+    expect(JSON.stringify(gemini)).not.toContain("maxLength");
+  });
+
   it("strips additionalProperties and draft-2020 keywords", () => {
     const gemini = toGeminiResponseSchema({
       $schema: "https://json-schema.org/draft/2020-12/schema",

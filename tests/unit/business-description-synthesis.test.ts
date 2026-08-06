@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   deterministicBusinessDescription,
+  isBrandReadyForContentPreview,
   meaningfulOfferingCandidates,
   sourceBusinessDescription,
   validateBusinessDescription,
@@ -156,6 +157,46 @@ describe("business description synthesis", () => {
       "Treat Street serves fresh waffles and crepes, made to order in the heart of town.",
     );
     expect(description).not.toMatch(/[–—]/);
+  });
+
+  it("filters blog titles and DTC content-marketing junk from offerings", () => {
+    expect(
+      meaningfulOfferingCandidates([
+        "International money transfer",
+        "Get paid from clients around the world",
+        "See what our customers are saying",
+        "Why You Need to Change Your Address on Your Green Card",
+        "Remitly vs. Wise: USD to INR Exchange Rate vs. Fee",
+        "Get help with sending money from the United States to United Arab Emirates",
+        "How to send money faster",
+      ]),
+    ).toEqual(["International money transfer"]);
+  });
+
+  it("blocks empty Remitly-style profiles from content preview readiness", () => {
+    expect(
+      isBrandReadyForContentPreview({
+        name: "Remitly",
+        shortDescription: null,
+        targetAudience: null,
+        industry: "Financial Services",
+        offerings: [
+          "Get paid from clients around the world",
+          "Why You Need to Change Your Address on Your Green Card",
+        ],
+      }).ready,
+    ).toBe(false);
+
+    expect(
+      isBrandReadyForContentPreview({
+        name: "Treat Street",
+        shortDescription:
+          "Treat Street is a dessert shop known for waffles and crepes.",
+        targetAudience: "local dessert fans",
+        industry: "Restaurant",
+        offerings: ["Waffles", "Crepes"],
+      }).ready,
+    ).toBe(true);
   });
 
   it("returns null when only navigation labels are available", () => {

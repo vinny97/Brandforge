@@ -153,18 +153,17 @@ export function toGeminiResponseSchema(schema: unknown): Record<string, unknown>
     }
     // Only pass through primitive constraints Gemini accepts.
     // Skip format/pattern — some Gemini model revisions reject them on responseSchema.
-    if (
-      [
-        "minimum",
-        "maximum",
-        "minLength",
-        "maxLength",
-        "minItems",
-        "maxItems",
-        "nullable",
-      ].includes(key)
-    ) {
+    // Also skip min/max length/bounds: nested number bounds explode Gemini's
+    // "states for serving" budget ("constraint that has too many states").
+    if (key === "nullable") {
       out[key] = value;
+    }
+    // Keep array size caps small when present; drop large/unbounded length limits.
+    if (key === "minItems" && typeof value === "number" && value <= 4) {
+      out[key] = value;
+    }
+    if (key === "maxItems" && typeof value === "number" && value <= 12) {
+      out[key] = Math.min(value, 12);
     }
   }
   if (!out.type && out.properties) out.type = "OBJECT";
@@ -187,6 +186,8 @@ function isGeminiSchemaPayloadError(message: string) {
     value.includes("cannot find field") ||
     value.includes("invalid json payload") ||
     value.includes("invalid value at") ||
+    value.includes("too many states") ||
+    value.includes("constraint that has too many") ||
     (value.includes("enum") && value.includes("type_string"))
   );
 }

@@ -2,7 +2,7 @@ import "server-only";
 
 import { completeStructuredJson } from "@/lib/ai/structured-completion";
 import { getServerEnvironment } from "@/lib/config/env";
-import { creativeStrategySchema } from "./schema";
+import { creativeStrategyLlmSchema } from "./schema";
 import { defaultFormatForGoal, formatFallbacks } from "./format-policy";
 import { validateCreativeStrategy } from "./validate-strategy";
 import type {
@@ -177,17 +177,79 @@ export function createDeterministicCreativeStrategy(
 
 const strategySystemPrompt = `You are BrandForge's creative strategist. Select the creative format before selecting a template. Do not select typography merely because assets are unavailable. Prefer approved real proof for product, customer, statistic, offer, or result claims. AI is only for a non-factual supporting visual: never request a fake interface, screenshot, customer, employee, review, testimonial, chart, statistic, logo, or business outcome. Consider recent formats and avoid repetition. Supply fallback formats in priority order. Return only the strict schema.`;
 
+/**
+ * AI strategy when providers are healthy; deterministic fallback when OpenAI is
+ * out of credits, Gemini rejects a heavy schema, or any structured call fails.
+ * Jobs must never die solely because the strategist model is unavailable.
+ */
 export async function generateCreativeStrategy(
   input: CreativeStrategyInput,
 ): Promise<CreativeStrategy> {
   const environment = getServerEnvironment();
   if (environment.AI_MOCK_MODE === "true")
     return createDeterministicCreativeStrategy(input);
-  const completed = await completeStructuredJson({
-    schema: creativeStrategySchema,
-    schemaName: "creative_strategy",
-    system: strategySystemPrompt,
-    user: input,
-  });
-  return validateCreativeStrategy(completed.data, input.aiVisualPolicy);
+  try {
+    const completed = await completeStructuredJson({
+      // Use the lighter schema for the model wire; full validation runs after.
+      schema: creativeStrategyLlmSchema,
+      schemaName: "creative_strategy",
+      system: strategySystemPrompt,
+      user: compactStrategyUserPayload(input),
+    });
+    return validateCreativeStrategy(completed.data, input.aiVisualPolicy);
+  } catch (error) {
+    console.warn("Creative strategy AI failed; using deterministic strategy", {
+      message: error instanceof Error ? error.message.slice(0, 240) : String(error),
+      objective: input.objective?.slice(0, 80),
+    });
+    return createDeterministicCreativeStrategy(input);
+  }
+}
+
+/** Drop heavy nested asset payloads before the model call (cost + schema size). */
+function compactStrategyUserPayload(input: CreativeStrategyInput) {
+  return {
+    objective: input.objective,
+    offer: input.offer,
+    brand: {
+      name: input.brand.name,
+      industry: input.brand.industry,
+      description: input.brand.description,
+    },
+    businessClassification: input.businessClassification,
+    availableAssets: {
+      totalApprovedAssets: input.availableAssets.totalApprovedAssets,
+      byType: input.availableAssets.byType,
+      strongCandidates: input.availableAssets.strongCandidates
+        .slice(0, 6)
+        .map((asset) => ({
+          type: asset.type,
+          description: asset.description?.slice(0, 120),
+          qualityScore: asset.qualityScore,
+        })),
+    },
+    aiVisualPolicy: input.aiVisualPolicy,
+    strategyPack: input.strategyPack
+      ? {
+          id: input.strategyPack.id,
+          contentPillars: input.strategyPack.contentPillars?.slice(0, 4),
+          formatPriorities: input.strategyPack.formatPriorities?.slice(0, 6),
+        }
+      : null,
+    evidenceSummary: input.evidenceSummary
+      ? {
+          pageAwareAssetCount: input.evidenceSummary.pageAwareAssetCount,
+          preferredFormats:
+            input.evidenceSummary.outcomeLearning?.preferredFormats?.slice(
+              0,
+              4,
+            ),
+          preferredPillars:
+            input.evidenceSummary.outcomeLearning?.preferredPillars?.slice(
+              0,
+              4,
+            ),
+        }
+      : null,
+  };
 }
