@@ -885,7 +885,9 @@ export default async function OnboardingPage({
       {step === "preview" && brand && (
         <ContentPreview
           brandId={String(brand.id)}
-          brandName={brand.name}
+          brandName={
+            typeof brand.name === "string" ? brand.name : String(brand.name ?? "")
+          }
           preview={contentPreview}
           plannedIdeaCount={plannedIdeaCount}
         />
