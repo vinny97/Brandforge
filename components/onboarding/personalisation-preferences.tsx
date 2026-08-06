@@ -188,7 +188,7 @@ export function PersonalisationPreferences({
 
         <OnboardingSubmitButton
           label="Continue — build my first posts"
-          pendingLabel="Saving your preferences…"
+          pendingLabel="Preparing your content…"
         />
       </form>
     </div>

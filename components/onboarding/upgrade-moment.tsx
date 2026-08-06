@@ -1,5 +1,6 @@
 import { LockKeyhole, Share2 } from "lucide-react";
 import { beginPreviewUpgrade } from "@/app/actions/onboarding-preview";
+import { OnboardingSubmitButton } from "@/components/onboarding/onboarding-submit-button";
 import { customerCopyForPlannedIdeas } from "@/lib/onboarding/conversion/copy";
 import {
   FREE_PREVIEW_RENDER_COUNT,
@@ -55,12 +56,11 @@ export function UpgradeMoment({
         <div className="flex shrink-0 flex-col gap-3">
           <form action={beginPreviewUpgrade}>
             <input type="hidden" name="brandId" value={brandId} />
-            <button
-              type="submit"
-              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-[#201f29] sm:w-auto"
-            >
-              Unlock your content plan <LockKeyhole size={16} />
-            </button>
+            <OnboardingSubmitButton
+              label="Unlock your content plan"
+              pendingLabel="Opening secure checkout…"
+              className="w-full border-0 bg-white text-[#201f29] hover:bg-[#fff0eb] sm:w-auto"
+            />
           </form>
           <p className="max-w-[16rem] text-center text-xs leading-5 text-white/55">
             Unlock editing, scheduling and the rest of your plan after checkout.

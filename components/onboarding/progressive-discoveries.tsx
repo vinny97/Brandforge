@@ -284,18 +284,20 @@ export function ProgressiveDiscoveries({
               <button
                 type="button"
                 disabled={pending}
+                aria-busy={pending || undefined}
                 onClick={() => runRecovery("failed_only")}
-                className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#171716] px-5 text-sm font-semibold text-white disabled:opacity-60"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-70"
               >
-                {pending ? "Retrying…" : "Retry failed posts"}
+                {pending ? "Retrying failed posts…" : "Retry failed posts"}
               </button>
               <button
                 type="button"
                 disabled={pending}
+                aria-busy={pending || undefined}
                 onClick={() => runRecovery("all")}
-                className="inline-flex h-11 w-full items-center justify-center rounded-full border border-[#d9d4df] bg-white px-5 text-sm font-semibold text-[#302b34] disabled:opacity-60"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-[#d9d4df] bg-white px-5 text-sm font-semibold text-[#302b34] disabled:cursor-wait disabled:opacity-70"
               >
-                {pending ? "Working…" : "Regenerate preview"}
+                {pending ? "Regenerating preview…" : "Regenerate preview"}
               </button>
             </>
           ) : null}

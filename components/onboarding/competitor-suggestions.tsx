@@ -200,12 +200,12 @@ export function CompetitorSuggestionsStep({
       <form action={skipOnboardingCompetitors} className="mt-4 text-center">
         <input type="hidden" name="brandId" value={brandId} />
         {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
-        <button
-          type="submit"
-          className="text-sm font-semibold text-[#6c6962] underline-offset-4 hover:underline"
-        >
-          Skip for now
-        </button>
+        <OnboardingSubmitButton
+          label="Skip for now"
+          pendingLabel="Continuing…"
+          variant="ghost"
+          className="h-auto w-auto bg-transparent px-2 py-1 text-sm font-semibold text-[#6c6962] underline-offset-4 hover:bg-transparent hover:underline sm:w-auto"
+        />
       </form>
     </div>
   );

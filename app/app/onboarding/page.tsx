@@ -41,6 +41,7 @@ import {
   isPostRegistrationOnboardingEnabled,
 } from "@/lib/config/features";
 import { OnboardingSubmitButton } from "@/components/onboarding/onboarding-submit-button";
+import { ConnectChannelButton } from "@/components/onboarding/connect-channel-button";
 import {
   StarterContentProgress,
   type StarterPreview,
@@ -627,7 +628,7 @@ export default async function OnboardingPage({
               </details>
               <OnboardingSubmitButton
                 label="Build my brand profile"
-                pendingLabel="Starting your setup…"
+                pendingLabel="Scanning your website…"
               />
             </form>
           </Card>
@@ -828,8 +829,8 @@ export default async function OnboardingPage({
                 </div>
 
                 <OnboardingSubmitButton
-                  label="Create my first posts"
-                  pendingLabel="Saving your brand…"
+                  label="Confirm and continue"
+                  pendingLabel="Saving your business…"
                 />
               </form>
             </Card>
@@ -963,12 +964,10 @@ export default async function OnboardingPage({
                         action={`/app/settings/connections/${slug}/start?returnTo=onboarding&brandId=${encodeURIComponent(String(brand.id))}&workspaceId=${encodeURIComponent(String(brand.workspace_id))}`}
                         method="post"
                       >
-                        <button
-                          type="submit"
-                          className="h-10 rounded-full border border-[#d9d4df] bg-white px-4 text-sm font-semibold transition hover:border-[#a97ac9]"
-                        >
-                          Connect
-                        </button>
+                        <ConnectChannelButton
+                          label={`Connect ${label}`}
+                          loadingLabel={`Connecting ${label}…`}
+                        />
                       </form>
                     )}
                   </div>
@@ -1089,8 +1088,8 @@ export default async function OnboardingPage({
               </label>
 
               <OnboardingSubmitButton
-                label="Finish and open my content week"
-                pendingLabel="Preparing your dashboard…"
+                label="Finish setup"
+                pendingLabel="Finishing your setup…"
               />
             </form>
           </Card>

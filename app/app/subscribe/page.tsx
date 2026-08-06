@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
-import { Check, CreditCard, LockKeyhole } from "lucide-react";
+import { Check, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CheckoutLoadingButton } from "@/components/billing/checkout-loading-button";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import {
@@ -214,13 +215,12 @@ function TrialCheckoutButton({
       <input type="hidden" name="plan" value={plan} />
       <input type="hidden" name="billingInterval" value={interval} />
       <input type="hidden" name="returnTo" value={returnTo} />
-      <Button
-        type="submit"
+      <CheckoutLoadingButton
         variant={variant}
-        className={className ? `w-full ${className}` : "w-full"}
-      >
-        <CreditCard size={16} /> {children}
-      </Button>
+        className={className}
+        idleLabel={typeof children === "string" ? children : "Start trial"}
+        loadingLabel="Opening secure checkout…"
+      />
     </form>
   );
 }

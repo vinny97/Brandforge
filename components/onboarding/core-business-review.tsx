@@ -113,7 +113,7 @@ export function CoreBusinessReview({
           </FormField>
         </Card>
         <OnboardingSubmitButton
-          label="Continue to content preferences"
+          label="Confirm and continue"
           pendingLabel="Saving your business…"
         />
       </form>

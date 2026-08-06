@@ -10,6 +10,7 @@ import {
 } from "@/lib/onboarding/conversion/free-preview-policy";
 import { previewLoadingLabel } from "@/lib/onboarding/preview-writeback";
 import { retryOnboardingPreview } from "@/app/actions/onboarding-preview";
+import { OnboardingSubmitButton } from "@/components/onboarding/onboarding-submit-button";
 
 function isInstagramPlatform(platform?: string | null) {
   return (platform ?? "").toUpperCase().includes("INSTAGRAM");
@@ -131,12 +132,12 @@ function FreePreviewCard({
           <form action={retryOnboardingPreview} className="w-full max-w-[340px]">
             <input type="hidden" name="brandId" value={brandId} />
             <input type="hidden" name="mode" value="failed_only" />
-            <button
-              type="submit"
-              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#f0d9d3] bg-white px-4 text-xs font-bold text-[#6b3a32]"
-            >
-              <RefreshCw size={14} /> Retry post
-            </button>
+            <OnboardingSubmitButton
+              label="Retry post"
+              pendingLabel="Retrying this post…"
+              variant="outline"
+              className="h-10 w-full border-[#f0d9d3] text-xs font-bold text-[#6b3a32] sm:w-full"
+            />
           </form>
         ) : (
           <p className="text-center text-[11px] text-[#8a8391]">
@@ -197,15 +198,14 @@ function FreePreviewCard({
           <p className="text-xs leading-5 text-white/70">
             Generation did not finish. Retry this free preview.
           </p>
-          <form action={retryOnboardingPreview}>
+          <form action={retryOnboardingPreview} className="mt-1">
             <input type="hidden" name="brandId" value={brandId} />
             <input type="hidden" name="mode" value="failed_only" />
-            <button
-              type="submit"
-              className="mt-1 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#6b3a32]"
-            >
-              Retry post
-            </button>
+            <OnboardingSubmitButton
+              label="Retry post"
+              pendingLabel="Retrying this post…"
+              className="h-10 bg-white px-4 text-xs font-bold text-[#6b3a32] hover:bg-[#fff8f5]"
+            />
           </form>
         </div>
       </article>

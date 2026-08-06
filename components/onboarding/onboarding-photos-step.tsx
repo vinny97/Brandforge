@@ -150,7 +150,11 @@ export function OnboardingPhotosStep({
                 ? `Upload ${previews.length} photo${previews.length === 1 ? "" : "s"} & continue`
                 : "Continue without photos"
             }
-            pendingLabel="Uploading…"
+            pendingLabel={
+              previews.length
+                ? "Saving your photos…"
+                : "Continuing…"
+            }
           />
           <p className="text-center text-[11px] leading-5 text-[#8a8490]">
             <Upload size={11} className="mr-1 inline" />

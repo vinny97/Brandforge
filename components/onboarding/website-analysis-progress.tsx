@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import Link from "next/link";
-import { RotateCcw } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { OnboardingSubmitButton } from "@/components/onboarding/onboarding-submit-button";
 import { WaitingExperience, type WaitingTip } from "./waiting-experience";
 
 const analysisStages = [
@@ -126,10 +125,11 @@ function AnalysisChecklist({
       action={
         showFailure ? (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <Button type="submit" className="h-11 flex-1 rounded-full">
-              <RotateCcw size={16} />
-              Try website again
-            </Button>
+            <OnboardingSubmitButton
+              label="Try website again"
+              pendingLabel="Scanning your website…"
+              className="h-11 w-full flex-1 sm:w-full"
+            />
             <Link
               href={`/app/onboarding?brandId=${brandId}&step=review${returnTo ? `&returnTo=${encodeURIComponent(returnTo)}` : ""}`}
               className="text-center text-sm font-semibold text-[#6c6962] underline decoration-[#c9c5bb] underline-offset-4"
