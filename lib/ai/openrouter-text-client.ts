@@ -1,15 +1,29 @@
 import "server-only";
 
 import type { ZodType } from "zod";
+import { z } from "zod";
 
 import { getServerEnvironment } from "@/lib/config/env";
 
 export const DEFAULT_OPENROUTER_TEXT_MODEL = "openai/gpt-5.6-luna";
 
+function readOpenRouterApiKey(
+  env: { OPENROUTER_API_KEY?: string } = getServerEnvironment(),
+): string | undefined {
+  // Prefer parsed env, but also read process.env in case of deploy/cache quirks.
+  const fromEnv = env.OPENROUTER_API_KEY?.trim();
+  const fromProcess =
+    typeof process !== "undefined"
+      ? process.env.OPENROUTER_API_KEY?.trim()
+      : undefined;
+  const key = fromEnv || fromProcess;
+  return key && key.length >= 20 ? key : undefined;
+}
+
 export function isOpenRouterTextConfigured(
   env: { OPENROUTER_API_KEY?: string } = getServerEnvironment(),
-) {
-  return Boolean(env.OPENROUTER_API_KEY?.trim());
+): boolean {
+  return Boolean(readOpenRouterApiKey(env));
 }
 
 /** Whether a Gemini (or other) failure should try OpenRouter text. */
@@ -19,8 +33,6 @@ export function shouldFallbackToOpenRouterText(error: unknown): boolean {
     typeof error === "object" && error && "status" in error
       ? Number((error as { status?: unknown }).status)
       : 0;
-  // Auth/config errors on Gemini should not burn OpenRouter; still allow
-  // missing-key style empty messages through when Gemini was never tried.
   if (status === 401 || status === 403) return true;
   if (status === 402 || status === 429 || status >= 500) return true;
   const message =
@@ -48,13 +60,23 @@ export function shouldFallbackToOpenRouterText(error: unknown): boolean {
     message.includes("failed") ||
     message.includes("econn") ||
     message.includes("fetch failed") ||
-    message.includes("not configured")
+    message.includes("not configured") ||
+    message.includes("invalid json") ||
+    message.includes("schema")
   );
 }
 
+function stripCodeFences(content: string) {
+  const trimmed = content.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)```$/i);
+  return (fenced?.[1] ?? trimmed).trim();
+}
+
 /**
- * Primary structured JSON via OpenRouter, forced onto the OpenAI provider only
- * (no Azure / other hosts for the same model slug).
+ * Primary structured JSON via OpenRouter (default Luna).
+ * Prefer json_schema when possible; fall back to json_object.
+ * Do not hard-pin only OpenAI as host — that made Luna fail whenever OpenAI
+ * was rate-limited on OpenRouter, then fail again on direct OpenAI.
  */
 export async function generateOpenRouterStructuredJson<T>(input: {
   schema: ZodType<T>;
@@ -64,10 +86,12 @@ export async function generateOpenRouterStructuredJson<T>(input: {
   model?: string;
   apiKey?: string;
   timeoutMs?: number;
+  /** Soft pre-parse coercion (e.g. creative brief normaliser). */
+  coerce?: (value: unknown) => unknown;
 }): Promise<{ data: T; model: string; provider: "openrouter" }> {
   const env = getServerEnvironment();
-  const apiKey = input.apiKey ?? env.OPENROUTER_API_KEY;
-  if (!apiKey?.trim()) {
+  const apiKey = input.apiKey?.trim() || readOpenRouterApiKey(env);
+  if (!apiKey) {
     throw new Error("OPENROUTER_API_KEY is not configured.");
   }
   const model =
@@ -81,7 +105,40 @@ export async function generateOpenRouterStructuredJson<T>(input: {
 Respond with a single JSON object only (no markdown fences) that matches the
 "${input.schemaName}" schema. All required fields must be present.`;
 
-  // Use fetch so OpenRouter-only `provider` routing is never stripped by the SDK.
+  let jsonSchema: Record<string, unknown> | undefined;
+  try {
+    jsonSchema = z.toJSONSchema(input.schema) as Record<string, unknown>;
+  } catch {
+    jsonSchema = undefined;
+  }
+
+  const responseFormat = jsonSchema
+    ? {
+        type: "json_schema" as const,
+        json_schema: {
+          name: input.schemaName.slice(0, 64),
+          strict: false,
+          schema: jsonSchema,
+        },
+      }
+    : { type: "json_object" as const };
+
+  // Prefer OpenAI host for Luna, but allow OpenRouter fallbacks so we do not
+  // hard-fail when OpenAI capacity is exhausted on their side.
+  const body = {
+    model,
+    temperature: 0.4,
+    response_format: responseFormat,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: input.user },
+    ],
+    provider: {
+      order: ["openai"],
+      allow_fallbacks: true,
+    },
+  };
+
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(timeoutMs),
@@ -93,24 +150,11 @@ Respond with a single JSON object only (no markdown fences) that matches the
         : {}),
       "X-Title": env.OPENROUTER_APP_NAME,
     },
-    body: JSON.stringify({
-      model,
-      temperature: 0.4,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: input.user },
-      ],
-      // Force OpenAI as the only serving provider for this model.
-      provider: {
-        order: ["openai"],
-        allow_fallbacks: false,
-      },
-    }),
+    body: JSON.stringify(body),
   });
 
   const payload = (await response.json()) as {
-    error?: { message?: string };
+    error?: { message?: string; code?: string | number };
     model?: string;
     choices?: Array<{ message?: { content?: string | null } }>;
   };
@@ -127,13 +171,22 @@ Respond with a single JSON object only (no markdown fences) that matches the
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(content);
+    parsed = JSON.parse(stripCodeFences(content));
   } catch {
     throw new Error("OpenRouter returned invalid JSON.");
   }
-  return {
-    data: input.schema.parse(parsed),
-    model: payload.model || model,
-    provider: "openrouter",
-  };
+
+  const coerced = input.coerce ? input.coerce(parsed) : parsed;
+  try {
+    return {
+      data: input.schema.parse(coerced),
+      model: payload.model || model,
+      provider: "openrouter",
+    };
+  } catch (error) {
+    // One more attempt on raw parse result for diagnostics.
+    const detail =
+      error instanceof Error ? error.message : "schema validation failed";
+    throw new Error(`OpenRouter JSON failed schema (${input.schemaName}): ${detail}`);
+  }
 }

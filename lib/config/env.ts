@@ -40,7 +40,14 @@ const serverEnvironmentSchema = z.object({
     .max(300_000)
     .default(120_000),
   IMAGE_PROVIDER: z.enum(["auto", "openai", "openrouter"]).default("auto"),
-  OPENROUTER_API_KEY: z.string().min(20).optional(),
+  OPENROUTER_API_KEY: z.preprocess(
+    (value) => {
+      if (typeof value !== "string") return value;
+      const trimmed = value.trim();
+      return trimmed.length ? trimmed : undefined;
+    },
+    z.string().min(20).optional(),
+  ),
   OPENROUTER_IMAGE_MODEL: z
     .string()
     .min(3)
@@ -206,6 +213,11 @@ const serverEnvironmentSchema = z.object({
 export type ServerEnvironment = z.infer<typeof serverEnvironmentSchema>;
 
 let cachedEnvironment: ServerEnvironment | undefined;
+
+/** Test helper — clears cached env so OPENROUTER_* changes take effect. */
+export function resetServerEnvironmentCache() {
+  cachedEnvironment = undefined;
+}
 
 export function getServerEnvironment(): ServerEnvironment {
   if (cachedEnvironment) return cachedEnvironment;
