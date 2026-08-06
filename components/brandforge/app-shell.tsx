@@ -59,9 +59,9 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const isOnboarding = pathname.startsWith("/app/onboarding");
   const isStandaloneSetup =
-    pathname.startsWith("/app/onboarding") ||
-    pathname.startsWith("/app/subscribe");
+    isOnboarding || pathname.startsWith("/app/subscribe");
 
   if (isStandaloneSetup) {
     return (
@@ -73,9 +73,41 @@ export function AppShell({
         followUpEnabled={quickCreateFollowUpEnabled}
         workspaceId={currentWorkspaceId}
       >
-        <div className="flex min-h-dvh flex-col bg-[#faf9f5] text-[#171716]">
+        <div
+          className={`relative flex min-h-dvh flex-col text-[#171716] ${
+            isOnboarding ? "bg-transparent" : "bg-[#faf9f5]"
+          }`}
+        >
+          {isOnboarding ? (
+            <>
+              {/* Decorative coastal backdrop — fixed so it stays while steps scroll */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none fixed inset-0 -z-20 bg-[#faf9f5] bg-cover bg-center bg-no-repeat"
+                style={{
+                  backgroundImage:
+                    "url(/onboarding/coastal-sunset.webp)",
+                }}
+              />
+              {/* Soft cream wash keeps headings, forms and copy readable over the art */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none fixed inset-0 -z-10 bg-gradient-to-b from-[#faf9f5]/88 via-[#faf9f5]/78 to-[#faf9f5]/90"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_30%,rgba(250,249,245,0.35)_0%,rgba(250,249,245,0.72)_70%)]"
+              />
+            </>
+          ) : null}
           {/* Compact setup chrome — keep form in view without a tall header */}
-          <header className="shrink-0 px-4 py-2.5 sm:px-6">
+          <header
+            className={`shrink-0 px-4 py-2.5 sm:px-6 ${
+              isOnboarding
+                ? "relative z-[1] bg-[#faf9f5]/55 backdrop-blur-[6px]"
+                : ""
+            }`}
+          >
             <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
               <BrandMark href="/app/onboarding" />
               <form action={signOut}>
@@ -89,7 +121,7 @@ export function AppShell({
               </form>
             </div>
           </header>
-          <main className="flex min-h-0 flex-1 flex-col px-4 pb-6 pt-1 sm:px-6">
+          <main className="relative z-[1] flex min-h-0 flex-1 flex-col px-4 pb-6 pt-1 sm:px-6">
             {children}
           </main>
         </div>
