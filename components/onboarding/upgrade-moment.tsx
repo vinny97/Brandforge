@@ -1,6 +1,10 @@
 import { LockKeyhole, Share2 } from "lucide-react";
 import { beginPreviewUpgrade } from "@/app/actions/onboarding-preview";
 import { customerCopyForPlannedIdeas } from "@/lib/onboarding/conversion/copy";
+import {
+  FREE_PREVIEW_RENDER_COUNT,
+  LOCKED_PLAN_PLUS_COUNT,
+} from "@/lib/onboarding/conversion/free-preview-policy";
 
 /**
  * Honest conversion upgrade block — no false publishing claims.
@@ -14,6 +18,7 @@ export function UpgradeMoment({
   plannedIdeaCount: number;
   renderedFreeCount: number;
 }) {
+  const plusCount = Math.max(LOCKED_PLAN_PLUS_COUNT, plannedIdeaCount);
   return (
     <section className="mt-10 rounded-[28px] border border-[#2a2630] bg-[#201f29] p-6 text-white shadow-[0_18px_50px_rgba(35,31,49,.16)] sm:p-8">
       <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
@@ -22,13 +27,16 @@ export function UpgradeMoment({
             Unlock your content plan
           </p>
           <h2 className="mt-2 text-3xl font-semibold tracking-[-.045em]">
-            {customerCopyForPlannedIdeas(plannedIdeaCount, 0)}
+            {customerCopyForPlannedIdeas(plusCount, 0)}
           </h2>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-white/70">
-            You have {renderedFreeCount} finished posts ready to review.
-            Choose a plan to unlock all posts, connect your channels and start
-            publishing. The rest are planned content ideas—not fully rendered
-            yet.
+            You have {renderedFreeCount} free posts ready to review
+            {renderedFreeCount >= FREE_PREVIEW_RENDER_COUNT
+              ? ""
+              : " (more finishing)"}.
+            Choose a plan to unlock +{plusCount} more ideas, connect your
+            channels and start publishing. Locked posts are planned content
+            ideas—not fully rendered yet.
           </p>
           <ul className="mt-4 space-y-2 text-sm text-white/75">
             <li className="flex items-start gap-2">

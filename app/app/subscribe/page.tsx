@@ -19,14 +19,18 @@ import { activateFreeTestAccount } from "@/app/actions/free-test-account";
 
 const planFeatures = {
   STARTER: [
+    "Unlock your full content plan (+20 more posts)",
     "100 AI credits each month",
     "One brand workspace",
     "Five social channels",
+    "Schedule and publish without the free-preview limit",
   ],
   GROWTH: [
+    "Unlock your full content plan (+20 more posts)",
     "300 AI credits each month",
     "Three brand workspaces",
     "Autopilot, video and approvals",
+    "Priority generation for your whole calendar",
   ],
 } as const;
 
@@ -66,14 +70,16 @@ export default async function SubscribePage({
       <div className="mx-auto max-w-5xl">
         <section className="mx-auto mt-12 max-w-3xl text-center">
           <p className="text-xs font-bold uppercase tracking-[.16em] text-[#c24a2d]">
-            Your setup is complete
+            Unlock after your free preview
           </p>
           <h1 className="mt-3 text-4xl font-semibold tracking-[-.06em] sm:text-5xl">
             Choose your plan to start your {BILLING_TRIAL_DAYS}-day trial.
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-[#6c6962]">
-            Add your payment details securely in Stripe today. You will not be
-            charged until your trial ends, and you can cancel before then.
+            You already have 2 free posts to review. A plan unlocks +20 more
+            content ideas, scheduling and publishing. Add payment details
+            securely in Stripe today — you will not be charged until your trial
+            ends, and you can cancel before then.
           </p>
         </section>
 

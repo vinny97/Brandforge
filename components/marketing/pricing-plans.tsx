@@ -12,6 +12,7 @@ import {
 
 const planFeatures = {
   STARTER: [
+    "2 free preview posts, then unlock +20 more ideas",
     "1 brand workspace",
     "100 AI credits every month",
     "5 connected social channels",
@@ -21,6 +22,7 @@ const planFeatures = {
     "No BrandForge watermark",
   ],
   GROWTH: [
+    "2 free preview posts, then unlock +20 more ideas",
     "3 brand workspaces and 3 teammates",
     "300 AI credits every month",
     "15 connected social channels",

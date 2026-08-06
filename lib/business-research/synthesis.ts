@@ -197,9 +197,18 @@ export function meaningfulOfferingCandidates(values: string[]) {
   ];
 }
 
+const FALLBACK_PROFILE_PHRASE =
+  /\b(and its work|the people you serve|your business here|coming soon|lorem ipsum|todo)\b/i;
+
 /**
  * Brand facts must be strong enough before we queue free onboarding preview posts.
  * Empty description + no real offerings produces generic “and its work” placeholders.
+ *
+ * Hard requirements for free-preview generation:
+ * - meaningful business description (not fallback/empty)
+ * - at least one valid offering OR a clear product/service category
+ * - usable audience or customer problem (not generic)
+ * - no residual fallback phrases in the profile blob
  */
 export function isBrandReadyForContentPreview(input: {
   name?: string | null;
@@ -215,43 +224,77 @@ export function isBrandReadyForContentPreview(input: {
 
   const offerings = meaningfulOfferingCandidates(input.offerings ?? []);
   const hasOfferingEvidence = offerings.length > 0;
+  const hasCategory = Boolean(
+    input.industry?.trim() || input.businessType?.trim(),
+  );
+  const descriptionRaw = (input.shortDescription ?? "").trim();
   const descriptionCheck = validateBusinessDescription({
-    description: input.shortDescription,
-    hasOfferingEvidence:
-      hasOfferingEvidence || Boolean(input.industry?.trim()),
+    description: descriptionRaw,
+    hasOfferingEvidence: hasOfferingEvidence || hasCategory,
   });
   if (!descriptionCheck.valid) reasons.push("weak_or_missing_description");
 
-  if (!hasOfferingEvidence && !(input.industry?.trim() || input.businessType?.trim()))
+  if (!hasOfferingEvidence && !hasCategory)
     reasons.push("missing_offerings_and_industry");
 
-  // Audience is preferred but not required when description + offering exist.
-  const audience = (input.targetAudience ?? "").trim();
+  // Sentence-like “offerings” that are just marketing blurbs are not products.
   if (
-    audience &&
-    (audience.length < 4 ||
-      /^(?:the people you serve|customers|users|everyone)$/i.test(audience))
+    !hasOfferingEvidence &&
+    (input.offerings ?? []).some(
+      (item) =>
+        item.trim().split(/\s+/).length >= 10 ||
+        /,\s|\.\s/.test(item) ||
+        FALLBACK_PROFILE_PHRASE.test(item),
+    )
   ) {
-    reasons.push("generic_audience");
+    reasons.push("vague_or_sentence_like_offering");
   }
 
-  // Hard block: no description AND no offerings → never ready.
-  if (
-    !descriptionCheck.valid &&
-    !hasOfferingEvidence
-  ) {
+  const audience = (input.targetAudience ?? "").trim();
+  const audienceMissing = audience.length < 4;
+  const audienceGeneric =
+    !audienceMissing &&
+    /^(?:the people you serve|customers|users|everyone|people|businesses|clients)$/i.test(
+      audience,
+    );
+  if (audienceMissing) reasons.push("missing_audience");
+  if (audienceGeneric) reasons.push("generic_audience");
+
+  const profileBlob = [
+    name,
+    descriptionRaw,
+    audience,
+    input.industry,
+    input.businessType,
+    ...offerings,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  if (FALLBACK_PROFILE_PHRASE.test(profileBlob))
+    reasons.push("fallback_profile_phrases");
+  if (/\band its work\b/i.test(descriptionRaw))
+    reasons.push("fallback_description_phrase");
+
+  // Free previews need a real description — name + vague benefit is not enough.
+  if (!descriptionCheck.valid) {
     return { ready: false, reasons: [...new Set(reasons)] };
   }
 
-  // Soft: allow when description is solid with industry, even without offerings.
-  if (descriptionCheck.valid && (hasOfferingEvidence || input.industry?.trim())) {
-    return {
-      ready: true,
-      reasons: reasons.filter((r) => r === "generic_audience"),
-    };
+  // Need at least one offering or a clear category for creative angles.
+  if (!hasOfferingEvidence && !hasCategory) {
+    return { ready: false, reasons: [...new Set(reasons)] };
   }
 
-  return { ready: false, reasons: [...new Set(reasons)] };
+  // Audience must be present and non-generic so angles are not seed placeholders.
+  if (audienceMissing || audienceGeneric) {
+    return { ready: false, reasons: [...new Set(reasons)] };
+  }
+
+  if (reasons.includes("fallback_profile_phrases")) {
+    return { ready: false, reasons: [...new Set(reasons)] };
+  }
+
+  return { ready: true, reasons: [] };
 }
 
 function formatOfferingList(offerings: string[]) {

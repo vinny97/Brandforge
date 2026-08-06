@@ -91,11 +91,12 @@ describe("conversion onboarding Phase G smoke", () => {
       businessName: "Acme Tools",
     });
     expect(pass.result).toBe("PASS");
-    expect(canShowAsPremiumPreview([pass, pass, pass])).toBe(true);
-    expect(canShowAsPremiumPreview([pass, pass, fail])).toBe(false);
+    expect(canShowAsPremiumPreview([pass, pass])).toBe(true);
+    expect(canShowAsPremiumPreview([pass, fail])).toBe(false);
+    expect(canShowAsPremiumPreview([pass])).toBe(false);
   });
 
-  it("selects a variety-locked free trio from the content plan", () => {
+  it("selects a variety-locked free pair from the content plan", () => {
     const plan = buildPreviewContent({
       name: "Northwind Cafe",
       shortDescription: "Neighbourhood coffee and brunch",
@@ -106,10 +107,11 @@ describe("conversion onboarding Phase G smoke", () => {
       includeLocked: true,
     });
     const free = plan.items.filter((item) => item.accessState === "FREE_PREVIEW");
-    expect(free).toHaveLength(3);
-    const trio = selectPremiumPreviewTrio(plan.items);
-    expect(trio.selected.map((item) => item.premiumRole).sort()).toEqual(
-      ["EDUCATIONAL_CAROUSEL", "PRODUCT_SHOWCASE", "PROMO_OR_PROOF"].sort(),
-    );
+    expect(free).toHaveLength(2);
+    const duo = selectPremiumPreviewTrio(plan.items);
+    expect(duo.selected.map((item) => item.premiumRole)).toEqual([
+      "PRODUCT_SHOWCASE",
+      "EDUCATIONAL_CAROUSEL",
+    ]);
   });
 });

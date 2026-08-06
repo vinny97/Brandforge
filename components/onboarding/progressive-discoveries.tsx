@@ -96,7 +96,7 @@ export function ProgressiveDiscoveries({
     {
       id: "posts",
       label: "Creating your first posts",
-      detail: "Rendering three on-brand creatives…",
+      detail: "Rendering two on-brand creatives…",
       done: false,
     },
   ]);
@@ -267,10 +267,10 @@ export function ProgressiveDiscoveries({
         ready
           ? "Opening your preview…"
           : showRecovery
-            ? "Retry failed posts first. If that does not work, regenerate the free previews. You stay in onboarding — payment unlocks only after three valid posts."
+            ? "Retry failed posts first. If that does not work, regenerate the free previews. You stay in onboarding — payment unlocks only after two valid posts."
             : softTimeout
               ? "Still working — high-quality renders can take a couple of minutes."
-              : "Learning your brand, planning content, and rendering three on-brand posts."
+              : "Learning your brand, planning content, and rendering two on-brand posts."
       }
       statusTitle={active?.label ?? "Working…"}
       statusDetail={active?.detail}
@@ -323,7 +323,7 @@ export function ProgressiveDiscoveries({
 
           <p className="text-center text-[11px] text-[#8a8490]">
             {previewStatus
-              ? `${previewStatus.readyCount} of 3 posts ready${
+              ? `${previewStatus.readyCount} of 2 posts ready${
                   previewStatus.failedCount
                     ? ` · ${previewStatus.failedCount} failed`
                     : ""

@@ -1,7 +1,15 @@
 /**
  * Dedicated onboarding preview quality gate (conversion path).
  * Fail closed for customer-facing premium preview.
+ *
+ * After generation completes, evaluate the *final* creative (image + brief
+ * write-back), not the original plan seed copy.
  */
+
+import {
+  FREE_PREVIEW_READY_THRESHOLD,
+  freePreviewReady,
+} from "@/lib/onboarding/conversion/free-preview-policy";
 
 export type OnboardingPreviewQualityReport = {
   generatedPostId: string;
@@ -60,11 +68,23 @@ export function evaluateOnboardingPreviewQuality(input: {
   templateFamily?: string | null;
   siblingTemplateFamilies?: string[];
   unsupportedClaimFlags?: string[];
+  /** Prefer MEDIA_READY / COMPLETE once write-back finished. */
+  generationStatus?: string | null;
+  /** True when headline/caption come from final creative version/write-back. */
+  hasFinalCreativeCopy?: boolean;
+  finalAssetId?: string | null;
 }): OnboardingPreviewQualityReport {
   const reasons: string[] = [];
-  const text = [input.headline, input.caption, input.cta]
-    .filter(Boolean)
-    .join(" ");
+  const generationStatus = (input.generationStatus ?? "").toUpperCase();
+  const projectStatus = (input.projectStatus ?? "").toUpperCase();
+  const mediaReady =
+    generationStatus === "MEDIA_READY" ||
+    generationStatus === "COMPLETE" ||
+    Boolean(input.finalAssetId) ||
+    Boolean(input.imageUrl?.trim());
+
+  // Only treat seed-looking copy as a hard failure before final creative exists.
+  // After write-back, evaluate the final headline/caption as-is.
   const hasPlaceholderCopy = isFallbackPreviewCopy({
     headline: input.headline,
     caption: input.caption,
@@ -73,9 +93,22 @@ export function evaluateOnboardingPreviewQuality(input: {
   if (hasPlaceholderCopy) reasons.push("placeholder_or_generic_copy");
 
   const hasBrokenMedia =
-    !input.imageUrl ||
-    ["FAILED", "CANCELLED"].includes(input.projectStatus ?? "");
+    !input.imageUrl?.trim() ||
+    ["FAILED", "CANCELLED"].includes(projectStatus) ||
+    (mediaReady && !input.imageUrl?.trim());
   if (hasBrokenMedia) reasons.push("missing_or_broken_media");
+
+  if (
+    mediaReady &&
+    projectStatus &&
+    projectStatus !== "READY" &&
+    !["FAILED", "CANCELLED"].includes(projectStatus)
+  ) {
+    // Still finishing — not a hard media break if image already present.
+  } else if (mediaReady && projectStatus && projectStatus !== "READY") {
+    if (projectStatus !== "FAILED" && projectStatus !== "CANCELLED")
+      reasons.push("project_not_ready");
+  }
 
   const hasUnsupportedClaim = (input.unsupportedClaimFlags ?? []).length > 0;
   if (hasUnsupportedClaim) reasons.push("unsupported_claims");
@@ -99,6 +132,9 @@ export function evaluateOnboardingPreviewQuality(input: {
   const offerings = (input.offeringNames ?? []).map((item) =>
     item.toLowerCase(),
   );
+  const text = [input.headline, input.caption, input.cta]
+    .filter(Boolean)
+    .join(" ");
   const textLower = text.toLowerCase();
   const mentionsBusiness =
     (businessName.length > 2 && textLower.includes(businessName)) ||
@@ -118,13 +154,26 @@ export function evaluateOnboardingPreviewQuality(input: {
   const factualConfidenceScore = hasUnsupportedClaim ? 0.2 : 0.75;
 
   let result: OnboardingPreviewQualityReport["result"] = "PASS";
-  if (hasBrokenMedia || hasPlaceholderCopy || !carouselComplete)
+  // Final creative must have loadable media + non-fallback copy + ready project.
+  const projectOk =
+    !projectStatus ||
+    projectStatus === "READY" ||
+    // Versions may exist briefly before READY is flushed; image is the hard check.
+    (Boolean(input.imageUrl?.trim()) && generationStatus === "MEDIA_READY");
+  if (
+    hasBrokenMedia ||
+    hasPlaceholderCopy ||
+    !carouselComplete ||
+    !projectOk
+  )
     result = "RETRY";
   if (
     reasons.includes("weak_business_connection") &&
     hasPlaceholderCopy &&
     hasBrokenMedia
   )
+    result = "FAIL";
+  if (projectStatus === "FAILED" || generationStatus === "FAILED")
     result = "FAIL";
 
   if (result === "PASS" && reasons.length) {
@@ -154,12 +203,13 @@ export function canShowAsPremiumPreview(
   reports: OnboardingPreviewQualityReport[],
 ) {
   const passes = reports.filter((report) => report.result === "PASS");
-  return passes.length >= 3;
+  return freePreviewReady(passes.length);
 }
 
 /**
- * UI / upgrade gate: three free posts with real media and non-fallback copy.
- * Does not require the full scoring report when list hydration already has URLs.
+ * UI / upgrade gate: free posts with real media and non-fallback *final* copy.
+ * Threshold is {@link FREE_PREVIEW_READY_THRESHOLD} (currently 2).
+ * Prefers write-back / version data when generation_status is MEDIA_READY.
  */
 export function canShowUpgradeMoment(items: Array<{
   access_state?: string | null;
@@ -168,6 +218,9 @@ export function canShowUpgradeMoment(items: Array<{
   caption?: string | null;
   cta?: string | null;
   project_status?: string | null;
+  generation_status?: string | null;
+  final_asset_id?: string | null;
+  is_final_copy?: boolean;
 }>): {
   ready: boolean;
   renderedCount: number;
@@ -180,24 +233,29 @@ export function canShowUpgradeMoment(items: Array<{
   );
   const reasons: string[] = [];
   const premium = free.filter((item) => {
+    const generationStatus = (item.generation_status ?? "").toUpperCase();
+    const projectStatus = (item.project_status ?? "").toUpperCase();
     const hasMedia = Boolean(item.image_url?.trim());
-    const notFailed = !["FAILED", "CANCELLED"].includes(
-      item.project_status ?? "",
-    );
+    const notFailed = !["FAILED", "CANCELLED"].includes(projectStatus);
+    const generationOk =
+      generationStatus === "MEDIA_READY" ||
+      generationStatus === "COMPLETE" ||
+      // Back-compat: image present and project ready even if write-back lagged.
+      (hasMedia && projectStatus === "READY");
     const copyOk = !isFallbackPreviewCopy({
       headline: item.headline,
       caption: item.caption,
       cta: item.cta,
     });
-    return hasMedia && notFailed && copyOk;
+    return hasMedia && notFailed && generationOk && copyOk;
   });
-  if (premium.length < 3) {
+  if (!freePreviewReady(premium.length)) {
     reasons.push(
-      `need_3_finished_posts_have_${premium.length}`,
+      `need_${FREE_PREVIEW_READY_THRESHOLD}_finished_posts_have_${premium.length}`,
     );
   }
   return {
-    ready: premium.length >= 3,
+    ready: freePreviewReady(premium.length),
     renderedCount: premium.length,
     freeCount: free.length,
     reasons,

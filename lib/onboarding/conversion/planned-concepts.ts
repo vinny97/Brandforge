@@ -5,7 +5,7 @@ import type { PreviewContentItem } from "@/lib/onboarding/preview-content";
 
 /**
  * Persist ~20 lightweight planned concepts from the onboarding content plan.
- * Does not fully render — only the three premium FREE_PREVIEW items render.
+ * Does not fully render — only FREE_PREVIEW items (2) fully render.
  */
 export async function persistOnboardingPlannedConcepts(input: {
   database: SupabaseClient;

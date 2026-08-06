@@ -72,9 +72,17 @@ export function previewBusinessTypeFromModel(
   }
 }
 
+/** Minimum confidence to trust a stored (unconfirmed) classification. */
+export const HIGH_CLASSIFICATION_CONFIDENCE = 0.7;
+
 /**
  * Single shared classifier for onboarding, planning and render.
  * Uses the same rule engine as website business-model classification.
+ *
+ * Preference order when using {@link resolveBusinessModelForPreview}:
+ * 1. Customer-confirmed classification
+ * 2. Stored high-confidence classification
+ * 3. Derive from latest approved profile fields
  */
 export function inferBusinessModelFromProfile(input: {
   businessType?: string | null;
@@ -108,6 +116,42 @@ export function inferBusinessModelFromProfile(input: {
       : [],
   });
   return derived.businessModel;
+}
+
+/**
+ * Resolve business model with confidence-aware precedence so stale/low-
+ * confidence classifications do not lock the free preview forever.
+ * When the customer changes category during review, pass customerConfirmed.
+ */
+export function resolveBusinessModelForPreview(input: {
+  name?: string | null;
+  businessType?: string | null;
+  industry?: string | null;
+  description?: string | null;
+  storedModel?: BusinessModel | null;
+  storedConfidence?: number | null;
+  customerConfirmed?: boolean | null;
+}): BusinessModel {
+  const derived = () =>
+    inferBusinessModelFromProfile({
+      name: input.name,
+      businessType: input.businessType,
+      industry: input.industry,
+      description: input.description,
+    });
+
+  if (input.customerConfirmed && input.storedModel) return input.storedModel;
+
+  if (
+    input.storedModel &&
+    typeof input.storedConfidence === "number" &&
+    input.storedConfidence >= HIGH_CLASSIFICATION_CONFIDENCE
+  ) {
+    return input.storedModel;
+  }
+
+  // Low-confidence or unconfirmed stored value: re-derive from latest profile.
+  return derived();
 }
 
 /**

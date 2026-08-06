@@ -101,6 +101,9 @@ export function resolveCreativeSources(input: {
   const evidence = evidenceRequirementForStrategy(input.strategy);
   const originalRequestedFormat =
     input.originalRequestedFormat ?? input.strategy.creativeFormat;
+  // Allow typography/text_only when they are the primary format OR an explicit
+  // fallback (e.g. missing screenshot / no verified testimonial).
+  const explicitFallbacks = new Set(input.strategy.fallbackFormats);
   const formatOrder = [
     input.strategy.creativeFormat,
     ...input.strategy.fallbackFormats,
@@ -108,10 +111,12 @@ export function resolveCreativeSources(input: {
     (format, index, values) =>
       values.indexOf(format) === index &&
       (format !== "typography" ||
-        input.strategy.creativeFormat === "typography") &&
+        input.strategy.creativeFormat === "typography" ||
+        explicitFallbacks.has("typography")) &&
       (format !== "text_only" ||
         input.strategy.creativeFormat === "text_only" ||
-        input.allowTextOnly === true),
+        input.allowTextOnly === true ||
+        explicitFallbacks.has("text_only")),
   );
   const ranked = [...input.candidates].sort(
     (a, b) =>

@@ -1,6 +1,7 @@
 import type { BusinessModel } from "@/lib/content-intelligence/types";
 import type { PreviewContentItem } from "@/lib/onboarding/preview-content";
 import { previewVisualVarietyForModel } from "@/lib/onboarding/preview-visual-variety";
+import { FREE_PREVIEW_RENDER_COUNT } from "@/lib/onboarding/conversion/free-preview-policy";
 
 export type PremiumPreviewRole =
   | "PRODUCT_SHOWCASE"
@@ -23,10 +24,11 @@ const ROLE_MATCHERS: Record<
 };
 
 /**
- * Score candidates and pick three free previews with:
+ * Score candidates and pick free previews with:
  * - distinct content roles
  * - distinct visual treatments for the business model
- * Never returns the first three rows blindly.
+ * Only {@link FREE_PREVIEW_RENDER_COUNT} posts are free; the rest stay locked.
+ * Never returns the first rows blindly.
  */
 export function selectPremiumPreviewTrio(
   items: PreviewContentItem[],
@@ -42,7 +44,10 @@ export function selectPremiumPreviewTrio(
   const selected: Array<PreviewContentItem & { premiumRole: PremiumPreviewRole }> =
     [];
   const reasons: string[] = [];
-  const visualSlots = previewVisualVarietyForModel(businessModel);
+  const visualSlots = previewVisualVarietyForModel(businessModel).slice(
+    0,
+    FREE_PREVIEW_RENDER_COUNT,
+  );
 
   for (const slot of visualSlots) {
     const role = slot.role;

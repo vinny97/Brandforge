@@ -58,8 +58,9 @@ describe("conversion onboarding foundation", () => {
       offeringNames: ["Acme Tools"],
     });
     expect(strong.result).toBe("PASS");
-    expect(canShowAsPremiumPreview([strong, strong, strong])).toBe(true);
-    expect(canShowAsPremiumPreview([strong, weak, strong])).toBe(false);
+    expect(canShowAsPremiumPreview([strong, strong])).toBe(true);
+    expect(canShowAsPremiumPreview([strong, weak])).toBe(false);
+    expect(canShowAsPremiumPreview([strong])).toBe(false);
   });
 
   it("uses honest planned-ideas copy", () => {
@@ -67,7 +68,7 @@ describe("conversion onboarding foundation", () => {
     expect(customerCopyForPlannedIdeas(20, 20)).toContain("ready to go");
   });
 
-  it("selects three variety-locked premium roles from scored candidates", () => {
+  it("selects two variety-locked free roles from scored candidates", () => {
     const plan = buildPreviewContent({
       name: "Acme Tools",
       shortDescription: "Tools for builders",
@@ -79,14 +80,16 @@ describe("conversion onboarding foundation", () => {
     });
     expect(plan.items.length).toBeGreaterThanOrEqual(8);
     const free = plan.items.filter((item) => item.accessState === "FREE_PREVIEW");
-    expect(free).toHaveLength(3);
+    expect(free).toHaveLength(2);
     const templates = new Set(free.map((item) => item.templateKey));
-    expect(templates.size).toBe(3);
-    expect(free.some((item) => item.format === "CAROUSEL")).toBe(true);
+    expect(templates.size).toBe(2);
 
-    const trio = selectPremiumPreviewTrio(plan.items);
-    expect(trio.selected).toHaveLength(3);
-    expect(trio.selectionReasons.length).toBe(3);
+    const duo = selectPremiumPreviewTrio(plan.items);
+    expect(duo.selected).toHaveLength(2);
+    expect(duo.selectionReasons.length).toBe(2);
+    expect(
+      plan.items.filter((item) => item.accessState === "LOCKED").length,
+    ).toBeGreaterThanOrEqual(1);
 
     const expanded = expandToPlannedConceptCount(plan.items, 20);
     expect(expanded).toHaveLength(20);
@@ -157,8 +160,8 @@ describe("conversion onboarding foundation", () => {
       resolve(process.cwd(), "app/actions/onboarding-preferences.ts"),
       "utf8",
     );
-    expect(prefs).toContain('step: nextStep');
-    expect(prefs).toContain('"competitors"');
+    // Preferences continue into free-preview generation (not pre-pay competitors).
+    expect(prefs).toContain('step: "creating"');
 
     const ci = readFileSync(
       resolve(process.cwd(), "app/actions/creative-intelligence.ts"),
@@ -167,11 +170,15 @@ describe("conversion onboarding foundation", () => {
     expect(ci).toContain('step: "creating"');
     expect(ci).toContain("COMPETITORS_CONFIRMED");
 
-    const checklist = readFileSync(
-      resolve(process.cwd(), "docs/conversion-onboarding-e2e-checklist.md"),
+    const policy = readFileSync(
+      resolve(
+        process.cwd(),
+        "lib/onboarding/conversion/free-preview-policy.ts",
+      ),
       "utf8",
     );
-    expect(checklist).toContain("3 posts with real images");
+    expect(policy).toContain("FREE_PREVIEW_RENDER_COUNT = 2");
+    expect(policy).toContain("LOCKED_PLAN_PLUS_COUNT = 20");
   });
 
   it("ships Phase D pattern cues and funnel analytics", () => {
@@ -206,7 +213,7 @@ describe("conversion onboarding foundation", () => {
       "utf8",
     );
     expect(upgrade).toContain("Connect your channels once");
-    expect(upgrade).toContain("not all fully rendered");
+    expect(upgrade).toContain("not fully rendered");
 
     const activation = readFileSync(
       resolve(

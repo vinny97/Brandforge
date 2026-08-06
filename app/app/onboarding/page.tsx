@@ -511,7 +511,11 @@ export default async function OnboardingPage({
     );
 
   return (
-    <div className="mx-auto w-full max-w-5xl flex-1">
+    <div
+      className={`mx-auto flex w-full max-w-5xl flex-1 flex-col ${
+        step === "preview" ? "min-h-0" : ""
+      }`}
+    >
       <GenerationRefresh active={generationActive} />
 
       {step === "workspace" && (

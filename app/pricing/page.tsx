@@ -26,9 +26,9 @@ export default function PricingPage() {
               <em className="italic text-[#F36A4A]">smarter publishing</em>
             </h1>
             <p className="mt-4 text-base leading-7 text-[#74606A] sm:text-lg">
-              Generate a free website preview first. Choose Starter or Growth
-              for a 3-day trial when you are ready to schedule, publish and keep
-              generating.
+              Start with 2 free posts from your website. Choose Starter or
+              Growth to unlock +20 more ideas, schedule, publish and keep
+              generating on a 3-day trial.
             </p>
           </FadeInSection>
           <div className="mt-10 flex flex-col items-center">

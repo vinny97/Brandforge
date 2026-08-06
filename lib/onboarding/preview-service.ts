@@ -29,6 +29,10 @@ import {
   isBrandReadyForContentPreview,
   meaningfulOfferingCandidates,
 } from "@/lib/business-research/synthesis";
+import {
+  FREE_PREVIEW_RENDER_COUNT,
+  freePreviewReady,
+} from "@/lib/onboarding/conversion/free-preview-policy";
 
 export class OnboardingPreviewService {
   constructor(private readonly database: SupabaseClient) {}
@@ -103,17 +107,33 @@ export class OnboardingPreviewService {
       offerings: cleanedOfferings,
     });
 
-    // Shared classifier: prefer confirmed brand_content_classifications row.
+    // Shared classifier: confirmed → high-confidence stored → derive from profile.
     const { data: classification } = await this.database
       .from("brand_content_classifications")
-      .select("business_model,customer_confirmed")
+      .select(
+        "business_model,business_model_confidence,customer_confirmed",
+      )
       .eq("brand_id", input.brandId)
       .maybeSingle();
-    const confirmedModel =
-      classification?.business_model &&
-      typeof classification.business_model === "string"
-        ? (classification.business_model as import("@/lib/content-intelligence/types").BusinessModel)
-        : null;
+    const { resolveBusinessModelForPreview } = await import(
+      "@/lib/onboarding/preview-content"
+    );
+    const resolvedModel = resolveBusinessModelForPreview({
+      name: brand.name,
+      businessType: brand.business_type,
+      industry: brand.industry,
+      description: brand.short_description,
+      storedModel:
+        classification?.business_model &&
+        typeof classification.business_model === "string"
+          ? (classification.business_model as import("@/lib/content-intelligence/types").BusinessModel)
+          : null,
+      storedConfidence:
+        typeof classification?.business_model_confidence === "number"
+          ? classification.business_model_confidence
+          : null,
+      customerConfirmed: Boolean(classification?.customer_confirmed),
+    });
 
     await this.database
       .from("workspace_onboarding")
@@ -127,7 +147,7 @@ export class OnboardingPreviewService {
       targetAudience: brand.target_audience,
       businessType: brand.business_type,
       industry: brand.industry,
-      businessModel: confirmedModel,
+      businessModel: resolvedModel,
       offerings: cleanedOfferings,
       cta: brand.default_call_to_action,
       includeLocked: true,
@@ -253,13 +273,13 @@ export class OnboardingPreviewService {
           input.workspaceId,
           input.brandId,
           "preview_generation_started",
-          { batch_id: batch.id, count: 3 },
+          { batch_id: batch.id, count: FREE_PREVIEW_RENDER_COUNT },
         );
         await recordConversionFunnelEvent(this.database, {
           workspaceId: input.workspaceId,
           brandId: input.brandId,
           eventName: conversionFunnelEvents.PREVIEW_GENERATION_STARTED,
-          metadata: { batch_id: batch.id, count: 3 },
+          metadata: { batch_id: batch.id, count: FREE_PREVIEW_RENDER_COUNT },
         });
       } catch (error) {
         // A render queue delay never invalidates the useful content plan.
@@ -383,7 +403,7 @@ export class OnboardingPreviewService {
       );
     }
 
-    // Shared business model + free-slot visual variety (3 distinct treatments).
+    // Shared business model + free-slot visual variety (2 free rendered posts).
     const { data: brandRow } = await this.database
       .from("brands")
       .select("name,industry,business_type,short_description")
@@ -391,10 +411,12 @@ export class OnboardingPreviewService {
       .maybeSingle();
     const { data: classification } = await this.database
       .from("brand_content_classifications")
-      .select("business_model")
+      .select(
+        "business_model,business_model_confidence,customer_confirmed",
+      )
       .eq("brand_id", input.brandId)
       .maybeSingle();
-    const { inferBusinessModelFromProfile } = await import(
+    const { resolveBusinessModelForPreview } = await import(
       "@/lib/onboarding/preview-content"
     );
     const { previewVisualVarietyForModel } = await import(
@@ -403,17 +425,63 @@ export class OnboardingPreviewService {
     const { formatCreativeVarietyAssignment } = await import(
       "@/lib/creatives/strategy/variety-assignment"
     );
-    const businessModel = inferBusinessModelFromProfile({
+    const businessModel = resolveBusinessModelForPreview({
       name: brandRow?.name,
       industry: brandRow?.industry,
       businessType: brandRow?.business_type,
       description: brandRow?.short_description,
-      businessModel:
+      storedModel:
         typeof classification?.business_model === "string"
           ? (classification.business_model as import("@/lib/content-intelligence/types").BusinessModel)
           : null,
+      storedConfidence:
+        typeof classification?.business_model_confidence === "number"
+          ? classification.business_model_confidence
+          : null,
+      customerConfirmed: Boolean(classification?.customer_confirmed),
     });
-    const visualSlots = previewVisualVarietyForModel(businessModel);
+    // Soft-resolve preferred formats against real assets / testimonials.
+    const { data: previewAssets } = await this.database
+      .from("assets")
+      .select(
+        "id,type,subject_tags,do_not_use,approval_status,eligibility_status,width,height,metadata",
+      )
+      .eq("workspace_id", input.workspaceId)
+      .eq("brand_id", input.brandId)
+      .limit(40);
+    const usableAssets = (previewAssets ?? []).filter(
+      (asset) =>
+        !asset.do_not_use &&
+        asset.approval_status !== "REJECTED" &&
+        (asset.width == null || asset.width >= 600) &&
+        (asset.height == null || asset.height >= 600),
+    );
+    const assetBlob = usableAssets
+      .map((asset) =>
+        [
+          asset.type,
+          ...(asset.subject_tags ?? []),
+          String(
+            (asset.metadata as { assetType?: string } | null)?.assetType ?? "",
+          ),
+        ].join(" "),
+      )
+      .join(" ")
+      .toLowerCase();
+    const visualSlots = previewVisualVarietyForModel(businessModel, {
+      hasAnyApprovedAsset: usableAssets.length > 0,
+      hasScreenshot: /screenshot|interface|dashboard|app/.test(assetBlob),
+      hasProductOrServicePhoto: usableAssets.some(
+        (asset) =>
+          asset.type !== "SCREENSHOT" &&
+          asset.type !== "LOGO" &&
+          !/logo|icon|wordmark/i.test((asset.subject_tags ?? []).join(" ")),
+      ),
+      hasBeforeAfter: /before.?after|transformation/.test(assetBlob),
+      hasVerifiedTestimonial: /testimonial|review|quote|customer.?story/.test(
+        assetBlob,
+      ),
+    });
     let freeSlotIndex = 0;
 
     for (const item of items ?? []) {
@@ -555,7 +623,7 @@ export class OnboardingPreviewService {
     const { data: items } = await this.database
       .from("onboarding_preview_items")
       .select(
-        "id,item_key,project_id,platform,format,headline,caption,cta,template_key,preview_rank,access_state,generation_status",
+        "id,item_key,project_id,platform,format,headline,caption,cta,template_key,preview_rank,access_state,generation_status,rendered_media_id,asset_id",
       )
       .eq("batch_id", batch.id)
       .neq("access_state", "DISCARDED");
@@ -568,15 +636,27 @@ export class OnboardingPreviewService {
     );
     type VersionRow = {
       project_id: string;
+      id: string;
       final_asset_id: string | null;
+      headline: string | null;
+      caption: string | null;
+      call_to_action: string | null;
       assets: { storage_path: string } | { storage_path: string }[] | null;
-      creative_projects: { status: string } | { status: string }[] | null;
     };
+    const { data: projectsData } = projectIds.length
+      ? await this.database
+          .from("creative_projects")
+          .select("id,status")
+          .in("id", projectIds)
+      : { data: [] as Array<{ id: string; status: string }> };
+    const projectStatusById = new Map(
+      (projectsData ?? []).map((row) => [row.id, row.status] as const),
+    );
     const { data: versionsData } = projectIds.length
       ? await this.database
           .from("creative_versions")
           .select(
-            "project_id,final_asset_id,assets!creative_versions_final_asset_id_fkey(storage_path),creative_projects!creative_versions_project_id_fkey(status)",
+            "project_id,id,final_asset_id,headline,caption,call_to_action,assets!creative_versions_final_asset_id_fkey(storage_path)",
           )
           .in("project_id", projectIds)
           .order("version_number", { ascending: false })
@@ -600,6 +680,9 @@ export class OnboardingPreviewService {
       .eq("is_active", true)
       .limit(12);
 
+    const { preferFinalPreviewCopy } = await import(
+      "@/lib/onboarding/preview-writeback"
+    );
     const freeHydrated = free.map((item) => {
       const version = item.project_id
         ? versionByProject.get(item.project_id)
@@ -607,13 +690,36 @@ export class OnboardingPreviewService {
       const asset = relationOne(version?.assets) as {
         storage_path?: string;
       } | null;
-      const project = relationOne(version?.creative_projects) as {
-        status?: string;
-      } | null;
+      const projectStatus = item.project_id
+        ? (projectStatusById.get(item.project_id) ?? null)
+        : null;
+      const copy = preferFinalPreviewCopy({
+        generationStatus:
+          item.generation_status === "MEDIA_READY" ||
+          item.generation_status === "COMPLETE" ||
+          (projectStatus === "READY" && version?.id)
+            ? "MEDIA_READY"
+            : item.generation_status,
+        itemHeadline: item.headline,
+        itemCaption: item.caption,
+        itemCta: item.cta,
+        versionHeadline: version?.headline,
+        versionCaption: version?.caption,
+        versionCta: version?.call_to_action,
+      });
       return {
         ...item,
+        headline: copy.headline,
+        caption: copy.caption,
+        cta: copy.cta,
         image_url: asset?.storage_path ? asset.storage_path : null,
-        project_status: project?.status ?? null,
+        project_status: projectStatus,
+        generation_status:
+          copy.isFinal && asset?.storage_path
+            ? "MEDIA_READY"
+            : item.generation_status,
+        final_asset_id: version?.final_asset_id ?? item.rendered_media_id,
+        is_final_copy: copy.isFinal,
       };
     });
 
@@ -633,11 +739,14 @@ export class OnboardingPreviewService {
           .filter((other) => other.id !== item.id)
           .map((other) => other.template_key)
           .filter(Boolean) as string[],
+        generationStatus: item.generation_status,
+        hasFinalCreativeCopy: item.is_final_copy,
+        finalAssetId: item.final_asset_id,
       }),
     );
 
     const passes = reports.filter((report) => report.result === "PASS");
-    if (passes.length >= 3) {
+    if (freePreviewReady(passes.length)) {
       await this.database
         .from("workspace_onboarding")
         .update({ status: "PREVIEW_READY", brand_id: input.brandId })
@@ -691,7 +800,10 @@ export class OnboardingPreviewService {
 
     const excluded = new Set(free.map((item) => item.item_key));
     let replaced = 0;
-    for (const failedItem of failed.slice(0, 3 - passes.length)) {
+    for (const failedItem of failed.slice(
+      0,
+      Math.max(0, FREE_PREVIEW_RENDER_COUNT - passes.length),
+    )) {
       const metaCandidates = (planned ?? []).map((row) => {
         const meta =
           row.metadata && typeof row.metadata === "object"
@@ -836,7 +948,7 @@ export class OnboardingPreviewService {
     const { data: items } = await this.database
       .from("onboarding_preview_items")
       .select(
-        "id,project_id,headline,caption,cta,format,access_state,generation_status",
+        "id,project_id,headline,caption,cta,format,access_state,generation_status,rendered_media_id",
       )
       .eq("batch_id", batch.id)
       .in("access_state", ["FREE_PREVIEW", "UNLOCKED"]);
@@ -859,21 +971,30 @@ export class OnboardingPreviewService {
       ? await this.database
           .from("creative_versions")
           .select(
-            "project_id,final_asset_id,assets!creative_versions_final_asset_id_fkey(storage_path)",
+            "project_id,id,final_asset_id,headline,caption,call_to_action,assets!creative_versions_final_asset_id_fkey(storage_path)",
           )
           .in("project_id", projectIds)
           .order("version_number", { ascending: false })
       : {
           data: [] as Array<{
             project_id: string;
+            id: string;
             final_asset_id: string | null;
+            headline: string | null;
+            caption: string | null;
+            call_to_action: string | null;
             assets: unknown;
           }>,
         };
 
+    const versionByProject = new Map<
+      string,
+      NonNullable<typeof versions>[number]
+    >();
     const imageByProject = new Map<string, string | null>();
     for (const version of versions ?? []) {
-      if (imageByProject.has(version.project_id)) continue;
+      if (versionByProject.has(version.project_id)) continue;
+      versionByProject.set(version.project_id, version);
       const asset = relationOne(version.assets) as {
         storage_path?: string;
       } | null;
@@ -883,6 +1004,9 @@ export class OnboardingPreviewService {
       );
     }
 
+    const { preferFinalPreviewCopy } = await import(
+      "@/lib/onboarding/preview-writeback"
+    );
     let readyCount = 0;
     let failedCount = 0;
     let pendingCount = 0;
@@ -894,17 +1018,39 @@ export class OnboardingPreviewService {
       const pStatus = item.project_id
         ? (projectStatus.get(item.project_id) ?? null)
         : null;
+      const version = item.project_id
+        ? versionByProject.get(item.project_id)
+        : null;
       const imageUrl = item.project_id
         ? (imageByProject.get(item.project_id) ?? null)
         : null;
+      const copy = preferFinalPreviewCopy({
+        generationStatus:
+          item.generation_status === "MEDIA_READY" ||
+          item.generation_status === "COMPLETE" ||
+          (pStatus === "READY" && version?.id)
+            ? "MEDIA_READY"
+            : item.generation_status,
+        itemHeadline: item.headline,
+        itemCaption: item.caption,
+        itemCta: item.cta,
+        versionHeadline: version?.headline,
+        versionCaption: version?.caption,
+        versionCta: version?.call_to_action,
+      });
       const report = evaluateOnboardingPreviewQuality({
         generatedPostId: item.id,
-        headline: item.headline,
-        caption: item.caption,
-        cta: item.cta,
+        headline: copy.headline,
+        caption: copy.caption,
+        cta: copy.cta,
         imageUrl,
         projectStatus: pStatus,
         format: item.format,
+        generationStatus: copy.isFinal
+          ? "MEDIA_READY"
+          : item.generation_status,
+        hasFinalCreativeCopy: copy.isFinal,
+        finalAssetId: version?.final_asset_id ?? item.rendered_media_id,
       });
       if (report.result === "PASS") {
         readyCount += 1;
@@ -936,7 +1082,7 @@ export class OnboardingPreviewService {
       .maybeSingle();
 
     return {
-      ready: readyCount >= 3,
+      ready: freePreviewReady(readyCount),
       freeCount: free.length,
       readyCount,
       failedCount,
@@ -1050,7 +1196,7 @@ export class OnboardingPreviewService {
       retried += 1;
     }
 
-    // Promote replacements if free slots dropped below 3.
+    // Promote replacements if free slots dropped below the free-render count.
     await this.ensurePremiumPreviewReady({
       workspaceId: input.workspaceId,
       brandId: input.brandId,
@@ -1215,7 +1361,7 @@ export async function listOnboardingPreview(
   const { data: items, error: itemsError } = await database
     .from("onboarding_preview_items")
     .select(
-      "id,project_id,platform,format,objective,content_pillar,topic,headline,caption,cta,rationale,recommended_day,template_key,preview_score,preview_rank,access_state,generation_status",
+      "id,project_id,platform,format,objective,content_pillar,topic,headline,caption,cta,rationale,recommended_day,template_key,preview_score,preview_rank,access_state,generation_status,creative_version_id,rendered_media_id,asset_id",
     )
     .eq("batch_id", batch.id)
     .neq("access_state", "DISCARDED")
@@ -1224,11 +1370,29 @@ export async function listOnboardingPreview(
   const projectIds = (items ?? []).flatMap((item) =>
     item.project_id ? [item.project_id] : [],
   );
+
+  // Load project status directly so queued/running/failed show before any version exists.
+  const { data: projects, error: projectsError } = projectIds.length
+    ? await database
+        .from("creative_projects")
+        .select("id,status,additional_instructions,creative_type")
+        .in("id", projectIds)
+    : { data: [], error: null };
+  if (projectsError) {
+    console.error("listOnboardingPreview projects query failed", {
+      brandId,
+      message: projectsError.message,
+    });
+  }
+  const projectById = new Map(
+    (projects ?? []).map((row) => [row.id, row] as const),
+  );
+
   const { data: versions, error: versionsError } = projectIds.length
     ? await database
         .from("creative_versions")
         .select(
-          "project_id,id,final_asset_id,assets!creative_versions_final_asset_id_fkey(storage_path),creative_projects!creative_versions_project_id_fkey(status)",
+          "project_id,id,final_asset_id,headline,caption,call_to_action,supporting_copy,assets!creative_versions_final_asset_id_fkey(storage_path)",
         )
         .in("project_id", projectIds)
         .order("version_number", { ascending: false })
@@ -1249,35 +1413,129 @@ export async function listOnboardingPreview(
   for (const version of versions ?? [])
     if (!versionByProject.has(version.project_id))
       versionByProject.set(version.project_id, version);
+
+  // Resolve final media paths: write-back rendered_media_id first, then version asset.
+  const finalAssetIds = [
+    ...new Set(
+      (items ?? [])
+        .flatMap((item) => {
+          const version = item.project_id
+            ? versionByProject.get(item.project_id)
+            : null;
+          return [
+            item.rendered_media_id,
+            item.asset_id,
+            version?.final_asset_id ?? null,
+          ];
+        })
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const { data: finalAssets } = finalAssetIds.length
+    ? await database
+        .from("assets")
+        .select("id,storage_path")
+        .in("id", finalAssetIds)
+    : { data: [] as Array<{ id: string; storage_path: string | null }> };
+  const pathByAssetId = new Map(
+    (finalAssets ?? []).map((row) => [row.id, row.storage_path] as const),
+  );
+
+  const { preferFinalPreviewCopy } = await import(
+    "@/lib/onboarding/preview-writeback"
+  );
   const storage = new SupabaseAssetStorage();
   const hydratedItems = await Promise.all(
     (items ?? []).map(async (item) => {
+      const project = item.project_id
+        ? projectById.get(item.project_id)
+        : null;
       const version = item.project_id
         ? versionByProject.get(item.project_id)
         : null;
-      const asset = relationOne(version?.assets);
-      const project = relationOne(
-        (
-          version as
-            | {
-                creative_projects?:
-                  | { status: string }
-                  | { status: string }[]
-                  | null;
-              }
-            | undefined
-        )?.creative_projects,
-      );
+      const versionAsset = relationOne(version?.assets) as {
+        storage_path?: string;
+      } | null;
+      const finalAssetId =
+        item.rendered_media_id ||
+        version?.final_asset_id ||
+        item.asset_id ||
+        null;
+      const storagePath =
+        (finalAssetId ? pathByAssetId.get(finalAssetId) : null) ||
+        versionAsset?.storage_path ||
+        null;
+
+      // Backfill write-back when generation already finished without update.
+      if (
+        item.project_id &&
+        version?.id &&
+        version.final_asset_id &&
+        item.generation_status !== "MEDIA_READY" &&
+        item.generation_status !== "COMPLETE" &&
+        project?.status === "READY"
+      ) {
+        try {
+          const { writeBackOnboardingPreviewItem } = await import(
+            "@/lib/onboarding/preview-writeback"
+          );
+          await writeBackOnboardingPreviewItem(database, {
+            projectId: item.project_id,
+            versionId: version.id,
+            finalAssetId: version.final_asset_id,
+            headline: version.headline,
+            caption: version.caption,
+            cta: version.call_to_action,
+            generationStatus: "MEDIA_READY",
+          });
+        } catch {
+          // best-effort hydration path
+        }
+      }
+
+      const copy = preferFinalPreviewCopy({
+        generationStatus:
+          item.generation_status === "MEDIA_READY" ||
+          item.generation_status === "COMPLETE" ||
+          (project?.status === "READY" && version?.id)
+            ? "MEDIA_READY"
+            : item.generation_status,
+        itemHeadline: item.headline,
+        itemCaption: item.caption,
+        itemCta: item.cta,
+        versionHeadline: version?.headline,
+        versionCaption: version?.caption,
+        versionCta: version?.call_to_action,
+      });
+
+      const image_url = storagePath
+        ? await storage.createSignedUrl({
+            path: storagePath,
+            expiresIn: 600,
+          })
+        : null;
+
       return {
         ...item,
-        creative_version_id: version?.id ?? null,
+        headline: copy.headline,
+        caption: copy.caption,
+        cta: copy.cta,
+        creative_version_id: version?.id ?? item.creative_version_id ?? null,
+        final_asset_id: finalAssetId,
+        generation_status:
+          copy.isFinal && image_url
+            ? "MEDIA_READY"
+            : item.generation_status,
         project_status: project?.status ?? null,
-        image_url: asset?.storage_path
-          ? await storage.createSignedUrl({
-              path: asset.storage_path,
-              expiresIn: 600,
-            })
-          : null,
+        is_final_copy: copy.isFinal,
+        image_url,
+        visual_treatment_label: (() => {
+          const instructions = project?.additional_instructions ?? "";
+          const match = instructions.match(
+            /Required visual treatment:\s*([^(]+)/i,
+          );
+          return match?.[1]?.trim() ?? null;
+        })(),
       };
     }),
   );

@@ -1,12 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
   buildPreviewContent,
+  HIGH_CLASSIFICATION_CONFIDENCE,
   inferBusinessModelFromProfile,
   previewBusinessType,
   previewBusinessTypeFromModel,
   rankPreviewItems,
+  resolveBusinessModelForPreview,
 } from "@/lib/onboarding/preview-content";
-import { previewVisualVarietyForModel } from "@/lib/onboarding/preview-visual-variety";
+import {
+  previewVisualVarietyForModel,
+  softenPreviewSlot,
+  softenPreviewVariety,
+  formatRequiresVerifiedProof,
+  safeFallbackFormatsFor,
+} from "@/lib/onboarding/preview-visual-variety";
+import { formatFallbacks } from "@/lib/creatives/strategy/format-policy";
 
 describe("onboarding preview content", () => {
   it("uses one shared business model classifier for SaaS", () => {
@@ -40,17 +49,19 @@ describe("onboarding preview content", () => {
     expect(plan.businessType).toBe("SAAS");
     expect(plan.businessModel).toBe("saas");
     expect(ranked).toHaveLength(12);
-    expect(free).toHaveLength(3);
-    // Distinct content roles + distinct creative formats.
-    expect(new Set(free.map((item) => item.premiumRole)).size).toBe(3);
-    expect(new Set(free.map((item) => item.creativeFormat)).size).toBe(3);
-    // SaaS free trio: screenshot + text carousel + comparison (no AI invent).
+    // Only two free rendered posts; the rest stay locked for upgrade.
+    expect(free).toHaveLength(2);
+    expect(new Set(free.map((item) => item.premiumRole)).size).toBe(2);
+    expect(new Set(free.map((item) => item.creativeFormat)).size).toBe(2);
+    // SaaS free pair: screenshot + educational carousel (no AI invent).
     expect(free.map((item) => item.creativeFormat)).toEqual([
       "product_screenshot",
       "checklist",
-      "comparison",
     ]);
     expect(free.every((item) => item.allowAiBackground === false)).toBe(true);
+    expect(
+      ranked.filter((item) => item.accessState === "LOCKED").length,
+    ).toBeGreaterThanOrEqual(1);
   });
 
   it("classifies local plumbing as local_service via shared model", () => {
@@ -73,7 +84,7 @@ describe("onboarding preview content", () => {
       includeLocked: false,
     });
 
-    expect(plan.items).toHaveLength(3);
+    expect(plan.items).toHaveLength(2);
     expect(
       plan.items.every((item) => item.accessState === "FREE_PREVIEW"),
     ).toBe(true);
@@ -86,6 +97,12 @@ describe("onboarding preview content", () => {
       "health_wellness",
       "local_service",
       "hospitality",
+      "agency",
+      "professional_service",
+      "creator",
+      "marketplace",
+      "subscription",
+      "other",
     ] as const) {
       const slots = previewVisualVarietyForModel(model);
       expect(slots).toHaveLength(3);
@@ -102,9 +119,199 @@ describe("onboarding preview content", () => {
     const salon = previewVisualVarietyForModel("health_wellness");
     expect(salon[0]?.preferRealAsset).toBe(true);
     expect(salon[1]?.postFormat).toBe("CAROUSEL");
+    // Promo is offer/trust typography by default — not quote_proof without proof.
+    expect(salon[2]?.creativeFormat).toBe("typography");
+    expect(salon[2]?.allowAiBackground).toBe(false);
 
     const ecom = previewVisualVarietyForModel("ecommerce");
     expect(ecom[0]?.creativeFormat).toBe("asset_led");
     expect(ecom[1]?.creativeFormat).toBe("carousel_story");
+  });
+
+  it("unknown business type receives a sensible generic trio", () => {
+    const slots = previewVisualVarietyForModel("other");
+    expect(slots).toHaveLength(3);
+    expect(slots.map((s) => s.creativeFormat)).toEqual([
+      "asset_led",
+      "process",
+      "typography",
+    ]);
+    expect(slots.every((s) => s.allowAiBackground === false)).toBe(true);
+    expect(slots[0]?.label).toMatch(/spotlight/i);
+    expect(slots[1]?.label).toMatch(/process|educational/i);
+    expect(slots[2]?.label).toMatch(/trust|benefit|story/i);
+  });
+});
+
+describe("missing-asset soft fallbacks", () => {
+  it("SaaS without screenshot falls back to workflow/feature card", () => {
+    const saas = previewVisualVarietyForModel("saas", {
+      hasScreenshot: false,
+      hasAnyApprovedAsset: false,
+    });
+    expect(saas[0]?.creativeFormat).toBe("process");
+    expect(saas[0]?.label).toMatch(/no screenshot/i);
+    expect(saas[0]?.allowAiBackground).toBe(false);
+    // Still three distinct formats.
+    expect(new Set(saas.map((s) => s.creativeFormat)).size).toBe(3);
+  });
+
+  it("SaaS with screenshot keeps product_screenshot", () => {
+    const saas = previewVisualVarietyForModel("saas", {
+      hasScreenshot: true,
+    });
+    expect(saas[0]?.creativeFormat).toBe("product_screenshot");
+  });
+
+  it("salon without before-and-after falls back to service spotlight or benefit", () => {
+    const withPhoto = previewVisualVarietyForModel("health_wellness", {
+      hasBeforeAfter: false,
+      hasProductOrServicePhoto: true,
+      hasAnyApprovedAsset: true,
+    });
+    expect(withPhoto[0]?.creativeFormat).toBe("asset_led");
+    expect(withPhoto[0]?.label).toMatch(/service spotlight/i);
+
+    const noPhotos = previewVisualVarietyForModel("health_wellness", {
+      hasBeforeAfter: false,
+      hasProductOrServicePhoto: false,
+      hasAnyApprovedAsset: false,
+    });
+    expect(noPhotos[0]?.creativeFormat).toBe("process");
+    expect(noPhotos[0]?.label).toMatch(/no transformation/i);
+  });
+
+  it("ecommerce without product images falls back to benefit/brand story", () => {
+    const slots = previewVisualVarietyForModel("ecommerce", {
+      hasProductOrServicePhoto: false,
+      hasAnyApprovedAsset: false,
+    });
+    expect(slots[0]?.creativeFormat).toBe("typography");
+    expect(slots[0]?.label).toMatch(/no product/i);
+    expect(slots[1]?.creativeFormat).toBe("checklist");
+    expect(slots[1]?.label).toMatch(/no product/i);
+  });
+
+  it("local service without job photos falls back to process/trust", () => {
+    const slots = previewVisualVarietyForModel("local_service", {
+      hasProductOrServicePhoto: false,
+      hasAnyApprovedAsset: false,
+      hasVerifiedTestimonial: false,
+    });
+    expect(slots[0]?.creativeFormat).toBe("typography");
+    expect(slots[0]?.preferRealAsset).toBe(false);
+    expect(slots[2]?.creativeFormat).not.toBe("quote_proof");
+  });
+
+  it("safe fallback chains never include inventable formats first", () => {
+    expect(safeFallbackFormatsFor("product_screenshot")).toContain("process");
+    expect(safeFallbackFormatsFor("quote_proof")).toEqual(
+      expect.arrayContaining(["typography", "process"]),
+    );
+    expect(safeFallbackFormatsFor("before_after")).toContain("process");
+    // Production formatFallbacks also reach evidence-free formats.
+    expect(formatFallbacks.product_screenshot).toContain("process");
+    expect(formatFallbacks.quote_proof[0]).toBe("typography");
+  });
+});
+
+describe("real testimonial enforcement", () => {
+  it("never uses quote_proof without verified testimonial", () => {
+    const slot = softenPreviewSlot(
+      {
+        role: "PROMO_OR_PROOF",
+        creativeFormat: "quote_proof",
+        postFormat: "IMAGE_POST",
+        narrativeType: "offer_or_testimonial",
+        hookStyle: "trust",
+        ctaType: "book",
+        preferRealAsset: false,
+        allowAiBackground: false,
+        label: "Offer or testimonial",
+      },
+      { hasVerifiedTestimonial: false },
+    );
+    expect(slot.creativeFormat).toBe("typography");
+    expect(slot.label).toMatch(/no verified testimonial/i);
+    expect(formatRequiresVerifiedProof("quote_proof")).toBe(true);
+    expect(formatRequiresVerifiedProof("typography")).toBe(false);
+  });
+
+  it("upgrades promo typography to quote_proof only with verified proof", () => {
+    const salon = previewVisualVarietyForModel("health_wellness", {
+      hasVerifiedTestimonial: true,
+    });
+    expect(salon[2]?.creativeFormat).toBe("quote_proof");
+    expect(salon[2]?.label).toMatch(/verified testimonial/i);
+  });
+
+  it("salon without testimonial stays offer/trust (never quote_proof)", () => {
+    const salon = previewVisualVarietyForModel("health_wellness", {
+      hasBeforeAfter: true,
+      hasProductOrServicePhoto: true,
+      hasAnyApprovedAsset: true,
+      hasVerifiedTestimonial: false,
+    });
+    expect(salon[2]?.creativeFormat).toBe("typography");
+    expect(salon.map((s) => s.creativeFormat)).not.toContain("quote_proof");
+  });
+});
+
+describe("classification confidence", () => {
+  it("uses confirmed classification first", () => {
+    expect(
+      resolveBusinessModelForPreview({
+        industry: "Plumbing",
+        description: "Emergency boiler repairs",
+        storedModel: "saas",
+        storedConfidence: 0.3,
+        customerConfirmed: true,
+      }),
+    ).toBe("saas");
+  });
+
+  it("uses high-confidence stored classification second", () => {
+    expect(
+      resolveBusinessModelForPreview({
+        industry: "Plumbing",
+        description: "Emergency boiler repairs",
+        storedModel: "ecommerce",
+        storedConfidence: HIGH_CLASSIFICATION_CONFIDENCE,
+        customerConfirmed: false,
+      }),
+    ).toBe("ecommerce");
+  });
+
+  it("derives from latest profile when stored confidence is low", () => {
+    expect(
+      resolveBusinessModelForPreview({
+        industry: "Local plumbing service",
+        description: "Emergency boiler repairs across the city.",
+        storedModel: "saas",
+        storedConfidence: 0.35,
+        customerConfirmed: false,
+      }),
+    ).toBe("local_service");
+  });
+
+  it("derives from profile when no stored classification", () => {
+    expect(
+      resolveBusinessModelForPreview({
+        industry: "SaaS",
+        description: "Campaign planning workspace for marketing teams",
+      }),
+    ).toBe("saas");
+  });
+});
+
+describe("soft variety uniqueness", () => {
+  it("keeps three unique format families after soft fallbacks", () => {
+    const slots = softenPreviewVariety(
+      previewVisualVarietyForModel("saas"),
+      { hasScreenshot: false, hasAnyApprovedAsset: false },
+    );
+    expect(slots).toHaveLength(3);
+    expect(new Set(slots.map((s) => s.creativeFormat)).size).toBe(3);
+    expect(new Set(slots.map((s) => s.role)).size).toBe(3);
   });
 });

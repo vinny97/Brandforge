@@ -53,10 +53,10 @@ export function StarterContentProgress({
         </p>
         <h2 className="mt-2 text-3xl font-semibold tracking-[-.045em] sm:text-4xl">
           {readyCount === 3
-            ? "Your first three posts are ready."
+            ? "Your first posts are ready."
             : started
-              ? "Your first three posts are now generating."
-              : "Getting your first three posts ready."}
+              ? "Your first posts are now generating."
+              : "Getting your first posts ready."}
         </h2>
         <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
           You can continue setting up BrandForge and connect your channels. Your

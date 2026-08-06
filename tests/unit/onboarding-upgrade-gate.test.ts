@@ -16,7 +16,7 @@ describe("onboarding upgrade gate", () => {
     ).toBe(true);
   });
 
-  it("requires three posts with media and non-fallback copy for upgrade", () => {
+  it("requires two posts with media and non-fallback copy for upgrade", () => {
     const weak = canShowUpgradeMoment([
       {
         access_state: "FREE_PREVIEW",
@@ -29,13 +29,6 @@ describe("onboarding upgrade gate", () => {
         access_state: "FREE_PREVIEW",
         image_url: null,
         headline: "A timely reason to revisit",
-        caption: "Remitly and its work.",
-        cta: "Learn more",
-      },
-      {
-        access_state: "FREE_PREVIEW",
-        image_url: null,
-        headline: "What to look for",
         caption: "Remitly and its work.",
         cta: "Learn more",
       },
@@ -52,6 +45,7 @@ describe("onboarding upgrade gate", () => {
           "Remitly helps families send money internationally with clear fees and tracking.",
         cta: "Send money",
         project_status: "READY",
+        generation_status: "MEDIA_READY",
       },
       {
         access_state: "FREE_PREVIEW",
@@ -61,18 +55,10 @@ describe("onboarding upgrade gate", () => {
           "Real-time tracking so you know when money arrives for the people who count on you.",
         cta: "Open Remitly",
         project_status: "READY",
-      },
-      {
-        access_state: "FREE_PREVIEW",
-        image_url: "https://cdn.example/3.jpg",
-        headline: "Great rates, no surprises",
-        caption:
-          "Compare delivery options and see the total cost before you send.",
-        cta: "Get started",
-        project_status: "READY",
+        generation_status: "MEDIA_READY",
       },
     ]);
     expect(ready.ready).toBe(true);
-    expect(ready.renderedCount).toBe(3);
+    expect(ready.renderedCount).toBe(2);
   });
 });

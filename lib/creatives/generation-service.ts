@@ -40,6 +40,7 @@ import {
   isTypographyStrategicallySuitable,
   creativeVarietyAssignmentFromInstructions,
   varietyDisallowsAiBackground,
+  formatFallbacks,
   type AvailableAssetSummary,
   type CreativeFormat,
   type CreativeStrategy,
@@ -431,6 +432,32 @@ function creativeSourceTypeForAsset(
   return "brand_asset";
 }
 
+function assetLooksLikeTestimonial(asset: AssetPolicyRecord) {
+  const blob = [
+    ...(asset.subject_tags ?? []),
+    asset.type,
+    String(asset.metadata?.assetType ?? ""),
+    String(asset.metadata?.description ?? ""),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return /testimonial|review|quote|customer.?story|case.?study/.test(blob);
+}
+
+function assetLooksLikeScreenshot(asset: AssetPolicyRecord) {
+  const blob = [
+    ...(asset.subject_tags ?? []),
+    asset.type,
+    String(asset.metadata?.assetType ?? ""),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return (
+    asset.type === "SCREENSHOT" ||
+    /screenshot|interface|dashboard|app/.test(blob)
+  );
+}
+
 function buildProductionSourceCandidates(input: {
   strategy: CreativeStrategy;
   assets: GenerationAssetRecord[];
@@ -438,28 +465,45 @@ function buildProductionSourceCandidates(input: {
   requestedPostType: string;
   recentAssetIds: string[];
   preferredAssetId?: string;
+  /** Hard-exclude assets already used by sibling free-preview posts. */
+  excludedAssetIds?: string[];
 }): CreativeSourceCandidate[] {
   const recent = new Set(input.recentAssetIds);
+  const excluded = new Set(input.excludedAssetIds ?? []);
   const assetCandidates = input.assets.map((asset) => {
     const preferred = asset.id === input.preferredAssetId;
-    const policyRejectionReason = policyReasonForAsset(asset, {
-      minimumWidth: 600,
-      minimumHeight: 600,
-      preferredAspectRatios: ["1:1", "4:5", "9:16"],
-      allowFlexibleAspectRatio: true,
-      allowedSourceTypes: [
-        "CUSTOMER_UPLOAD",
-        "WEBSITE",
-        "BRAND_LIBRARY",
-        "PRODUCT",
-        "SCREENSHOT",
-      ],
-    });
+    const hardExcluded = excluded.has(asset.id) && !preferred;
+    const policyRejectionReason = hardExcluded
+      ? ("ASSET_RECENTLY_USED_IN_PREVIEW_TRIO" as const)
+      : policyReasonForAsset(asset, {
+          minimumWidth: 600,
+          minimumHeight: 600,
+          preferredAspectRatios: ["1:1", "4:5", "9:16"],
+          allowFlexibleAspectRatio: true,
+          allowedSourceTypes: [
+            "CUSTOMER_UPLOAD",
+            "WEBSITE",
+            "BRAND_LIBRARY",
+            "PRODUCT",
+            "SCREENSHOT",
+          ],
+        });
     const relevanceMatches = relevanceScoreForAsset(asset, {
       relevanceTags: input.relevanceTags,
       requestedPostType: input.requestedPostType,
     });
     const shortEdge = Math.min(asset.width ?? 0, asset.height ?? 0);
+    // Quote proof must score evidence only when the asset is a real testimonial.
+    const evidenceFit =
+      input.strategy.creativeFormat === "quote_proof"
+        ? assetLooksLikeTestimonial(asset)
+          ? 1
+          : 0.1
+        : input.strategy.creativeFormat === "product_screenshot"
+          ? assetLooksLikeScreenshot(asset)
+            ? 1
+            : 0.25
+          : 1;
     return {
       type: creativeSourceTypeForAsset(asset),
       id: asset.id,
@@ -469,14 +513,16 @@ function buildProductionSourceCandidates(input: {
       aspectRatioFit: matchesPreferredAspectRatio(asset, ["1:1", "4:5", "9:16"])
         ? 1
         : 0.35,
-      evidenceFit: 1,
-      freshness: preferred ? 1 : recent.has(asset.id) ? 0.35 : 1,
+      evidenceFit,
+      // Hard-penalise recent reuse so free-preview trios do not crop the same photo thrice.
+      freshness: preferred ? 1 : recent.has(asset.id) ? 0.15 : 1,
       brandFit: asset.is_preferred || preferred ? 1 : 0.82,
       policyRejectionReason: policyRejectionReason ?? undefined,
       metadata: {
         source: asset.source,
         assetType: asset.type,
         preferredByUserOrEdit: preferred,
+        hardExcluded,
       },
     } satisfies CreativeSourceCandidate;
   });
@@ -578,7 +624,8 @@ function hasRequiredStrategySource(
   format: CreativeFormat,
   assets: AvailableAssetSummary,
 ) {
-  if (format === "asset_led") return assets.totalApprovedAssets > 0;
+  if (format === "asset_led" || format === "carousel_story")
+    return assets.totalApprovedAssets > 0;
   const searchable = assets.strongCandidates
     .map((asset) => `${asset.type} ${asset.description}`.toLowerCase())
     .join(" ");
@@ -586,7 +633,47 @@ function hasRequiredStrategySource(
     return /screenshot|interface|dashboard|app/.test(searchable);
   if (format === "website_capture")
     return /website|capture|webpage/.test(searchable);
+  if (format === "before_after")
+    return /before.?after|transformation|result/.test(searchable);
+  // Never select quote_proof without a real testimonial/review source.
+  if (format === "quote_proof")
+    return /testimonial|review|quote|customer.?story|case.?study/.test(
+      searchable,
+    );
   return true;
+}
+
+/** Soft evidence-free fallback when preferred real asset/proof is missing. */
+function evidenceFreeFallbackStrategy(
+  strategy: CreativeStrategy,
+  reason: string,
+): CreativeStrategy {
+  const preferred =
+    strategy.fallbackFormats.find((format) =>
+      ["process", "checklist", "comparison", "typography"].includes(format),
+    ) ?? "typography";
+  return {
+    ...strategy,
+    creativeFormat: preferred,
+    formatReasoning: `${strategy.formatReasoning} ${reason}`,
+    aiGeneration: {
+      allowed: false,
+      role: "none",
+      restrictions: [
+        ...strategy.aiGeneration.restrictions,
+        "Do not invent testimonials, star ratings, customer counts, awards, revenue claims, percentages, trusted-by logos, product UIs, or people.",
+      ],
+    },
+    layoutRequirements: {
+      ...strategy.layoutRequirements,
+      assetCountMin: 0,
+      assetCountMax: preferred === "typography" ? 0 : 1,
+      requiresAnnotations: false,
+      preferredSlideCount: null,
+    },
+    // Keep typography reachable if process also cannot render.
+    fallbackFormats: ["typography", "process", "checklist"],
+  } satisfies CreativeStrategy;
 }
 
 function resolveProductionStrategy(
@@ -598,19 +685,24 @@ function resolveProductionStrategy(
     hasRequiredStrategySource(strategy.creativeFormat, assets)
   )
     return strategy;
-  const creativeFormat =
+  const creativeFormat: CreativeFormat =
     strategy.fallbackFormats.find(
       (format) =>
-        format !== "typography" &&
         format !== "text_only" &&
         PRODUCTION_CREATIVE_FORMATS.has(format) &&
         hasRequiredStrategySource(format, assets) &&
         (format !== "ai_supporting_visual" || strategy.aiGeneration.allowed),
-    ) ?? strategy.creativeFormat;
+    ) ??
+    // Preferred real asset/proof missing → never fail the whole preview.
+    (["process", "checklist", "typography"] as CreativeFormat[]).find(
+      (format) => hasRequiredStrategySource(format, assets),
+    ) ??
+    "typography";
   const requiresAsset = [
     "asset_led",
     "product_screenshot",
     "website_capture",
+    "before_after",
   ].includes(creativeFormat);
   return {
     ...strategy,
@@ -631,6 +723,16 @@ function resolveProductionStrategy(
       requiresAnnotations: false,
       preferredSlideCount: null,
     },
+    fallbackFormats:
+      creativeFormat === "typography"
+        ? (["process", "checklist"] as CreativeFormat[])
+        : ([
+            ...new Set<CreativeFormat>([
+              ...strategy.fallbackFormats,
+              "typography",
+              "process",
+            ]),
+          ] as CreativeFormat[]),
   } satisfies CreativeStrategy;
 }
 
@@ -754,6 +856,14 @@ async function generateAndPersistCreativeStrategy(input: {
         contentPillar:
           varietyAssignment.contentPillar ?? generatedStrategy.contentPillar,
         formatReasoning: `${generatedStrategy.formatReasoning} The weekly plan assigned ${varietyAssignment.creativeFormat} to preserve plan-level variety.`,
+        // Fallbacks must match the assigned preferred format so missing assets
+        // soft-switch to process/typography instead of inventing proof.
+        fallbackFormats: [
+          ...new Set<CreativeFormat>([
+            ...formatFallbacks[varietyAssignment.creativeFormat],
+            ...generatedStrategy.fallbackFormats,
+          ]),
+        ] as CreativeFormat[],
       }
     : generatedStrategy;
   let strategy = resolveProductionStrategy(assignedStrategy, availableAssets);
@@ -1276,6 +1386,35 @@ export async function runCreativeGeneration(input: {
       productionRecentAssetIds = (recentVersionsResult.data ?? [])
         .map((version) => version.source_image_asset_id)
         .filter((assetId): assetId is string => Boolean(assetId));
+      // Sibling free-preview projects in this batch must not reuse the same asset.
+      const isFreePreview = /free onboarding preview/i.test(
+        project.additional_instructions ?? "",
+      );
+      let excludedSiblingAssetIds: string[] = [];
+      if (isFreePreview) {
+        const siblingProjects = await admin
+          .from("creative_projects")
+          .select("id")
+          .eq("workspace_id", project.workspace_id)
+          .eq("brand_id", brand.id)
+          .neq("id", project.id)
+          .like("content_fingerprint", "onboarding-preview:%")
+          .limit(8);
+        if (siblingProjects.error) throw siblingProjects.error;
+        const siblingIds = (siblingProjects.data ?? []).map((row) => row.id);
+        if (siblingIds.length) {
+          const siblingVersions = await admin
+            .from("creative_versions")
+            .select("source_image_asset_id")
+            .in("project_id", siblingIds)
+            .not("source_image_asset_id", "is", null)
+            .limit(12);
+          if (siblingVersions.error) throw siblingVersions.error;
+          excludedSiblingAssetIds = (siblingVersions.data ?? [])
+            .map((row) => row.source_image_asset_id)
+            .filter((id): id is string => Boolean(id));
+        }
+      }
       const preserveExistingVisual =
         !input.requestedSourceAssetId &&
         (input.mode === "REGENERATE_COPY" ||
@@ -1288,6 +1427,11 @@ export async function runCreativeGeneration(input: {
         (preserveExistingVisual
           ? (previous?.source_image_asset_id ?? undefined)
           : undefined);
+      // For free preview, also treat sibling-used assets as "recent" for scoring.
+      const dedupeRecentIds = [
+        ...productionRecentAssetIds,
+        ...excludedSiblingAssetIds,
+      ];
       productionSourceResolution = resolveCreativeSources({
         strategy: creativeStrategy,
         candidates: buildProductionSourceCandidates({
@@ -1295,16 +1439,41 @@ export async function runCreativeGeneration(input: {
           assets: productionAssetData,
           relevanceTags: creativeRelevanceTags(project, brief),
           requestedPostType: templateCategoryForObjective(project.objective),
-          recentAssetIds: productionRecentAssetIds,
+          recentAssetIds: dedupeRecentIds,
           preferredAssetId,
+          excludedAssetIds: isFreePreview ? excludedSiblingAssetIds : undefined,
         }),
       });
-      if (!productionSourceResolution.selectedSources.length)
-        throw new Error(
-          productionSourceResolution.requiresUserInput
-            ? "BrandForge needs an approved source before this creative can be generated."
-            : "BrandForge could not resolve a suitable source for this creative.",
-        );
+      if (!productionSourceResolution.selectedSources.length) {
+        // Free-preview / variety slots must never fail the whole batch when a
+        // preferred real asset or testimonial is missing — soft-switch instead.
+        if (aiBackgroundDisallowed || isFreePreview) {
+          creativeStrategy = evidenceFreeFallbackStrategy(
+            creativeStrategy,
+            "Preferred real asset or verified proof was unavailable; switched to a safe evidence-free format so the preview can complete.",
+          );
+          productionSourceResolution = resolveCreativeSources({
+            strategy: creativeStrategy,
+            candidates: buildProductionSourceCandidates({
+              strategy: creativeStrategy,
+              assets: productionAssetData,
+              relevanceTags: creativeRelevanceTags(project, brief),
+              requestedPostType: templateCategoryForObjective(project.objective),
+              recentAssetIds: dedupeRecentIds,
+              preferredAssetId,
+              excludedAssetIds: isFreePreview
+                ? excludedSiblingAssetIds
+                : undefined,
+            }),
+          });
+        }
+        if (!productionSourceResolution.selectedSources.length)
+          throw new Error(
+            productionSourceResolution.requiresUserInput
+              ? "BrandForge needs an approved source before this creative can be generated."
+              : "BrandForge could not resolve a suitable source for this creative.",
+          );
+      }
       if (
         input.requestedSourceAssetId &&
         productionSourceResolution.selectedSources[0]?.id !==
@@ -2359,6 +2528,29 @@ export async function runCreativeGeneration(input: {
         .from("campaign_items")
         .update({ status: "READY" })
         .eq("project_id", project.id);
+    // Free onboarding preview: seed copy is not the product — write final creative back.
+    try {
+      const { writeBackOnboardingPreviewItem } = await import(
+        "@/lib/onboarding/preview-writeback"
+      );
+      await writeBackOnboardingPreviewItem(admin, {
+        projectId: project.id,
+        versionId: createdVersion.id,
+        finalAssetId,
+        headline: brief.headline,
+        caption: brief.caption,
+        cta: brief.callToAction,
+        generationStatus: "MEDIA_READY",
+      });
+    } catch (writeBackError) {
+      console.warn("Onboarding preview write-back failed", {
+        projectId: project.id,
+        reason:
+          writeBackError instanceof Error
+            ? writeBackError.message
+            : "UNKNOWN",
+      });
+    }
     if (input.mode !== "INITIAL")
       await admin.from("brand_learning_events").insert({
         brand_id: brand.id,
@@ -2397,6 +2589,17 @@ export async function runCreativeGeneration(input: {
       .from("creative_projects")
       .update({ status: "FAILED" })
       .eq("id", project.id);
+    try {
+      const { writeBackOnboardingPreviewItem } = await import(
+        "@/lib/onboarding/preview-writeback"
+      );
+      await writeBackOnboardingPreviewItem(admin, {
+        projectId: project.id,
+        generationStatus: "FAILED",
+      });
+    } catch {
+      // best-effort
+    }
     await admin
       .from("internal_test_attempts")
       .update({
