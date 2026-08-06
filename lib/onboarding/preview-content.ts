@@ -1,4 +1,10 @@
-import { selectPremiumPreviewTrio } from "./conversion/first-week-strategy";
+import type { BusinessModel } from "@/lib/content-intelligence/types";
+import { deriveBusinessClassification } from "@/lib/content-intelligence/classification";
+import type { CreativeFormat } from "@/lib/creatives/strategy/types";
+import {
+  selectPremiumPreviewTrio,
+  type PremiumPreviewRole,
+} from "./conversion/first-week-strategy";
 
 export type PreviewBusinessType =
   | "SAAS"
@@ -27,29 +33,95 @@ export type PreviewContentItem = {
   templateKey: string;
   previewScore: number;
   accessState: "FREE_PREVIEW" | "LOCKED";
+  /** Free-preview role when selected as part of the premium trio. */
+  premiumRole?: PremiumPreviewRole;
+  /** Forced creative format for visual variety across free previews. */
+  creativeFormat?: CreativeFormat;
+  /** When false, render path must not invent product/UI imagery via AI. */
+  allowAiBackground?: boolean;
+  visualTreatmentLabel?: string;
 };
 
+/** Map shared BusinessModel → onboarding preview platform group. */
+export function previewBusinessTypeFromModel(
+  model: BusinessModel,
+): PreviewBusinessType {
+  switch (model) {
+    case "saas":
+      return "SAAS";
+    case "ecommerce":
+    case "retail":
+    case "subscription":
+      return "ECOMMERCE";
+    case "local_service":
+      return "LOCAL_SERVICE";
+    case "hospitality":
+      return "HOSPITALITY";
+    case "health_wellness":
+      return "BEAUTY_WELLNESS";
+    case "professional_service":
+      return "PROFESSIONAL_SERVICES";
+    case "agency":
+      return "AGENCY";
+    case "creator":
+      return "CREATOR";
+    case "marketplace":
+      return "MARKETPLACE";
+    default:
+      return "OTHER";
+  }
+}
+
+/**
+ * Single shared classifier for onboarding, planning and render.
+ * Uses the same rule engine as website business-model classification.
+ */
+export function inferBusinessModelFromProfile(input: {
+  businessType?: string | null;
+  industry?: string | null;
+  description?: string | null;
+  name?: string | null;
+  businessModel?: BusinessModel | null;
+}): BusinessModel {
+  if (input.businessModel) return input.businessModel;
+  // Flatten all profile fields into brand text so industry labels like "SaaS"
+  // and "plumbing" hit the same rule engine as website scans.
+  const profileBlob = [
+    input.name,
+    input.businessType,
+    input.industry,
+    input.description,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const derived = deriveBusinessClassification({
+    workspaceId: "onboarding",
+    brandId: "onboarding",
+    brand: {
+      name: input.name?.trim() || "Business",
+      industry: input.industry,
+      shortDescription: input.description || profileBlob,
+      detailedDescription: profileBlob,
+    },
+    pages: profileBlob
+      ? [{ url: "profile://onboarding", title: "Brand profile", content: profileBlob }]
+      : [],
+  });
+  return derived.businessModel;
+}
+
+/**
+ * @deprecated Prefer inferBusinessModelFromProfile + previewBusinessTypeFromModel.
+ * Kept as a thin adapter so existing call sites share one classifier.
+ */
 export function previewBusinessType(input: {
   businessType?: string | null;
   industry?: string | null;
   description?: string | null;
+  name?: string | null;
+  businessModel?: BusinessModel | null;
 }): PreviewBusinessType {
-  const value = [input.businessType, input.industry, input.description]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-  if (/saas|software|platform|app|technology/.test(value)) return "SAAS";
-  if (/e-?commerce|shop|retail|store|product/.test(value)) return "ECOMMERCE";
-  if (/restaurant|cafe|bar|hotel|hospitality/.test(value)) return "HOSPITALITY";
-  if (/salon|beauty|wellness|fitness|spa/.test(value)) return "BEAUTY_WELLNESS";
-  if (/agency|studio/.test(value)) return "AGENCY";
-  if (/creator|coach|personal brand|newsletter/.test(value)) return "CREATOR";
-  if (/law|account|consult|professional/.test(value))
-    return "PROFESSIONAL_SERVICES";
-  if (/marketplace/.test(value)) return "MARKETPLACE";
-  if (/plumb|electric|repair|clean|service|contractor|local/.test(value))
-    return "LOCAL_SERVICE";
-  return "OTHER";
+  return previewBusinessTypeFromModel(inferBusinessModelFromProfile(input));
 }
 
 function firstUseful(value: string[], fallback: string) {
@@ -77,11 +149,24 @@ export function buildPreviewContent(input: {
   targetAudience?: string | null;
   businessType?: string | null;
   industry?: string | null;
+  /** Prefer confirmed classification from brand_content_classifications. */
+  businessModel?: BusinessModel | null;
   offerings: string[];
   cta?: string | null;
   includeLocked?: boolean;
-}): { businessType: PreviewBusinessType; items: PreviewContentItem[] } {
-  const businessType = previewBusinessType(input);
+}): {
+  businessType: PreviewBusinessType;
+  businessModel: BusinessModel;
+  items: PreviewContentItem[];
+} {
+  const businessModel = inferBusinessModelFromProfile({
+    name: input.name,
+    businessType: input.businessType,
+    industry: input.industry,
+    description: input.shortDescription,
+    businessModel: input.businessModel,
+  });
+  const businessType = previewBusinessTypeFromModel(businessModel);
   const offering = firstUseful(input.offerings, input.name);
   const audience = input.targetAudience?.trim() || "the people you serve";
   const description =
@@ -233,7 +318,10 @@ export function buildPreviewContent(input: {
     }),
   );
 
-  const { selected, remaining } = selectPremiumPreviewTrio(allItems);
+  const { selected, remaining } = selectPremiumPreviewTrio(
+    allItems,
+    businessModel,
+  );
   const freeKeys = new Set(selected.map((item) => item.itemKey));
   const items = [...selected, ...remaining].map((item) => ({
     ...item,
@@ -244,6 +332,7 @@ export function buildPreviewContent(input: {
 
   return {
     businessType,
+    businessModel,
     items:
       input.includeLocked === false
         ? items.filter((item) => item.accessState === "FREE_PREVIEW")

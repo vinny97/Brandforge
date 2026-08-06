@@ -1,4 +1,6 @@
+import type { BusinessModel } from "@/lib/content-intelligence/types";
 import type { PreviewContentItem } from "@/lib/onboarding/preview-content";
+import { previewVisualVarietyForModel } from "@/lib/onboarding/preview-visual-variety";
 
 export type PremiumPreviewRole =
   | "PRODUCT_SHOWCASE"
@@ -21,11 +23,14 @@ const ROLE_MATCHERS: Record<
 };
 
 /**
- * Score 8–12 candidates and pick three distinct roles for conversion previews.
- * Never returns the first three database rows blindly.
+ * Score candidates and pick three free previews with:
+ * - distinct content roles
+ * - distinct visual treatments for the business model
+ * Never returns the first three rows blindly.
  */
 export function selectPremiumPreviewTrio(
   items: PreviewContentItem[],
+  businessModel?: BusinessModel | null,
 ): {
   selected: Array<PreviewContentItem & { premiumRole: PremiumPreviewRole }>;
   remaining: PreviewContentItem[];
@@ -37,13 +42,10 @@ export function selectPremiumPreviewTrio(
   const selected: Array<PreviewContentItem & { premiumRole: PremiumPreviewRole }> =
     [];
   const reasons: string[] = [];
-  const roles: PremiumPreviewRole[] = [
-    "PRODUCT_SHOWCASE",
-    "EDUCATIONAL_CAROUSEL",
-    "PROMO_OR_PROOF",
-  ];
+  const visualSlots = previewVisualVarietyForModel(businessModel);
 
-  for (const role of roles) {
+  for (const slot of visualSlots) {
+    const role = slot.role;
     const match = ranked.find((item) => {
       if (usedKeys.has(item.itemKey)) return false;
       if (usedTemplates.has(item.templateKey)) return false;
@@ -60,22 +62,18 @@ export function selectPremiumPreviewTrio(
     selected.push({
       ...pick,
       premiumRole: role,
-      format:
-        role === "EDUCATIONAL_CAROUSEL" ? "CAROUSEL" : pick.format,
+      format: slot.postFormat,
+      creativeFormat: slot.creativeFormat,
+      allowAiBackground: slot.allowAiBackground,
+      visualTreatmentLabel: slot.label,
       accessState: "FREE_PREVIEW",
+      rationale: `${pick.rationale} Visual: ${slot.label}.`,
     });
     reasons.push(
       match
-        ? `Selected ${pick.itemKey} for ${role}`
-        : `Fallback ${pick.itemKey} for ${role}`,
+        ? `Selected ${pick.itemKey} for ${role} / ${slot.creativeFormat} (${slot.label})`
+        : `Fallback ${pick.itemKey} for ${role} / ${slot.creativeFormat} (${slot.label})`,
     );
-  }
-
-  // Ensure educational is carousel.
-  for (const item of selected) {
-    if (item.premiumRole === "EDUCATIONAL_CAROUSEL")
-      item.format = "CAROUSEL";
-    if (item.premiumRole === "PRODUCT_SHOWCASE") item.format = "IMAGE_POST";
   }
 
   const remaining = ranked

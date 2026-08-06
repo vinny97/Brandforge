@@ -103,22 +103,36 @@ export class OnboardingPreviewService {
       offerings: cleanedOfferings,
     });
 
+    // Shared classifier: prefer confirmed brand_content_classifications row.
+    const { data: classification } = await this.database
+      .from("brand_content_classifications")
+      .select("business_model,customer_confirmed")
+      .eq("brand_id", input.brandId)
+      .maybeSingle();
+    const confirmedModel =
+      classification?.business_model &&
+      typeof classification.business_model === "string"
+        ? (classification.business_model as import("@/lib/content-intelligence/types").BusinessModel)
+        : null;
+
     await this.database
       .from("workspace_onboarding")
       .update({ status: "CREATING_CONTENT_PLAN", brand_id: input.brandId })
       .eq("workspace_id", input.workspaceId);
     const evidenceIds = (sources ?? []).map((source) => source.id);
     // Always include locked teaser items (7–10) for the conversion preview grid.
-    const previewItems = buildPreviewContent({
+    const builtPlan = buildPreviewContent({
       name: brand.name,
       shortDescription: brand.short_description,
       targetAudience: brand.target_audience,
       businessType: brand.business_type,
       industry: brand.industry,
+      businessModel: confirmedModel,
       offerings: cleanedOfferings,
       cta: brand.default_call_to_action,
       includeLocked: true,
-    }).items;
+    });
+    const previewItems = builtPlan.items;
     const plan = isPreviewPostRankingEnabled()
       ? rankPreviewItems(previewItems)
       : previewItems.map((item, index) => ({
@@ -133,12 +147,7 @@ export class OnboardingPreviewService {
             workspace_id: input.workspaceId,
             brand_id: input.brandId,
             research_run_id: input.runId,
-            business_type: buildPreviewContent({
-              name: brand.name,
-              businessType: brand.business_type,
-              industry: brand.industry,
-              offerings: [],
-            }).businessType,
+            business_type: builtPlan.businessType,
             source_evidence_ids: evidenceIds,
           })
           .select("id")
@@ -182,21 +191,8 @@ export class OnboardingPreviewService {
           .filter((item) => item.accessState === "FREE_PREVIEW")
           .map((item) => item.itemKey),
       );
-      // Expand toward ~20 planned ideas for truthful upgrade copy.
-      // ~3 free + 7–10 locked teaser posts (total plan ~10–12 seeds, expand to 12).
-      const fullPlan = expandToPlannedConceptCount(
-        buildPreviewContent({
-          name: brand.name,
-          shortDescription: brand.short_description,
-          targetAudience: brand.target_audience,
-          businessType: brand.business_type,
-          industry: brand.industry,
-          offerings: cleanedOfferings,
-          cta: brand.default_call_to_action,
-          includeLocked: true,
-        }).items,
-        12,
-      );
+      // ~3 free + 7–10 locked teaser posts (expand to 12 planned concepts).
+      const fullPlan = expandToPlannedConceptCount(builtPlan.items, 12);
       await persistOnboardingPlannedConcepts({
         database: this.database,
         workspaceId: input.workspaceId,
@@ -219,12 +215,12 @@ export class OnboardingPreviewService {
       {
         batch_id: batch.id,
         item_count: plan.length,
-        business_type: buildPreviewContent({
-          name: brand.name,
-          businessType: brand.business_type,
-          industry: brand.industry,
-          offerings: [],
-        }).businessType,
+        business_type: builtPlan.businessType,
+        business_model: builtPlan.businessModel,
+        free_visual_formats: plan
+          .filter((item) => item.accessState === "FREE_PREVIEW")
+          .map((item) => item.creativeFormat)
+          .filter(Boolean),
       },
     );
     await recordConversionFunnelEvent(this.database, {
@@ -361,10 +357,11 @@ export class OnboardingPreviewService {
     const { data: items, error: itemsError } = await this.database
       .from("onboarding_preview_items")
       .select(
-        "id,item_key,platform,format,objective,content_pillar,topic,headline,caption,cta,rationale,recommended_day,template_key,project_id",
+        "id,item_key,platform,format,objective,content_pillar,topic,headline,caption,cta,rationale,recommended_day,template_key,project_id,preview_rank,access_state",
       )
       .eq("batch_id", input.batchId)
-      .in("access_state", input.accessStates);
+      .in("access_state", input.accessStates)
+      .order("preview_rank", { ascending: true });
     if (itemsError) throw itemsError;
 
     const patternCues = await loadOnboardingPatternCues(
@@ -386,8 +383,47 @@ export class OnboardingPreviewService {
       );
     }
 
+    // Shared business model + free-slot visual variety (3 distinct treatments).
+    const { data: brandRow } = await this.database
+      .from("brands")
+      .select("name,industry,business_type,short_description")
+      .eq("id", input.brandId)
+      .maybeSingle();
+    const { data: classification } = await this.database
+      .from("brand_content_classifications")
+      .select("business_model")
+      .eq("brand_id", input.brandId)
+      .maybeSingle();
+    const { inferBusinessModelFromProfile } = await import(
+      "@/lib/onboarding/preview-content"
+    );
+    const { previewVisualVarietyForModel } = await import(
+      "@/lib/onboarding/preview-visual-variety"
+    );
+    const { formatCreativeVarietyAssignment } = await import(
+      "@/lib/creatives/strategy/variety-assignment"
+    );
+    const businessModel = inferBusinessModelFromProfile({
+      name: brandRow?.name,
+      industry: brandRow?.industry,
+      businessType: brandRow?.business_type,
+      description: brandRow?.short_description,
+      businessModel:
+        typeof classification?.business_model === "string"
+          ? (classification.business_model as import("@/lib/content-intelligence/types").BusinessModel)
+          : null,
+    });
+    const visualSlots = previewVisualVarietyForModel(businessModel);
+    let freeSlotIndex = 0;
+
     for (const item of items ?? []) {
       if (item.project_id) continue;
+      const isFreePreview = item.access_state === "FREE_PREVIEW";
+      const slot = isFreePreview
+        ? visualSlots[Math.min(freeSlotIndex, visualSlots.length - 1)]
+        : null;
+      if (isFreePreview) freeSlotIndex += 1;
+
       const fingerprint = `onboarding-preview:${input.batchId}:${item.item_key}`;
       const { data: existingProject, error: existingProjectError } =
         await this.database
@@ -409,6 +445,22 @@ export class OnboardingPreviewService {
       const patternLine = matchingCue
         ? `Primary pattern cue: “${matchingCue.name}”${matchingCue.hookFormula ? ` (hook structure: ${matchingCue.hookFormula})` : ""}.`
         : "";
+      const varietyLine = slot
+        ? formatCreativeVarietyAssignment({
+            creativeFormat: slot.creativeFormat,
+            contentPillar: item.content_pillar,
+            hookStyle: slot.hookStyle,
+            ctaType: slot.ctaType,
+            narrativeType: slot.narrativeType,
+            platformOutputFormat: "INSTAGRAM_PORTRAIT",
+          })
+        : "";
+      const aiPolicyLine = slot
+        ? slot.allowAiBackground
+          ? "AI may only create abstract supporting backgrounds when no real asset fits. Never invent product UIs, products, customers, staff, premises, testimonials or results."
+          : "AI supporting visuals are disabled for this preview slot. Prefer real approved assets; otherwise use typography or process layouts. Never invent product UIs, products, customers, staff, premises, testimonials or results."
+        : "Do not invent pricing, outcomes, testimonials, features, product interfaces, staff or premises.";
+
       const projectId =
         existingProject?.id ??
         (
@@ -424,9 +476,14 @@ export class OnboardingPreviewService {
               additional_instructions: [
                 "This is a free onboarding preview.",
                 "Use only the verified business facts and source assets available to this workspace.",
-                "Do not invent pricing, outcomes, testimonials, features or guarantees.",
+                aiPolicyLine,
+                `Business model: ${businessModel}.`,
+                slot
+                  ? `Required visual treatment: ${slot.label} (${slot.creativeFormat}).`
+                  : "",
                 `Content pillar: ${item.content_pillar}.`,
                 `Preview rationale: ${item.rationale}`,
+                varietyLine,
                 patternLine,
                 patternInstructions,
                 "Adapt caption length and CTA for the target platform. Do not reuse one identical caption across networks.",
@@ -435,7 +492,9 @@ export class OnboardingPreviewService {
                 .join(" "),
               output_format: "INSTAGRAM_PORTRAIT",
               creative_type:
-                item.format === "CAROUSEL" ? "CAROUSEL" : "IMAGE_POST",
+                (slot?.postFormat ?? item.format) === "CAROUSEL"
+                  ? "CAROUSEL"
+                  : "IMAGE_POST",
               platform: item.platform,
               status: "QUEUED",
               content_fingerprint: fingerprint,

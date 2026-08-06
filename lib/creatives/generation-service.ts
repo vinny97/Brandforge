@@ -39,6 +39,7 @@ import {
   evidenceRequirementForStrategy,
   isTypographyStrategicallySuitable,
   creativeVarietyAssignmentFromInstructions,
+  varietyDisallowsAiBackground,
   type AvailableAssetSummary,
   type CreativeFormat,
   type CreativeStrategy,
@@ -1161,10 +1162,14 @@ export async function runCreativeGeneration(input: {
 
     let aiBackgroundFallbackApplied = false;
     let earlyFallbackResolution: CreativeSourceResolution | undefined;
+    const aiBackgroundDisallowed = varietyDisallowsAiBackground(
+      project.additional_instructions,
+    );
     if (
       creativeStrategy &&
       creativeStrategy.creativeFormat !== "ai_supporting_visual" &&
       productionSettings.ai_visual_mode !== "disabled" &&
+      !aiBackgroundDisallowed &&
       !input.requestedSourceAssetId
     ) {
       const availableImage = await new AssetSelectionService().select({
@@ -1210,6 +1215,22 @@ export async function runCreativeGeneration(input: {
           requiresUserInput: false,
         };
       }
+    } else if (
+      creativeStrategy &&
+      aiBackgroundDisallowed &&
+      creativeStrategy.creativeFormat === "ai_supporting_visual"
+    ) {
+      // Variety slot forbids AI inventing visuals — force typography/process.
+      creativeStrategy = {
+        ...creativeStrategy,
+        creativeFormat: "typography",
+        formatReasoning: `${creativeStrategy.formatReasoning} AI supporting visuals disabled for this onboarding variety slot.`,
+        aiGeneration: {
+          allowed: false,
+          role: "none",
+          restrictions: creativeStrategy.aiGeneration.restrictions,
+        },
+      };
     }
 
     let productionSourceResolution: CreativeSourceResolution | undefined =

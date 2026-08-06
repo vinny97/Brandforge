@@ -31,7 +31,7 @@ const rules: Rule[] = [
   {
     model: "saas",
     terms:
-      /\b(?:software|platform|dashboard|workflow|integrat(?:e|ion)|api|sign in|log in|feature|subscription)\b/i,
+      /\b(?:saas|software|platform|dashboard|workflow|integrat(?:e|ion)|api|sign in|log in|feature|subscription|app for)\b/i,
     industry: "software",
     characteristics: [
       "online",
@@ -44,7 +44,7 @@ const rules: Rule[] = [
   {
     model: "ecommerce",
     terms:
-      /\b(?:add to (?:cart|bag)|checkout|shop now|collections?|free delivery|shipping|product catalogue|size guide)\b/i,
+      /\b(?:add to (?:cart|bag)|checkout|shop now|collections?|free delivery|shipping|product catalogue|size guide|online shop|e-?commerce)\b/i,
     characteristics: [
       "online",
       "one_time_purchase",
@@ -55,7 +55,7 @@ const rules: Rule[] = [
   {
     model: "local_service",
     terms:
-      /\b(?:service area|call[- ]out|request a quote|book an inspection|emergency|we serve|repairs?|installation|maintenance)\b/i,
+      /\b(?:service area|call[- ]out|request a quote|book an inspection|emergency|we serve|repairs?|installation|maintenance|plumb(?:er|ing)?|electric(?:ian|al)?|boiler|trades?|contractor)\b/i,
     characteristics: [
       "local",
       "location_sensitive",

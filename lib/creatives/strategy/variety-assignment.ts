@@ -34,3 +34,29 @@ export function creativeVarietyAssignmentFromInstructions(
     platformOutputFormat: fields.output,
   };
 }
+
+/** Serialize a variety marker for project.additional_instructions. */
+export function formatCreativeVarietyAssignment(
+  marker: CreativeVarietyAssignmentMarker,
+): string {
+  return [
+    "Creative variety assignment:",
+    [
+      `format=${marker.creativeFormat}`,
+      `pillar=${marker.contentPillar ?? ""}`,
+      `hook=${marker.hookStyle ?? ""}`,
+      `cta=${marker.ctaType ?? ""}`,
+      `narrative=${marker.narrativeType ?? ""}`,
+      `output=${marker.platformOutputFormat ?? ""}`,
+    ].join("; "),
+  ].join(" ");
+}
+
+/** True when onboarding variety forbids inventing product/UI imagery via AI. */
+export function varietyDisallowsAiBackground(
+  value: string | null | undefined,
+): boolean {
+  return /AI supporting visuals are disabled for this preview slot/i.test(
+    value ?? "",
+  );
+}
