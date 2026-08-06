@@ -265,21 +265,24 @@ export default async function OnboardingPage({
       "EDITOR",
     ]);
     brand = result.data;
+    // `.single()` is typed as possibly null even after error throw; keep a
+    // non-null local for review-step fields TypeScript cannot narrow on `brand`.
+    const brandRow = result.data;
 
     if (step === "review" && isPostRegistrationOnboardingEnabled()) {
       const [offeringsResult, homepageSourceResult] = await Promise.all([
         admin
           .from("products_services")
           .select("name,type,description")
-          .eq("brand_id", result.data.id)
+          .eq("brand_id", brandRow.id)
           .eq("is_active", true)
           .order("created_at")
           .limit(20),
         admin
           .from("brand_sources")
           .select("source_title,metadata")
-          .eq("brand_id", result.data.id)
-          .eq("source_url", result.data.website_url)
+          .eq("brand_id", brandRow.id)
+          .eq("source_url", brandRow.website_url)
           .limit(1)
           .maybeSingle(),
       ]);
@@ -295,31 +298,34 @@ export default async function OnboardingPage({
       );
 
       const hasOfferingEvidence =
-        reviewOfferings.length > 0 || Boolean(result.data.industry);
+        reviewOfferings.length > 0 || Boolean(brandRow.industry);
       const existingDescription = String(
-        result.data.short_description ?? "",
+        brandRow.short_description ?? "",
       ).trim();
+      let reviewDescription: string | null = existingDescription || null;
       if (existingDescription) {
         const existingCheck = validateBusinessDescription({
           description: existingDescription,
           hasOfferingEvidence,
         });
-        if (existingCheck.valid) {
+        if (existingCheck.valid && existingCheck.description) {
           // Prefer normalized human copy (e.g. em dashes converted to commas).
+          reviewDescription = existingCheck.description;
           brand = {
-            ...result.data,
+            ...brandRow,
             short_description: existingCheck.description,
           };
         } else {
           // Do not show scraper junk; leave blank for the user.
-          brand = { ...result.data, short_description: null };
+          reviewDescription = null;
+          brand = { ...brandRow, short_description: null };
         }
       }
 
-      if (!String(brand.short_description ?? "").trim()) {
+      if (!String(reviewDescription ?? "").trim()) {
         const draft = deterministicBusinessDescription({
-          name: String(result.data.name ?? ""),
-          category: String(result.data.industry ?? ""),
+          name: String(brandRow.name ?? ""),
+          category: String(brandRow.industry ?? ""),
           products: reviewOfferings
             .filter((offering) => offering.type === "PRODUCT")
             .map((offering) => offering.name),
@@ -340,7 +346,9 @@ export default async function OnboardingPage({
             description: draft,
             hasOfferingEvidence,
           });
-          if (check.valid) suggestedBusinessDescription = check.description;
+          if (check.valid && check.description) {
+            suggestedBusinessDescription = check.description;
+          }
         }
       }
     }

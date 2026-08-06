@@ -95,12 +95,19 @@ export function ComparisonShowcase() {
         if (example.id !== "salon") preload(comparisonImageSrc(example.id));
       }
     };
-    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
-      const idleId = window.requestIdleCallback(warmRest, { timeout: 2500 });
-      return () => window.cancelIdleCallback(idleId);
+    const win = window as Window & {
+      requestIdleCallback?: (
+        callback: IdleRequestCallback,
+        options?: IdleRequestOptions,
+      ) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      const idleId = win.requestIdleCallback(warmRest, { timeout: 2500 });
+      return () => win.cancelIdleCallback?.(idleId);
     }
-    const timer = window.setTimeout(warmRest, 400);
-    return () => window.clearTimeout(timer);
+    const timer = globalThis.setTimeout(warmRest, 400);
+    return () => globalThis.clearTimeout(timer);
   }, []);
 
   return (
