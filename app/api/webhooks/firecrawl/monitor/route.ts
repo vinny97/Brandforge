@@ -56,22 +56,22 @@ export async function POST(request: NextRequest) {
   const authHeader = request.headers.get("authorization");
 
   // Prefer external_search when metadata says so; otherwise try both tables.
-  if (externalOn && (kind === "external_search" || !kind)) {
-    let externalQuery = admin.from("external_search_monitors").select("*").limit(1);
+  // Never fall back to an unfiltered row — always require monitor id or brand id.
+  if (
+    externalOn &&
+    (kind === "external_search" || !kind) &&
+    (firecrawlMonitorId || brandIdMeta)
+  ) {
+    let externalQuery = admin.from("external_search_monitors").select("*");
     if (firecrawlMonitorId) {
-      externalQuery = admin
-        .from("external_search_monitors")
-        .select("*")
-        .eq("firecrawl_monitor_id", firecrawlMonitorId)
-        .limit(1);
+      externalQuery = externalQuery.eq(
+        "firecrawl_monitor_id",
+        firecrawlMonitorId,
+      );
     } else if (brandIdMeta) {
-      externalQuery = admin
-        .from("external_search_monitors")
-        .select("*")
-        .eq("brand_id", brandIdMeta)
-        .limit(1);
+      externalQuery = externalQuery.eq("brand_id", brandIdMeta);
     }
-    const { data: externalRows } = await externalQuery;
+    const { data: externalRows } = await externalQuery.limit(1);
     const external = externalRows?.[0];
     if (external) {
       const authorized = validateMonitorWebhookAuth({
@@ -133,22 +133,21 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let websiteQuery = admin.from("website_monitors").select("*").limit(1);
-  if (firecrawlMonitorId) {
-    websiteQuery = admin
-      .from("website_monitors")
-      .select("*")
-      .eq("firecrawl_monitor_id", firecrawlMonitorId)
-      .limit(1);
-  } else if (brandIdMeta) {
-    websiteQuery = admin
-      .from("website_monitors")
-      .select("*")
-      .eq("brand_id", brandIdMeta)
-      .limit(1);
+  if (!firecrawlMonitorId && !brandIdMeta) {
+    return NextResponse.json(
+      { ok: false, error: "unknown_monitor" },
+      { status: 404 },
+    );
   }
 
-  const { data: websiteRows, error: websiteError } = await websiteQuery;
+  let websiteQuery = admin.from("website_monitors").select("*");
+  if (firecrawlMonitorId) {
+    websiteQuery = websiteQuery.eq("firecrawl_monitor_id", firecrawlMonitorId);
+  } else if (brandIdMeta) {
+    websiteQuery = websiteQuery.eq("brand_id", brandIdMeta);
+  }
+
+  const { data: websiteRows, error: websiteError } = await websiteQuery.limit(1);
   if (websiteError) {
     console.error("website_monitor_lookup_failed", websiteError.message);
     return NextResponse.json({ ok: false }, { status: 500 });
