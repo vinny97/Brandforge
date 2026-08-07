@@ -163,7 +163,7 @@ export class MockCreativeImageProvider implements CreativeImageProvider {
   }
 }
 
-/** Riverflow → OpenAI base path, Gemini last when configured. */
+/** Google Vertex image → OpenRouter Riverflow → OpenAI (when configured). */
 export class CascadingCreativeImageProvider implements CreativeImageProvider {
   async generateImage({
     brief,
@@ -181,9 +181,8 @@ export class CascadingCreativeImageProvider implements CreativeImageProvider {
       const height =
         format === "FACEBOOK_LANDSCAPE" ? 1024 : portrait ? 1536 : 1024;
       const environment = process.env;
+      // Auto chain: Google image model → OpenRouter Riverflow → OpenAI
       const [primary, ...fallbacks] = resolveProductionImageProviderChain({
-        primary: "riverflow",
-        fallback: "openai",
         environment,
       });
       if (!primary) throw new Error("No image provider is configured.");
@@ -193,7 +192,8 @@ export class CascadingCreativeImageProvider implements CreativeImageProvider {
         riverflowModel: environment.RIVERFLOW_STANDARD_MODEL,
         openRouterApiKey: environment.OPENROUTER_API_KEY,
         openAiApiKey: environment.OPENAI_API_KEY,
-        geminiApiKey: environment.GEMINI_API_KEY,
+        geminiApiKey:
+          environment.GOOGLE_API_KEY || environment.GEMINI_API_KEY,
       });
       const generated = await generateProductionImage({
         request: {

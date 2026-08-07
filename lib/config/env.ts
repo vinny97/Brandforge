@@ -44,7 +44,8 @@ const serverEnvironmentSchema = z.object({
   /** Legacy Google AI Studio key (optional). Prefer GOOGLE_API_KEY + Vertex. */
   GEMINI_API_KEY: z.string().min(20).optional(),
   GEMINI_TEXT_MODEL: z.string().min(3).default("gemini-2.5-flash"),
-  GEMINI_IMAGE_MODEL: z.string().min(3).default("gemini-2.5-flash-image"),
+  /** Vertex / Google image model for free-preview and creative visuals. */
+  GEMINI_IMAGE_MODEL: z.string().min(3).default("gemini-3.1-flash-image"),
   RUNWAY_API: z.string().min(20).optional(),
   RUNWAYML_API_SECRET: z.string().min(20).optional(),
   RUNWAY_VIDEO_MODEL: z.literal("gen4_turbo").default("gen4_turbo"),

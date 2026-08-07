@@ -22,7 +22,7 @@ describe("production image adapters", () => {
     ).rejects.toMatchObject({ code: "CONFIGURATION" });
   });
 
-  it("fails closed when Gemini fallback configuration is missing", async () => {
+  it("fails closed when Google image configuration is missing", async () => {
     await expect(
       createGeminiProductionAdapter({} as NodeJS.ProcessEnv).generate({
         workspaceId: "w",
@@ -38,39 +38,36 @@ describe("production image adapters", () => {
     ).rejects.toMatchObject({ code: "CONFIGURATION" });
   });
 
-  it("keeps Gemini off the default chain when OpenRouter is primary", () => {
+  it("defaults to Google image then OpenRouter Riverflow when both configured", () => {
     const chain = resolveProductionImageProviderChain({
-      primary: "riverflow",
-      fallback: "openai",
       environment: {
-        GEMINI_API_KEY: "AIzaSyDummyGeminiKeyForUnitTests123",
+        GOOGLE_API_KEY: "AIzaSyDummyGoogleCloudApiKey123456",
+        GOOGLE_CLOUD_PROJECT: "brandforge-prod",
+        GOOGLE_CLOUD_LOCATION: "global",
+        GEMINI_IMAGE_MODEL: "gemini-3.1-flash-image",
         OPENROUTER_API_KEY: "sk-or-test",
         OPENAI_API_KEY: "sk-test",
         RIVERFLOW_STANDARD_MODEL: "sourceful/riverflow-v2.5-fast",
       } as unknown as NodeJS.ProcessEnv,
     });
     expect(chain.map((provider) => provider.name)).toEqual([
+      "gemini",
       "riverflow",
       "openai",
     ]);
   });
 
-  it("adds Gemini only when FEATURE_GEMINI_IMAGE_FALLBACK=true", () => {
+  it("uses OpenRouter Riverflow first when Google image is not configured", () => {
     const chain = resolveProductionImageProviderChain({
-      primary: "riverflow",
-      fallback: "openai",
       environment: {
-        GEMINI_API_KEY: "AIzaSyDummyGeminiKeyForUnitTests123",
         OPENROUTER_API_KEY: "sk-or-test",
         OPENAI_API_KEY: "sk-test",
-        FEATURE_GEMINI_IMAGE_FALLBACK: "true",
         RIVERFLOW_STANDARD_MODEL: "sourceful/riverflow-v2.5-fast",
       } as unknown as NodeJS.ProcessEnv,
     });
     expect(chain.map((provider) => provider.name)).toEqual([
       "riverflow",
       "openai",
-      "gemini",
     ]);
   });
 });

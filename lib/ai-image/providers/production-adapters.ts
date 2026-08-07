@@ -141,24 +141,35 @@ export function createOpenAiProductionAdapter(
   };
 }
 
+function isGoogleImageConfigured(environment: NodeJS.ProcessEnv) {
+  const googleKey = environment.GOOGLE_API_KEY?.trim();
+  const project = environment.GOOGLE_CLOUD_PROJECT?.trim();
+  const studioKey = environment.GEMINI_API_KEY?.trim();
+  return Boolean((googleKey && project) || studioKey);
+}
+
 export function createGeminiProductionAdapter(
   environment: NodeJS.ProcessEnv = process.env,
 ): ProductionImageProvider {
   return {
     name: "gemini",
     async generate(request) {
-      if (!environment.GEMINI_API_KEY)
+      if (!isGoogleImageConfigured(environment))
         throw new ProductionImageProviderError(
           "CONFIGURATION",
-          "GEMINI_API_KEY is required for the Gemini image fallback.",
+          "GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT (or GEMINI_API_KEY) is required for Google image generation.",
         );
       const startedAt = Date.now();
+      const model =
+        environment.GEMINI_IMAGE_MODEL?.trim() || "gemini-3.1-flash-image";
       try {
+        // generateGeminiImage uses Vertex when GOOGLE_API_KEY + project are set.
         const result = await generateGeminiImage({
           prompt: `${request.prompt}\nRestrictions: ${request.restrictions.join("; ")}`,
-          apiKey: environment.GEMINI_API_KEY,
-          model:
-            environment.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image",
+          apiKey:
+            environment.GOOGLE_API_KEY?.trim() ||
+            environment.GEMINI_API_KEY?.trim(),
+          model,
         });
         const imageBuffer = await sharp(result.bytes).png().toBuffer();
         const metadata = await sharp(imageBuffer).metadata();
@@ -172,15 +183,28 @@ export function createGeminiProductionAdapter(
           width: metadata.width,
           height: metadata.height,
           latencyMs: Date.now() - startedAt,
-          metadata: { fallback: true },
+          metadata: {
+            via: environment.GOOGLE_CLOUD_PROJECT
+              ? "google_vertex"
+              : "ai_studio",
+          },
         };
       } catch (error) {
         if (error instanceof ProductionImageProviderError) throw error;
+        const message =
+          error instanceof Error ? error.message.toLowerCase() : "";
+        const transient =
+          message.includes("quota") ||
+          message.includes("rate") ||
+          message.includes("429") ||
+          message.includes("503") ||
+          message.includes("timeout") ||
+          message.includes("temporar");
         throw new ProductionImageProviderError(
-          "FAILED",
+          transient ? "TRANSIENT" : "FAILED",
           error instanceof Error && error.message
-            ? `Gemini image generation failed: ${error.message}`
-            : "Gemini image generation failed.",
+            ? `Google image generation failed: ${error.message}`
+            : "Google image generation failed.",
         );
       }
     },
@@ -197,8 +221,10 @@ export function createProductionImageAdapter(
 }
 
 /**
- * Image chain: OpenRouter Riverflow primary → OpenAI → Gemini only when
- * FEATURE_GEMINI_IMAGE_FALLBACK=true (default off when OpenRouter is configured).
+ * Image chain (auto):
+ * 1. Google Vertex image (`GOOGLE_API_KEY` + `GEMINI_IMAGE_MODEL`) when configured
+ * 2. OpenRouter Riverflow
+ * 3. OpenAI (optional last resort)
  */
 export function resolveProductionImageProviderChain(input: {
   primary?: string | null;
@@ -206,30 +232,51 @@ export function resolveProductionImageProviderChain(input: {
   environment?: NodeJS.ProcessEnv;
 }): ProductionImageProvider[] {
   const environment = input.environment ?? process.env;
-  const preferredPrimary = normaliseProviderName(input.primary) ?? "riverflow";
-  const preferredFallback = normaliseProviderName(input.fallback) ?? "openai";
-  const preferred: ImageGenerationProviderName[] = [preferredPrimary];
-  if (preferredFallback !== preferredPrimary) preferred.push(preferredFallback);
-  // Keep OpenAI in the base chain when Riverflow is the intended primary.
-  if (preferredPrimary === "riverflow" && !preferred.includes("openai")) {
-    preferred.push("openai");
-  }
-  const openRouterReady = Boolean(environment.OPENROUTER_API_KEY?.trim());
-  const geminiFlag = environment.FEATURE_GEMINI_IMAGE_FALLBACK?.trim().toLowerCase();
-  const allowGemini =
-    geminiFlag === "true" ||
-    (geminiFlag !== "false" && !openRouterReady && Boolean(environment.GEMINI_API_KEY));
-  if (allowGemini && environment.GEMINI_API_KEY && !preferred.includes("gemini")) {
-    preferred.push("gemini");
+  const googleReady = isGoogleImageConfigured(environment);
+  const openRouterReady = Boolean(
+    environment.OPENROUTER_API_KEY?.trim() &&
+      environment.RIVERFLOW_STANDARD_MODEL,
+  );
+
+  // Explicit overrides still win; otherwise Google → OpenRouter → OpenAI.
+  let preferred: ImageGenerationProviderName[];
+  if (input.primary || input.fallback) {
+    const preferredPrimary =
+      normaliseProviderName(input.primary) ??
+      (googleReady ? "gemini" : "riverflow");
+    const preferredFallback =
+      normaliseProviderName(input.fallback) ??
+      (preferredPrimary === "gemini" ? "riverflow" : "openai");
+    preferred = [preferredPrimary];
+    if (preferredFallback !== preferredPrimary)
+      preferred.push(preferredFallback);
+    if (
+      preferredPrimary === "gemini" &&
+      openRouterReady &&
+      !preferred.includes("riverflow")
+    ) {
+      preferred.push("riverflow");
+    }
+    if (
+      preferredPrimary === "riverflow" &&
+      environment.OPENAI_API_KEY &&
+      !preferred.includes("openai")
+    ) {
+      preferred.push("openai");
+    }
+  } else {
+    preferred = [];
+    if (googleReady) preferred.push("gemini");
+    if (openRouterReady) preferred.push("riverflow");
+    if (environment.OPENAI_API_KEY?.trim()) preferred.push("openai");
   }
 
   const configured = preferred.filter((name) =>
     isImageProviderConfigured(name, environment),
   );
-  // Prefer OpenRouter/Riverflow when available; never default to Gemini-first.
   const names = configured.length
     ? configured
-    : (["riverflow", "openai", "gemini"] as const).filter((name) =>
+    : (["gemini", "riverflow", "openai"] as const).filter((name) =>
         isImageProviderConfigured(name, environment),
       );
 
@@ -245,7 +292,7 @@ function isImageProviderConfigured(
       environment.OPENROUTER_API_KEY && environment.RIVERFLOW_STANDARD_MODEL,
     );
   if (name === "openai") return Boolean(environment.OPENAI_API_KEY);
-  if (name === "gemini") return Boolean(environment.GEMINI_API_KEY);
+  if (name === "gemini") return isGoogleImageConfigured(environment);
   return false;
 }
 

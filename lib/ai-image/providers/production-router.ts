@@ -33,7 +33,7 @@ export function validateProductionImageProviderConfig(input: {
   if (chain.includes("gemini") && !input.geminiApiKey)
     throw new ProductionImageProviderError(
       "CONFIGURATION",
-      "Gemini production requires GEMINI_API_KEY.",
+      "Google image production requires GOOGLE_API_KEY (Vertex) or GEMINI_API_KEY.",
     );
   if (input.fallback && input.fallback === input.primary)
     throw new ProductionImageProviderError(
