@@ -261,6 +261,15 @@ export default async function OnboardingPage({
   let reviewAudienceTags: string[] = [];
   let reviewAudienceSuggestions: string[] = [];
   let suggestedBusinessDescription: string | null = null;
+  let reviewUnderstanding: {
+    description?: string | null;
+    offerings?: string[];
+    audiences?: string[];
+    category?: string | null;
+    location?: string | null;
+    confidenceLevel?: "HIGH" | "MEDIUM" | "LOW" | null;
+    uncertaintyNotes?: string[];
+  } | null = null;
   let contentPreview: Awaited<ReturnType<typeof listOnboardingPreview>> = null;
   let onboardingPrefs: {
     main_goal_preference?: string | null;
@@ -338,24 +347,88 @@ export default async function OnboardingPage({
     }
 
     if (step === "review" && isPostRegistrationOnboardingEnabled()) {
-      const [offeringsResult, homepageSourceResult] = await Promise.all([
-        admin
-          .from("products_services")
-          .select("name,type,description")
-          .eq("brand_id", brandRow.id)
-          .eq("is_active", true)
-          .order("created_at")
-          .limit(20),
-        admin
-          .from("brand_sources")
-          .select("source_title,metadata")
-          .eq("brand_id", brandRow.id)
-          .eq("source_url", brandRow.website_url)
-          .limit(1)
-          .maybeSingle(),
-      ]);
+      const [offeringsResult, homepageSourceResult, evidenceResult, runResult] =
+        await Promise.all([
+          admin
+            .from("products_services")
+            .select("name,type,description")
+            .eq("brand_id", brandRow.id)
+            .eq("is_active", true)
+            .order("created_at")
+            .limit(20),
+          admin
+            .from("brand_sources")
+            .select("source_title,metadata")
+            .eq("brand_id", brandRow.id)
+            .eq("source_url", brandRow.website_url)
+            .limit(1)
+            .maybeSingle(),
+          admin
+            .from("business_fact_evidence")
+            .select("value_json,confidence")
+            .eq("brand_id", brandRow.id)
+            .eq("field_type", "BUSINESS_DESCRIPTION")
+            .eq("confirmation_status", "PROPOSED")
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+          admin
+            .from("business_research_runs")
+            .select("result_summary")
+            .eq("brand_id", brandRow.id)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+        ]);
       if (offeringsResult.error) throw offeringsResult.error;
       if (homepageSourceResult.error) throw homepageSourceResult.error;
+      // ignore evidence/run errors — understanding is optional UX
+
+      const evidenceJson =
+        evidenceResult.data?.value_json &&
+        typeof evidenceResult.data.value_json === "object"
+          ? (evidenceResult.data.value_json as Record<string, unknown>)
+          : null;
+      const runSummary =
+        runResult.data?.result_summary &&
+        typeof runResult.data.result_summary === "object"
+          ? (runResult.data.result_summary as Record<string, unknown>)
+          : null;
+      const synthesis =
+        runSummary?.profileSynthesis &&
+        typeof runSummary.profileSynthesis === "object"
+          ? (runSummary.profileSynthesis as Record<string, unknown>)
+          : evidenceJson;
+
+      if (synthesis) {
+        const levelRaw = String(
+          synthesis.confidenceLevel ?? evidenceResult.data?.confidence ?? "",
+        ).toUpperCase();
+        const confidenceLevel =
+          levelRaw === "HIGH" || levelRaw === "MEDIUM" || levelRaw === "LOW"
+            ? levelRaw
+            : null;
+        reviewUnderstanding = {
+          description:
+            typeof synthesis.description === "string"
+              ? synthesis.description
+              : null,
+          offerings: Array.isArray(synthesis.offerings)
+            ? synthesis.offerings.map(String)
+            : [],
+          audiences: Array.isArray(synthesis.audiences)
+            ? synthesis.audiences.map(String)
+            : [],
+          category:
+            typeof synthesis.category === "string" ? synthesis.category : null,
+          location:
+            typeof synthesis.location === "string" ? synthesis.location : null,
+          confidenceLevel,
+          uncertaintyNotes: Array.isArray(synthesis.uncertaintyNotes)
+            ? synthesis.uncertaintyNotes.map(String)
+            : [],
+        };
+      }
       // Filter junk (www, slogans, section chrome) and rank coffee/food first.
       const rawOfferings = offeringsResult.data ?? [];
       const cleanedNames = rankHospitalityOfferings(
@@ -758,6 +831,7 @@ export default async function OnboardingPage({
             audienceTags={reviewAudienceTags}
             audienceSuggestions={reviewAudienceSuggestions}
             suggestedDescription={suggestedBusinessDescription}
+            understanding={reviewUnderstanding}
             errorMessage={params.profile === "invalid" ? params.reason : null}
             returnTo={params.returnTo}
           />

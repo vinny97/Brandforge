@@ -1,19 +1,16 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getCreativeIntelligenceProvider } from "@/lib/brandforge/provider-registry";
+import { buildBusinessEvidencePack } from "./business-facts";
 import {
-  deterministicBusinessDescription,
-  meaningfulOfferingCandidates,
-  proposeAudienceCandidates,
-  serializeAudienceTags,
-  sourceBusinessDescription,
-  validateBusinessDescription,
-} from "./synthesis";
-import { extractBusinessFacts, rankHospitalityOfferings } from "./extraction";
+  confidenceLevel,
+  serializeProfileAudience,
+  synthesizeBusinessProfileFromEvidence,
+} from "./fact-synthesis";
 import { isDeepScanAfterPreviewEnabled } from "@/lib/config/features";
 import { shouldReplaceBusinessFact } from "./source-priority";
 import { BusinessResearchService } from "./service";
+import { validateBusinessDescription } from "./synthesis";
 
 export class BusinessProfileSynthesisService {
   constructor(private readonly database: SupabaseClient) {}
@@ -47,126 +44,102 @@ export class BusinessProfileSynthesisService {
     if (brandError) throw brandError;
     if (sourcesError) throw sourcesError;
     if (onboardingError) throw onboardingError;
-    const extracted = extractBusinessFacts(sources ?? []);
+
+    const summary = (run.result_summary ?? {}) as Record<string, unknown>;
+    const summaryOfferings = Array.isArray(summary.offerings)
+      ? (summary.offerings as Array<{ name?: unknown; type?: unknown }>)
+      : [];
+
+    // Multi-page evidence pack → fact-only synthesis (not homepage guess).
+    const pack = buildBusinessEvidencePack({
+      businessName: brand.name,
+      industry: brand.industry,
+      sources: sources ?? [],
+      summaryOfferings,
+    });
+    const profile = await synthesizeBusinessProfileFromEvidence(pack);
+    const level = confidenceLevel(profile.confidence);
+
+    const descriptionCheck = profile.description
+      ? validateBusinessDescription({
+          description: profile.description,
+          hasOfferingEvidence: Boolean(
+            profile.offerings.length ||
+              profile.category ||
+              brand.industry ||
+              pack.pageCount > 0,
+          ),
+        })
+      : { valid: false as const };
+    const finalDescription =
+      descriptionCheck.valid && "description" in descriptionCheck
+        ? descriptionCheck.description
+        : null;
+
     const homepageSource =
       (sources ?? []).find(
         (source) => source.source_url === run.canonical_url,
       ) ?? (sources ?? [])[0];
-    const summary = (run.result_summary ?? {}) as Record<string, unknown>;
-    const offerings = Array.isArray(summary.offerings)
-      ? (summary.offerings as Array<{ name?: unknown; type?: unknown }>)
-      : [];
-    const products = rankHospitalityOfferings(
-      meaningfulOfferingCandidates([
-        ...offerings
-          .filter((item) => item.type === "PRODUCT")
-          .map((item) => String(item.name ?? ""))
-          .filter(Boolean),
-        ...extracted.products,
-      ]),
-    );
-    const services = meaningfulOfferingCandidates([
-      ...offerings
-        .filter((item) => item.type === "SERVICE")
-        .map((item) => String(item.name ?? ""))
-        .filter(Boolean),
-      ...extracted.services,
-    ]);
-    const homepageMetadata =
-      homepageSource?.metadata && typeof homepageSource.metadata === "object"
-        ? (homepageSource.metadata as Record<string, unknown>)
-        : {};
-    const homepageDescription =
-      typeof homepageMetadata.description === "string"
-        ? homepageMetadata.description
-        : null;
-    const hasOfferingEvidence = Boolean(
-      products.length ||
-      services.length ||
-      brand.industry ||
-      homepageSource?.source_title,
-    );
-    let proposed: string | null =
-      sourceBusinessDescription(homepageDescription);
-    if (!proposed) {
-      try {
-        const generated =
-          await getCreativeIntelligenceProvider().generateBrandProfile({
-            sources: (sources ?? []).map((source) => ({
-              id: source.id,
-              title: source.source_title ?? "",
-              content: `${typeof source.metadata === "object" && source.metadata && "description" in source.metadata ? `Page description: ${String((source.metadata as Record<string, unknown>).description ?? "")}\n` : ""}${String(source.extracted_text ?? "").slice(0, 20_000)}`,
-            })),
-          });
-        const validated = validateBusinessDescription({
-          description: generated.data.shortDescription,
-          hasOfferingEvidence,
-        });
-        if (validated.valid && validated.description)
-          proposed = validated.description;
-      } catch {
-        // A deterministic, evidence-only synthesis is used below when possible.
-      }
-    }
-    if (!proposed)
-      proposed = deterministicBusinessDescription({
-        name: brand.name,
-        category: brand.industry || extracted.category,
-        products,
-        services,
-        location: extracted.location,
-        sourceTitle: homepageSource?.source_title,
-        sourceDescription: homepageDescription,
-      });
-    const validation = validateBusinessDescription({
-      description: proposed,
-      hasOfferingEvidence,
-    });
-    const source = homepageSource;
+
     const evidenceRows = [
       {
         workspace_id: run.workspace_id,
         brand_id: run.brand_id,
         field_type: "BUSINESS_DESCRIPTION",
         value_json: {
-          description: validation.valid ? validation.description : null,
+          description: finalDescription,
+          confidence: profile.confidence,
+          confidenceLevel: level,
+          uncertaintyNotes: profile.uncertaintyNotes,
+          pageCount: pack.pageCount,
+          offerings: profile.offerings,
+          audiences: profile.audiences,
+          location: profile.location,
+          category: profile.category,
         },
-        source_type: validation.valid ? "WEBSITE" : "AI_INFERENCE",
-        source_url: source?.source_url ?? null,
-        source_page_title: source?.source_title ?? null,
-        supporting_text: source?.extracted_text?.slice(0, 1_000) ?? null,
-        confidence: validation.valid ? "MEDIUM" : "LOW",
+        source_type: finalDescription ? "WEBSITE" : "AI_INFERENCE",
+        source_url: homepageSource?.source_url ?? null,
+        source_page_title: homepageSource?.source_title ?? null,
+        supporting_text: pack.aboutSnippets.join("\n").slice(0, 1_000) || null,
+        confidence: level,
         confirmation_status: "PROPOSED",
       },
-      ...[
-        extracted.category
-          ? {
+      ...(profile.category
+        ? [
+            {
+              workspace_id: run.workspace_id,
+              brand_id: run.brand_id,
               field_type: "BUSINESS_CATEGORY",
-              value_json: { category: extracted.category },
-            }
-          : null,
-        extracted.location
-          ? {
+              value_json: { category: profile.category },
+              source_type: "WEBSITE" as const,
+              source_url: homepageSource?.source_url ?? null,
+              source_page_title: homepageSource?.source_title ?? null,
+              supporting_text: null as string | null,
+              confidence: level,
+              confirmation_status: "PROPOSED",
+            },
+          ]
+        : []),
+      ...(profile.location
+        ? [
+            {
+              workspace_id: run.workspace_id,
+              brand_id: run.brand_id,
               field_type: "BUSINESS_LOCATION",
-              value_json: { location: extracted.location },
-            }
-          : null,
-      ]
-        .filter(Boolean)
-        .map((item) => ({
-          workspace_id: run.workspace_id,
-          brand_id: run.brand_id,
-          field_type: item!.field_type,
-          value_json: item!.value_json,
-          source_type: "WEBSITE",
-          source_url: source?.source_url ?? null,
-          source_page_title: source?.source_title ?? null,
-          supporting_text: extracted.evidence.slice(0, 1_000),
-          confidence: "LOW",
-          confirmation_status: "PROPOSED",
-        })),
+              value_json: { location: profile.location },
+              source_type: "WEBSITE" as const,
+              source_url: homepageSource?.source_url ?? null,
+              source_page_title: homepageSource?.source_title ?? null,
+              supporting_text: null as string | null,
+              confidence: level,
+              confirmation_status: "PROPOSED",
+            },
+          ]
+        : []),
     ];
     await this.database.from("business_fact_evidence").insert(evidenceRows);
+
+    // Persist high-score offerings only (never section chrome).
     const { data: existingOfferings } = await this.database
       .from("products_services")
       .select("name,type,provenance")
@@ -174,7 +147,6 @@ export class BusinessProfileSynthesisService {
     const existingNames = new Set(
       (existingOfferings ?? []).map((item) => item.name.toLowerCase()),
     );
-    // Never invent rows that collide with customer-confirmed offerings.
     const protectedNames = new Set(
       (existingOfferings ?? [])
         .filter((item) =>
@@ -184,23 +156,43 @@ export class BusinessProfileSynthesisService {
         )
         .map((item) => item.name.toLowerCase()),
     );
-    const inferredOfferings = [
-      ...products.map((name) => ({ type: "PRODUCT", name })),
-      ...services.map((name) => ({ type: "SERVICE", name })),
-    ].filter(
-      (item) =>
-        !existingNames.has(item.name.toLowerCase()) &&
-        !protectedNames.has(item.name.toLowerCase()),
+    const inferredOfferings = profile.offerings.filter(
+      (name) =>
+        !existingNames.has(name.toLowerCase()) &&
+        !protectedNames.has(name.toLowerCase()),
     );
     if (inferredOfferings.length)
       await this.database.from("products_services").insert(
-        inferredOfferings.map((item) => ({
+        inferredOfferings.map((name) => ({
           brand_id: run.brand_id,
-          type: item.type,
-          name: item.name,
+          type: "PRODUCT",
+          name,
           provenance: "INFERRED",
         })),
       );
+
+    // Deactivate previously inferred junk not in the accepted set.
+    const accepted = new Set(
+      profile.offerings.map((name) => name.toLowerCase()),
+    );
+    const junkInferred = (existingOfferings ?? []).filter(
+      (item) =>
+        String(item.provenance ?? "") === "INFERRED" &&
+        !accepted.has(item.name.toLowerCase()) &&
+        !protectedNames.has(item.name.toLowerCase()),
+    );
+    if (junkInferred.length) {
+      await this.database
+        .from("products_services")
+        .update({ is_active: false })
+        .eq("brand_id", run.brand_id)
+        .eq("provenance", "INFERRED")
+        .in(
+          "name",
+          junkInferred.map((item) => item.name),
+        );
+    }
+
     const currentValidation = validateBusinessDescription({
       description: brand.short_description,
       hasOfferingEvidence: true,
@@ -208,80 +200,94 @@ export class BusinessProfileSynthesisService {
     const currentSource = onboarding?.core_completed_at
       ? "CUSTOMER_CONFIRMED"
       : "WEBSITE";
-    const proposedSource = validation.valid ? "WEBSITE" : "AI_INFERENCE";
+    const proposedSource = finalDescription ? "WEBSITE" : "AI_INFERENCE";
+    // Only auto-apply descriptions when we have at least MEDIUM confidence.
     const canAutoApplyDescription =
-      validation.valid &&
+      Boolean(finalDescription) &&
+      level !== "LOW" &&
       !currentValidation.valid &&
       shouldReplaceBusinessFact({
         current: currentSource,
         proposed: proposedSource,
       });
-    const audienceTags = proposeAudienceCandidates({
-      sourceTexts: [
-        homepageDescription ?? "",
-        homepageSource?.source_title ?? "",
-        homepageSource?.extracted_text?.slice(0, 8_000) ?? "",
-        ...(sources ?? []).slice(0, 4).map((source) =>
-          String(source.extracted_text ?? "").slice(0, 4_000),
-        ),
-      ],
-      category: brand.industry || extracted.category,
-      products,
-      services,
-      location: extracted.location,
-      name: brand.name,
-    });
-    const proposedAudience = serializeAudienceTags(audienceTags);
+
+    const proposedAudience = serializeProfileAudience(profile);
     const canAutoApplyAudience =
       Boolean(proposedAudience) &&
       !String(brand.target_audience ?? "").trim() &&
-      !onboarding?.core_completed_at;
+      !onboarding?.core_completed_at &&
+      level !== "LOW";
 
+    const brandPatch: Record<string, unknown> = {};
     if (canAutoApplyDescription && !onboarding?.core_completed_at) {
+      brandPatch.short_description = finalDescription;
+      brandPatch.detailed_description =
+        brand.detailed_description || finalDescription;
+    }
+    if (canAutoApplyAudience) {
+      brandPatch.target_audience = proposedAudience;
+    }
+    // Always store category/location hints when empty and evidence exists.
+    if (
+      !onboarding?.core_completed_at &&
+      profile.category &&
+      !String(brand.industry ?? "").trim()
+    ) {
+      brandPatch.industry = profile.category;
+    }
+    if (Object.keys(brandPatch).length) {
       const { error } = await this.database
         .from("brands")
-        .update({
-          short_description: validation.description,
-          detailed_description:
-            brand.detailed_description || validation.description,
-          ...(canAutoApplyAudience
-            ? { target_audience: proposedAudience }
-            : {}),
-        })
-        .eq("id", run.brand_id);
-      if (error) throw error;
-    } else if (canAutoApplyAudience) {
-      const { error } = await this.database
-        .from("brands")
-        .update({ target_audience: proposedAudience })
+        .update(brandPatch)
         .eq("id", run.brand_id);
       if (error) throw error;
     } else if (
-      validation.valid &&
+      finalDescription &&
       currentValidation.valid &&
-      brand.short_description !== validation.description
+      brand.short_description !== finalDescription
     ) {
-      // Never silently overwrite confirmed or higher-priority descriptions.
       await this.database.from("business_fact_conflicts").insert({
         workspace_id: run.workspace_id,
         brand_id: run.brand_id,
         field_type: "BUSINESS_DESCRIPTION",
         current_value: { description: brand.short_description },
-        proposed_value: { description: validation.description },
+        proposed_value: { description: finalDescription },
         current_source_type: currentSource,
         proposed_source_type: proposedSource,
       });
     }
-    // Never generate free previews here — the customer must still review the
-    // profile, choose photos, and set preferences first.
+
+    // Attach synthesis summary for status/discoveries and review UX.
+    await this.database
+      .from("business_research_runs")
+      .update({
+        result_summary: {
+          ...summary,
+          profileSynthesis: {
+            description: finalDescription,
+            offerings: profile.offerings,
+            audiences: profile.audiences,
+            category: profile.category,
+            location: profile.location,
+            confidence: profile.confidence,
+            confidenceLevel: level,
+            uncertaintyNotes: profile.uncertaintyNotes,
+            pageCount: pack.pageCount,
+            acceptedOfferingCount: pack.acceptedOfferings.length,
+          },
+        },
+      })
+      .eq("id", runId);
+
     await this.database
       .from("workspace_onboarding")
       .update({ status: "REVIEW_REQUIRED", brand_id: run.brand_id })
       .eq("workspace_id", run.workspace_id);
-    // Deep enrichment stays best-effort and non-blocking for review.
+
     if (
       isDeepScanAfterPreviewEnabled() &&
-      validation.valid &&
+      finalDescription &&
+      level !== "LOW" &&
       run.requested_url &&
       run.created_by_user_id
     ) {
@@ -296,10 +302,13 @@ export class BusinessProfileSynthesisService {
         // Quick-scan profile remains usable without deep research.
       }
     }
+
     return {
       runId,
-      description: validation.valid ? validation.description : null,
-      needsManualDescription: !validation.valid,
+      description: finalDescription,
+      needsManualDescription: !finalDescription || level === "LOW",
+      confidence: profile.confidence,
+      confidenceLevel: level,
       previewBatchId: null,
     };
   }
