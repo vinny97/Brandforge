@@ -80,23 +80,17 @@ export function AppShell({
         >
           {isOnboarding ? (
             <>
-              {/* Decorative coastal backdrop — fixed so it stays while steps scroll */}
+              {/* Matches OnboardingShell sky — covers any gaps outside the step shell */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none fixed inset-0 -z-20 bg-[#faf9f5] bg-cover bg-center bg-no-repeat"
+                className="pointer-events-none fixed inset-0 -z-20 bg-[#fff4eb] bg-cover bg-center bg-no-repeat"
                 style={{
-                  backgroundImage:
-                    "url(/onboarding/coastal-sunset.webp)",
+                  backgroundImage: "url(/onboarding/sky-social.webp)",
                 }}
               />
-              {/* Soft cream wash keeps headings, forms and copy readable over the art */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none fixed inset-0 -z-10 bg-gradient-to-b from-[#faf9f5]/88 via-[#faf9f5]/78 to-[#faf9f5]/90"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_30%,rgba(250,249,245,0.35)_0%,rgba(250,249,245,0.72)_70%)]"
+                className="pointer-events-none fixed inset-0 -z-10 bg-gradient-to-b from-[#fff8f2]/50 via-[#fff8f2]/35 to-[#fff8f2]/65"
               />
             </>
           ) : null}

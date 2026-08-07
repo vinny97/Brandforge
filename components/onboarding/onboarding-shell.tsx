@@ -50,18 +50,30 @@ export function OnboardingShell({
 
   return (
     <div className="relative flex min-h-dvh flex-1 flex-col">
-      {/* Shared subtle BrandForge atmosphere — continuous across steps */}
+      {/* Preload compressed sky art so the first paint is not blocked by late discovery */}
+      <link
+        rel="preload"
+        as="image"
+        href="/onboarding/sky-social.webp"
+        type="image/webp"
+      />
+      {/* Shared BrandForge sky atmosphere — continuous across steps */}
       <div
-        className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
         aria-hidden
       >
-        <div className="absolute inset-0 bg-[#faf9f6]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_85%_55%_at_50%_18%,rgba(255,236,224,0.55)_0%,transparent_62%)]" />
-        <div className="absolute -left-28 top-[18%] h-72 w-72 rounded-full bg-[#ffd8c4]/20 blur-3xl" />
-        <div className="absolute -right-24 bottom-[12%] h-80 w-80 rounded-full bg-[#e4d4f4]/18 blur-3xl" />
-        {/* Faint forge geometry */}
-        <div className="absolute left-1/2 top-[42%] h-[28rem] w-[28rem] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#e8e0d8]/40" />
-        <div className="absolute left-1/2 top-[42%] h-[18rem] w-[18rem] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#f0e6de]/50" />
+        {/* Peach solid fallback while image loads */}
+        <div className="absolute inset-0 bg-[#fff4eb]" />
+        {/* Soft social sky (~13KB webp) */}
+        <div
+          className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+          style={{
+            backgroundImage: "url(/onboarding/sky-social.webp)",
+          }}
+        />
+        {/* Light cream wash so forms and headings stay readable */}
+        <div className="absolute inset-0 bg-gradient-to-b from-[#fff8f2]/55 via-[#fff8f2]/40 to-[#fff8f2]/70" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_55%_at_50%_28%,rgba(255,248,242,0.28)_0%,rgba(255,248,242,0.55)_72%)]" />
       </div>
 
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pb-8 pt-4 sm:px-6 sm:pb-10 sm:pt-5">
