@@ -193,6 +193,8 @@ export async function synthesizeBusinessProfileFromEvidence(
     const result = await completeStructuredJson({
       schema: synthesizedBusinessProfileSchema,
       schemaName: "business_profile_from_evidence",
+      purpose: "business_profile",
+      // Vertex uses GEMINI_BUSINESS_PROFILE_MODEL; OpenRouter free is fallback.
       openRouterModel: DEFAULT_OPENROUTER_TEXT_MODEL,
       system: [
         "You are BrandForge's business research analyst.",

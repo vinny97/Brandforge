@@ -16,8 +16,53 @@ type GeminiGenerateResponse = {
   error?: { message?: string; status?: string; code?: number };
 };
 
-function geminiUrl(model: string, apiKey: string) {
+function geminiStudioUrl(model: string, apiKey: string) {
   return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+}
+
+/**
+ * Vertex AI Gemini generateContent endpoint.
+ * location=global → https://aiplatform.googleapis.com/...
+ * regional → https://{location}-aiplatform.googleapis.com/...
+ */
+export function vertexGeminiUrl(input: {
+  project: string;
+  location: string;
+  model: string;
+}) {
+  const location = input.location.trim() || "global";
+  const host =
+    location === "global"
+      ? "https://aiplatform.googleapis.com"
+      : `https://${location}-aiplatform.googleapis.com`;
+  const model = input.model.replace(/^models\//, "").trim();
+  return `${host}/v1/projects/${encodeURIComponent(input.project)}/locations/${encodeURIComponent(location)}/publishers/google/models/${encodeURIComponent(model)}:generateContent`;
+}
+
+type GoogleTextEnv = {
+  GOOGLE_API_KEY?: string;
+  GOOGLE_CLOUD_PROJECT?: string;
+  GOOGLE_CLOUD_LOCATION?: string;
+  GEMINI_API_KEY?: string;
+  GEMINI_TEXT_MODEL?: string;
+  GEMINI_BUSINESS_PROFILE_MODEL?: string;
+};
+
+/** True when Vertex AI text is configured (preferred over AI Studio). */
+export function isGoogleVertexConfigured(
+  env: GoogleTextEnv = getServerEnvironment(),
+) {
+  const apiKey =
+    env.GOOGLE_API_KEY?.trim() ||
+    (typeof process !== "undefined"
+      ? process.env.GOOGLE_API_KEY?.trim()
+      : undefined);
+  const project =
+    env.GOOGLE_CLOUD_PROJECT?.trim() ||
+    (typeof process !== "undefined"
+      ? process.env.GOOGLE_CLOUD_PROJECT?.trim()
+      : undefined);
+  return Boolean(apiKey && apiKey.length >= 20 && project && project.length >= 2);
 }
 
 /**
@@ -193,9 +238,10 @@ function isGeminiSchemaPayloadError(message: string) {
 }
 
 export function isGeminiConfigured(
-  env: { GEMINI_API_KEY?: string } = getServerEnvironment(),
+  env: GoogleTextEnv = getServerEnvironment(),
 ) {
-  return Boolean(env.GEMINI_API_KEY);
+  if (isGoogleVertexConfigured(env)) return true;
+  return Boolean(env.GEMINI_API_KEY?.trim());
 }
 
 async function requestGeminiJson(input: {
@@ -205,28 +251,50 @@ async function requestGeminiJson(input: {
   apiKey: string;
   timeoutMs: number;
   responseSchema?: Record<string, unknown>;
+  mode: "vertex" | "studio";
+  project?: string;
+  location?: string;
 }): Promise<unknown> {
-  const response = await fetch(geminiUrl(input.model, input.apiKey), {
+  const body = {
+    systemInstruction: { parts: [{ text: input.system }] },
+    contents: [{ role: "user", parts: [{ text: input.user }] }],
+    generationConfig: {
+      temperature: 0.3,
+      responseMimeType: "application/json",
+      ...(input.responseSchema
+        ? { responseSchema: input.responseSchema }
+        : {}),
+    },
+  };
+
+  let url: string;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+
+  if (input.mode === "vertex") {
+    if (!input.project) throw new Error("GOOGLE_CLOUD_PROJECT is required.");
+    url = vertexGeminiUrl({
+      project: input.project,
+      location: input.location || "global",
+      model: input.model,
+    });
+    headers["x-goog-api-key"] = input.apiKey;
+  } else {
+    url = geminiStudioUrl(input.model, input.apiKey);
+  }
+
+  const response = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     signal: AbortSignal.timeout(input.timeoutMs),
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: input.system }] },
-      contents: [{ role: "user", parts: [{ text: input.user }] }],
-      generationConfig: {
-        temperature: 0.4,
-        responseMimeType: "application/json",
-        ...(input.responseSchema
-          ? { responseSchema: input.responseSchema }
-          : {}),
-      },
-    }),
+    body: JSON.stringify(body),
   });
   const payload = (await response.json()) as GeminiGenerateResponse;
   if (!response.ok || payload.error) {
     throw new Error(
       payload.error?.message ||
-        `Gemini text request failed with HTTP ${response.status}.`,
+        `Gemini text request failed with HTTP ${response.status} (${input.mode}).`,
     );
   }
   const text = payload.candidates?.[0]?.content?.parts
@@ -235,7 +303,8 @@ async function requestGeminiJson(input: {
     .join("\n")
     .trim();
   if (!text) throw new Error("Gemini returned no JSON content.");
-  return JSON.parse(text) as unknown;
+  const fenced = text.match(/^```(?:json)?\s*([\s\S]*?)```$/i);
+  return JSON.parse((fenced?.[1] ?? text).trim()) as unknown;
 }
 
 export async function generateGeminiJson(input: {
@@ -245,38 +314,79 @@ export async function generateGeminiJson(input: {
   model?: string;
   apiKey?: string;
   timeoutMs?: number;
+  purpose?: "business_profile" | "general";
 }): Promise<unknown> {
   const env = getServerEnvironment();
-  const apiKey = input.apiKey ?? env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
-  const model = input.model ?? env.GEMINI_TEXT_MODEL;
   const timeoutMs = input.timeoutMs ?? env.OPENAI_REQUEST_TIMEOUT_MS;
   const responseSchema = toGeminiResponseSchema(input.jsonSchema);
+  const vertexReady = isGoogleVertexConfigured(env);
+  const studioKey = input.apiKey ?? env.GEMINI_API_KEY?.trim();
 
-  try {
-    return await requestGeminiJson({
-      system: input.system,
+  const model =
+    input.model?.trim() ||
+    (input.purpose === "business_profile"
+      ? env.GEMINI_BUSINESS_PROFILE_MODEL || env.GEMINI_TEXT_MODEL
+      : env.GEMINI_TEXT_MODEL);
+
+  const run = async (withSchema: boolean) => {
+    if (vertexReady) {
+      const apiKey =
+        env.GOOGLE_API_KEY?.trim() ||
+        process.env.GOOGLE_API_KEY?.trim() ||
+        "";
+      const project =
+        env.GOOGLE_CLOUD_PROJECT?.trim() ||
+        process.env.GOOGLE_CLOUD_PROJECT?.trim() ||
+        "";
+      return requestGeminiJson({
+        system: withSchema
+          ? input.system
+          : `${input.system}\n\nRespond with a single JSON object only. No markdown.`,
+        user: input.user,
+        model,
+        apiKey,
+        project,
+        location:
+          env.GOOGLE_CLOUD_LOCATION?.trim() ||
+          process.env.GOOGLE_CLOUD_LOCATION?.trim() ||
+          "global",
+        timeoutMs,
+        mode: "vertex",
+        responseSchema: withSchema ? responseSchema : undefined,
+      });
+    }
+    if (!studioKey) {
+      throw new Error(
+        "Google text is not configured. Set GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT (Vertex) or GEMINI_API_KEY (AI Studio).",
+      );
+    }
+    return requestGeminiJson({
+      system: withSchema
+        ? input.system
+        : `${input.system}\n\nRespond with a single JSON object only. No markdown.`,
       user: input.user,
       model,
-      apiKey,
+      apiKey: studioKey,
       timeoutMs,
-      responseSchema,
+      mode: "studio",
+      responseSchema: withSchema ? responseSchema : undefined,
     });
+  };
+
+  try {
+    return await run(true);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (!isGeminiSchemaPayloadError(message)) throw error;
-    // Last-resort: JSON mime type only; Zod validates the payload upstream.
     console.error(
       "Gemini responseSchema rejected; retrying without schema constraint",
-      { message: message.slice(0, 240) },
+      {
+        message: message.slice(0, 240),
+        mode: vertexReady ? "vertex" : "studio",
+        model,
+      },
     );
-    return requestGeminiJson({
-      system: `${input.system}\n\nRespond with a single JSON object only. No markdown.`,
-      user: input.user,
-      model,
-      apiKey,
-      timeoutMs,
-    });
+    return run(false);
   }
 }
 
@@ -287,12 +397,37 @@ export async function generateGeminiImage(input: {
   timeoutMs?: number;
 }): Promise<{ bytes: Buffer; mimeType: string; model: string }> {
   const env = getServerEnvironment();
-  const apiKey = input.apiKey ?? env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
+  const apiKey =
+    input.apiKey ??
+    env.GEMINI_API_KEY?.trim() ??
+    env.GOOGLE_API_KEY?.trim();
+  if (!apiKey)
+    throw new Error(
+      "GOOGLE_API_KEY or GEMINI_API_KEY is required for Gemini images.",
+    );
   const model = input.model ?? env.GEMINI_IMAGE_MODEL;
-  const response = await fetch(geminiUrl(model, apiKey), {
+  const vertexReady = isGoogleVertexConfigured(env);
+  const url = vertexReady
+    ? vertexGeminiUrl({
+        project:
+          env.GOOGLE_CLOUD_PROJECT?.trim() ||
+          process.env.GOOGLE_CLOUD_PROJECT?.trim() ||
+          "",
+        location:
+          env.GOOGLE_CLOUD_LOCATION?.trim() ||
+          process.env.GOOGLE_CLOUD_LOCATION?.trim() ||
+          "global",
+        model,
+      })
+    : geminiStudioUrl(model, apiKey);
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (vertexReady) headers["x-goog-api-key"] = apiKey;
+
+  const response = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     signal: AbortSignal.timeout(input.timeoutMs ?? 120_000),
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: input.prompt }] }],

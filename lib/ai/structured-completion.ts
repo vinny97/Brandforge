@@ -7,6 +7,7 @@ import { z, type ZodType } from "zod";
 import {
   generateGeminiJson,
   isGeminiConfigured,
+  isGoogleVertexConfigured,
   shouldFallbackToGemini,
 } from "@/lib/ai/gemini-client";
 import {
@@ -17,7 +18,11 @@ import {
 import { normaliseCreativeBrief } from "@/lib/ai/creative-brief-normalizer";
 import { getServerEnvironment } from "@/lib/config/env";
 
-export type StructuredTextProvider = "openrouter" | "openai" | "gemini";
+export type StructuredTextProvider =
+  | "google_vertex"
+  | "openrouter"
+  | "openai"
+  | "gemini";
 
 export type StructuredCompletionResult<T> = {
   data: T;
@@ -45,25 +50,12 @@ function coerceForSchema(schemaName: string, value: unknown): unknown {
 }
 
 /**
- * Structured JSON completion — OpenRouter is primary for all text.
- * 1. OpenRouter (default Luna) — always first when OPENROUTER_API_KEY is set
- * 2. OpenAI direct — paid fallback only
- * 3. Gemini — last resort, and only when FEATURE_GEMINI_TEXT_FALLBACK=true
- *    (default off when OpenRouter is configured, so free-tier Gemini cannot
- *    silently take over creative planning)
+ * Structured JSON completion order:
+ * 1. Google Vertex AI (GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT) — preferred text path
+ * 2. OpenRouter (openrouter/free or paid model)
+ * 3. OpenAI direct
+ * 4. Legacy AI Studio GEMINI_API_KEY only if Vertex is not configured
  */
-function isGeminiTextFallbackEnabled(
-  env: ReturnType<typeof getServerEnvironment>,
-  openRouterReady: boolean,
-): boolean {
-  const flag = process.env.FEATURE_GEMINI_TEXT_FALLBACK?.trim().toLowerCase();
-  if (flag === "true") return true;
-  if (flag === "false") return false;
-  // When OpenRouter is the primary path, do not fall through to free Gemini.
-  if (openRouterReady) return false;
-  return isGeminiConfigured(env);
-}
-
 export async function completeStructuredJson<T>(input: {
   schema: ZodType<T>;
   schemaName: string;
@@ -72,6 +64,8 @@ export async function completeStructuredJson<T>(input: {
   openAiModel?: string;
   geminiModel?: string;
   openRouterModel?: string;
+  /** business_profile uses GEMINI_BUSINESS_PROFILE_MODEL on Vertex. */
+  purpose?: "business_profile" | "general";
 }): Promise<StructuredCompletionResult<T>> {
   const env = getServerEnvironment();
   const userContent =
@@ -79,24 +73,80 @@ export async function completeStructuredJson<T>(input: {
   const openAiModel = input.openAiModel ?? env.OPENAI_TEXT_MODEL;
   const attempted: StructuredTextProvider[] = [];
   let lastError: unknown;
+  const vertexReady = isGoogleVertexConfigured(env);
   const openRouterReady = isOpenRouterTextConfigured(env);
-  const geminiFallback = isGeminiTextFallbackEnabled(env, openRouterReady);
-  const requestedProvider: StructuredTextProvider = openRouterReady
-    ? "openrouter"
-    : env.OPENAI_API_KEY
-      ? "openai"
-      : "gemini";
+  const studioReady = Boolean(env.GEMINI_API_KEY?.trim()) && !vertexReady;
+  const requestedProvider: StructuredTextProvider = vertexReady
+    ? "google_vertex"
+    : openRouterReady
+      ? "openrouter"
+      : env.OPENAI_API_KEY
+        ? "openai"
+        : "gemini";
+
+  const vertexModel =
+    input.geminiModel?.trim() ||
+    (input.purpose === "business_profile" ||
+    input.schemaName === "business_profile_from_evidence"
+      ? env.GEMINI_BUSINESS_PROFILE_MODEL || env.GEMINI_TEXT_MODEL
+      : env.GEMINI_TEXT_MODEL);
 
   logTextProvider("starting", {
     schema: input.schemaName,
     requestedProvider,
+    vertexConfigured: vertexReady,
     openRouterConfigured: openRouterReady,
     openAiConfigured: Boolean(env.OPENAI_API_KEY),
-    geminiFallbackEnabled: geminiFallback,
-    geminiConfigured: isGeminiConfigured(env),
+    studioConfigured: studioReady,
+    vertexModel,
   });
 
-  // 1) OpenRouter primary
+  // 1) Google Vertex AI (Cloud project + API key) — primary text path
+  if (vertexReady) {
+    attempted.push("google_vertex");
+    try {
+      const jsonSchema = z.toJSONSchema(input.schema);
+      const raw = await generateGeminiJson({
+        system: input.system,
+        user: userContent,
+        jsonSchema,
+        model: vertexModel,
+        purpose:
+          input.purpose === "business_profile" ||
+          input.schemaName === "business_profile_from_evidence"
+            ? "business_profile"
+            : "general",
+      });
+      const coerced = coerceForSchema(input.schemaName, raw);
+      logTextProvider("Google Vertex succeeded", {
+        schema: input.schemaName,
+        model: vertexModel,
+      });
+      return {
+        data: input.schema.parse(coerced),
+        provider: "google_vertex",
+        model: vertexModel,
+        requestedProvider,
+        providerAttempted: attempted,
+        providerUsed: "google_vertex",
+        fallbackUsed: false,
+        fallbackReason: null,
+      };
+    } catch (error) {
+      lastError = error;
+      const message =
+        error instanceof Error ? error.message : "Google Vertex unavailable";
+      logTextProvider(
+        `Google Vertex structured completion failed; trying next provider: ${message}`,
+        { schema: input.schemaName, model: vertexModel },
+      );
+      const canFallback =
+        openRouterReady || Boolean(env.OPENAI_API_KEY) || studioReady;
+      if (!canFallback) throw error;
+    }
+  }
+
+  // 2) OpenRouter (free router or paid)
   if (openRouterReady) {
     attempted.push("openrouter");
     try {
@@ -119,27 +169,23 @@ export async function completeStructuredJson<T>(input: {
         requestedProvider,
         providerAttempted: attempted,
         providerUsed: "openrouter",
-        fallbackUsed: false,
-        fallbackReason: null,
+        fallbackUsed: attempted.length > 1,
+        fallbackReason: lastError
+          ? lastError instanceof Error
+            ? lastError.message
+            : "Google Vertex unavailable"
+          : null,
       };
     } catch (error) {
       lastError = error;
       const message =
         error instanceof Error ? error.message : "OpenRouter unavailable";
       logTextProvider(
-        `OpenRouter structured completion failed; falling back to OpenAI: ${message}`,
+        `OpenRouter structured completion failed; trying next: ${message}`,
         { schema: input.schemaName },
       );
-      const canFallback =
-        Boolean(env.OPENAI_API_KEY) || geminiFallback;
-      if (!canFallback) {
-        logTextProvider(
-          `OpenRouter failed and no paid fallback is enabled: ${message}`,
-          { schema: input.schemaName },
-        );
-        throw error;
-      }
-      // Prefer falling through for flaky/schema OpenRouter failures.
+      const canFallback = Boolean(env.OPENAI_API_KEY) || studioReady;
+      if (!canFallback) throw error;
       if (
         !shouldFallbackToOpenRouterText(error) &&
         !shouldFallbackToGemini(error) &&
@@ -148,15 +194,9 @@ export async function completeStructuredJson<T>(input: {
         if (!/schema|json|parse|invalid/i.test(message)) throw error;
       }
     }
-  } else {
-    logTextProvider(
-      "OpenRouter not configured (OPENROUTER_API_KEY missing/too short); using OpenAI" +
-        (geminiFallback ? "/Gemini" : " only"),
-      { schema: input.schemaName },
-    );
   }
 
-  // 2) OpenAI direct fallback (paid).
+  // 3) OpenAI direct
   if (env.OPENAI_API_KEY) {
     attempted.push("openai");
     try {
@@ -195,48 +235,52 @@ export async function completeStructuredJson<T>(input: {
         fallbackReason: lastError
           ? lastError instanceof Error
             ? lastError.message
-            : "OpenRouter unavailable"
+            : "Upstream unavailable"
           : null,
       };
     } catch (error) {
       lastError = error;
       const message =
         error instanceof Error ? error.message : "OpenAI unavailable";
-      if (!geminiFallback || !shouldFallbackToGemini(error)) {
+      if (!studioReady || !shouldFallbackToGemini(error)) {
         logTextProvider(
-          `OpenAI structured completion failed (Gemini fallback disabled or not applicable): ${message}`,
-          { schema: input.schemaName, geminiFallback },
+          `OpenAI structured completion failed: ${message}`,
+          { schema: input.schemaName },
         );
         throw error;
       }
       logTextProvider(
-        `OpenAI structured completion failed; falling back to Gemini: ${message}`,
+        `OpenAI structured completion failed; falling back to AI Studio: ${message}`,
         { schema: input.schemaName },
       );
     }
   }
 
-  // 3) Gemini last resort — only when explicitly allowed (never default when OR is primary).
-  if (geminiFallback && isGeminiConfigured(env)) {
+  // 4) Legacy AI Studio key only (no Vertex)
+  if (studioReady && isGeminiConfigured(env)) {
     attempted.push("gemini");
     const jsonSchema = z.toJSONSchema(input.schema);
-    const geminiModel = input.geminiModel ?? env.GEMINI_TEXT_MODEL;
     const raw = await generateGeminiJson({
       system: input.system,
       user: userContent,
       jsonSchema,
-      model: geminiModel,
+      model: vertexModel,
+      purpose:
+        input.purpose === "business_profile" ||
+        input.schemaName === "business_profile_from_evidence"
+          ? "business_profile"
+          : "general",
     });
     const coerced = coerceForSchema(input.schemaName, raw);
-    logTextProvider("Gemini succeeded", {
+    logTextProvider("AI Studio Gemini succeeded", {
       schema: input.schemaName,
-      model: geminiModel,
+      model: vertexModel,
       fallbackUsed: attempted.length > 1,
     });
     return {
       data: input.schema.parse(coerced),
       provider: "gemini",
-      model: geminiModel,
+      model: vertexModel,
       requestedProvider,
       providerAttempted: attempted,
       providerUsed: "gemini",
@@ -252,7 +296,7 @@ export async function completeStructuredJson<T>(input: {
   throw (
     lastError ??
     new Error(
-      "No text provider is configured. Set OPENROUTER_API_KEY (primary) or OPENAI_API_KEY.",
+      "No text provider is configured. Set GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT (Vertex), OPENROUTER_API_KEY, or OPENAI_API_KEY.",
     )
   );
 }

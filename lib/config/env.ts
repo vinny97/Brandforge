@@ -15,7 +15,33 @@ const serverEnvironmentSchema = z.object({
   OPENAI_TEXT_MODEL: z.string().default("gpt-4.1-mini"),
   OPENAI_IMAGE_MODEL: z.string().default("gpt-image-2"),
   OPENAI_QA_MODEL: z.string().default("gpt-4.1-mini"),
-  /** Google AI Studio key — last-resort fallback for chat/text and images. */
+  /**
+   * Google Cloud Vertex AI (preferred text path).
+   * Uses GOOGLE_API_KEY + project/location — not the AI Studio GEMINI_API_KEY.
+   */
+  GOOGLE_API_KEY: z.preprocess(
+    (value) => {
+      if (typeof value !== "string") return value;
+      const trimmed = value.trim();
+      return trimmed.length ? trimmed : undefined;
+    },
+    z.string().min(20).optional(),
+  ),
+  GOOGLE_CLOUD_PROJECT: z.preprocess(
+    (value) => {
+      if (typeof value !== "string") return value;
+      const trimmed = value.trim();
+      return trimmed.length ? trimmed : undefined;
+    },
+    z.string().min(2).optional(),
+  ),
+  GOOGLE_CLOUD_LOCATION: z.string().min(2).default("global"),
+  /** Model for business-profile / evidence synthesis on Vertex. */
+  GEMINI_BUSINESS_PROFILE_MODEL: z
+    .string()
+    .min(3)
+    .default("gemini-2.5-flash"),
+  /** Legacy Google AI Studio key (optional). Prefer GOOGLE_API_KEY + Vertex. */
   GEMINI_API_KEY: z.string().min(20).optional(),
   GEMINI_TEXT_MODEL: z.string().min(3).default("gemini-2.5-flash"),
   GEMINI_IMAGE_MODEL: z.string().min(3).default("gemini-2.5-flash-image"),
