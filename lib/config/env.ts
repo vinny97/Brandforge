@@ -40,7 +40,7 @@ const serverEnvironmentSchema = z.object({
   GEMINI_BUSINESS_PROFILE_MODEL: z
     .string()
     .min(3)
-    .default("gemini-2.5-flash"),
+    .default("gemini-3.5-flash-lite"),
   /** Legacy Google AI Studio key (optional). Prefer GOOGLE_API_KEY + Vertex. */
   GEMINI_API_KEY: z.string().min(20).optional(),
   GEMINI_TEXT_MODEL: z.string().min(3).default("gemini-2.5-flash"),
