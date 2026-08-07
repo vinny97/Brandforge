@@ -25,10 +25,8 @@ import {
   mapOnboardingAnalyticsEventName,
   recordConversionFunnelEvent,
 } from "@/lib/onboarding/conversion/analytics";
-import {
-  isBrandReadyForContentPreview,
-  meaningfulOfferingCandidates,
-} from "@/lib/business-research/synthesis";
+import { evaluateBusinessContentReadiness } from "@/lib/business-research/content-readiness";
+import { meaningfulOfferingCandidates } from "@/lib/business-research/synthesis";
 import {
   FREE_PREVIEW_RENDER_COUNT,
   freePreviewReady,
@@ -98,14 +96,6 @@ export class OnboardingPreviewService {
     const cleanedOfferings = meaningfulOfferingCandidates(
       (offerings ?? []).map((offering) => offering.name),
     );
-    const readiness = isBrandReadyForContentPreview({
-      name: brand.name,
-      shortDescription: brand.short_description,
-      targetAudience: brand.target_audience,
-      industry: brand.industry,
-      businessType: brand.business_type,
-      offerings: cleanedOfferings,
-    });
 
     // Shared classifier: confirmed → high-confidence stored → derive from profile.
     const { data: classification } = await this.database
@@ -133,6 +123,23 @@ export class OnboardingPreviewService {
           ? classification.business_model_confidence
           : null,
       customerConfirmed: Boolean(classification?.customer_confirmed),
+    });
+
+    // Do not generate onboarding posts unless we actually understand the business.
+    const readiness = evaluateBusinessContentReadiness({
+      name: brand.name,
+      shortDescription: brand.short_description,
+      targetAudience: brand.target_audience,
+      industry: brand.industry,
+      businessType: brand.business_type,
+      businessModel:
+        typeof classification?.business_model === "string"
+          ? classification.business_model
+          : resolvedModel,
+      offerings: cleanedOfferings,
+      evidencePageCount: (sources ?? []).length,
+      // Onboarding always has stock / AI supporting-image routes.
+      hasSafeVisualRoute: true,
     });
 
     await this.database
@@ -292,6 +299,8 @@ export class OnboardingPreviewService {
       console.warn("Onboarding preview generation skipped — brand not ready", {
         brandId: input.brandId,
         reasons: readiness.reasons,
+        missing: readiness.missing,
+        needsQuickCheck: readiness.needsQuickCheck,
       });
       await this.recordEvent(
         input.workspaceId,
@@ -301,6 +310,8 @@ export class OnboardingPreviewService {
           batch_id: batch.id,
           skipped_generation: true,
           readiness_reasons: readiness.reasons,
+          readiness_missing: readiness.missing,
+          quick_check_fields: readiness.quickCheckFields,
         },
       );
     }
@@ -333,6 +344,10 @@ export class OnboardingPreviewService {
       reused: Boolean(existing),
       brandReady: readiness.ready,
       readinessReasons: readiness.reasons,
+      readinessMissing: readiness.missing,
+      needsQuickCheck: readiness.needsQuickCheck,
+      quickCheckFields: readiness.quickCheckFields,
+      readinessConfidence: readiness.confidence,
     };
   }
 

@@ -202,6 +202,21 @@ describe("business description synthesis", () => {
     ).toBe(true);
   });
 
+  it("rejects generic marketing fluff as business descriptions", () => {
+    for (const description of [
+      "Helping people succeed",
+      "A business providing innovative solutions",
+      "Remitly and its work",
+    ]) {
+      expect(
+        validateBusinessDescription({
+          description,
+          hasOfferingEvidence: true,
+        }).valid,
+      ).toBe(false);
+    }
+  });
+
   it("returns null when only navigation labels are available", () => {
     expect(
       deterministicBusinessDescription({

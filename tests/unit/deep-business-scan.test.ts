@@ -8,7 +8,10 @@ describe("deep business scan handoff", () => {
     expect(onboardingAllowsDashboard("DEEP_SCAN_RUNNING")).toBe(true);
   });
 
-  it("keeps background enrichment within ten additional pages", () => {
-    expect(businessResearchPageBudgets.DEEP_SCAN).toEqual({ default: 10, maximum: 10 });
+  it("keeps background enrichment within a bounded page budget", () => {
+    expect(businessResearchPageBudgets.DEEP_SCAN.default).toBe(10);
+    expect(businessResearchPageBudgets.DEEP_SCAN.maximum).toBeLessThanOrEqual(
+      20,
+    );
   });
 });

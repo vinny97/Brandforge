@@ -44,6 +44,12 @@ export type BusinessEvidencePack = {
   aboutSnippets: string[];
   sourceUrls: string[];
   pageCount: number;
+  /** Firecrawl schema JSON signals when available. */
+  keyDifferentiators: string[];
+  claims: string[];
+  targetCustomers: string[];
+  businessModel: string | null;
+  extractionConfidence: number | null;
 };
 
 function pageTypeFromUrl(url: string | null | undefined) {
@@ -71,11 +77,27 @@ function metaDescription(metadata: unknown): string | null {
 /**
  * Build an evidence pack from all scanned brand sources (multi-page).
  */
+export type FirecrawlStructuredFactsInput = {
+  descriptionEvidence?: string[];
+  products?: Array<{ name?: string; description?: string | null }>;
+  services?: Array<{ name?: string; description?: string | null }>;
+  features?: string[];
+  targetCustomers?: string[];
+  businessModel?: string | null;
+  locations?: string[];
+  offers?: string[];
+  keyDifferentiators?: string[];
+  claims?: string[];
+  sourceUrl?: string | null;
+};
+
 export function buildBusinessEvidencePack(input: {
   businessName: string;
   industry?: string | null;
   sources: EvidenceSource[];
   summaryOfferings?: Array<{ name?: unknown; type?: unknown }>;
+  firecrawlStructuredFacts?: FirecrawlStructuredFactsInput | null;
+  extractionConfidence?: number | null;
 }): BusinessEvidencePack {
   const sources = input.sources.filter((s) =>
     String(s.extracted_text ?? "").trim(),
@@ -199,6 +221,66 @@ export function buildBusinessEvidencePack(input: {
     });
   }
 
+  // Firecrawl schema JSON (homepage-first structured evidence).
+  const fc = input.firecrawlStructuredFacts;
+  if (fc) {
+    for (const snippet of fc.descriptionEvidence ?? []) {
+      if (snippet.trim().length < 20) continue;
+      facts.push({
+        kind: "description_snippet",
+        value: snippet.trim().slice(0, 400),
+        sourceUrl: fc.sourceUrl ?? null,
+        sourceTitle: null,
+        confidence: 0.78,
+        pageType: "home",
+      });
+    }
+    for (const product of fc.products ?? []) {
+      const name = String(product.name ?? "").trim();
+      if (!name) continue;
+      offeringNames.push({
+        name,
+        ctx: {
+          isLeafItem: true,
+          pageType: "product",
+          businessName: input.businessName,
+        },
+      });
+    }
+    for (const service of fc.services ?? []) {
+      const name = String(service.name ?? "").trim();
+      if (!name) continue;
+      offeringNames.push({
+        name,
+        ctx: {
+          isLeafItem: true,
+          pageType: "service",
+          businessName: input.businessName,
+        },
+      });
+    }
+    for (const audience of fc.targetCustomers ?? []) {
+      if (audience.trim().length < 4) continue;
+      facts.push({
+        kind: "audience_hint",
+        value: audience.trim().slice(0, 120),
+        sourceUrl: fc.sourceUrl ?? null,
+        sourceTitle: null,
+        confidence: 0.65,
+      });
+    }
+    for (const location of fc.locations ?? []) {
+      if (location.trim().length < 2) continue;
+      facts.push({
+        kind: "location",
+        value: location.trim().slice(0, 120),
+        sourceUrl: fc.sourceUrl ?? null,
+        sourceTitle: null,
+        confidence: 0.7,
+      });
+    }
+  }
+
   // Dedupe names then score with best context.
   const byName = new Map<string, { name: string; ctx: (typeof offeringNames)[0]["ctx"]; count: number }>();
   for (const entry of offeringNames) {
@@ -266,12 +348,17 @@ export function buildBusinessEvidencePack(input: {
     .map((f) => f.value)
     .slice(0, 6);
 
+  const locationFromFacts =
+    facts
+      .filter((f) => f.kind === "location")
+      .sort((a, b) => b.confidence - a.confidence)[0]?.value ?? null;
+
   return {
     businessName: input.businessName,
     facts,
     offerings,
     acceptedOfferings,
-    location: extracted.location,
+    location: locationFromFacts ?? extracted.location,
     categoryHint,
     aboutSnippets,
     sourceUrls: [
@@ -280,5 +367,13 @@ export function buildBusinessEvidencePack(input: {
       ),
     ],
     pageCount: sources.length,
+    keyDifferentiators: (fc?.keyDifferentiators ?? []).slice(0, 10),
+    claims: (fc?.claims ?? []).slice(0, 10),
+    targetCustomers: (fc?.targetCustomers ?? []).slice(0, 8),
+    businessModel: fc?.businessModel?.trim() || null,
+    extractionConfidence:
+      typeof input.extractionConfidence === "number"
+        ? input.extractionConfidence
+        : null,
   };
 }

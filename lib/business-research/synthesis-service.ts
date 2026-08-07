@@ -49,6 +49,27 @@ export class BusinessProfileSynthesisService {
     const summaryOfferings = Array.isArray(summary.offerings)
       ? (summary.offerings as Array<{ name?: unknown; type?: unknown }>)
       : [];
+    const firecrawlStructuredFacts =
+      summary.firecrawlStructuredFacts &&
+      typeof summary.firecrawlStructuredFacts === "object"
+        ? (summary.firecrawlStructuredFacts as {
+            descriptionEvidence?: string[];
+            products?: Array<{ name?: string; description?: string | null }>;
+            services?: Array<{ name?: string; description?: string | null }>;
+            features?: string[];
+            targetCustomers?: string[];
+            businessModel?: string | null;
+            locations?: string[];
+            offers?: string[];
+            keyDifferentiators?: string[];
+            claims?: string[];
+            sourceUrl?: string | null;
+          })
+        : null;
+    const extractionConfidence =
+      typeof summary.extractionConfidence === "number"
+        ? summary.extractionConfidence
+        : null;
 
     // Multi-page evidence pack → fact-only synthesis (not homepage guess).
     const pack = buildBusinessEvidencePack({
@@ -56,6 +77,8 @@ export class BusinessProfileSynthesisService {
       industry: brand.industry,
       sources: sources ?? [],
       summaryOfferings,
+      firecrawlStructuredFacts,
+      extractionConfidence,
     });
     const profile = await synthesizeBusinessProfileFromEvidence(pack);
     const level = confidenceLevel(profile.confidence);
@@ -266,14 +289,23 @@ export class BusinessProfileSynthesisService {
           profileSynthesis: {
             description: finalDescription,
             offerings: profile.offerings,
+            primaryOffering: profile.primaryOffering,
             audiences: profile.audiences,
             category: profile.category,
             location: profile.location,
+            businessModel: profile.businessModel,
+            keyDifferentiators: profile.keyDifferentiators,
+            contentSafeClaims: profile.contentSafeClaims,
             confidence: profile.confidence,
             confidenceLevel: level,
             uncertaintyNotes: profile.uncertaintyNotes,
             pageCount: pack.pageCount,
             acceptedOfferingCount: pack.acceptedOfferings.length,
+            extractionConfidence: pack.extractionConfidence,
+            readiness: {
+              needsManualDescription: !finalDescription || level === "LOW",
+              level,
+            },
           },
         },
       })

@@ -66,6 +66,22 @@ describe("Firecrawl business research provider", () => {
             images: { logo: "/assets/logo.png" },
             colors: ["#123456"],
           },
+          json: {
+            business_name: "Example Coffee",
+            business_description_evidence: [
+              "Speciality coffee and cakes for the local community.",
+            ],
+            products: [{ name: "House blend", description: "Roasted weekly" }],
+            services: [],
+            features: [],
+            target_customers: ["Local coffee lovers"],
+            locations: ["Milton Keynes"],
+            key_differentiators: ["Locally roasted"],
+            claims: [],
+            social_profiles: {
+              instagram: "https://instagram.com/examplecoffee",
+            },
+          },
         });
       },
     });
@@ -74,6 +90,12 @@ describe("Firecrawl business research provider", () => {
 
     expect(requests[0]?.url).toBe("https://api.firecrawl.dev/v2/scrape");
     expect(requests[0]?.body.formats).toContain("branding");
+    // Homepage scrape requests schema-based JSON extraction for evidence.
+    expect(requests[0]?.body.formats).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: "json", schema: expect.any(Object) }),
+      ]),
+    );
     expect(result).toMatchObject({
       provider: "FIRECRAWL",
       canonicalUrl: "https://example.com/",
@@ -93,7 +115,32 @@ describe("Firecrawl business research provider", () => {
       approvalStatus: "proposed",
     });
     expect(result.socialUrls).toEqual(["https://instagram.com/examplecoffee"]);
+    expect(result.firecrawlStructuredFacts).toMatchObject({
+      businessName: "Example Coffee",
+      products: [expect.objectContaining({ name: "House blend" })],
+      locations: ["Milton Keynes"],
+    });
+    expect(result.products.some((item) => /house blend/i.test(item.name))).toBe(
+      true,
+    );
     expect(requests.some((item) => item.url.endsWith("/map"))).toBe(true);
+    // Secondary pages should not request expensive JSON extraction.
+    const secondary = requests.filter(
+      (item) =>
+        item.url.endsWith("/scrape") &&
+        String(item.body.url).includes("/about"),
+    );
+    for (const item of secondary) {
+      const formats = item.body.formats as unknown[];
+      expect(
+        formats.some(
+          (format) =>
+            format &&
+            typeof format === "object" &&
+            (format as { type?: string }).type === "json",
+        ),
+      ).toBe(false);
+    }
   });
 
   it("keeps a failed secondary page as a warning rather than failing the scan", async () => {

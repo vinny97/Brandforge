@@ -73,7 +73,7 @@ export function CoreBusinessReview({
           >
             <p className="font-semibold">
               {lowConfidence
-                ? "We’re not completely sure about this. Is this right?"
+                ? "We need one quick check — is this right?"
                 : "Please check this — some details may need a quick edit."}
             </p>
             {understanding?.uncertaintyNotes?.length ? (

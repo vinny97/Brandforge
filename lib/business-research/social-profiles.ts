@@ -46,6 +46,13 @@ export function isPublicBusinessProfileUrl(value: string) {
         segments.length === 1 &&
         !excludedPathSegments.has(firstSegment),
       );
+    if (host === "pinterest.com" || host === "pinterest.co.uk")
+      return Boolean(
+        firstSegment &&
+        segments.length === 1 &&
+        !excludedPathSegments.has(firstSegment) &&
+        !["pin", "search"].includes(firstSegment),
+      );
     return host === "google.com" && url.pathname.startsWith("/maps/");
   } catch {
     return false;

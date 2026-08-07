@@ -138,7 +138,7 @@ export type BusinessResearchResult = {
     sourceUrl: string;
     confidenceScore?: number;
   }>;
-  /** Optional structured enrichment from page markdown. */
+  /** Optional structured enrichment from page markdown + Firecrawl JSON. */
   structuredExtraction?: {
     features: Array<{ value: string; sourceUrl: string; confidenceScore: number }>;
     benefits: Array<{ value: string; sourceUrl: string; confidenceScore: number }>;
@@ -170,6 +170,29 @@ export type BusinessResearchResult = {
     }>;
     extractionConfidence: number;
   };
+  /**
+   * Firecrawl schema-based JSON extraction (homepage / high-value pages).
+   * Evidence only — never customer-facing copy by itself.
+   */
+  firecrawlStructuredFacts?: {
+    businessName?: string | null;
+    descriptionEvidence: string[];
+    products: Array<{ name: string; description: string | null }>;
+    services: Array<{ name: string; description: string | null }>;
+    features: string[];
+    targetCustomers: string[];
+    businessModel?: string | null;
+    locations: string[];
+    offers: string[];
+    keyDifferentiators: string[];
+    claims: string[];
+    faqTopics: string[];
+    testimonials: Array<{ quote: string; source?: string }>;
+    socialProfiles: Record<string, string>;
+    brandTerms: string[];
+    contentTopics: string[];
+    sourceUrl: string;
+  } | null;
   selectedPageUrls?: string[];
   businessTypeHint?: string;
   providerUsage?: { credits?: number; cost?: number };

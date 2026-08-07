@@ -21,6 +21,8 @@ import {
   type BusinessResearchProviderName,
   type BusinessResearchResult,
 } from "./contracts";
+import { extractCreativeEvidence } from "./creative-evidence-extractor";
+import { persistFirstPartyKnowledge } from "./first-party-knowledge";
 // source-priority is used by synthesis; deep-scan offerings never overwrite CONFIRMED.
 
 const scanVersion = "business-research-v3";
@@ -52,6 +54,23 @@ function buildResearchResultSummary(result: BusinessResearchResult) {
         .map((item) => ({ name: item.name, type: "SERVICE" as const })),
     ],
     structuredExtraction: result.structuredExtraction ?? null,
+    // Evidence layer from Firecrawl schema JSON (homepage-first).
+    firecrawlStructuredFacts: result.firecrawlStructuredFacts ?? null,
+    creativeEvidence: summarizeCreativeEvidence(result),
+  };
+}
+
+function summarizeCreativeEvidence(result: BusinessResearchResult) {
+  const pack = extractCreativeEvidence(result);
+  return {
+    total: pack.items.length,
+    safeForContent: pack.safeForContentCount,
+    byType: Object.fromEntries(
+      Object.entries(pack.byType).map(([type, items]) => [
+        type,
+        items?.length ?? 0,
+      ]),
+    ),
   };
 }
 
@@ -96,6 +115,8 @@ function socialPlatform(url: string) {
   if (/linkedin\.com/i.test(url)) return "LINKEDIN";
   if (/tiktok\.com/i.test(url)) return "TIKTOK";
   if (/youtube\.com/i.test(url)) return "YOUTUBE";
+  if (/(?:x\.com|twitter\.com)/i.test(url)) return "X";
+  if (/pinterest\./i.test(url)) return "PINTEREST";
   if (/google\.com\/maps/i.test(url)) return "GOOGLE";
   return null;
 }
@@ -632,129 +653,26 @@ export class BusinessResearchService {
         });
       }
     }
-    // Propose structured findings without overwriting customer-confirmed data.
-    const structured = result.structuredExtraction;
-    if (structured) {
-      const evidenceRows = [
-        ...result.products.slice(0, 20).map((item) => ({
-          workspace_id: run.workspace_id,
-          brand_id: run.brand_id,
-          field_type: "PRODUCT",
-          value_json: {
-            name: item.name,
-            description: item.description,
-            sourceUrl: item.sourceUrl,
-          },
-          source_type: "WEBSITE",
-          source_url: item.sourceUrl,
-          supporting_text: item.description?.slice(0, 500) ?? null,
-          confidence:
-            (item.confidenceScore ?? 0) >= 0.7
-              ? "HIGH"
-              : (item.confidenceScore ?? 0) >= 0.5
-                ? "MEDIUM"
-                : "LOW",
-          confirmation_status: "PROPOSED",
-        })),
-        ...result.services.slice(0, 20).map((item) => ({
-          workspace_id: run.workspace_id,
-          brand_id: run.brand_id,
-          field_type: "SERVICE",
-          value_json: {
-            name: item.name,
-            description: item.description,
-            sourceUrl: item.sourceUrl,
-          },
-          source_type: "WEBSITE",
-          source_url: item.sourceUrl,
-          supporting_text: item.description?.slice(0, 500) ?? null,
-          confidence: "MEDIUM",
-          confirmation_status: "PROPOSED",
-        })),
-        ...structured.faqs.slice(0, 20).map((item) => ({
-          workspace_id: run.workspace_id,
-          brand_id: run.brand_id,
-          field_type: "FAQ",
-          value_json: {
-            question: item.question,
-            answer: item.answer,
-            category: item.category ?? null,
-          },
-          source_type: "WEBSITE",
-          source_url: item.sourceUrl,
-          supporting_text: item.answer.slice(0, 500),
-          confidence: "MEDIUM",
-          confirmation_status: "PROPOSED",
-        })),
-        ...structured.testimonials.slice(0, 12).map((item) => ({
-          workspace_id: run.workspace_id,
-          brand_id: run.brand_id,
-          field_type: "TESTIMONIAL",
-          value_json: {
-            quote: item.quote,
-            verifiedForMarketingUse: item.verifiedForMarketingUse,
-          },
-          source_type: "WEBSITE",
-          source_url: item.sourceUrl,
-          supporting_text: item.quote.slice(0, 500),
-          confidence: "LOW",
-          confirmation_status: "PROPOSED",
-        })),
-        ...structured.offers.slice(0, 12).map((item) => ({
-          workspace_id: run.workspace_id,
-          brand_id: run.brand_id,
-          field_type: "OFFER",
-          value_json: { value: item.value },
-          source_type: "WEBSITE",
-          source_url: item.sourceUrl,
-          supporting_text: item.value.slice(0, 500),
-          confidence: "LOW",
-          confirmation_status: "PROPOSED",
-        })),
-        ...structured.features.slice(0, 15).map((item) => ({
-          workspace_id: run.workspace_id,
-          brand_id: run.brand_id,
-          field_type: "FEATURE",
-          value_json: { value: item.value },
-          source_type: "WEBSITE",
-          source_url: item.sourceUrl,
-          supporting_text: item.value.slice(0, 500),
-          confidence: "MEDIUM",
-          confirmation_status: "PROPOSED",
-        })),
-        ...structured.benefits.slice(0, 15).map((item) => ({
-          workspace_id: run.workspace_id,
-          brand_id: run.brand_id,
-          field_type: "BENEFIT",
-          value_json: { value: item.value },
-          source_type: "WEBSITE",
-          source_url: item.sourceUrl,
-          supporting_text: item.value.slice(0, 500),
-          confidence: "MEDIUM",
-          confirmation_status: "PROPOSED",
-        })),
-        ...structured.contentOpportunities.slice(0, 15).map((item) => ({
-          workspace_id: run.workspace_id,
-          brand_id: run.brand_id,
-          field_type: "CONTENT_OPPORTUNITY",
-          value_json: {
-            title: item.title,
-            summary: item.summary,
-            opportunityType: item.opportunityType,
-            sourceUrls: item.sourceUrls,
-            relevanceScore: item.relevanceScore,
-          },
-          source_type: "WEBSITE",
-          source_url: item.sourceUrls[0] ?? result.canonicalUrl,
-          supporting_text: item.summary.slice(0, 500),
-          confidence: "MEDIUM",
-          confirmation_status: "PROPOSED",
-        })),
-      ];
-      if (evidenceRows.length) {
-        await this.database.from("business_fact_evidence").insert(evidenceRows);
-      }
+    // First-party creative evidence → brand_facts / proof / fact_evidence.
+    // Never overwrites CONFIRMED customer knowledge.
+    const firstPartyWarnings: string[] = [];
+    try {
+      const firstParty = await persistFirstPartyKnowledge({
+        database: this.database,
+        workspaceId: String(run.workspace_id),
+        brandId: String(run.brand_id),
+        researchRunId: String(run.id),
+        result,
+        // Deep scans write full brand_facts; fast scans still enrich evidence.
+        writeBrandFacts: true,
+      });
+      firstPartyWarnings.push(...firstParty.warnings);
+    } catch {
+      firstPartyWarnings.push("FIRST_PARTY_KNOWLEDGE_PERSIST_FAILED");
+    }
 
+    // Propose product/service entities without overwriting customer-confirmed data.
+    {
       const { data: existingOfferings } = await this.database
         .from("products_services")
         .select("name,type,provenance")
@@ -825,6 +743,10 @@ export class BusinessResearchService {
         classificationWarnings.push("BUSINESS_CLASSIFICATION_PROPOSAL_FAILED");
       }
     }
-    return [...stored.warnings, ...classificationWarnings];
+    return [
+      ...stored.warnings,
+      ...classificationWarnings,
+      ...firstPartyWarnings,
+    ];
   }
 }

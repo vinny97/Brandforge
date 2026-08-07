@@ -43,7 +43,8 @@ const serverEnvironmentSchema = z.object({
     .default("gemini-3.5-flash-lite"),
   /** Legacy Google AI Studio key (optional). Prefer GOOGLE_API_KEY + Vertex. */
   GEMINI_API_KEY: z.string().min(20).optional(),
-  GEMINI_TEXT_MODEL: z.string().min(3).default("gemini-2.5-flash"),
+  /** General Vertex text fallback after flash-lite for business / structured tasks. */
+  GEMINI_TEXT_MODEL: z.string().min(3).default("gemini-3.5-flash"),
   /** Vertex / Google image model for free-preview and creative visuals. */
   GEMINI_IMAGE_MODEL: z.string().min(3).default("gemini-3.1-flash-image"),
   RUNWAY_API: z.string().min(20).optional(),

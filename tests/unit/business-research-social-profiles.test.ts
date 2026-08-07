@@ -22,4 +22,17 @@ describe("business research public profiles", () => {
       ]),
     ).toEqual(["https://www.instagram.com/blacklock/"]);
   });
+
+  it("accepts X and Pinterest account profiles", () => {
+    expect(isPublicBusinessProfileUrl("https://x.com/brandforge")).toBe(true);
+    expect(isPublicBusinessProfileUrl("https://twitter.com/brandforge")).toBe(
+      true,
+    );
+    expect(
+      isPublicBusinessProfileUrl("https://www.pinterest.com/brandforge/"),
+    ).toBe(true);
+    expect(
+      isPublicBusinessProfileUrl("https://www.pinterest.com/pin/12345/"),
+    ).toBe(false);
+  });
 });

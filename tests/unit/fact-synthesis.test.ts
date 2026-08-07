@@ -85,6 +85,43 @@ Coffee shop Milton Keynes
     expect(pack.aboutSnippets.length).toBeGreaterThan(0);
     expect(pack.pageCount).toBe(2);
   });
+
+  it("merges Firecrawl structured facts into offerings and differentiators", () => {
+    const pack = buildBusinessEvidencePack({
+      businessName: "Vidrate",
+      industry: "Beverage",
+      sources: [
+        {
+          source_url: "https://vidrate.example/",
+          extracted_text:
+            "Vidrate makes convenient flavoured hydration drinks for busy people.",
+        },
+      ],
+      firecrawlStructuredFacts: {
+        descriptionEvidence: [
+          "Convenient flavoured hydration drinks for busy people on the go.",
+        ],
+        products: [
+          { name: "Mango & Passionfruit", description: "Electrolyte sachets" },
+          { name: "Raspberry Lemonade", description: null },
+        ],
+        targetCustomers: ["Gym goers"],
+        locations: ["United Kingdom"],
+        keyDifferentiators: ["No added sugar"],
+        claims: ["Source of electrolytes"],
+        businessModel: "ecommerce",
+        sourceUrl: "https://vidrate.example/",
+      },
+      extractionConfidence: 0.72,
+    });
+
+    expect(pack.acceptedOfferings.join(" ")).toMatch(/mango/i);
+    expect(pack.keyDifferentiators).toContain("No added sugar");
+    expect(pack.claims).toContain("Source of electrolytes");
+    expect(pack.businessModel).toBe("ecommerce");
+    expect(pack.location).toMatch(/united kingdom/i);
+    expect(pack.extractionConfidence).toBe(0.72);
+  });
 });
 
 describe("synthesizeBusinessProfileFromEvidence", () => {
@@ -111,6 +148,9 @@ describe("synthesizeBusinessProfileFromEvidence", () => {
     const profile = await synthesizeBusinessProfileFromEvidence(pack);
     expect(profile.offerings.some((o) => /flat white/i.test(o))).toBe(true);
     expect(profile.offerings.some((o) => /from the/i.test(o))).toBe(false);
+    expect(profile.primaryOffering).toBeTruthy();
+    expect(Array.isArray(profile.keyDifferentiators)).toBe(true);
+    expect(Array.isArray(profile.contentSafeClaims)).toBe(true);
     if (profile.description) {
       expect(profile.description).not.toMatch(/from the café/i);
       expect(profile.description.toLowerCase()).toMatch(

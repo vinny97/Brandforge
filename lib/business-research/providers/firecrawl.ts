@@ -20,10 +20,16 @@ import {
   type BusinessTypeHint,
 } from "../page-ranking";
 import {
+  firecrawlBusinessJsonFormat,
+  normaliseFirecrawlBusinessExtraction,
+  type FirecrawlBusinessExtraction,
+} from "../firecrawl-extraction-schema";
+import {
   extractStructuredFromPage,
   mergePageExtractions,
   proposeContentOpportunities,
   scoreWebsiteAssetQuality,
+  type PageStructuredExtraction,
 } from "../structured-extraction";
 import {
   buildWebsiteAssetContext,
@@ -41,6 +47,7 @@ type FirecrawlResponse = {
 type ScrapedPage = BusinessResearchPageResult & {
   metadata: Record<string, unknown>;
   rawLinks: BusinessResearchLink[];
+  firecrawlExtraction?: FirecrawlBusinessExtraction | null;
 };
 
 type FirecrawlDependencies = {
@@ -50,7 +57,7 @@ type FirecrawlDependencies = {
 
 const API_BASE = "https://api.firecrawl.dev/v2";
 const supportedSocial =
-  /(?:instagram\.com|facebook\.com|linkedin\.com|tiktok\.com|youtube\.com|google\.com\/maps)/i;
+  /(?:instagram\.com|facebook\.com|linkedin\.com|tiktok\.com|youtube\.com|(?:^|\.)x\.com|twitter\.com|pinterest\.(?:com|co\.uk)|google\.com\/maps)/i;
 
 
 function absoluteUrl(value: unknown, base: string) {
@@ -147,7 +154,7 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
       branding: true,
       links: true,
       images: true,
-      structuredExtraction: false,
+      structuredExtraction: true,
     };
   }
 
@@ -197,7 +204,11 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
   ): Promise<BusinessResearchResult> {
     const startedAt = new Date().toISOString();
     await this.assertPublicWebsite(request.requestedUrl);
-    const home = await this.scrape(request.requestedUrl, includeScreenshot);
+    // Homepage: markdown + optional Firecrawl schema JSON (evidence layer).
+    const home = await this.scrape(request.requestedUrl, {
+      screenshot: includeScreenshot,
+      structuredJson: true,
+    });
     const canonicalUrl = home.canonicalUrl ?? home.finalUrl;
     if (!sameBusinessDomain(canonicalUrl, request.requestedUrl))
       throw new BusinessResearchError(
@@ -243,7 +254,11 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
     for (const candidate of selected) {
       try {
         await this.assertPublicWebsite(candidate.url);
-        const page = await this.scrape(candidate.url, false);
+        // Secondary pages: markdown only (cost control). Schema JSON is homepage-first.
+        const page = await this.scrape(candidate.url, {
+          screenshot: false,
+          structuredJson: false,
+        });
         pages.push(page);
         const extraction = extractStructuredFromPage({
           url: page.finalUrl,
@@ -275,16 +290,25 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
       }
     }
 
-    const pageExtractions = pages.map((page) =>
-      extractStructuredFromPage({
+    const pageExtractions = pages.map((page) => {
+      const fromMarkdown = extractStructuredFromPage({
         url: page.finalUrl,
         pageType: page.pageType,
         markdown: page.markdown,
         title: page.title,
-      }),
-    );
+      });
+      return mergeFirecrawlExtractionIntoPage(
+        fromMarkdown,
+        page.firecrawlExtraction ?? null,
+        page.finalUrl,
+      );
+    });
     const merged = mergePageExtractions(pageExtractions);
     const opportunities = proposeContentOpportunities(merged);
+    const firecrawlFacts = toFirecrawlStructuredFacts(
+      home.firecrawlExtraction ?? null,
+      canonicalUrl,
+    );
 
     const allImages = deduplicateWebsiteImageCandidates(
       pages.flatMap((page) => page.images),
@@ -380,9 +404,14 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
         })),
         extractionConfidence: merged.extractionConfidence,
       },
+      firecrawlStructuredFacts: firecrawlFacts,
       selectedPageUrls: pages.map((page) => page.finalUrl),
       businessTypeHint: businessType,
-      warnings: [...warnings, ...pages.flatMap((page) => page.warnings)],
+      warnings: [
+        ...warnings,
+        ...pages.flatMap((page) => page.warnings),
+        ...(firecrawlFacts ? [] : ["FIRECRAWL_STRUCTURED_JSON_UNAVAILABLE"]),
+      ],
       startedAt,
       completedAt: new Date().toISOString(),
     };
@@ -397,31 +426,59 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
     return { url, sourceUrl, candidateType, confidence };
   }
 
-  private async scrape(url: string, screenshot: boolean): Promise<ScrapedPage> {
-    const response = await this.request("/scrape", {
-      url,
-      formats: [
-        "markdown",
-        "links",
-        "images",
-        "branding",
-        ...(screenshot
-          ? [
-              {
-                type: "screenshot",
-                fullPage: false,
-                quality: 60,
-                viewport: { width: 1440, height: 900 },
-              },
-            ]
-          : []),
-      ],
-      onlyMainContent: true,
-      onlyCleanContent: false,
-      blockAds: true,
-      removeBase64Images: true,
-      timeout: 30_000,
-    });
+  private async scrape(
+    url: string,
+    options: { screenshot: boolean; structuredJson: boolean },
+  ): Promise<ScrapedPage> {
+    const baseFormats: unknown[] = [
+      "markdown",
+      "links",
+      "images",
+      "branding",
+      ...(options.screenshot
+        ? [
+            {
+              type: "screenshot",
+              fullPage: false,
+              quality: 60,
+              viewport: { width: 1440, height: 900 },
+            },
+          ]
+        : []),
+    ];
+    const formatsWithJson = options.structuredJson
+      ? [...baseFormats, firecrawlBusinessJsonFormat()]
+      : baseFormats;
+
+    let response: FirecrawlResponse;
+    let usedStructuredJson = options.structuredJson;
+    try {
+      response = await this.request("/scrape", {
+        url,
+        formats: formatsWithJson,
+        onlyMainContent: true,
+        onlyCleanContent: false,
+        blockAds: true,
+        removeBase64Images: true,
+        timeout: 30_000,
+      });
+    } catch (error) {
+      // Schema JSON can fail on some sites; never block onboarding on it.
+      if (options.structuredJson) {
+        usedStructuredJson = false;
+        response = await this.request("/scrape", {
+          url,
+          formats: baseFormats,
+          onlyMainContent: true,
+          onlyCleanContent: false,
+          blockAds: true,
+          removeBase64Images: true,
+          timeout: 30_000,
+        });
+      } else {
+        throw error;
+      }
+    }
     if (!response.data)
       throw new BusinessResearchError(
         "FIRECRAWL_INVALID_RESPONSE",
@@ -466,6 +523,9 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
       );
     const branding = this.branding(data.branding, finalUrl);
     const screenshotUrl = absoluteUrl(data.screenshot, finalUrl);
+    const firecrawlExtraction = usedStructuredJson
+      ? normaliseFirecrawlBusinessExtraction(data.json)
+      : null;
     return {
       requestedUrl: url,
       finalUrl,
@@ -490,9 +550,13 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
       warnings: [
         ...(markdown ? [] : ["BUSINESS_CONTENT_INSUFFICIENT"]),
         ...strings(data.warning),
+        ...(options.structuredJson && !firecrawlExtraction
+          ? ["FIRECRAWL_STRUCTURED_JSON_EMPTY"]
+          : []),
       ],
       metadata,
       rawLinks: pageLinks,
+      firecrawlExtraction,
     };
   }
 
@@ -616,4 +680,215 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
       fonts,
     };
   }
+}
+
+function mergeFirecrawlExtractionIntoPage(
+  base: PageStructuredExtraction,
+  extraction: FirecrawlBusinessExtraction | null,
+  sourceUrl: string,
+): PageStructuredExtraction {
+  if (!extraction) return base;
+
+  const products = [
+    ...base.products,
+    ...(extraction.products ?? []).flatMap((item) => {
+      const name =
+        typeof item === "string" ? item : String(item.name ?? "").trim();
+      if (!name) return [];
+      const description =
+        typeof item === "string"
+          ? undefined
+          : item.description?.trim() || undefined;
+      return [
+        {
+          name,
+          description,
+          features: [] as string[],
+          benefits: [] as string[],
+          sourceUrls: [sourceUrl],
+          confidenceScore: 0.72,
+        },
+      ];
+    }),
+  ];
+  const services = [
+    ...base.services,
+    ...(extraction.services ?? []).flatMap((item) => {
+      const name =
+        typeof item === "string" ? item : String(item.name ?? "").trim();
+      if (!name) return [];
+      const description =
+        typeof item === "string"
+          ? undefined
+          : item.description?.trim() || undefined;
+      return [
+        {
+          name,
+          description,
+          benefits: [] as string[],
+          sourceUrls: [sourceUrl],
+          confidenceScore: 0.72,
+        },
+      ];
+    }),
+  ];
+  const features = [
+    ...base.features,
+    ...(extraction.features ?? []).map((value) => ({
+      value,
+      sourceUrl,
+      confidenceScore: 0.7,
+      extractionMethod: "firecrawl_json",
+    })),
+  ];
+  const offers = [
+    ...base.offers,
+    ...(extraction.offers ?? []).map((value) => ({
+      value,
+      sourceUrl,
+      confidenceScore: 0.7,
+    })),
+  ];
+  const valuePropositions = [
+    ...base.valuePropositions,
+    ...(extraction.key_differentiators ?? []).map((value) => ({
+      value,
+      sourceUrl,
+      confidenceScore: 0.68,
+      extractionMethod: "firecrawl_json",
+    })),
+    ...(extraction.business_description_evidence ?? []).map((value) => ({
+      value,
+      sourceUrl,
+      confidenceScore: 0.75,
+      extractionMethod: "firecrawl_json",
+    })),
+  ];
+  const testimonials = [
+    ...base.testimonials,
+    ...(extraction.testimonials ?? []).flatMap((item) => {
+      const quote =
+        typeof item === "string" ? item : String(item.quote ?? "").trim();
+      if (!quote) return [];
+      return [
+        {
+          quote,
+          customerName:
+            typeof item === "string" ? undefined : item.source?.trim(),
+          sourceUrl,
+          confidenceScore: 0.65,
+          verifiedForMarketingUse: false,
+        },
+      ];
+    }),
+  ];
+  const targetAudiences = [
+    ...base.targetAudiences,
+    ...(extraction.target_customers ?? []).map((value) => ({
+      value,
+      sourceUrl,
+      confidenceScore: 0.65,
+      extractionMethod: "firecrawl_json",
+    })),
+  ];
+  const locations = [
+    ...base.locations,
+    ...(extraction.locations ?? []).map((value) => ({
+      value,
+      sourceUrl,
+      confidenceScore: 0.7,
+      extractionMethod: "firecrawl_json",
+    })),
+  ];
+
+  const entityBoost =
+    (extraction.products?.length ?? 0) +
+    (extraction.services?.length ?? 0) +
+    (extraction.features?.length ?? 0);
+  return {
+    products,
+    services,
+    features,
+    benefits: base.benefits,
+    valuePropositions,
+    faqs: base.faqs,
+    testimonials,
+    offers,
+    targetAudiences,
+    useCases: base.useCases,
+    locations,
+    extractionConfidence: Math.min(
+      0.95,
+      Math.max(base.extractionConfidence, 0.4 + entityBoost * 0.04),
+    ),
+  };
+}
+
+function toFirecrawlStructuredFacts(
+  extraction: FirecrawlBusinessExtraction | null,
+  sourceUrl: string,
+): BusinessResearchResult["firecrawlStructuredFacts"] {
+  if (!extraction) return null;
+  const products = (extraction.products ?? []).flatMap((item) => {
+    const name =
+      typeof item === "string" ? item : String(item.name ?? "").trim();
+    if (!name) return [];
+    return [
+      {
+        name,
+        description:
+          typeof item === "string"
+            ? null
+            : item.description?.trim()
+              ? item.description.trim()
+              : null,
+      },
+    ];
+  });
+  const services = (extraction.services ?? []).flatMap((item) => {
+    const name =
+      typeof item === "string" ? item : String(item.name ?? "").trim();
+    if (!name) return [];
+    return [
+      {
+        name,
+        description:
+          typeof item === "string"
+            ? null
+            : item.description?.trim()
+              ? item.description.trim()
+              : null,
+      },
+    ];
+  });
+  return {
+    businessName: extraction.business_name ?? null,
+    descriptionEvidence: extraction.business_description_evidence ?? [],
+    products,
+    services,
+    features: extraction.features ?? [],
+    targetCustomers: extraction.target_customers ?? [],
+    businessModel: extraction.business_model ?? null,
+    locations: extraction.locations ?? [],
+    offers: extraction.offers ?? [],
+    keyDifferentiators: extraction.key_differentiators ?? [],
+    claims: extraction.claims ?? [],
+    faqTopics: extraction.faq_topics ?? [],
+    testimonials: (extraction.testimonials ?? []).flatMap((item) => {
+      if (typeof item === "string")
+        return item.trim() ? [{ quote: item.trim() }] : [];
+      const quote = item.quote?.trim();
+      if (!quote) return [];
+      return [{ quote, source: item.source?.trim() || undefined }];
+    }),
+    socialProfiles: Object.fromEntries(
+      Object.entries(extraction.social_profiles ?? {}).filter(
+        (entry): entry is [string, string] =>
+          typeof entry[1] === "string" && Boolean(entry[1]),
+      ),
+    ),
+    brandTerms: extraction.brand_terms ?? [],
+    contentTopics: extraction.content_topics ?? [],
+    sourceUrl,
+  };
 }

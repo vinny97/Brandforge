@@ -23,12 +23,18 @@ import { DEFAULT_OPENROUTER_TEXT_MODEL } from "@/lib/ai/openrouter-text-client";
 export const synthesizedBusinessProfileSchema = z
   .object({
     business_description: z.string().max(500).nullable().optional(),
+    primary_offering: z.string().max(120).nullable().optional(),
     main_offerings: z.array(z.string().max(80)).max(12).optional(),
     target_audience: z
       .union([z.array(z.string().max(80)).max(8), z.string().max(200)])
       .optional()
       .nullable(),
+    business_model: z.string().max(80).nullable().optional(),
+    location_market: z.string().max(120).nullable().optional(),
     location: z.string().max(120).nullable().optional(),
+    key_differentiators: z.array(z.string().max(160)).max(8).optional(),
+    content_safe_claims: z.array(z.string().max(160)).max(8).optional(),
+    classification: z.string().max(80).nullable().optional(),
     confidence: z.number().min(0).max(1).optional(),
     // Legacy / alternate keys some models emit
     description: z.string().max(500).nullable().optional(),
@@ -56,12 +62,30 @@ export const synthesizedBusinessProfileSchema = z
     } else if (Array.isArray(raw.audiences)) {
       audiences = raw.audiences;
     }
+    const location =
+      (typeof raw.location_market === "string" ? raw.location_market : null) ??
+      (typeof raw.location === "string" ? raw.location : null) ??
+      null;
+    const category =
+      (typeof raw.classification === "string" ? raw.classification : null) ??
+      (typeof raw.category === "string" ? raw.category : null) ??
+      null;
     return {
       description: description?.trim() || null,
+      primaryOffering: raw.primary_offering?.trim() || null,
       offerings,
       audiences,
-      category: raw.category?.trim() || null,
-      location: raw.location?.trim() || null,
+      category: category?.trim() || null,
+      location: location?.trim() || null,
+      businessModel: raw.business_model?.trim() || null,
+      keyDifferentiators: (raw.key_differentiators ?? [])
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .slice(0, 8),
+      contentSafeClaims: (raw.content_safe_claims ?? [])
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .slice(0, 8),
       confidence:
         typeof raw.confidence === "number" && Number.isFinite(raw.confidence)
           ? raw.confidence
@@ -72,10 +96,14 @@ export const synthesizedBusinessProfileSchema = z
 
 export type SynthesizedBusinessProfile = {
   description: string | null;
+  primaryOffering: string | null;
   offerings: string[];
   audiences: string[];
   category: string | null;
   location: string | null;
+  businessModel: string | null;
+  keyDifferentiators: string[];
+  contentSafeClaims: string[];
   confidence: number;
   uncertaintyNotes: string[];
 };
@@ -95,9 +123,13 @@ function packEvidenceForModel(pack: BusinessEvidencePack) {
     sourceUrls: pack.sourceUrls.slice(0, 10),
     categoryHint: pack.categoryHint,
     locationHint: pack.location,
+    businessModelHint: pack.businessModel,
     // Cleaned Firecrawl / site evidence only
     aboutSnippets: pack.aboutSnippets.slice(0, 6),
     candidateOfferings: pack.acceptedOfferings.slice(0, 20),
+    targetCustomerEvidence: pack.targetCustomers.slice(0, 8),
+    keyDifferentiators: pack.keyDifferentiators.slice(0, 8),
+    claimsEvidence: pack.claims.slice(0, 8),
     weakOfferingHints: pack.offerings
       .filter((o) => !o.accept && o.score >= 0.35)
       .slice(0, 8)
@@ -163,10 +195,14 @@ function deterministicProfile(
 
   return {
     description,
+    primaryOffering: offerings[0] ?? null,
     offerings,
     audiences,
     category: pack.categoryHint,
     location: pack.location,
+    businessModel: pack.businessModel,
+    keyDifferentiators: pack.keyDifferentiators.slice(0, 6),
+    contentSafeClaims: pack.claims.slice(0, 6),
     confidence: Math.min(1, confidence),
     uncertaintyNotes,
   };
@@ -198,16 +234,20 @@ export async function synthesizeBusinessProfileFromEvidence(
       openRouterModel: DEFAULT_OPENROUTER_TEXT_MODEL,
       system: [
         "You are BrandForge's business research analyst.",
-        "You receive cleaned website evidence (Firecrawl multi-page text).",
-        "Return JSON with exactly these keys:",
-        "business_description (string|null), main_offerings (string[]),",
-        "target_audience (string[]), location (string|null), confidence (0-1 number).",
-        "Describe what this business actually sells and who it serves.",
-        "Use ONLY facts supported by the supplied evidence.",
-        "Do not write marketing fluff. Do not invent products, audiences, or locations.",
-        "main_offerings: concrete things a customer can buy or book.",
+        "You receive cleaned website evidence (Firecrawl multi-page text + structured facts).",
+        "Return JSON with these keys:",
+        "business_description (string|null), primary_offering (string|null),",
+        "main_offerings (string[]), target_audience (string[]),",
+        "business_model (string|null), location_market (string|null),",
+        "key_differentiators (string[]), content_safe_claims (string[]),",
+        "classification (string|null), confidence (0-1 number).",
+        "HARD RULE: Use only supplied evidence. If evidence is missing, return null/empty rather than infer.",
+        "Do not write marketing fluff. Do not invent products, audiences, locations, or claims.",
+        "main_offerings / primary_offering: concrete things a customer can buy or book.",
         "Prefer names from candidateOfferings. Never invent offerings not in evidence.",
         "Never use section titles like 'From the Café', 'Our Solutions', or welcome lines.",
+        "Never use generic phrases like 'helping people succeed' or 'innovative solutions'.",
+        "content_safe_claims: only claims explicitly supported by evidence (not invented).",
         "business_description: one clear factual sentence, max 220 characters when present.",
         "If evidence is weak: null description, empty arrays, low confidence.",
       ].join(" "),
@@ -247,9 +287,44 @@ export async function synthesizeBusinessProfileFromEvidence(
       .map((tag) => tag.trim())
       .filter((tag) => tag.length >= 4 && tag.length <= 80)
       .filter((tag) => !/,/.test(tag) || !/\band\b/i.test(tag))
+      .filter(
+        (tag) =>
+          !/^(?:the people you serve|people you serve|customers|users|everyone|people|businesses|clients)$/i.test(
+            tag,
+          ),
+      )
       .slice(0, 6);
     const finalAudiences =
-      audiences.length > 0 ? audiences : fallback.audiences;
+      audiences.length > 0
+        ? audiences
+        : pack.targetCustomers.length > 0
+          ? pack.targetCustomers.slice(0, 5)
+          : fallback.audiences;
+
+    let primaryOffering = data.primaryOffering?.trim() || null;
+    if (
+      primaryOffering &&
+      allow.size > 0 &&
+      !allow.has(primaryOffering.toLowerCase())
+    ) {
+      primaryOffering = null;
+    }
+    if (!primaryOffering) primaryOffering = finalOfferings[0] ?? null;
+
+    const differentiators = (
+      data.keyDifferentiators?.length
+        ? data.keyDifferentiators
+        : pack.keyDifferentiators
+    )
+      .map((item) => item.trim())
+      .filter((item) => item.length >= 4 && item.length <= 160)
+      .slice(0, 6);
+    const claims = (
+      data.contentSafeClaims?.length ? data.contentSafeClaims : pack.claims
+    )
+      .map((item) => item.trim())
+      .filter((item) => item.length >= 4 && item.length <= 160)
+      .slice(0, 6);
 
     let confidence = Number.isFinite(data.confidence)
       ? data.confidence
@@ -259,13 +334,25 @@ export async function synthesizeBusinessProfileFromEvidence(
     if (pack.pageCount >= 3 && description && finalOfferings.length >= 2) {
       confidence = Math.max(confidence, 0.55);
     }
+    if (
+      pack.extractionConfidence != null &&
+      pack.extractionConfidence >= 0.6 &&
+      description &&
+      finalOfferings.length >= 1
+    ) {
+      confidence = Math.max(confidence, 0.58);
+    }
 
     return {
       description,
+      primaryOffering,
       offerings: finalOfferings,
       audiences: finalAudiences,
       category: data.category?.trim() || pack.categoryHint,
       location: data.location?.trim() || pack.location,
+      businessModel: data.businessModel?.trim() || pack.businessModel,
+      keyDifferentiators: differentiators,
+      contentSafeClaims: claims,
       confidence: Math.max(0, Math.min(1, confidence)),
       uncertaintyNotes: (
         data.uncertaintyNotes?.length

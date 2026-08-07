@@ -15,6 +15,11 @@ const provenance =
   /public information collected|according to (?:the )?(?:website|site)|website (?:provides|says)|(?:crawl|scrap)(?:ed|ing)/i;
 const vague =
   /^(?:[\w&'’.-]+\s+){0,5}(?:business|company|brand)(?:\s+profile)?[.!]?$/i;
+/** Generic marketing fluff that must never become the brand description. */
+const genericMarketingFluff =
+  /^(?:helping people succeed|a business providing innovative solutions|innovative solutions for (?:modern )?businesses|we help businesses grow|your partner in success|quality you can trust|empowering (?:people|businesses|teams)|making a difference)[.!]?$/i;
+const weakDescriptionShape =
+  /\b(?:and its work|the people you serve|helping people succeed|providing innovative solutions|your one[- ]stop shop for all your needs)\b/i;
 const malformedDescription =
   /(?:\{=|#{1,6}|\boffering\s+(?:focused|improved|secure)\b)/i;
 const sourceBoilerplate =
@@ -89,7 +94,9 @@ export function validateBusinessDescription(input: {
     provenance.test(description) ||
     malformedDescription.test(description) ||
     nonHumanSounding.test(description) ||
-    looksLikeScrapedListing(description)
+    looksLikeScrapedListing(description) ||
+    genericMarketingFluff.test(description) ||
+    weakDescriptionShape.test(description)
   )
     return {
       valid: false,
@@ -494,7 +501,7 @@ export function isBrandReadyForContentPreview(input: {
   const audienceMissing = audience.length < 4;
   const audienceGeneric =
     !audienceMissing &&
-    /^(?:the people you serve|customers|users|everyone|people|businesses|clients)$/i.test(
+    /^(?:the people you serve|people you serve|customers|users|everyone|people|businesses|clients|our customers|your customers)$/i.test(
       audience,
     );
   if (audienceMissing) reasons.push("missing_audience");
