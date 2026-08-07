@@ -32,11 +32,11 @@ const offeringBoilerplate =
  * These must never become products/services for previews.
  */
 const offeringContentJunk =
-  /(?:\bvs\.?\b|compared to|top\s*\d+|how to\b|why you need|what happens if|complete guide|everything you need|green card|uscis|blog|article|faq|testimonial|customer stor(?:y|ies)|see what our|get help with|send money to|exchange rate|fee comparison|from the united states to|around the world)/i;
+  /(?:\bvs\.?\b|compared to|top\s*\d+|how to\b|why you need|what happens if|complete guide|everything you need|green card|uscis|blog|article|faq|testimonial|customer stor(?:y|ies)|see what our|get help with|send money to|exchange rate|fee comparison|from the united states to|around the world|\bas seen in\b|\bif you like this\b|\byou.?ll also love\b|\bover\s+[\d,]+\s+reviews?\b|\b\d[\d,]*\+?\s+reviews?\b|nutritional\s+info|ingredients?\b|what.?s in your|megamenu|undefined items?|is blocked)/i;
 
 /** Navigation, chrome, and non-product labels that should never become offerings. */
 const offeringNavChrome =
-  /^(?:home|homepage|page|pages|cart|shopping\s*cart|basket|bag|menu|nav|navigation|footer|header|sidebar|account|my\s*account|profile|login|log\s*in|sign\s*in|sign\s*up|register|search|filter|sort|view|shop|store|checkout|wishlist|favourites|favorites|contact|about|about\s*us|blog|news|faq|help|support|privacy|terms|cookies?|policy|policies|settings|dashboard|admin|back|next|previous|continue|submit|apply|buy\s*now|add\s*to\s*cart|quantity|size|colour|color|shipping|delivery|returns?|gift\s*card|newsletter|subscribe|follow\s*us|share|like|comment|instagram|facebook|tiktok|twitter|linkedin|youtube|whatsapp|email|phone|call\s*us|book\s*now|order\s*now|find\s*us|location|map|hours|opening\s*times|www|http|https|com|net|org)$/i;
+  /^(?:home|homepage|page|pages|cart|shopping\s*cart|basket|bag|menu|nav|navigation|footer|header|sidebar|account|my\s*account|profile|login|log\s*in|sign\s*in|sign\s*up|register|search|filter|sort|view|shop|store|checkout|wishlist|favourites|favorites|contact|about|about\s*us|blog|news|faq|help|support|privacy|terms|cookies?|policy|policies|settings|dashboard|admin|back|next|previous|continue|submit|apply|buy\s*now|add\s*to\s*cart|quantity|size|colour|color|shipping|delivery|returns?|gift\s*card|newsletter|subscribe|follow\s*us|share|like|comment|instagram|facebook|tiktok|twitter|linkedin|youtube|whatsapp|email|phone|call\s*us|book\s*now|order\s*now|find\s*us|location|map|hours|opening\s*times|www|http|https|com|net|org|ingredients?|nutritional\s+info|reviews?|as\s+seen\s+in)$/i;
 
 /** URL / host fragments that scrape in as fake products (e.g. "www"). */
 const offeringUrlJunk =
@@ -47,7 +47,7 @@ const offeringUrlJunk =
  * e.g. "Stay Hydrated", "On The Go", "Mouth watering flavours"
  */
 const offeringSloganJunk =
-  /^(?:stay\s+hydrated|on\s+the\s+go|mouth[- ]?watering(?:\s+flavou?rs?)?|taste\s+the\s+difference|made\s+with\s+love|quality\s+you\s+can\s+trust|simply\s+the\s+best|live\s+your\s+best|feel\s+good|look\s+good|be\s+yourself|just\s+do\s+it|think\s+different|impossible\s+is\s+nothing|good\s+vibes|no\s+worries|hassle[- ]free|stress[- ]free|worry[- ]free)$/i;
+  /^(?:stay\s+hydrated(?:[,!]?\s+.*)?|on\s+the\s+go|mouth[- ]?watering(?:\s+flavou?rs?)?|taste\s+the\s+difference|made\s+with\s+love|quality\s+you\s+can\s+trust|simply\s+the\s+best|live\s+your\s+best|feel\s+good|look\s+good|be\s+yourself|just\s+do\s+it|think\s+different|impossible\s+is\s+nothing|good\s+vibes|no\s+worries|hassle[- ]free|stress[- ]free|worry[- ]free|sugar[- ]free\s+fun)$/i;
 
 /** Bare prices or currency fragments are not product names. */
 const barePrice = /^(?:£|\$|€|usd|gbp|eur)?\s*[\d]+(?:[.,]\d{1,2})?\s*(?:£|\$|€)?$/i;
@@ -218,9 +218,11 @@ export function meaningfulOfferingCandidates(values: string[]) {
             !/^(?:creatively|easily|quickly|simple|everything|more|www)$/i.test(
               item,
             ) &&
-            // Host / path fragments.
-            !/\.(?:com|co\.uk|net|org|io)\b/i.test(item) &&
+            // Host / path fragments and browser/security chrome.
+            !/\.(?:com|co\.uk|net|org|io|app)\b/i.test(item) &&
             !/^www\./i.test(item) &&
+            !/\bis blocked\b/i.test(item) &&
+            !/\bundefined\b/i.test(item) &&
             // Section headers / page chrome ("from the café", "welcome to …").
             !looksLikeSectionChrome(item) &&
             // Pure benefit taglines with no product noun signal.

@@ -6,7 +6,9 @@ import { z, type ZodType } from "zod";
 
 import {
   generateGeminiJson,
+  GeminiProviderError,
   isGeminiConfigured,
+  isGeminiQuotaError,
   isGoogleVertexConfigured,
   shouldFallbackToGemini,
 } from "@/lib/ai/gemini-client";
@@ -26,6 +28,16 @@ export type StructuredTextProvider =
   | "openai"
   | "gemini";
 
+/** One failed provider attempt — kept on the final error and job internal_message. */
+export type ProviderAttemptFailure = {
+  provider: StructuredTextProvider;
+  model?: string;
+  endpoint?: string | null;
+  status?: number | null;
+  code?: string | null;
+  message: string;
+};
+
 export type StructuredCompletionResult<T> = {
   data: T;
   provider: StructuredTextProvider;
@@ -36,7 +48,55 @@ export type StructuredCompletionResult<T> = {
   providerUsed: StructuredTextProvider;
   fallbackUsed: boolean;
   fallbackReason: string | null;
+  /** Optional endpoint for Gemini/Vertex diagnostics. */
+  endpoint?: string | null;
+  /** Prior provider failures when fallback eventually succeeded. */
+  priorFailures?: ProviderAttemptFailure[];
 };
+
+/**
+ * Thrown when every text provider fails (or the last one fails with no fallback).
+ * `message` includes the full attempt chain so generation_jobs.internal_error_message
+ * shows why Vertex failed even if OpenAI was the last hop.
+ */
+export class StructuredCompletionError extends Error {
+  readonly schemaName: string;
+  readonly attempts: ProviderAttemptFailure[];
+  readonly requestedProvider: StructuredTextProvider;
+  readonly cause?: unknown;
+
+  constructor(input: {
+    schemaName: string;
+    attempts: ProviderAttemptFailure[];
+    requestedProvider: StructuredTextProvider;
+    cause?: unknown;
+  }) {
+    const chain =
+      input.attempts.length > 0
+        ? input.attempts
+            .map((attempt) => {
+              const parts = [
+                attempt.provider,
+                attempt.model ? `model=${attempt.model}` : null,
+                attempt.endpoint ? `endpoint=${attempt.endpoint}` : null,
+                attempt.status != null ? `status=${attempt.status}` : null,
+                attempt.code ? `code=${attempt.code}` : null,
+                attempt.message.slice(0, 280),
+              ].filter(Boolean);
+              return parts.join(" ");
+            })
+            .join(" || ")
+        : "no providers attempted";
+    super(
+      `Structured completion failed [${input.schemaName}] requested=${input.requestedProvider}: ${chain}`,
+    );
+    this.name = "StructuredCompletionError";
+    this.schemaName = input.schemaName;
+    this.attempts = input.attempts;
+    this.requestedProvider = input.requestedProvider;
+    this.cause = input.cause;
+  }
+}
 
 function logTextProvider(message: string, details?: Record<string, unknown>) {
   // Single-string console.error so Trigger.dev always surfaces it in the UI.
@@ -44,6 +104,78 @@ function logTextProvider(message: string, details?: Record<string, unknown>) {
     ? ` ${JSON.stringify(details)}`
     : "";
   console.error(`[structured-text] ${message}${suffix}`);
+}
+
+function describeProviderError(error: unknown): {
+  message: string;
+  status?: number | null;
+  code?: string | null;
+  endpoint?: string | null;
+  mode?: string | null;
+} {
+  if (error instanceof GeminiProviderError) {
+    return {
+      message: error.message.slice(0, 500),
+      status: error.status,
+      code: error.code ?? null,
+      endpoint: error.endpoint,
+      mode: error.mode,
+    };
+  }
+  if (error instanceof Error) {
+    const status =
+      "status" in error && typeof (error as { status?: unknown }).status === "number"
+        ? Number((error as { status: number }).status)
+        : null;
+    return {
+      message: error.message.slice(0, 500),
+      status,
+      code:
+        "code" in error && typeof (error as { code?: unknown }).code === "string"
+          ? String((error as { code: string }).code)
+          : null,
+      endpoint:
+        "endpoint" in error &&
+        typeof (error as { endpoint?: unknown }).endpoint === "string"
+          ? String((error as { endpoint: string }).endpoint)
+          : null,
+    };
+  }
+  return { message: String(error).slice(0, 500) };
+}
+
+function recordAttemptFailure(
+  log: ProviderAttemptFailure[],
+  entry: ProviderAttemptFailure,
+) {
+  log.push(entry);
+  // Loud, searchable line for Trigger.dev / worker logs.
+  console.error(
+    `[provider-fail] ${JSON.stringify({
+      provider: entry.provider,
+      model: entry.model ?? null,
+      endpoint: entry.endpoint ?? null,
+      status: entry.status ?? null,
+      code: entry.code ?? null,
+      message: entry.message.slice(0, 400),
+    })}`,
+  );
+}
+
+function failStructuredCompletion(input: {
+  schemaName: string;
+  attempts: ProviderAttemptFailure[];
+  requestedProvider: StructuredTextProvider;
+  cause?: unknown;
+}): never {
+  const error = new StructuredCompletionError(input);
+  logTextProvider("all providers exhausted", {
+    schema: input.schemaName,
+    requestedProvider: input.requestedProvider,
+    attemptCount: input.attempts.length,
+    chain: error.message.slice(0, 1500),
+  });
+  throw error;
 }
 
 function coerceForSchema(schemaName: string, value: unknown): unknown {
@@ -94,6 +226,8 @@ export async function completeStructuredJson<T>(input: {
       ? env.GEMINI_BUSINESS_PROFILE_MODEL || env.GEMINI_TEXT_MODEL
       : env.GEMINI_TEXT_MODEL);
 
+  const failureLog: ProviderAttemptFailure[] = [];
+
   logTextProvider("starting", {
     schema: input.schemaName,
     requestedProvider,
@@ -102,9 +236,21 @@ export async function completeStructuredJson<T>(input: {
     openAiConfigured: Boolean(env.OPENAI_API_KEY),
     studioConfigured: studioReady,
     vertexModel,
+    vertexProject: vertexReady
+      ? env.GOOGLE_CLOUD_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT
+      : null,
+    vertexLocation: vertexReady
+      ? env.GOOGLE_CLOUD_LOCATION?.trim() ||
+        process.env.GOOGLE_CLOUD_LOCATION ||
+        "global"
+      : null,
   });
 
-  // 1) Google Vertex AI (Cloud project + API key) — primary text path
+  // Once Gemini/Vertex hits quota, never spend another Gemini attempt (no Studio).
+  let skipRemainingGemini = false;
+
+  // 1) Google Vertex AI (GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT + location)
+  //    Host: aiplatform.googleapis.com — never generativelanguage (AI Studio).
   if (vertexReady) {
     attempted.push("google_vertex");
     try {
@@ -134,22 +280,53 @@ export async function completeStructuredJson<T>(input: {
         providerUsed: "google_vertex",
         fallbackUsed: false,
         fallbackReason: null,
+        endpoint: null,
+        priorFailures: [],
       };
     } catch (error) {
       lastError = error;
-      const message =
-        error instanceof Error ? error.message : "Google Vertex unavailable";
+      const described = describeProviderError(error);
+      const quota = isGeminiQuotaError(error);
+      if (quota) skipRemainingGemini = true;
+      recordAttemptFailure(failureLog, {
+        provider: "google_vertex",
+        model: vertexModel,
+        endpoint: described.endpoint ?? null,
+        status: described.status ?? null,
+        code: described.code ?? null,
+        message: described.message,
+      });
       logTextProvider(
-        `Google Vertex structured completion failed; trying next provider: ${message}`,
-        { schema: input.schemaName, model: vertexModel },
+        quota
+          ? `Google Vertex quota/429 — failing over immediately: ${described.message}`
+          : `Google Vertex FAILED — failing over: ${described.message}`,
+        {
+          schema: input.schemaName,
+          model: vertexModel,
+          mode: described.mode ?? "vertex",
+          endpoint: described.endpoint,
+          status: described.status,
+          code: described.code,
+          willTryOpenRouter: openRouterReady,
+          willTryOpenAI: Boolean(env.OPENAI_API_KEY),
+        },
       );
       const canFallback =
-        openRouterReady || Boolean(env.OPENAI_API_KEY) || studioReady;
-      if (!canFallback) throw error;
+        openRouterReady ||
+        Boolean(env.OPENAI_API_KEY) ||
+        (!skipRemainingGemini && studioReady);
+      if (!canFallback) {
+        failStructuredCompletion({
+          schemaName: input.schemaName,
+          attempts: failureLog,
+          requestedProvider,
+          cause: error,
+        });
+      }
     }
   }
 
-  // 2–3) OpenRouter: free first, then Luna
+  // 2–3) OpenRouter: free first, then Luna (immediate target after Gemini quota)
   if (openRouterReady) {
     const freeModel =
       input.openRouterModel?.trim() ||
@@ -180,6 +357,8 @@ export async function completeStructuredJson<T>(input: {
           schema: input.schemaName,
           model: result.model,
           requestedModel: model,
+          fallbackFromGeminiQuota: skipRemainingGemini,
+          priorFailures: failureLog.length,
         });
         return {
           data: result.data,
@@ -188,36 +367,61 @@ export async function completeStructuredJson<T>(input: {
           requestedProvider,
           providerAttempted: attempted,
           providerUsed: "openrouter",
-          fallbackUsed: attempted.length > 1,
+          fallbackUsed: attempted.length > 1 || Boolean(lastError),
           fallbackReason: lastError
             ? lastError instanceof Error
               ? lastError.message
               : "Previous provider unavailable"
             : null,
+          endpoint: "https://openrouter.ai/api/v1/chat/completions",
+          priorFailures: [...failureLog],
         };
       } catch (error) {
         lastError = error;
-        const message =
-          error instanceof Error ? error.message : "OpenRouter unavailable";
+        const described = describeProviderError(error);
         const hasMoreOpenRouter = index < openRouterModels.length - 1;
+        recordAttemptFailure(failureLog, {
+          provider: "openrouter",
+          model,
+          endpoint: "https://openrouter.ai/api/v1/chat/completions",
+          status: described.status ?? null,
+          code: described.code ?? null,
+          message: described.message,
+        });
         logTextProvider(
-          `${label} failed (${model}); ${
+          `${label} FAILED (${model}); ${
             hasMoreOpenRouter ? "trying OpenRouter Luna" : "trying next provider"
-          }: ${message}`,
+          }: ${described.message}`,
           { schema: input.schemaName },
         );
         if (hasMoreOpenRouter) {
           // Always try Luna after free fails (quota, schema, rate limit, etc.)
           continue;
         }
-        const canFallback = Boolean(env.OPENAI_API_KEY) || studioReady;
-        if (!canFallback) throw error;
+        // Do not fall back to Studio after Gemini quota — that re-hits free tier.
+        const canFallback =
+          Boolean(env.OPENAI_API_KEY) || (!skipRemainingGemini && studioReady);
+        if (!canFallback) {
+          failStructuredCompletion({
+            schemaName: input.schemaName,
+            attempts: failureLog,
+            requestedProvider,
+            cause: error,
+          });
+        }
         if (
           !shouldFallbackToOpenRouterText(error) &&
           !shouldFallbackToGemini(error) &&
           !isTransientProviderError(error)
         ) {
-          if (!/schema|json|parse|invalid/i.test(message)) throw error;
+          if (!/schema|json|parse|invalid/i.test(described.message)) {
+            failStructuredCompletion({
+              schemaName: input.schemaName,
+              attempts: failureLog,
+              requestedProvider,
+              cause: error,
+            });
+          }
         }
       }
     }
@@ -250,6 +454,7 @@ export async function completeStructuredJson<T>(input: {
         schema: input.schemaName,
         model: openAiModel,
         fallbackUsed: attempted.length > 1,
+        priorFailures: failureLog.length,
       });
       return {
         data: input.schema.parse(coerced),
@@ -264,68 +469,122 @@ export async function completeStructuredJson<T>(input: {
             ? lastError.message
             : "Upstream unavailable"
           : null,
+        priorFailures: [...failureLog],
       };
     } catch (error) {
       lastError = error;
-      const message =
-        error instanceof Error ? error.message : "OpenAI unavailable";
-      if (!studioReady || !shouldFallbackToGemini(error)) {
-        logTextProvider(
-          `OpenAI structured completion failed: ${message}`,
-          { schema: input.schemaName },
-        );
-        throw error;
+      const described = describeProviderError(error);
+      recordAttemptFailure(failureLog, {
+        provider: "openai",
+        model: openAiModel,
+        endpoint: "https://api.openai.com/v1/responses",
+        status: described.status ?? 429,
+        code: described.code ?? null,
+        message: described.message,
+      });
+      if (!studioReady || skipRemainingGemini || !shouldFallbackToGemini(error)) {
+        logTextProvider(`OpenAI FAILED: ${described.message}`, {
+          schema: input.schemaName,
+          model: openAiModel,
+        });
+        failStructuredCompletion({
+          schemaName: input.schemaName,
+          attempts: failureLog,
+          requestedProvider,
+          cause: error,
+        });
       }
       logTextProvider(
-        `OpenAI structured completion failed; falling back to AI Studio: ${message}`,
+        `OpenAI FAILED; falling back to AI Studio: ${described.message}`,
         { schema: input.schemaName },
       );
     }
   }
 
-  // 4) Legacy AI Studio key only (no Vertex)
-  if (studioReady && isGeminiConfigured(env)) {
+  // 4) Legacy AI Studio GEMINI_API_KEY only when Vertex is not configured
+  //    and we have not already hit a Gemini quota error.
+  if (studioReady && !skipRemainingGemini && isGeminiConfigured(env)) {
     attempted.push("gemini");
-    const jsonSchema = z.toJSONSchema(input.schema);
-    const raw = await generateGeminiJson({
-      system: input.system,
-      user: userContent,
-      jsonSchema,
-      model: vertexModel,
-      purpose:
-        input.purpose === "business_profile" ||
-        input.schemaName === "business_profile_from_evidence"
-          ? "business_profile"
-          : "general",
-    });
-    const coerced = coerceForSchema(input.schemaName, raw);
-    logTextProvider("AI Studio Gemini succeeded", {
-      schema: input.schemaName,
-      model: vertexModel,
-      fallbackUsed: attempted.length > 1,
-    });
-    return {
-      data: input.schema.parse(coerced),
-      provider: "gemini",
-      model: vertexModel,
-      requestedProvider,
-      providerAttempted: attempted,
-      providerUsed: "gemini",
-      fallbackUsed: attempted.length > 1,
-      fallbackReason: lastError
-        ? lastError instanceof Error
-          ? lastError.message
-          : "Upstream provider unavailable"
-        : null,
-    };
+    try {
+      const jsonSchema = z.toJSONSchema(input.schema);
+      const raw = await generateGeminiJson({
+        system: input.system,
+        user: userContent,
+        jsonSchema,
+        model: vertexModel,
+        purpose:
+          input.purpose === "business_profile" ||
+          input.schemaName === "business_profile_from_evidence"
+            ? "business_profile"
+            : "general",
+      });
+      const coerced = coerceForSchema(input.schemaName, raw);
+      logTextProvider("AI Studio Gemini succeeded", {
+        schema: input.schemaName,
+        model: vertexModel,
+        fallbackUsed: attempted.length > 1,
+      });
+      return {
+        data: input.schema.parse(coerced),
+        provider: "gemini",
+        model: vertexModel,
+        requestedProvider,
+        providerAttempted: attempted,
+        providerUsed: "gemini",
+        fallbackUsed: attempted.length > 1,
+        fallbackReason: lastError
+          ? lastError instanceof Error
+            ? lastError.message
+            : "Upstream provider unavailable"
+          : null,
+        endpoint:
+          lastError instanceof GeminiProviderError ? lastError.endpoint : null,
+        priorFailures: [...failureLog],
+      };
+    } catch (error) {
+      lastError = error;
+      const described = describeProviderError(error);
+      recordAttemptFailure(failureLog, {
+        provider: "gemini",
+        model: vertexModel,
+        endpoint: described.endpoint ?? null,
+        status: described.status ?? null,
+        code: described.code ?? null,
+        message: described.message,
+      });
+      if (isGeminiQuotaError(error)) {
+        skipRemainingGemini = true;
+        logTextProvider("AI Studio Gemini quota/429 — not retrying Gemini", {
+          schema: input.schemaName,
+          model: vertexModel,
+          endpoint: described.endpoint,
+          status: described.status,
+        });
+      }
+      failStructuredCompletion({
+        schemaName: input.schemaName,
+        attempts: failureLog,
+        requestedProvider,
+        cause: error,
+      });
+    }
   }
 
-  throw (
-    lastError ??
-    new Error(
-      "No text provider is configured. Set GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT (Vertex), OPENROUTER_API_KEY, or OPENAI_API_KEY.",
-    )
-  );
+  failStructuredCompletion({
+    schemaName: input.schemaName,
+    attempts:
+      failureLog.length > 0
+        ? failureLog
+        : [
+            {
+              provider: requestedProvider,
+              message:
+                "No text provider is configured. Set GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT (Vertex), OPENROUTER_API_KEY, or OPENAI_API_KEY.",
+            },
+          ],
+    requestedProvider,
+    cause: lastError,
+  });
 }
 
 function isTransientProviderError(error: unknown): boolean {

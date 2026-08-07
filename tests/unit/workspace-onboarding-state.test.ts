@@ -32,6 +32,53 @@ describe("workspace onboarding state", () => {
     expect(onboardingWizardFinished("CORE_COMPLETE")).toBe(true);
   });
 
+  it("does not treat mid-wizard deep scan as finished when core is not complete", () => {
+    expect(onboardingAllowsDashboard("DEEP_SCAN_QUEUED", null)).toBe(false);
+    expect(onboardingAllowsDashboard("DEEP_SCAN_RUNNING", null)).toBe(false);
+    expect(onboardingAllowsDashboard("COMPLETE", null)).toBe(false);
+    expect(onboardingWizardFinished("DEEP_SCAN_QUEUED", null)).toBe(false);
+    expect(onboardingWizardFinished("DEEP_SCAN_RUNNING", null)).toBe(false);
+    expect(onboardingWizardFinished("COMPLETE", null)).toBe(false);
+    // Post-core enrichment still unlocks dashboard.
+    expect(
+      onboardingAllowsDashboard("DEEP_SCAN_QUEUED", "2026-08-07T12:00:00Z"),
+    ).toBe(true);
+    expect(
+      onboardingWizardFinished("DEEP_SCAN_QUEUED", "2026-08-07T12:00:00Z"),
+    ).toBe(true);
+  });
+
+  it("keeps conversion users on photos after confirm when deep scan is queued", () => {
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: {
+          ...onboarding,
+          status: "DEEP_SCAN_QUEUED",
+          core_completed_at: null,
+        },
+        requestedPath: "/app/onboarding?brandId=brand-1&step=photos",
+        hasActiveSubscription: false,
+      }),
+    ).toBe("/app/onboarding?brandId=brand-1&step=photos");
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: {
+          ...onboarding,
+          status: "DEEP_SCAN_QUEUED",
+          core_completed_at: null,
+        },
+        requestedPath: "/app",
+        hasActiveSubscription: false,
+      }),
+    ).toBe("/app/onboarding?brandId=brand-1&step=photos");
+  });
+
   it("requires subscription for channels and mode only", () => {
     expect(onboardingStepRequiresSubscription("preview")).toBe(false);
     expect(onboardingStepRequiresSubscription("creating")).toBe(false);

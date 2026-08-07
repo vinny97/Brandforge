@@ -35,6 +35,20 @@ services:
         value: gpt-4.1-mini
       - key: OPENROUTER_API_KEY
         sync: false
+      # Vertex AI text (preferred) — not AI Studio free tier
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: GOOGLE_CLOUD_PROJECT
+        sync: false
+      - key: GOOGLE_CLOUD_LOCATION
+        value: global
+      - key: GEMINI_TEXT_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_BUSINESS_PROFILE_MODEL
+        value: gemini-2.5-flash-lite
+      # Optional legacy AI Studio key — avoided when Vertex is configured
+      - key: GEMINI_API_KEY
+        sync: false
       - key: RIVERFLOW_STANDARD_MODEL
         value: sourceful/riverflow-v2.5-fast
       - key: FEATURE_RIVERFLOW_PROVIDER

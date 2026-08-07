@@ -401,11 +401,78 @@ export class BusinessResearchService {
         jobType: "BUSINESS_DEEP_SCAN",
       });
     }
-    await this.database
-      .from("workspace_onboarding")
-      .update({ status: "DEEP_SCAN_QUEUED" })
-      .eq("workspace_id", input.workspaceId);
+    // Only promote onboarding status when core wizard already finished.
+    // Conversion queues deep scan after review while photos/preferences/preview
+    // are still ahead — clobbering status to DEEP_SCAN_QUEUED ejects the user.
+    await this.promoteDeepScanOnboardingStatus(input.workspaceId, "QUEUED");
     return { runId: run.id, reused: false };
+  }
+
+  /**
+   * Deep-scan status belongs on post-core enrichment only.
+   * When core_completed_at is null (conversion mid-wizard), only timestamps
+   * update — wizard status stays REVIEW_REQUIRED / PREVIEW_* / etc.
+   */
+  private async promoteDeepScanOnboardingStatus(
+    workspaceId: string,
+    phase: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED",
+  ) {
+    const { data: onboarding } = await this.database
+      .from("workspace_onboarding")
+      .select("status,core_completed_at")
+      .eq("workspace_id", workspaceId)
+      .maybeSingle();
+    const coreDone = Boolean(onboarding?.core_completed_at);
+    const postCoreStatus = new Set([
+      "CORE_COMPLETE",
+      "DEEP_SCAN_QUEUED",
+      "DEEP_SCAN_RUNNING",
+      "COMPLETE",
+    ]);
+    const mayOwnStatus =
+      coreDone || postCoreStatus.has(String(onboarding?.status ?? ""));
+
+    if (phase === "QUEUED") {
+      if (!mayOwnStatus) return;
+      await this.database
+        .from("workspace_onboarding")
+        .update({ status: "DEEP_SCAN_QUEUED" })
+        .eq("workspace_id", workspaceId);
+      return;
+    }
+
+    if (phase === "RUNNING") {
+      const patch: Record<string, string> = {
+        deep_scan_started_at: new Date().toISOString(),
+      };
+      if (mayOwnStatus) patch.status = "DEEP_SCAN_RUNNING";
+      await this.database
+        .from("workspace_onboarding")
+        .update(patch)
+        .eq("workspace_id", workspaceId);
+      return;
+    }
+
+    if (phase === "COMPLETED") {
+      const patch: Record<string, string> = {
+        deep_scan_completed_at: new Date().toISOString(),
+      };
+      // Post-core enrichment finishes as COMPLETE; mid-wizard only records timestamp.
+      if (mayOwnStatus) patch.status = "COMPLETE";
+      await this.database
+        .from("workspace_onboarding")
+        .update(patch)
+        .eq("workspace_id", workspaceId);
+      return;
+    }
+
+    // FAILED: never revoke dashboard once core is done; never hijack conversion.
+    if (mayOwnStatus) {
+      await this.database
+        .from("workspace_onboarding")
+        .update({ status: "CORE_COMPLETE" })
+        .eq("workspace_id", workspaceId);
+    }
   }
 
   async processDeepScan(runId: string) {
@@ -419,13 +486,7 @@ export class BusinessResearchService {
       .from("business_research_runs")
       .update({ status: "RUNNING", started_at: new Date().toISOString() })
       .eq("id", runId);
-    await this.database
-      .from("workspace_onboarding")
-      .update({
-        status: "DEEP_SCAN_RUNNING",
-        deep_scan_started_at: new Date().toISOString(),
-      })
-      .eq("workspace_id", run.workspace_id);
+    await this.promoteDeepScanOnboardingStatus(run.workspace_id, "RUNNING");
     try {
       const request = assertBusinessResearchRequest({
         workspaceId: run.workspace_id,
@@ -461,13 +522,7 @@ export class BusinessResearchService {
           completed_at: new Date().toISOString(),
         })
         .eq("id", runId);
-      await this.database
-        .from("workspace_onboarding")
-        .update({
-          status: "COMPLETE",
-          deep_scan_completed_at: new Date().toISOString(),
-        })
-        .eq("workspace_id", run.workspace_id);
+      await this.promoteDeepScanOnboardingStatus(run.workspace_id, "COMPLETED");
 
       // Phase 5: register Firecrawl page monitor for high-value URLs (flag-gated).
       try {
@@ -538,11 +593,8 @@ export class BusinessResearchService {
           completed_at: new Date().toISOString(),
         })
         .eq("id", runId);
-      // Core onboarding remains complete and dashboard access is never revoked.
-      await this.database
-        .from("workspace_onboarding")
-        .update({ status: "CORE_COMPLETE" })
-        .eq("workspace_id", run.workspace_id);
+      // Post-core: keep CORE_COMPLETE. Mid-wizard conversion: leave status alone.
+      await this.promoteDeepScanOnboardingStatus(run.workspace_id, "FAILED");
       throw cause;
     }
   }

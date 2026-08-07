@@ -43,7 +43,12 @@ export class GenerationLimitError extends DomainError {
   }
 }
 export class CreativePlanningError extends DomainError {
-  constructor() {
+  /**
+   * @param internalDetail Provider chain / Vertex failure detail for workers
+   *   (stored on generation_jobs.internal_error_message). Customer-facing
+   *   message stays generic.
+   */
+  constructor(public readonly internalDetail?: string) {
     super(
       "CREATIVE_PLANNING_FAILED",
       "We could not prepare the creative brief. Please try again.",

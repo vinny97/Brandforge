@@ -27,6 +27,23 @@ describe("Google Vertex text routing", () => {
     ).toContain("us-central1-aiplatform.googleapis.com");
   });
 
+  it("never uses AI Studio host (generativelanguage) for Vertex", () => {
+    const globalUrl = vertexGeminiUrl({
+      project: "my-project",
+      location: "global",
+      model: "gemini-2.5-flash",
+    });
+    const regionalUrl = vertexGeminiUrl({
+      project: "my-project",
+      location: "europe-west1",
+      model: "gemini-2.5-flash",
+    });
+    for (const url of [globalUrl, regionalUrl]) {
+      expect(url).toContain("aiplatform.googleapis.com");
+      expect(url).not.toContain("generativelanguage.googleapis.com");
+    }
+  });
+
   it("detects Vertex config from GOOGLE_API_KEY + project", () => {
     expect(
       isGoogleVertexConfigured({

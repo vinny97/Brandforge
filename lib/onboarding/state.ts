@@ -79,12 +79,43 @@ const onboardingSteps = new Set([
   "subscribe",
 ]);
 
-export function onboardingAllowsDashboard(status: WorkspaceOnboardingState) {
+/**
+ * Dashboard access for post-core states.
+ * Pass coreCompletedAt when available: conversion queues DEEP_SCAN_* mid-wizard
+ * with core_completed_at null, and those must NOT unlock /app.
+ * Omit coreCompletedAt for status-only checks (legacy post-core enrichment).
+ */
+export function onboardingAllowsDashboard(
+  status: WorkspaceOnboardingState,
+  coreCompletedAt?: string | null,
+) {
+  if (
+    coreCompletedAt === null &&
+    (status === "DEEP_SCAN_QUEUED" ||
+      status === "DEEP_SCAN_RUNNING" ||
+      status === "COMPLETE")
+  ) {
+    return false;
+  }
   return dashboardStates.has(status);
 }
 
-/** True after confirm/automation step — not merely when preview posts exist. */
-export function onboardingWizardFinished(status: WorkspaceOnboardingState) {
+/**
+ * True after confirm/automation step — not merely when preview posts exist.
+ * Mid-wizard background deep scan (core_completed_at null) is not finished.
+ */
+export function onboardingWizardFinished(
+  status: WorkspaceOnboardingState,
+  coreCompletedAt?: string | null,
+) {
+  if (
+    coreCompletedAt === null &&
+    (status === "DEEP_SCAN_QUEUED" ||
+      status === "DEEP_SCAN_RUNNING" ||
+      status === "COMPLETE")
+  ) {
+    return false;
+  }
   return wizardFinishedStates.has(status);
 }
 
@@ -97,7 +128,10 @@ export function safeOnboardingReturnPath(value: string | null | undefined) {
   return safeAppReturnPath(value);
 }
 
-export function defaultStepForOnboarding(status: WorkspaceOnboardingState) {
+export function defaultStepForOnboarding(
+  status: WorkspaceOnboardingState,
+  coreCompletedAt?: string | null,
+) {
   // Preview generation statuses only after the customer has finished preferences.
   // Scan synthesis must leave status at REVIEW_REQUIRED, not jump here early.
   if (status === "PREVIEW_READY" || status === "AWAITING_UPGRADE") {
@@ -120,6 +154,16 @@ export function defaultStepForOnboarding(status: WorkspaceOnboardingState) {
     status === "FAILED_RECOVERABLE"
   ) {
     return "review";
+  }
+  // Conversion path: deep scan runs after business review while photos /
+  // preferences / preview are still ahead. Resume after confirm, not at workspace.
+  if (
+    coreCompletedAt === null &&
+    (status === "DEEP_SCAN_QUEUED" ||
+      status === "DEEP_SCAN_RUNNING" ||
+      status === "COMPLETE")
+  ) {
+    return "photos";
   }
   return "workspace";
 }
@@ -166,7 +210,11 @@ export function onboardingRouteFor(input: {
     return onboardingUrl(null, input.requestedPath);
 
   const requestedPath = safeOnboardingReturnPath(input.requestedPath);
-  const defaultStep = defaultStepForOnboarding(input.onboarding.status);
+  const coreCompletedAt = input.onboarding.core_completed_at;
+  const defaultStep = defaultStepForOnboarding(
+    input.onboarding.status,
+    coreCompletedAt,
+  );
   const url = new URL(requestedPath, "https://brandforge.local");
   const requestedStep = url.searchParams.get("step") || "workspace";
   const subscribed = input.hasActiveSubscription !== false;
@@ -206,12 +254,13 @@ export function onboardingRouteFor(input: {
     return null;
 
   // Only leave the wizard once fully complete (mode confirmed).
-  if (onboardingAllowsDashboard(input.onboarding.status)) {
-    if (onboardingWizardFinished(input.onboarding.status)) return null;
+  if (onboardingAllowsDashboard(input.onboarding.status, coreCompletedAt)) {
+    if (onboardingWizardFinished(input.onboarding.status, coreCompletedAt))
+      return null;
   }
 
   // Incomplete users always forced back to onboarding (never bare /app).
-  if (!onboardingAllowsDashboard(input.onboarding.status)) {
+  if (!onboardingAllowsDashboard(input.onboarding.status, coreCompletedAt)) {
     if (url.pathname === "/app/onboarding") {
       // Bare onboarding URL (no step) → canonical step for status.
       if (!url.searchParams.get("step")) {
@@ -256,9 +305,13 @@ export function resolvePostAuthDestination(input: {
   const onboardingRoute = onboardingRouteFor({ ...input, requestedPath });
   if (onboardingRoute) return onboardingRoute;
   // Only leave the wizard after confirm/automation — not when previews unlock.
+  // Mid-wizard deep scan (core_completed_at null) must stay in onboarding.
   if (
     input.onboarding &&
-    onboardingWizardFinished(input.onboarding.status)
+    onboardingWizardFinished(
+      input.onboarding.status,
+      input.onboarding.core_completed_at,
+    )
   ) {
     const requestedUrl = new URL(requestedPath, "https://brandforge.local");
     if (requestedUrl.pathname === "/app/onboarding")

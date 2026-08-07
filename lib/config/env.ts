@@ -41,8 +41,18 @@ const serverEnvironmentSchema = z.object({
     .string()
     .min(3)
     .default("gemini-3.5-flash-lite"),
-  /** Legacy Google AI Studio key (optional). Prefer GOOGLE_API_KEY + Vertex. */
-  GEMINI_API_KEY: z.string().min(20).optional(),
+  /**
+   * Legacy Google AI Studio key (optional). Prefer GOOGLE_API_KEY + Vertex.
+   * Empty string is treated as unset so Trigger can omit Studio without failing parse.
+   */
+  GEMINI_API_KEY: z.preprocess(
+    (value) => {
+      if (typeof value !== "string") return value;
+      const trimmed = value.trim();
+      return trimmed.length ? trimmed : undefined;
+    },
+    z.string().min(20).optional(),
+  ),
   /** General Vertex text fallback after flash-lite for business / structured tasks. */
   GEMINI_TEXT_MODEL: z.string().min(3).default("gemini-3.5-flash"),
   /** Vertex / Google image model for free-preview and creative visuals. */
@@ -271,13 +281,19 @@ export function getServerEnvironment(): ServerEnvironment {
     );
   }
 
+  const hasVertexText =
+    Boolean(parsed.data.GOOGLE_API_KEY?.trim()) &&
+    Boolean(parsed.data.GOOGLE_CLOUD_PROJECT?.trim());
+  const hasOpenRouterText = Boolean(parsed.data.OPENROUTER_API_KEY?.trim());
   if (
     parsed.data.AI_MOCK_MODE === "false" &&
     !parsed.data.OPENAI_API_KEY &&
-    !parsed.data.GEMINI_API_KEY
+    !parsed.data.GEMINI_API_KEY &&
+    !hasVertexText &&
+    !hasOpenRouterText
   ) {
     throw new Error(
-      "OPENAI_API_KEY or GEMINI_API_KEY is required for creative strategy when AI_MOCK_MODE is false.",
+      "Configure a text provider when AI_MOCK_MODE is false: GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT (Vertex), OPENROUTER_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY (legacy Studio).",
     );
   }
 
