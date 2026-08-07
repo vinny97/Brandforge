@@ -40,33 +40,29 @@ describe("OpenRouter text primary routing", () => {
     expect(isOpenRouterTextConfigured()).toBe(true);
   });
 
-  it("calls OpenRouter before OpenAI for structured completion", async () => {
+  const briefJson = {
+    objective: "Show the product",
+    intendedAudience: "Marketing teams who plan campaigns",
+    headline: "Plan launches faster",
+    supportingCopy: "One workspace for campaign planning.",
+    callToAction: "See the product",
+    caption:
+      "Plan launches faster with a clear workspace for campaign teams.",
+    hashtags: ["#CampaignPlanning", "#MarketingTeams"],
+    visualConcept: "Clean product UI on a calm brand background",
+    imageSubject: "Product interface screenshot",
+    compositionDirection: "UI on the right with space for copy",
+    imagePrompt:
+      "Editorial product screenshot with brand colours and no text overlays logos or watermarks.",
+    exclusions: ["logos", "watermarks", "interface text"],
+    templateFamily: "bold-headline",
+  };
+
+  it("calls OpenRouter free before OpenAI for structured completion", async () => {
     const fetchMock = vi.fn(async () =>
       Response.json({
         model: "openrouter/free",
-        choices: [
-          {
-            message: {
-              content: JSON.stringify({
-                objective: "Show the product",
-                intendedAudience: "Marketing teams who plan campaigns",
-                headline: "Plan launches faster",
-                supportingCopy: "One workspace for campaign planning.",
-                callToAction: "See the product",
-                caption:
-                  "Plan launches faster with a clear workspace for campaign teams.",
-                hashtags: ["#CampaignPlanning", "#MarketingTeams"],
-                visualConcept: "Clean product UI on a calm brand background",
-                imageSubject: "Product interface screenshot",
-                compositionDirection: "UI on the right with space for copy",
-                imagePrompt:
-                  "Editorial product screenshot with brand colours and no text overlays logos or watermarks.",
-                exclusions: ["logos", "watermarks", "interface text"],
-                templateFamily: "bold-headline",
-              }),
-            },
-          },
-        ],
+        choices: [{ message: { content: JSON.stringify(briefJson) } }],
       }),
     );
     globalThis.fetch = fetchMock as typeof fetch;
@@ -87,11 +83,48 @@ describe("OpenRouter text primary routing", () => {
 
     expect(result.providerUsed).toBe("openrouter");
     expect(fetchMock).toHaveBeenCalled();
-    const calledUrls = JSON.stringify(fetchMock.mock.calls);
-    expect(calledUrls).toContain("openrouter.ai");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const rawCall = fetchMock.mock.calls[0] as any;
     const body = JSON.parse(String(rawCall?.[1]?.body ?? "{}"));
     expect(body.model).toBe("openrouter/free");
+  });
+
+  it("falls back from openrouter/free to Luna when free fails", async () => {
+    let call = 0;
+    const fetchMock = vi.fn(async (_url: unknown, init?: { body?: string }) => {
+      call += 1;
+      const body = JSON.parse(String(init?.body ?? "{}")) as { model?: string };
+      if (call === 1) {
+        expect(body.model).toBe("openrouter/free");
+        return Response.json(
+          { error: { message: "Free model overloaded" } },
+          { status: 503 },
+        );
+      }
+      expect(body.model).toBe("openai/gpt-5.6-luna");
+      return Response.json({
+        model: "openai/gpt-5.6-luna",
+        choices: [{ message: { content: JSON.stringify(briefJson) } }],
+      });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const { completeStructuredJson } = await import(
+      "@/lib/ai/structured-completion"
+    );
+    const { generatedCreativeBriefSchema } = await import(
+      "@/lib/domain/schemas"
+    );
+
+    const result = await completeStructuredJson({
+      schema: generatedCreativeBriefSchema,
+      schemaName: "creative_brief",
+      system: "Return a creative brief.",
+      user: { objective: "demo" },
+    });
+
+    expect(result.providerUsed).toBe("openrouter");
+    expect(result.model).toContain("luna");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

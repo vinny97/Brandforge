@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_OPENROUTER_LUNA_MODEL,
   DEFAULT_OPENROUTER_TEXT_MODEL,
   shouldFallbackToOpenRouterText,
 } from "@/lib/ai/openrouter-text-client";
 
 describe("OpenRouter text fallback policy", () => {
-  it("defaults to the cheap OpenAI Luna model slug", () => {
+  it("defaults free first then Luna", () => {
     expect(DEFAULT_OPENROUTER_TEXT_MODEL).toBe("openrouter/free");
+    expect(DEFAULT_OPENROUTER_LUNA_MODEL).toBe("openai/gpt-5.6-luna");
   });
 
   it("falls back when Gemini is out of credits or quota", () => {

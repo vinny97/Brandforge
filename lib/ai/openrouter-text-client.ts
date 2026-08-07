@@ -5,8 +5,10 @@ import { z } from "zod";
 
 import { getServerEnvironment } from "@/lib/config/env";
 
-/** Free Models Router — zero-cost text for synthesis/planning. */
+/** Free Models Router — first OpenRouter fallback after Vertex. */
 export const DEFAULT_OPENROUTER_TEXT_MODEL = "openrouter/free";
+/** Paid Luna via OpenRouter — second fallback after free router fails. */
+export const DEFAULT_OPENROUTER_LUNA_MODEL = "openai/gpt-5.6-luna";
 
 function readOpenRouterApiKey(
   env: { OPENROUTER_API_KEY?: string } = getServerEnvironment(),

@@ -11,6 +11,8 @@ import {
   shouldFallbackToGemini,
 } from "@/lib/ai/gemini-client";
 import {
+  DEFAULT_OPENROUTER_LUNA_MODEL,
+  DEFAULT_OPENROUTER_TEXT_MODEL,
   generateOpenRouterStructuredJson,
   isOpenRouterTextConfigured,
   shouldFallbackToOpenRouterText,
@@ -51,10 +53,11 @@ function coerceForSchema(schemaName: string, value: unknown): unknown {
 
 /**
  * Structured JSON completion order:
- * 1. Google Vertex AI (GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT) — preferred text path
- * 2. OpenRouter (openrouter/free or paid model)
- * 3. OpenAI direct
- * 4. Legacy AI Studio GEMINI_API_KEY only if Vertex is not configured
+ * 1. Google Vertex AI (GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT)
+ * 2. OpenRouter free (`openrouter/free`)
+ * 3. OpenRouter Luna (`openai/gpt-5.6-luna` / OPENROUTER_LUNA_MODEL)
+ * 4. OpenAI direct (optional)
+ * 5. Legacy AI Studio GEMINI_API_KEY only if Vertex is not configured
  */
 export async function completeStructuredJson<T>(input: {
   schema: ZodType<T>;
@@ -146,52 +149,76 @@ export async function completeStructuredJson<T>(input: {
     }
   }
 
-  // 2) OpenRouter (free router or paid)
+  // 2–3) OpenRouter: free first, then Luna
   if (openRouterReady) {
-    attempted.push("openrouter");
-    try {
-      const result = await generateOpenRouterStructuredJson({
-        schema: input.schema,
-        schemaName: input.schemaName,
-        system: input.system,
-        user: userContent,
-        model: input.openRouterModel ?? env.OPENROUTER_TEXT_MODEL,
-        coerce: (value) => coerceForSchema(input.schemaName, value),
-      });
-      logTextProvider("OpenRouter succeeded", {
-        schema: input.schemaName,
-        model: result.model,
-      });
-      return {
-        data: result.data,
-        provider: "openrouter",
-        model: result.model,
-        requestedProvider,
-        providerAttempted: attempted,
-        providerUsed: "openrouter",
-        fallbackUsed: attempted.length > 1,
-        fallbackReason: lastError
-          ? lastError instanceof Error
-            ? lastError.message
-            : "Google Vertex unavailable"
-          : null,
-      };
-    } catch (error) {
-      lastError = error;
-      const message =
-        error instanceof Error ? error.message : "OpenRouter unavailable";
-      logTextProvider(
-        `OpenRouter structured completion failed; trying next: ${message}`,
-        { schema: input.schemaName },
-      );
-      const canFallback = Boolean(env.OPENAI_API_KEY) || studioReady;
-      if (!canFallback) throw error;
-      if (
-        !shouldFallbackToOpenRouterText(error) &&
-        !shouldFallbackToGemini(error) &&
-        !isTransientProviderError(error)
-      ) {
-        if (!/schema|json|parse|invalid/i.test(message)) throw error;
+    const freeModel =
+      input.openRouterModel?.trim() ||
+      env.OPENROUTER_TEXT_MODEL?.trim() ||
+      DEFAULT_OPENROUTER_TEXT_MODEL;
+    const lunaModel =
+      env.OPENROUTER_LUNA_MODEL?.trim() || DEFAULT_OPENROUTER_LUNA_MODEL;
+    const openRouterModels = [
+      freeModel,
+      // Only add Luna if it's a different model id
+      ...(lunaModel !== freeModel ? [lunaModel] : []),
+    ];
+
+    for (let index = 0; index < openRouterModels.length; index += 1) {
+      const model = openRouterModels[index]!;
+      const label = index === 0 ? "OpenRouter free" : "OpenRouter Luna";
+      attempted.push("openrouter");
+      try {
+        const result = await generateOpenRouterStructuredJson({
+          schema: input.schema,
+          schemaName: input.schemaName,
+          system: input.system,
+          user: userContent,
+          model,
+          coerce: (value) => coerceForSchema(input.schemaName, value),
+        });
+        logTextProvider(`${label} succeeded`, {
+          schema: input.schemaName,
+          model: result.model,
+          requestedModel: model,
+        });
+        return {
+          data: result.data,
+          provider: "openrouter",
+          model: result.model,
+          requestedProvider,
+          providerAttempted: attempted,
+          providerUsed: "openrouter",
+          fallbackUsed: attempted.length > 1,
+          fallbackReason: lastError
+            ? lastError instanceof Error
+              ? lastError.message
+              : "Previous provider unavailable"
+            : null,
+        };
+      } catch (error) {
+        lastError = error;
+        const message =
+          error instanceof Error ? error.message : "OpenRouter unavailable";
+        const hasMoreOpenRouter = index < openRouterModels.length - 1;
+        logTextProvider(
+          `${label} failed (${model}); ${
+            hasMoreOpenRouter ? "trying OpenRouter Luna" : "trying next provider"
+          }: ${message}`,
+          { schema: input.schemaName },
+        );
+        if (hasMoreOpenRouter) {
+          // Always try Luna after free fails (quota, schema, rate limit, etc.)
+          continue;
+        }
+        const canFallback = Boolean(env.OPENAI_API_KEY) || studioReady;
+        if (!canFallback) throw error;
+        if (
+          !shouldFallbackToOpenRouterText(error) &&
+          !shouldFallbackToGemini(error) &&
+          !isTransientProviderError(error)
+        ) {
+          if (!/schema|json|parse|invalid/i.test(message)) throw error;
+        }
       }
     }
   }
