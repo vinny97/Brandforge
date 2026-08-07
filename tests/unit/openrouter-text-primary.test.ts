@@ -89,10 +89,9 @@ describe("OpenRouter text primary routing", () => {
     expect(fetchMock).toHaveBeenCalled();
     const calledUrls = JSON.stringify(fetchMock.mock.calls);
     expect(calledUrls).toContain("openrouter.ai");
-    const firstCall = fetchMock.mock.calls[0] as
-      | [unknown, { body?: string }?]
-      | undefined;
-    const body = JSON.parse(String(firstCall?.[1]?.body ?? "{}"));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rawCall = fetchMock.mock.calls[0] as any;
+    const body = JSON.parse(String(rawCall?.[1]?.body ?? "{}"));
     expect(body.model).toBe("openrouter/free");
   });
 });
