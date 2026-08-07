@@ -53,13 +53,20 @@ describe("onboarding progress steps", () => {
     expect(source).toContain("returnTo={params.returnTo}");
   });
 
-  it("uses a centred shell with compact loading chrome", () => {
+  it("uses a centred shell with progress line only (no step name labels)", () => {
     const shell = readFileSync(
       resolve(process.cwd(), "components/onboarding/onboarding-shell.tsx"),
       "utf8",
     );
+    const progress = readFileSync(
+      resolve(process.cwd(), "components/onboarding/onboarding-progress.tsx"),
+      "utf8",
+    );
     expect(shell).toContain("justify-center");
-    expect(shell).toContain("min-h-dvh");
+    expect(shell).toContain("flex-1");
     expect(shell).not.toContain("Step 1 of 6");
+    // Progress bar is a line only — no Business/Review/Photos labels.
+    expect(progress).not.toContain("step.label");
+    expect(progress).toContain('role="progressbar"');
   });
 });

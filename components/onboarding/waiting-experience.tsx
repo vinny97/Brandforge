@@ -71,23 +71,23 @@ export function WaitingExperience({
         className,
       )}
     >
-      <h1 className="text-[1.55rem] font-semibold tracking-[-0.045em] text-[#171716] sm:text-[1.85rem]">
+      <h1 className="text-[1.4rem] font-semibold tracking-[-0.045em] text-[#171716] sm:text-[1.65rem]">
         {title}
       </h1>
       {subtitle ? (
-        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#6c6962]">
+        <p className="mx-auto mt-1.5 max-w-md text-sm leading-5 text-[#6c6962]">
           {subtitle}
         </p>
       ) : null}
       {estimate && !done && !failed ? (
-        <p className="mt-1.5 text-xs font-medium text-[#9161b0]">{estimate}</p>
+        <p className="mt-1 text-xs font-medium text-[#9161b0]">{estimate}</p>
       ) : null}
 
       {/* Primary working content (discoveries / posts) */}
-      {children ? <div className="mt-5 w-full">{children}</div> : null}
+      {children ? <div className="mt-3.5 w-full">{children}</div> : null}
 
       {/* Slim progress + status */}
-      <div className="mt-5 w-full overflow-hidden rounded-2xl border border-[#ebe6df] bg-white/90 shadow-[0_10px_28px_rgba(90,60,40,0.06)] backdrop-blur-sm">
+      <div className="mt-3.5 w-full overflow-hidden rounded-2xl border border-[#ebe6df] bg-white/90 shadow-[0_10px_28px_rgba(90,60,40,0.06)] backdrop-blur-sm">
         <div className="h-1 bg-[#f0ebe3]">
           <div
             className={cn(
@@ -130,20 +130,14 @@ export function WaitingExperience({
         ) : null}
       </div>
 
-      {/* Compact rotating reassurance — one line, not a large tip card */}
+      {/* Compact rotating reassurance — one line */}
       {tip && !done && !failed ? (
         <p
           key={tipLine(tip)}
-          className="mt-4 max-w-md text-xs leading-5 text-[#8a8391] animate-[onboarding-fade-in_320ms_ease-out] motion-reduce:animate-none"
+          className="mt-3 max-w-md text-xs leading-5 text-[#8a8391] animate-[onboarding-fade-in_320ms_ease-out] motion-reduce:animate-none"
           aria-live="polite"
         >
           {tipLine(tip)}
-        </p>
-      ) : null}
-
-      {!done && !failed ? (
-        <p className="mt-2 text-[11px] text-[#a39aab]">
-          Keep this tab open — we’ll update as we learn more.
         </p>
       ) : null}
     </div>

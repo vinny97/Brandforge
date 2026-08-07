@@ -74,13 +74,12 @@ export function AppShell({
         workspaceId={currentWorkspaceId}
       >
         <div
-          className={`relative flex min-h-dvh flex-col text-[#171716] ${
+          className={`relative flex h-dvh max-h-dvh flex-col overflow-hidden text-[#171716] ${
             isOnboarding ? "bg-transparent" : "bg-[#faf9f5]"
           }`}
         >
           {isOnboarding ? (
             <>
-              {/* Matches OnboardingShell sky — covers any gaps outside the step shell */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none fixed inset-0 -z-20 bg-[#fff4eb] bg-cover bg-center bg-no-repeat"
@@ -94,28 +93,23 @@ export function AppShell({
               />
             </>
           ) : null}
-          {/* Compact setup chrome — keep form in view without a tall header */}
-          <header
-            className={`shrink-0 px-4 py-2.5 sm:px-6 ${
-              isOnboarding
-                ? "relative z-[1] bg-[#faf9f5]/55 backdrop-blur-[6px]"
-                : ""
-            }`}
-          >
+          {/* Single thin top bar — logo + sign out only (no second logo in step shell) */}
+          <header className="relative z-[1] shrink-0 px-4 py-2 sm:px-6">
             <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
               <BrandMark href="/app/onboarding" />
               <form action={signOut}>
                 <Button
                   variant="ghost"
                   type="submit"
-                  className="h-9 px-3 text-sm text-[#6c6962]"
+                  className="h-8 px-2.5 text-xs font-semibold text-[#6c6962]"
                 >
                   Sign out
                 </Button>
               </form>
             </div>
           </header>
-          <main className="relative z-[1] flex min-h-0 flex-1 flex-col px-4 pb-6 pt-1 sm:px-6">
+          {/* Fill remaining viewport so OnboardingShell can centre content */}
+          <main className="relative z-[1] flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-3 pt-0 sm:px-6 sm:pb-4">
             {children}
           </main>
         </div>

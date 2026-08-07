@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { BrandMark } from "@/components/brandforge/brand-mark";
 import { OnboardingProgress } from "@/components/onboarding/onboarding-progress";
 import {
   getOnboardingStepMeta,
@@ -11,8 +10,9 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * Shared onboarding chrome: header + progress fixed at top, step content
- * centred in the remaining viewport (desktop). Mobile scrolls naturally.
+ * Step content chrome. Brand mark + sign-out live in AppShell.
+ * Progress is a thin line only; main step content is vertically centred
+ * in the remaining viewport so short steps fit without scrolling.
  */
 export function OnboardingShell({
   step,
@@ -25,7 +25,6 @@ export function OnboardingShell({
   backLabel = "Back",
   footer,
   businessName,
-  /** Compact top chrome for loading steps (scan / creating). */
   compact = false,
 }: {
   step: string;
@@ -47,120 +46,94 @@ export function OnboardingShell({
   const description = descriptionOverride ?? meta.description;
   const isLoadingStep =
     compact || meta.loadingStep || step === "scan" || step === "creating";
+  // Forms (review/photos) still centre when they fit; long forms scroll.
+  const centreContent = isLoadingStep || hideHeader || step === "workspace";
 
   return (
-    <div className="relative flex min-h-dvh flex-1 flex-col">
-      {/* Preload compressed sky art so the first paint is not blocked by late discovery */}
+    <div className="relative flex min-h-0 w-full flex-1 flex-col">
       <link
         rel="preload"
         as="image"
         href="/onboarding/sky-social.webp"
         type="image/webp"
       />
-      {/* Shared BrandForge sky atmosphere — continuous across steps */}
-      <div
-        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
-        aria-hidden
-      >
-        {/* Peach solid fallback while image loads */}
-        <div className="absolute inset-0 bg-[#fff4eb]" />
-        {/* Soft social sky (~13KB webp) */}
-        <div
-          className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-          style={{
-            backgroundImage: "url(/onboarding/sky-social.webp)",
-          }}
+
+      {/* Progress + optional back — fixed height, stays at top of content area */}
+      <div className="mx-auto w-full max-w-3xl shrink-0 px-0 pb-1 pt-0.5">
+        <div className="mb-2 flex min-h-[1.25rem] items-center justify-end">
+          {backHref ? (
+            <Link
+              href={backHref}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#74606A] transition hover:text-[#392A34]"
+            >
+              <ArrowLeft size={13} aria-hidden />
+              {backLabel}
+            </Link>
+          ) : (
+            <span className="sr-only">Onboarding</span>
+          )}
+        </div>
+        <OnboardingProgress
+          phase={meta.phase}
+          activeIndex={meta.progressIndex}
+          compact
         />
-        {/* Light cream wash so forms and headings stay readable */}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#fff8f2]/55 via-[#fff8f2]/40 to-[#fff8f2]/70" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_55%_at_50%_28%,rgba(255,248,242,0.28)_0%,rgba(255,248,242,0.55)_72%)]" />
       </div>
 
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pb-8 pt-4 sm:px-6 sm:pb-10 sm:pt-5">
-        <header
-          className={cn(
-            "mx-auto flex w-full max-w-3xl shrink-0 flex-col items-center",
-            isLoadingStep ? "gap-3 sm:gap-3.5" : "gap-4 sm:gap-5",
-          )}
-        >
-          <div className="flex w-full items-center justify-between gap-3">
-            <BrandMark href="/" />
-            {backHref ? (
-              <Link
-                href={backHref}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#74606A] transition hover:text-[#392A34]"
-              >
-                <ArrowLeft size={14} aria-hidden />
-                {backLabel}
-              </Link>
-            ) : (
-              <span className="w-16" aria-hidden />
-            )}
-          </div>
-          <div className="w-full">
-            <OnboardingProgress
-              phase={meta.phase}
-              activeIndex={meta.progressIndex}
-              compact={isLoadingStep}
-            />
-          </div>
-        </header>
+      {/* Remaining viewport: centre short steps; allow scroll when needed */}
+      <div
+        className={cn(
+          "mx-auto flex w-full min-h-0 flex-1 flex-col",
+          shellMaxWidthClass(width),
+          centreContent
+            ? "justify-center py-2 sm:py-3"
+            : "justify-start overflow-y-auto py-3 sm:py-4",
+        )}
+      >
+        <div className="w-full animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none">
+          {!hideHeader ? (
+            <div
+              className={cn(
+                "text-center",
+                isLoadingStep ? "mb-3" : "mb-4 sm:mb-5",
+              )}
+            >
+              <h1 className="mx-auto max-w-2xl text-[1.45rem] font-semibold tracking-[-0.045em] text-[#171716] sm:text-[1.75rem]">
+                {title}
+              </h1>
+              {description ? (
+                <p className="mx-auto mt-1.5 max-w-lg text-sm leading-6 text-[#6c6962]">
+                  {description}
+                  {businessName && step === "preview" ? (
+                    <>
+                      {" "}
+                      Built for{" "}
+                      <span className="font-semibold text-[#392A34]">
+                        {businessName}
+                      </span>
+                      .
+                    </>
+                  ) : null}
+                </p>
+              ) : businessName && step === "preview" ? (
+                <p className="mx-auto mt-1.5 max-w-lg text-sm text-[#6c6962]">
+                  Built for{" "}
+                  <span className="font-semibold text-[#392A34]">
+                    {businessName}
+                  </span>
+                  .
+                </p>
+              ) : null}
+            </div>
+          ) : null}
 
-        {/* Flexible content region — centre short steps in remaining viewport */}
-        <div
-          className={cn(
-            "mx-auto flex w-full flex-1 flex-col",
-            shellMaxWidthClass(width),
-            isLoadingStep
-              ? "justify-center py-4 sm:py-6"
-              : "justify-start pt-5 sm:pt-7",
-          )}
-        >
-          <div className="w-full animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none">
-            {!hideHeader ? (
-              <div
-                className={cn(
-                  "text-center",
-                  isLoadingStep ? "mb-4 sm:mb-5" : "mb-5 sm:mb-6",
-                )}
-              >
-                <h1 className="mx-auto max-w-2xl text-[1.5rem] font-semibold tracking-[-0.045em] text-[#171716] sm:text-[1.85rem]">
-                  {title}
-                </h1>
-                {description ? (
-                  <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#6c6962]">
-                    {description}
-                    {businessName && step === "preview" ? (
-                      <>
-                        {" "}
-                        Built for{" "}
-                        <span className="font-semibold text-[#392A34]">
-                          {businessName}
-                        </span>
-                        .
-                      </>
-                    ) : null}
-                  </p>
-                ) : businessName && step === "preview" ? (
-                  <p className="mx-auto mt-2 max-w-lg text-sm text-[#6c6962]">
-                    Built for{" "}
-                    <span className="font-semibold text-[#392A34]">
-                      {businessName}
-                    </span>
-                    .
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
+          <div className="min-w-0">{children}</div>
 
-            <div className="min-w-0">{children}</div>
-
-            {footer ? (
-              <div className="mt-6 text-center text-xs text-[#8a8391]">
-                {footer}
-              </div>
-            ) : null}
-          </div>
+          {footer ? (
+            <div className="mt-4 text-center text-xs text-[#8a8391]">
+              {footer}
+            </div>
+          ) : null}
         </div>
       </div>
 

@@ -52,7 +52,7 @@ export function DiscoveryList({
   return (
     <ul
       className={cn(
-        "mx-auto w-full max-w-md space-y-2 rounded-2xl border border-[#ebe6df] bg-white/85 px-4 py-3.5 text-left shadow-[0_8px_24px_rgba(90,60,40,0.05)] backdrop-blur-sm",
+        "mx-auto w-full max-w-md space-y-1.5 rounded-2xl border border-[#ebe6df] bg-white/85 px-3.5 py-3 text-left shadow-[0_8px_24px_rgba(90,60,40,0.05)] backdrop-blur-sm",
         className,
       )}
       aria-live="polite"
