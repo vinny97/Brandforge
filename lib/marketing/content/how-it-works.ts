@@ -9,6 +9,9 @@ export const howItWorksContent = {
     title: "From website to approved content",
     body: "Enter your website. Review your brand profile. Receive your first platform-specific posts. Then schedule, publish or automate with controls that keep you in charge.",
     ctaLabel: "Generate my first posts",
+    image: "/marketing/how-it-works-hero.webp",
+    imageAlt:
+      "Coastal sunset landscape with floating social media content cards",
   },
   steps: [
     {

@@ -614,12 +614,68 @@ export function getPlatform(id: PlatformId): PlatformContent {
   return platform;
 }
 
-export const platformTeasers = platforms.map((platform) => ({
-  id: platform.id,
-  href: platform.href,
-  name: platform.name,
-  teaser: platform.teaser,
-  colour: platform.colour,
-  image: platform.examples[0]?.image ?? "/comparisons/saas.webp",
-  imageAlt: platform.examples[0]?.imageAlt ?? `${platform.name} example`,
-}));
+/** Homepage platform grid — realistic BrandForge mock posts per channel. */
+export const platformTeasers = [
+  {
+    id: "instagram" as const,
+    href: "/instagram" as const,
+    name: "Instagram",
+    teaser: "Beautiful visuals and captions that grow your community.",
+    colour: "#E1306C",
+    image: "/staging/content-rail/salon-finish.webp",
+    imageAlt: "BrandForge Instagram feed mockup with salon finish creative",
+    caption: "Soft shape, natural movement — still feels like you. Book this week.",
+  },
+  {
+    id: "tiktok" as const,
+    href: "/tiktok" as const,
+    name: "TikTok",
+    teaser: "Hook-led slideshows and short-form posts ready to review.",
+    colour: "#000000",
+    image: "/launch-content/tiktok-slides/slide-1.webp",
+    imageAlt: "BrandForge TikTok mockup with play button",
+    caption: "What changed after we simplified onboarding for real brands.",
+  },
+  {
+    id: "x" as const,
+    href: "/x" as const,
+    name: "X / Twitter",
+    teaser: "Launch notes and founder updates for product teams.",
+    colour: "#111111",
+    image: "/staging/content-rail/saas-permissions.webp",
+    imageAlt: "BrandForge X post mockup with product launch creative",
+    caption:
+      "Shipped: team roles with audit history. Support tickets about “who changed that?” should drop this week.",
+  },
+  {
+    id: "linkedin" as const,
+    href: "/linkedin" as const,
+    name: "LinkedIn",
+    teaser: "Thought leadership and stories that build credibility.",
+    colour: "#0A66C2",
+    image: "/staging/content-rail/saas-permissions.webp",
+    imageAlt: "BrandForge LinkedIn post mockup",
+    caption:
+      "We almost shipped permissions without a migration plan. Here’s the checklist we use now.",
+  },
+  {
+    id: "youtube" as const,
+    href: "/youtube" as const,
+    name: "YouTube",
+    teaser: "Long-form ideas and Shorts that educate and build trust.",
+    colour: "#FF0033",
+    image: "/staging/calendar/pulseboard/day-3-feature.webp",
+    imageAlt: "BrandForge YouTube thumbnail mockup with play button",
+    caption: "How we explain team permissions in 45 seconds",
+  },
+  {
+    id: "facebook" as const,
+    href: "/facebook" as const,
+    name: "Facebook",
+    teaser: "Local updates, offers and community posts that stay useful.",
+    colour: "#1877F2",
+    image: "/staging/content-rail/pub-taps.webp",
+    imageAlt: "BrandForge Facebook post mockup with pub tasting creative",
+    caption: "Friday tasting menu is live from 5pm. Two tables left for walk-ins.",
+  },
+] as const;

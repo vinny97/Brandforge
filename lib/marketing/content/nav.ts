@@ -8,11 +8,15 @@ export const platformLinks = [
 ] as const;
 
 export const featureLinks = [
-  { href: "/how-it-works", label: "How it works" },
   { href: "/website-intelligence", label: "Website Intelligence" },
   { href: "/creative-intelligence", label: "Creative Intelligence" },
   { href: "/autopilot", label: "Autopilot" },
   { href: "/scheduling", label: "Scheduling" },
+] as const;
+
+/** Primary top-level nav item (not nested under Features). */
+export const primaryNavLinks = [
+  { href: "/how-it-works", label: "How it works" },
 ] as const;
 
 export const solutionLinks = [

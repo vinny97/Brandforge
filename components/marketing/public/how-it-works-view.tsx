@@ -6,16 +6,34 @@ import { FadeInSection } from "./fade-in-section";
 import { HeroWebsiteInput } from "./hero-website-input";
 import { PublicShell } from "./public-shell";
 import { SectionHeading } from "./section-heading";
+import { StaticImage } from "./static-image";
 import { marketingEvents } from "@/lib/marketing/analytics";
 
 export function HowItWorksView() {
   const content = howItWorksContent;
 
   return (
-    <PublicShell>
-      <section className="relative overflow-hidden bg-gradient-to-b from-[#FFF1E8] via-[#FCE7DA] to-[#FFF8F3] pb-12 pt-14 sm:pt-20">
-        <div className="pub-shell relative z-10 max-w-3xl">
-          <div className="pub-hero-animate">
+    <PublicShell
+      transparentNav
+      preloadImage={content.hero.image}
+    >
+      <section className="pub-hero pub-hero-under-nav pb-14 pt-[5.5rem] sm:pb-20 sm:pt-28">
+        <div className="pub-hero-scene" aria-hidden="true">
+          <div className="pub-hero-scene-image">
+            <StaticImage
+              src={content.hero.image}
+              alt=""
+              fill
+              priority
+              sizes="(max-width: 768px) 100vw, 1600px"
+              className="object-cover object-[center_42%]"
+            />
+          </div>
+          <div className="pub-hero-scene-fade" />
+        </div>
+
+        <div className="pub-shell relative z-10 flex min-h-[min(62vh,600px)] flex-col justify-center">
+          <div className="pub-hero-animate max-w-3xl">
             <span className="pub-badge">{content.hero.badge}</span>
             <h1 className="pub-serif mt-5 text-[clamp(2.5rem,5.5vw,4rem)] text-[#392A34]">
               {content.hero.title}
