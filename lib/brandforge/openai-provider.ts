@@ -34,16 +34,19 @@ let clientFingerprint = "";
 export function getOpenAIConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): OpenAIConfig {
-  const apiKey = env.OPENAI_API_KEY;
-  if (!apiKey)
+  const apiKey = env.OPENAI_API_KEY?.trim();
+  const openRouterKey = env.OPENROUTER_API_KEY?.trim();
+  // Text planning uses OpenRouter primary via completeStructuredJson.
+  // OpenAI key is only required for direct OpenAI fallback / image helpers.
+  if (!apiKey && !(openRouterKey && openRouterKey.length >= 20))
     throw new BrandForgeError(
       "openai_configuration",
-      "OPENAI_API_KEY is missing.",
+      "OPENROUTER_API_KEY or OPENAI_API_KEY is missing.",
       false,
-      "OpenAI is not configured for this workspace.",
+      "No text provider is configured for this workspace.",
     );
   return {
-    apiKey,
+    apiKey: apiKey || "openrouter-primary",
     textModel: env.OPENAI_TEXT_MODEL || "gpt-5.6",
     imageModel: env.OPENAI_IMAGE_MODEL || "gpt-image-2",
     qaModel: env.OPENAI_QA_MODEL || env.OPENAI_TEXT_MODEL || "gpt-5.6",
@@ -56,6 +59,14 @@ export function getOpenAIConfig(
 }
 
 export function getOpenAIClient(config = getOpenAIConfig()) {
+  if (!config.apiKey || config.apiKey === "openrouter-primary") {
+    throw new BrandForgeError(
+      "openai_configuration",
+      "OPENAI_API_KEY is missing.",
+      false,
+      "OpenAI is not configured for this workspace.",
+    );
+  }
   const fingerprint = `${config.apiKey.slice(-6)}:${config.timeoutMs}`;
   if (!client || clientFingerprint !== fingerprint) {
     client = new OpenAI({
@@ -118,10 +129,7 @@ function providerImageSize(width: number, height: number) {
 }
 
 export class OpenAICreativeIntelligenceProvider implements CreativeIntelligenceProvider {
-  constructor(
-    private readonly config = getOpenAIConfig(),
-    private readonly openai = getOpenAIClient(config),
-  ) {}
+  constructor(private readonly config = getOpenAIConfig()) {}
 
   private async structured<T>(
     name: string,
@@ -133,6 +141,7 @@ export class OpenAICreativeIntelligenceProvider implements CreativeIntelligenceP
       const { completeStructuredJson } = await import(
         "@/lib/ai/structured-completion"
       );
+      // OpenRouter is primary inside completeStructuredJson when configured.
       const completed = await completeStructuredJson({
         schema,
         schemaName: name,

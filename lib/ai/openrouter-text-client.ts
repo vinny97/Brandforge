@@ -123,8 +123,8 @@ Respond with a single JSON object only (no markdown fences) that matches the
       }
     : { type: "json_object" as const };
 
-  // Prefer OpenAI host for Luna, but allow OpenRouter fallbacks so we do not
-  // hard-fail when OpenAI capacity is exhausted on their side.
+  // Route entirely through OpenRouter. Prefer OpenAI-hosted models for Luna,
+  // but allow OpenRouter provider fallbacks so we never hard-pin free Gemini.
   const body = {
     model,
     temperature: 0.4,
@@ -134,7 +134,9 @@ Respond with a single JSON object only (no markdown fences) that matches the
       { role: "user", content: input.user },
     ],
     provider: {
-      order: ["openai"],
+      // Prefer paid OpenAI/Anthropic routes on OpenRouter; still allow fallbacks
+      // within OpenRouter rather than dropping to free-tier Gemini API.
+      order: ["openai", "anthropic", "google-vertex", "google-ai-studio"],
       allow_fallbacks: true,
     },
   };

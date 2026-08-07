@@ -196,7 +196,10 @@ export function createProductionImageAdapter(
   return createRiverflowProductionAdapter(environment);
 }
 
-/** Riverflow → OpenAI base chain, with Gemini as last-resort fallback when configured. */
+/**
+ * Image chain: OpenRouter Riverflow primary → OpenAI → Gemini only when
+ * FEATURE_GEMINI_IMAGE_FALLBACK=true (default off when OpenRouter is configured).
+ */
 export function resolveProductionImageProviderChain(input: {
   primary?: string | null;
   fallback?: string | null;
@@ -211,17 +214,22 @@ export function resolveProductionImageProviderChain(input: {
   if (preferredPrimary === "riverflow" && !preferred.includes("openai")) {
     preferred.push("openai");
   }
-  if (environment.GEMINI_API_KEY && !preferred.includes("gemini")) {
+  const openRouterReady = Boolean(environment.OPENROUTER_API_KEY?.trim());
+  const geminiFlag = environment.FEATURE_GEMINI_IMAGE_FALLBACK?.trim().toLowerCase();
+  const allowGemini =
+    geminiFlag === "true" ||
+    (geminiFlag !== "false" && !openRouterReady && Boolean(environment.GEMINI_API_KEY));
+  if (allowGemini && environment.GEMINI_API_KEY && !preferred.includes("gemini")) {
     preferred.push("gemini");
   }
 
   const configured = preferred.filter((name) =>
     isImageProviderConfigured(name, environment),
   );
-  // If the preferred primary is not configured, still use whatever is available.
+  // Prefer OpenRouter/Riverflow when available; never default to Gemini-first.
   const names = configured.length
     ? configured
-    : (["openai", "gemini", "riverflow"] as const).filter((name) =>
+    : (["riverflow", "openai", "gemini"] as const).filter((name) =>
         isImageProviderConfigured(name, environment),
       );
 

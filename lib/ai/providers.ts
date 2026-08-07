@@ -370,7 +370,7 @@ export function resolveImageProviderName() {
   const env = getServerEnvironment();
   if (env.IMAGE_PROVIDER === "openai") return "openai" as const;
   if (env.IMAGE_PROVIDER === "openrouter") return "openrouter" as const;
-  // Default production path: Riverflow → OpenAI → Gemini chain.
+  // Default production path: OpenRouter Riverflow → OpenAI → (optional Gemini).
   return "cascading" as const;
 }
 

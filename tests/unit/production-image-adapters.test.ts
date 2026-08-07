@@ -38,7 +38,7 @@ describe("production image adapters", () => {
     ).rejects.toMatchObject({ code: "CONFIGURATION" });
   });
 
-  it("builds a Riverflow → OpenAI → Gemini chain when Gemini is configured", () => {
+  it("keeps Gemini off the default chain when OpenRouter is primary", () => {
     const chain = resolveProductionImageProviderChain({
       primary: "riverflow",
       fallback: "openai",
@@ -46,6 +46,24 @@ describe("production image adapters", () => {
         GEMINI_API_KEY: "AIzaSyDummyGeminiKeyForUnitTests123",
         OPENROUTER_API_KEY: "sk-or-test",
         OPENAI_API_KEY: "sk-test",
+        RIVERFLOW_STANDARD_MODEL: "sourceful/riverflow-v2.5-fast",
+      } as unknown as NodeJS.ProcessEnv,
+    });
+    expect(chain.map((provider) => provider.name)).toEqual([
+      "riverflow",
+      "openai",
+    ]);
+  });
+
+  it("adds Gemini only when FEATURE_GEMINI_IMAGE_FALLBACK=true", () => {
+    const chain = resolveProductionImageProviderChain({
+      primary: "riverflow",
+      fallback: "openai",
+      environment: {
+        GEMINI_API_KEY: "AIzaSyDummyGeminiKeyForUnitTests123",
+        OPENROUTER_API_KEY: "sk-or-test",
+        OPENAI_API_KEY: "sk-test",
+        FEATURE_GEMINI_IMAGE_FALLBACK: "true",
         RIVERFLOW_STANDARD_MODEL: "sourceful/riverflow-v2.5-fast",
       } as unknown as NodeJS.ProcessEnv,
     });
