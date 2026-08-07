@@ -31,7 +31,18 @@ const offeringContentJunk =
 
 /** Navigation, chrome, and non-product labels that should never become offerings. */
 const offeringNavChrome =
-  /^(?:home|homepage|page|pages|cart|shopping\s*cart|basket|bag|menu|nav|navigation|footer|header|sidebar|account|my\s*account|profile|login|log\s*in|sign\s*in|sign\s*up|register|search|filter|sort|view|shop|store|checkout|wishlist|favourites|favorites|contact|about|about\s*us|blog|news|faq|help|support|privacy|terms|cookies?|policy|policies|settings|dashboard|admin|back|next|previous|continue|submit|apply|buy\s*now|add\s*to\s*cart|quantity|size|colour|color|shipping|delivery|returns?|gift\s*card|newsletter|subscribe|follow\s*us|share|like|comment|instagram|facebook|tiktok|twitter|linkedin|youtube|whatsapp|email|phone|call\s*us|book\s*now|order\s*now|find\s*us|location|map|hours|opening\s*times)$/i;
+  /^(?:home|homepage|page|pages|cart|shopping\s*cart|basket|bag|menu|nav|navigation|footer|header|sidebar|account|my\s*account|profile|login|log\s*in|sign\s*in|sign\s*up|register|search|filter|sort|view|shop|store|checkout|wishlist|favourites|favorites|contact|about|about\s*us|blog|news|faq|help|support|privacy|terms|cookies?|policy|policies|settings|dashboard|admin|back|next|previous|continue|submit|apply|buy\s*now|add\s*to\s*cart|quantity|size|colour|color|shipping|delivery|returns?|gift\s*card|newsletter|subscribe|follow\s*us|share|like|comment|instagram|facebook|tiktok|twitter|linkedin|youtube|whatsapp|email|phone|call\s*us|book\s*now|order\s*now|find\s*us|location|map|hours|opening\s*times|www|http|https|com|net|org)$/i;
+
+/** URL / host fragments that scrape in as fake products (e.g. "www"). */
+const offeringUrlJunk =
+  /^(?:www\.?|https?:|https?|ftp|\.com|\.co\.uk|\.net|\.org|localhost)(?:\/.*)?$/i;
+
+/**
+ * Marketing slogans / benefit lines — not SKUs or service names.
+ * e.g. "Stay Hydrated", "On The Go", "Mouth watering flavours"
+ */
+const offeringSloganJunk =
+  /^(?:stay\s+hydrated|on\s+the\s+go|mouth[- ]?watering(?:\s+flavou?rs?)?|taste\s+the\s+difference|made\s+with\s+love|quality\s+you\s+can\s+trust|simply\s+the\s+best|live\s+your\s+best|feel\s+good|look\s+good|be\s+yourself|just\s+do\s+it|think\s+different|impossible\s+is\s+nothing|good\s+vibes|no\s+worries|hassle[- ]free|stress[- ]free|worry[- ]free)$/i;
 
 /** Bare prices or currency fragments are not product names. */
 const barePrice = /^(?:£|\$|€|usd|gbp|eur)?\s*[\d]+(?:[.,]\d{1,2})?\s*(?:£|\$|€)?$/i;
@@ -181,13 +192,20 @@ export function meaningfulOfferingCandidates(values: string[]) {
             !offeringBoilerplate.test(item) &&
             !offeringContentJunk.test(item) &&
             !offeringNavChrome.test(item) &&
+            !offeringUrlJunk.test(item) &&
+            !offeringSloganJunk.test(item) &&
             !barePrice.test(item) &&
             !hasEmOrEnDash.test(item) &&
             !/\s[-–—]\s/.test(item) &&
             !/^(?:improved|secure|focused)\b/i.test(item) &&
-            !/^(?:creatively|easily|quickly|simple|everything|more)$/i.test(
+            !/^(?:creatively|easily|quickly|simple|everything|more|www)$/i.test(
               item,
             ) &&
+            // Host / path fragments.
+            !/\.(?:com|co\.uk|net|org|io)\b/i.test(item) &&
+            !/^www\./i.test(item) &&
+            // Pure benefit taglines with no product noun signal.
+            !looksLikeBenefitSlogan(item) &&
             // Sentence-length marketing blurbs are not product names.
             !(item.split(/\s+/).length >= 10 && /,|\./.test(item)) &&
             // Reject multi-word chrome like "Shopping Cart" even if regex word boundaries fail
@@ -195,6 +213,190 @@ export function meaningfulOfferingCandidates(values: string[]) {
         ),
     ),
   ];
+}
+
+/** Benefit lines masquerading as products (common on beverage / lifestyle sites). */
+function looksLikeBenefitSlogan(item: string) {
+  const words = item.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length < 2 || words.length > 5) return false;
+  const benefitWords = new Set([
+    "stay",
+    "keep",
+    "feel",
+    "live",
+    "go",
+    "hydrated",
+    "fresh",
+    "natural",
+    "organic",
+    "healthy",
+    "happy",
+    "better",
+    "best",
+    "great",
+    "amazing",
+    "delicious",
+    "mouth",
+    "watering",
+    "flavours",
+    "flavors",
+    "taste",
+    "tasty",
+    "refreshing",
+    "energy",
+    "power",
+    "love",
+    "joy",
+    "fun",
+    "easy",
+    "simple",
+    "free",
+    "fast",
+    "quick",
+  ]);
+  const hits = words.filter((word) => benefitWords.has(word)).length;
+  // "Stay Hydrated", "On The Go", "Mouth watering flavours"
+  if (hits >= Math.ceil(words.length * 0.6)) return true;
+  if (/^(?:on|off|in|at)\s+the\s+/i.test(item) && words.length <= 4) return true;
+  return false;
+}
+
+/**
+ * Propose short audience tags from site text + category/offering context.
+ * Prefer evidence phrases; fall back to deterministic industry tags.
+ */
+export function proposeAudienceCandidates(input: {
+  sourceTexts?: string[];
+  category?: string | null;
+  products?: string[];
+  services?: string[];
+  location?: string | null;
+  name?: string | null;
+}): string[] {
+  const texts = (input.sourceTexts ?? [])
+    .map((text) => text.replace(/\s+/g, " ").trim())
+    .filter((text) => text.length > 20);
+  const blob = texts.join(" ").slice(0, 40_000);
+  const extracted: string[] = [];
+
+  for (const match of blob.matchAll(
+    /\b(?:for|built for|designed for|made for|ideal for|perfect for|helps|serving)\s+([A-Za-z][A-Za-z0-9 ,&'/-]{5,90})/gi,
+  )) {
+    const value = cleanAudienceTag(match[1] ?? "");
+    if (value) extracted.push(value);
+  }
+
+  for (const match of blob.matchAll(
+    /\b(?:who\s+(?:want|need|are|love)|customers?\s+who)\s+([A-Za-z][A-Za-z0-9 ,&'/-]{5,90})/gi,
+  )) {
+    const value = cleanAudienceTag(match[1] ?? "");
+    if (value) extracted.push(value);
+  }
+
+  const fromCategory = audienceFromCategory({
+    category: input.category,
+    products: input.products ?? [],
+    services: input.services ?? [],
+    location: input.location,
+  });
+
+  const unique = [
+    ...new Set(
+      [...extracted, ...fromCategory]
+        .map(cleanAudienceTag)
+        .filter((item): item is string => Boolean(item)),
+    ),
+  ];
+  return unique.slice(0, 8);
+}
+
+function cleanAudienceTag(value: string) {
+  const cleaned = normalizeBusinessCopy(value)
+    .replace(/[.!?]+$/g, "")
+    .replace(/^(?:the|our|your)\s+/i, "")
+    .trim();
+  if (cleaned.length < 4 || cleaned.length > 80) return null;
+  if (/^(?:everyone|anybody|people|customers|users|businesses)$/i.test(cleaned))
+    return null;
+  if (offeringUrlJunk.test(cleaned) || offeringNavChrome.test(cleaned))
+    return null;
+  // Truncate trailing clause noise
+  const cut = cleaned.split(/\s+and\s+(?:more|beyond)\b/i)[0] ?? cleaned;
+  return cut.slice(0, 80);
+}
+
+function audienceFromCategory(input: {
+  category?: string | null;
+  products: string[];
+  services: string[];
+  location?: string | null;
+}) {
+  const category = (input.category ?? "").toLowerCase();
+  const offeringBlob = [...input.products, ...input.services]
+    .join(" ")
+    .toLowerCase();
+  const location = input.location?.trim();
+  const tags: string[] = [];
+  const isDrink =
+    /(?:beverage|drink|hydration|juice|smoothie|water|soda|energy)/i.test(
+      category,
+    ) ||
+    /(?:drink|hydration|juice|smoothie|water|flavour|flavor)/i.test(
+      offeringBlob,
+    );
+  if (isDrink) {
+    tags.push("People who want convenient flavoured drinks");
+    tags.push("On-the-go customers");
+    tags.push("Health-conscious shoppers");
+  } else if (
+    /(?:food|cafe|coffee|restaurant|dessert|bakery)/i.test(category)
+  ) {
+    tags.push("Local food lovers");
+    tags.push("People looking for a quick treat");
+  } else if (/(?:saas|software|platform)/i.test(category)) {
+    tags.push("Teams that need a clearer workflow");
+  } else if (/(?:local|plumb|electric|clean|repair|service)/i.test(category)) {
+    tags.push(
+      location
+        ? `Local customers in ${location}`
+        : "Local homeowners needing reliable help",
+    );
+  } else if (/(?:beauty|salon|wellness|spa)/i.test(category)) {
+    tags.push("Clients looking for personal care and results");
+  } else if (/(?:retail|ecommerce|shop)/i.test(category)) {
+    tags.push("Online shoppers");
+  } else if (category) {
+    tags.push(`Customers interested in ${category}`);
+  }
+  if (location && !tags.some((tag) => tag.includes(location))) {
+    tags.push(`People near ${location}`);
+  }
+  return tags;
+}
+
+/** Serialize multi-select audience tags for storage on brands.target_audience. */
+export function serializeAudienceTags(tags: string[]) {
+  return [
+    ...new Set(
+      tags
+        .map((tag) => cleanAudienceTag(tag) ?? normalizeBusinessCopy(tag))
+        .filter((tag) => tag.length >= 4),
+    ),
+  ]
+    .slice(0, 12)
+    .join(" | ");
+}
+
+export function parseAudienceTags(value?: string | null) {
+  if (!value?.trim()) return [];
+  return [
+    ...new Set(
+      value
+        .split(/\s*\|\s*|\n+/)
+        .map((tag) => cleanAudienceTag(tag) ?? normalizeBusinessCopy(tag))
+        .filter((tag) => tag.length >= 4),
+    ),
+  ].slice(0, 12);
 }
 
 const FALLBACK_PROFILE_PHRASE =

@@ -25,6 +25,8 @@ describe("onboarding progress steps", () => {
     expect(reviewSource).not.toContain("Sources and visual candidates");
     expect(reviewSource).not.toContain("confirmedAssetIds");
     expect(reviewSource).toContain("suggestedDescription");
+    expect(reviewSource).toContain("TagMultiSelect");
+    expect(reviewSource).toContain("audiences");
   });
 
   it("waits for profile synthesis before unlocking Review", () => {

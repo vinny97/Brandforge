@@ -9,7 +9,8 @@ export type ExtractedBusinessFacts = {
 };
 
 const categoryPatterns: Array<[RegExp, string]> = [
-  [/\b(?:restaurant|cafe|coffee|bakery|menu)\b/i, "Food and hospitality"],
+  [/\b(?:beverage|hydration|flavou?red drinks?|soft drinks?|juice|smoothie)\b/i, "Beverage"],
+  [/\b(?:restaurant|cafe|coffee|bakery|menu|dessert)\b/i, "Food and hospitality"],
   [/\b(?:saas|software|platform|subscription)\b/i, "Software"],
   [/\b(?:plumber|electrician|cleaning|landscaping|repair)\b/i, "Local services"],
   [/\b(?:shop|collection|shipping|add to cart)\b/i, "Retail"],

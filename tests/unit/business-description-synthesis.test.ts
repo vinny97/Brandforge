@@ -3,6 +3,9 @@ import {
   deterministicBusinessDescription,
   isBrandReadyForContentPreview,
   meaningfulOfferingCandidates,
+  parseAudienceTags,
+  proposeAudienceCandidates,
+  serializeAudienceTags,
   sourceBusinessDescription,
   validateBusinessDescription,
 } from "@/lib/business-research/synthesis";
@@ -208,5 +211,58 @@ describe("business description synthesis", () => {
         services: [],
       }),
     ).toBeNull();
+  });
+
+  it("filters URL fragments and lifestyle slogans (Vidrate-style junk)", () => {
+    expect(
+      meaningfulOfferingCandidates([
+        "www",
+        "WWW",
+        "www.example.com",
+        "Stay Hydrated",
+        "On The Go",
+        "Mouth watering flavours",
+        "Shopping Cart",
+        "Mango & Passionfruit",
+        "Raspberry Lemonade",
+      ]),
+    ).toEqual(["Mango & Passionfruit", "Raspberry Lemonade"]);
+  });
+
+  it("does not build a description from slogans and host junk alone", () => {
+    const description = deterministicBusinessDescription({
+      name: "Vidrate",
+      category: "Beverage",
+      products: ["www", "Stay Hydrated", "On The Go", "Mouth watering flavours"],
+      services: [],
+      sourceDescription:
+        "Vidrate makes convenient flavoured hydration drinks for busy people on the go. Shop the range today.",
+    });
+    expect(description).toMatch(/Vidrate/i);
+    expect(description).not.toMatch(/www|Stay Hydrated|Mouth watering/i);
+    expect(
+      validateBusinessDescription({
+        description,
+        hasOfferingEvidence: true,
+      }).valid,
+    ).toBe(true);
+  });
+
+  it("proposes and serializes audience tags for beverage brands", () => {
+    const tags = proposeAudienceCandidates({
+      category: "Beverage",
+      products: ["Mango & Passionfruit"],
+      services: [],
+      sourceTexts: [
+        "Built for people who want convenient flavoured drinks on the go.",
+      ],
+    });
+    expect(tags.length).toBeGreaterThan(0);
+    expect(tags.some((tag) => /drink|on-the-go|convenient/i.test(tag))).toBe(
+      true,
+    );
+    const stored = serializeAudienceTags(tags);
+    expect(stored).toContain("|");
+    expect(parseAudienceTags(stored).length).toBeGreaterThan(0);
   });
 });

@@ -774,9 +774,21 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     });
   }
   const shortDescription = textFromForm(formData, "shortDescription", 500);
-  const offerings = listFromForm(formData.get("offerings"))
+  const {
+    meaningfulOfferingCandidates,
+    parseAudienceTags,
+    serializeAudienceTags,
+  } = await import("@/lib/business-research/synthesis");
+  // Prefer newline-separated tags from TagMultiSelect; still accept commas.
+  const offerings = meaningfulOfferingCandidates(
+    listFromForm(formData.get("offerings")).slice(0, 40),
+  )
     .slice(0, 30)
     .map((name) => name.slice(0, 200));
+  // TagMultiSelect serializes with newlines; parse also accepts "|".
+  const targetAudience = serializeAudienceTags(
+    parseAudienceTags(String(formData.get("audiences") ?? "")),
+  );
   const validation = validateBusinessDescription({
     description: shortDescription,
     hasOfferingEvidence: Boolean(industry || offerings.length),
@@ -821,6 +833,7 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
       website_url: websiteUrl || null,
       short_description: validation.description,
       detailed_description: validation.description,
+      target_audience: targetAudience || null,
       onboarding_status: "COMPLETE",
       onboarding_completed_at: new Date().toISOString(),
       confirmed_at: new Date().toISOString(),
@@ -880,10 +893,10 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
       message:
         "Your business was saved, but confirmation did not finish. Please try again.",
     });
-  if (offerings.length) {
+  {
     const { data: existing, error: offeringsError } = await admin
       .from("products_services")
-      .select("name")
+      .select("id,name,is_active")
       .eq("brand_id", brandId);
     if (offeringsError)
       redirectToBusinessReviewError({
@@ -892,12 +905,52 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
         message:
           "We could not check your products and services. Please try again.",
       });
+    const confirmedNames = new Set(
+      offerings.map((offering) => offering.toLowerCase()),
+    );
     const existingNames = new Set(
       (existing ?? []).map((item) => item.name.toLowerCase()),
     );
     const missing = offerings.filter(
       (offering) => !existingNames.has(offering.toLowerCase()),
     );
+    // Drop inferred junk the customer did not keep (www, slogans, nav chrome).
+    const toDeactivate = (existing ?? []).filter(
+      (item) =>
+        item.is_active !== false &&
+        !confirmedNames.has(String(item.name).toLowerCase()),
+    );
+    if (toDeactivate.length) {
+      const { error: deactivateError } = await admin
+        .from("products_services")
+        .update({ is_active: false })
+        .in(
+          "id",
+          toDeactivate.map((item) => item.id),
+        );
+      if (deactivateError)
+        redirectToBusinessReviewError({
+          brandId,
+          returnTo,
+          message:
+            "We could not update your products and services. Please try again.",
+        });
+    }
+    // Re-activate any confirmed rows that were previously deactivated.
+    const toReactivate = (existing ?? []).filter(
+      (item) =>
+        item.is_active === false &&
+        confirmedNames.has(String(item.name).toLowerCase()),
+    );
+    if (toReactivate.length) {
+      await admin
+        .from("products_services")
+        .update({ is_active: true, provenance: "CONFIRMED" })
+        .in(
+          "id",
+          toReactivate.map((item) => item.id),
+        );
+    }
     if (missing.length) {
       const { error: insertOfferingsError } = await admin
         .from("products_services")

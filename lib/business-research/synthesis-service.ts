@@ -5,6 +5,8 @@ import { getCreativeIntelligenceProvider } from "@/lib/brandforge/provider-regis
 import {
   deterministicBusinessDescription,
   meaningfulOfferingCandidates,
+  proposeAudienceCandidates,
+  serializeAudienceTags,
   sourceBusinessDescription,
   validateBusinessDescription,
 } from "./synthesis";
@@ -212,6 +214,27 @@ export class BusinessProfileSynthesisService {
         current: currentSource,
         proposed: proposedSource,
       });
+    const audienceTags = proposeAudienceCandidates({
+      sourceTexts: [
+        homepageDescription ?? "",
+        homepageSource?.source_title ?? "",
+        homepageSource?.extracted_text?.slice(0, 8_000) ?? "",
+        ...(sources ?? []).slice(0, 4).map((source) =>
+          String(source.extracted_text ?? "").slice(0, 4_000),
+        ),
+      ],
+      category: brand.industry || extracted.category,
+      products,
+      services,
+      location: extracted.location,
+      name: brand.name,
+    });
+    const proposedAudience = serializeAudienceTags(audienceTags);
+    const canAutoApplyAudience =
+      Boolean(proposedAudience) &&
+      !String(brand.target_audience ?? "").trim() &&
+      !onboarding?.core_completed_at;
+
     if (canAutoApplyDescription && !onboarding?.core_completed_at) {
       const { error } = await this.database
         .from("brands")
@@ -219,7 +242,16 @@ export class BusinessProfileSynthesisService {
           short_description: validation.description,
           detailed_description:
             brand.detailed_description || validation.description,
+          ...(canAutoApplyAudience
+            ? { target_audience: proposedAudience }
+            : {}),
         })
+        .eq("id", run.brand_id);
+      if (error) throw error;
+    } else if (canAutoApplyAudience) {
+      const { error } = await this.database
+        .from("brands")
+        .update({ target_audience: proposedAudience })
         .eq("id", run.brand_id);
       if (error) throw error;
     } else if (

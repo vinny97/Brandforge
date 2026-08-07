@@ -3,21 +3,30 @@ import { Card } from "@/components/ui/card";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { TagMultiSelect } from "@/components/ui/tag-multi-select";
 import { OnboardingSubmitButton } from "./onboarding-submit-button";
 
 export function CoreBusinessReview({
   brand,
   offerings,
+  audienceTags = [],
+  audienceSuggestions = [],
   suggestedDescription,
   errorMessage,
   returnTo,
 }: {
   brand: Record<string, unknown>;
   offerings: Array<{ name: string; type: string; description: string | null }>;
+  /** Pre-selected audience tags shown as chips. */
+  audienceTags?: string[];
+  /** Extra chips the user can click to add. */
+  audienceSuggestions?: string[];
   suggestedDescription?: string | null;
   errorMessage?: string | null;
   returnTo?: string;
 }) {
+  const offeringNames = offerings.map((item) => item.name).filter(Boolean);
+
   return (
     <div>
       <form action={confirmCoreBusinessProfile} className="grid gap-5">
@@ -87,23 +96,38 @@ export function CoreBusinessReview({
               </p>
             )}
           </FormField>
+          <div className="mt-4">
+            <TagMultiSelect
+              id="audiences"
+              name="audiences"
+              label="Who you serve"
+              defaultTags={audienceTags}
+              suggestions={audienceSuggestions}
+              placeholder="Add an audience and press Enter"
+              maxTags={10}
+              hint="Pulled from your site when we can. Add or remove tags freely — these guide content tone and offers."
+            />
+          </div>
         </Card>
         <Card className="p-6 shadow-[0_12px_40px_rgba(35,31,49,.05)]">
           <h2 className="text-base font-semibold tracking-[-0.02em] text-[#2a2430]">
             What you offer
           </h2>
           <p className="mt-1.5 text-sm text-[#6c6962]">
-            Keep the relevant discoveries, or add your own. Separate items with
-            commas or new lines.
+            Keep the relevant discoveries, or add your own products and
+            services.
           </p>
-          <FormField label="Confirmed offerings" htmlFor="offerings">
-            <Textarea
+          <div className="mt-4">
+            <TagMultiSelect
               id="offerings"
               name="offerings"
-              defaultValue={offerings.map((item) => item.name).join("\n")}
-              placeholder={"Waffles\nCrepes\nMilkshakes"}
+              label="Products and services"
+              defaultTags={offeringNames}
+              placeholder="Add a product or service and press Enter"
+              maxTags={24}
+              hint="We hide navigation junk and slogans automatically. Type a name and press Enter to add more."
             />
-          </FormField>
+          </div>
         </Card>
         <OnboardingSubmitButton
           label="Confirm and continue"

@@ -55,6 +55,9 @@ import { publicProfileFields } from "@/lib/onboarding/public-profiles";
 import {
   deterministicBusinessDescription,
   meaningfulOfferingCandidates,
+  normalizeBusinessCopy,
+  parseAudienceTags,
+  proposeAudienceCandidates,
   validateBusinessDescription,
 } from "@/lib/business-research/synthesis";
 import { ConnectedAccountAvatar } from "@/components/social/connected-account-avatar";
@@ -254,6 +257,8 @@ export default async function OnboardingPage({
     type: string;
     description: string | null;
   }> = [];
+  let reviewAudienceTags: string[] = [];
+  let reviewAudienceSuggestions: string[] = [];
   let suggestedBusinessDescription: string | null = null;
   let contentPreview: Awaited<ReturnType<typeof listOnboardingPreview>> = null;
   let onboardingPrefs: {
@@ -350,13 +355,59 @@ export default async function OnboardingPage({
       ]);
       if (offeringsResult.error) throw offeringsResult.error;
       if (homepageSourceResult.error) throw homepageSourceResult.error;
-      const meaningfulNames = new Set(
-        meaningfulOfferingCandidates(
-          (offeringsResult.data ?? []).map((offering) => offering.name),
-        ),
+      // Filter junk (www, slogans, nav chrome) and keep normalized names.
+      const rawOfferings = offeringsResult.data ?? [];
+      const cleanedNames = meaningfulOfferingCandidates(
+        rawOfferings.map((offering) => offering.name),
       );
-      reviewOfferings = (offeringsResult.data ?? []).filter((offering) =>
-        meaningfulNames.has(offering.name),
+      const offeringByNormalized = new Map(
+        rawOfferings.map((offering) => [
+          normalizeBusinessCopy(offering.name).toLowerCase(),
+          offering,
+        ]),
+      );
+      reviewOfferings = cleanedNames.map((name) => {
+        const existing = offeringByNormalized.get(name.toLowerCase());
+        return existing
+          ? { ...existing, name }
+          : { name, type: "PRODUCT", description: null };
+      });
+
+      const homepageMeta =
+        homepageSourceResult.data?.metadata &&
+        typeof homepageSourceResult.data.metadata === "object"
+          ? (homepageSourceResult.data.metadata as Record<string, unknown>)
+          : {};
+      const homepageDescription =
+        typeof homepageMeta.description === "string"
+          ? homepageMeta.description
+          : null;
+      const proposedAudiences = proposeAudienceCandidates({
+        sourceTexts: [
+          homepageDescription ?? "",
+          homepageSourceResult.data?.source_title ?? "",
+        ],
+        category: String(brandRow.industry ?? ""),
+        products: reviewOfferings
+          .filter((offering) => offering.type === "PRODUCT")
+          .map((offering) => offering.name),
+        services: reviewOfferings
+          .filter((offering) => offering.type === "SERVICE")
+          .map((offering) => offering.name),
+        name: String(brandRow.name ?? ""),
+      });
+      reviewAudienceTags = parseAudienceTags(
+        String(brandRow.target_audience ?? ""),
+      );
+      if (!reviewAudienceTags.length) {
+        // Auto-show extracted tags even if synthesis has not written them yet.
+        reviewAudienceTags = proposedAudiences.slice(0, 6);
+      }
+      reviewAudienceSuggestions = proposedAudiences.filter(
+        (tag) =>
+          !reviewAudienceTags.some(
+            (selected) => selected.toLowerCase() === tag.toLowerCase(),
+          ),
       );
 
       const hasOfferingEvidence =
@@ -701,6 +752,8 @@ export default async function OnboardingPage({
           <CoreBusinessReview
             brand={brand}
             offerings={reviewOfferings}
+            audienceTags={reviewAudienceTags}
+            audienceSuggestions={reviewAudienceSuggestions}
             suggestedDescription={suggestedBusinessDescription}
             errorMessage={params.profile === "invalid" ? params.reason : null}
             returnTo={params.returnTo}
