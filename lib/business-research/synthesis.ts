@@ -47,9 +47,19 @@ const offeringSloganJunk =
 /** Bare prices or currency fragments are not product names. */
 const barePrice = /^(?:£|\$|€|usd|gbp|eur)?\s*[\d]+(?:[.,]\d{1,2})?\s*(?:£|\$|€)?$/i;
 
+/**
+ * Section headings / page chrome scraped as fake products.
+ * e.g. "from the café", "from the kitchen", "welcome to hide & seek café bar"
+ */
+const offeringSectionChrome =
+  /^(?:from\s+the\s+|to\s+the\s+|in\s+the\s+|at\s+the\s+|of\s+the\s+|on\s+the\s+|by\s+the\s+|for\s+the\s+|with\s+the\s+|our\s+|your\s+|the\s+)/i;
+
+const offeringWelcomeChrome =
+  /^(?:welcome\s+to\b|meet\s+(?:the|us|our)\b|about\s+us\b|our\s+story\b|get\s+in\s+touch\b|find\s+us\b|visit\s+us\b|follow\s+us\b|join\s+us\b|see\s+(?:more|all|menu)\b|view\s+(?:more|all|menu)\b|explore\s+(?:more|our|the)\b|discover\s+(?:more|our|the)\b)/i;
+
 /** Descriptions that still look machine-assembled rather than human. */
 const nonHumanSounding =
-  /(?:shopping\s*cart|\bpage\b|\bbasket\b|\bcheckout\b|\blog\s*in\b|\bsign\s*up\b|\bcookie\b|\bprivacy\s*policy\b|\bterms\s*of\b|\badd\s*to\s*cart\b|\bwishlist\b)/i;
+  /(?:shopping\s*cart|\bpage\b|\bbasket\b|\bcheckout\b|\blog\s*in\b|\bsign\s*up\b|\bcookie\b|\bprivacy\s*policy\b|\bterms\s*of\b|\badd\s*to\s*cart\b|\bwishlist\b|known for from\b|known for to\b|known for welcome\b|known for our\b|known for the\b|focused on from\b)/i;
 
 /** Reject en/em dashes in customer-facing copy (prefer commas or rewrites). */
 const hasEmOrEnDash = /[–—]/;
@@ -204,6 +214,8 @@ export function meaningfulOfferingCandidates(values: string[]) {
             // Host / path fragments.
             !/\.(?:com|co\.uk|net|org|io)\b/i.test(item) &&
             !/^www\./i.test(item) &&
+            // Section headers / page chrome ("from the café", "welcome to …").
+            !looksLikeSectionChrome(item) &&
             // Pure benefit taglines with no product noun signal.
             !looksLikeBenefitSlogan(item) &&
             // Sentence-length marketing blurbs are not product names.
@@ -213,6 +225,29 @@ export function meaningfulOfferingCandidates(values: string[]) {
         ),
     ),
   ];
+}
+
+/**
+ * Section labels and greeting chrome that scrape as fake menu items.
+ * "from the café", "from the kitchen", "welcome to hide & seek café bar"
+ */
+function looksLikeSectionChrome(item: string) {
+  const text = item.trim();
+  if (!text) return true;
+  // Prepositional section heads: "from the kitchen", "in the bar"
+  if (offeringSectionChrome.test(text) && text.split(/\s+/).length <= 6)
+    return true;
+  // Greetings / about CTAs
+  if (offeringWelcomeChrome.test(text)) return true;
+  // Entire offering is just a preposition phrase with no product noun.
+  if (
+    /^(?:from|to|in|at|of|on|by|for|with)\s+/i.test(text) &&
+    text.split(/\s+/).length <= 5
+  )
+    return true;
+  // Brand self-reference as an "offering"
+  if (/^welcome\b/i.test(text)) return true;
+  return false;
 }
 
 /** Benefit lines masquerading as products (common on beverage / lifestyle sites). */
@@ -518,12 +553,22 @@ function looksLikeScrapedListing(description: string) {
   )
     return true;
 
-  // Long comma lists of short UI-ish tokens
-  const afterOffering = description.match(/\boffering\s+(.+)$/i)?.[1];
-  if (afterOffering) {
-    const parts = afterOffering
+  // Broken "known for from the café, from the kitchen…" assemblies
+  if (
+    /\bknown for\s+(?:from|to|in|at|of|on|by|for|with|welcome|our|the|your)\b/i.test(
+      description,
+    )
+  )
+    return true;
+
+  // Long comma lists of short UI-ish / section-chrome tokens after known for / offering
+  const afterList = description.match(
+    /\b(?:offering|known for)\s+(.+)$/i,
+  )?.[1];
+  if (afterList) {
+    const parts = afterList
       .replace(/[.!?]+$/, "")
-      .split(/\s*,\s*/)
+      .split(/\s*,\s*|\s+and\s+/i)
       .map((part) => part.trim())
       .filter(Boolean);
     if (parts.length >= 2) {
@@ -531,7 +576,8 @@ function looksLikeScrapedListing(description: string) {
         (part) =>
           offeringNavChrome.test(part) ||
           barePrice.test(part) ||
-          isMostlyUiWords(part),
+          isMostlyUiWords(part) ||
+          looksLikeSectionChrome(part),
       );
       if (junk.length >= 1) return true;
     }
@@ -555,6 +601,9 @@ function soundsHuman(description: string) {
   if (/[{}<>#=]/.test(text)) return false;
   const words = text.split(/\s+/);
   if (words.length < 5) return false;
+  // Reject ungrammatical "known for <preposition>…" assemblies even if regex missed
+  if (/\bknown for\s+(?:from|to|in|at|of|on|by|for|with|welcome)\b/i.test(text))
+    return false;
   return true;
 }
 

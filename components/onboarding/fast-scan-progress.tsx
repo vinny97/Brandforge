@@ -112,14 +112,15 @@ function buildDiscoveries(
     {
       id: "offerings",
       label: "What you sell",
+      // Never fall back to category — that's not what they sell.
       detail: offerings.length
         ? offerings.slice(0, 3).join(", ")
-        : d?.category
-          ? d.category
+        : name || pages > 0
+          ? "Looking for products & services…"
           : undefined,
-      status: offerings.length || d?.category
+      status: offerings.length
         ? "done"
-        : name
+        : name || pages > 0
           ? "active"
           : "pending",
     },
@@ -129,7 +130,7 @@ function buildDiscoveries(
       detail: audience || undefined,
       status: audience
         ? "done"
-        : offerings.length || d?.category
+        : offerings.length || name
           ? "active"
           : "pending",
     },

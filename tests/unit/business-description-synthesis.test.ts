@@ -265,4 +265,48 @@ describe("business description synthesis", () => {
     expect(stored).toContain("|");
     expect(parseAudienceTags(stored).length).toBeGreaterThan(0);
   });
+
+  it("rejects cafe section chrome as offerings and broken known-for copy", () => {
+    expect(
+      meaningfulOfferingCandidates([
+        "from the café",
+        "from the kitchen",
+        "Welcome to Hide & Seek Café Bar",
+        "Flat white",
+        "Sourdough toast",
+      ]),
+    ).toEqual(["Flat white", "Sourdough toast"]);
+
+    // Must never emit: "…coffee shop known for from the café, from the kitchen…"
+    expect(
+      deterministicBusinessDescription({
+        name: "Hide and Seek Cafe Bar",
+        category: "Coffee Shop",
+        products: [
+          "from the café",
+          "from the kitchen",
+          "Welcome to Hide & Seek Café Bar",
+        ],
+        services: [],
+      }),
+    ).toBeNull();
+
+    expect(
+      validateBusinessDescription({
+        description:
+          "Hide and Seek Cafe Bar is a coffee shop known for from the café, from the kitchen, and welcome to hide & seek café bar.",
+        hasOfferingEvidence: true,
+      }).valid,
+    ).toBe(false);
+
+    const good = deterministicBusinessDescription({
+      name: "Hide and Seek Cafe Bar",
+      category: "Coffee Shop",
+      products: ["Flat whites", "Brunch plates", "House pastries"],
+      services: [],
+    });
+    expect(good).toBe(
+      "Hide and Seek Cafe Bar is a coffee shop known for flat whites, brunch plates, and house pastries.",
+    );
+  });
 });
