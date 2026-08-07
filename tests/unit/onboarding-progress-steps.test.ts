@@ -40,14 +40,26 @@ describe("onboarding progress steps", () => {
     expect(progressSource).not.toContain('preview_ready ? "preview"');
   });
 
-  it("shows active scan feedback and continues to review only", () => {
+  it("shows active scan discoveries and continues to review only", () => {
     const progressSource = readFileSync(
       resolve(process.cwd(), "components/onboarding/fast-scan-progress.tsx"),
       "utf8",
     );
-    expect(progressSource).toContain("Review your profile →");
+    expect(progressSource).toContain("Review my business");
     expect(progressSource).toContain('params.set("returnTo", returnTo)');
     expect(progressSource).toContain("EXPECTED_SCAN_SECONDS");
+    expect(progressSource).toContain("DiscoveryList");
+    expect(progressSource).toContain("Usually takes around 1–2 minutes");
     expect(source).toContain("returnTo={params.returnTo}");
+  });
+
+  it("uses a centred shell with compact loading chrome", () => {
+    const shell = readFileSync(
+      resolve(process.cwd(), "components/onboarding/onboarding-shell.tsx"),
+      "utf8",
+    );
+    expect(shell).toContain("justify-center");
+    expect(shell).toContain("min-h-dvh");
+    expect(shell).not.toContain("Step 1 of 6");
   });
 });

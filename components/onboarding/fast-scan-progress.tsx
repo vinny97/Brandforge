@@ -2,7 +2,23 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import {
+  DiscoveryList,
+  type DiscoveryItem,
+} from "@/components/onboarding/discovery-list";
 import { WaitingExperience, type WaitingTip } from "./waiting-experience";
+
+type ScanDiscoveries = {
+  business_name?: string | null;
+  category?: string | null;
+  offerings?: string[];
+  audience?: string | null;
+  audience_tags?: string[];
+  image_count?: number;
+  has_brand_style?: boolean;
+  pages_processed?: number;
+  short_description?: string | null;
+};
 
 type Scan = {
   status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED";
@@ -16,6 +32,8 @@ type Scan = {
   preview_ready: boolean;
   profile_synthesis_status: string | null;
   profile_synthesis_error?: string | null;
+  discoveries?: ScanDiscoveries;
+  image_count?: number;
   assets: Array<{
     candidate_url: string;
     preview_url: string | null;
@@ -24,34 +42,26 @@ type Scan = {
   }>;
 };
 
-const EXPECTED_SCAN_SECONDS = 40;
-/** After scan completes, wait this long for synthesis before offering review anyway. */
+/** Realistic expectation — fast scan + synthesis often lands here. */
+const EXPECTED_SCAN_SECONDS = 90;
 const SYNTHESIS_ESCAPE_SECONDS = 75;
-
-const stageLabels = [
-  "Opening your website",
-  "Confirming the business",
-  "Finding your logo and colours",
-  "Collecting useful images",
-  "Finishing your profile",
-] as const;
 
 const tips: WaitingTip[] = [
   {
-    title: "Got photos on your phone?",
-    body: "After this scan you can upload a few real shots so posts show your business, not stock.",
+    title: "verified",
+    body: "✨ We only use public information from your business.",
   },
   {
-    title: "We only use public information",
-    body: "BrandForge reads pages anyone can open — then you confirm what looks right.",
+    title: "photos",
+    body: "🖼 We’ll prefer your real photos and products when creating content.",
   },
   {
-    title: "Consistency beats intensity",
-    body: "A calm weekly rhythm outperforms last-minute posting every time.",
+    title: "control",
+    body: "✓ You can review everything before anything is used.",
   },
   {
-    title: "You stay in control",
-    body: "Nothing is published until you approve it. Edits always stay available.",
+    title: "consistency",
+    body: "📅 A calm weekly rhythm beats last-minute posting.",
   },
 ];
 
@@ -60,6 +70,109 @@ function scanElapsedSeconds(scan: Scan | null, now: number) {
   const startedAt = Date.parse(scan.started_at);
   if (!Number.isFinite(startedAt)) return 0;
   return Math.max(0, Math.floor((now - startedAt) / 1_000));
+}
+
+function buildDiscoveries(
+  scan: Scan | null,
+  scanComplete: boolean,
+  complete: boolean,
+  synthesisStatus: string | null | undefined,
+): DiscoveryItem[] {
+  const d = scan?.discoveries;
+  const name = d?.business_name?.trim();
+  const offerings = (d?.offerings ?? []).filter(Boolean);
+  const audience =
+    d?.audience?.trim() ||
+    d?.audience_tags?.find((tag) => tag.trim())?.trim() ||
+    null;
+  const images = d?.image_count ?? scan?.image_count ?? scan?.assets?.length ?? 0;
+  const hasStyle = Boolean(d?.has_brand_style);
+  const pages = d?.pages_processed ?? scan?.pages_processed ?? 0;
+  const running = scan?.status === "RUNNING" || scan?.status === "QUEUED";
+  const synthActive =
+    scanComplete &&
+    !complete &&
+    synthesisStatus !== "FAILED" &&
+    synthesisStatus !== "SUCCEEDED" &&
+    synthesisStatus !== "COMPLETED";
+
+  const items: DiscoveryItem[] = [
+    {
+      id: "business",
+      label: "Business identified",
+      detail: name || undefined,
+      status: name
+        ? "done"
+        : running || scanComplete
+          ? pages > 0 || scan?.status === "RUNNING"
+            ? "active"
+            : "pending"
+          : "pending",
+    },
+    {
+      id: "offerings",
+      label: "What you sell",
+      detail: offerings.length
+        ? offerings.slice(0, 3).join(", ")
+        : d?.category
+          ? d.category
+          : undefined,
+      status: offerings.length || d?.category
+        ? "done"
+        : name
+          ? "active"
+          : "pending",
+    },
+    {
+      id: "audience",
+      label: "Audience identified",
+      detail: audience || undefined,
+      status: audience
+        ? "done"
+        : offerings.length || d?.category
+          ? "active"
+          : "pending",
+    },
+    {
+      id: "style",
+      label: "Brand style detected",
+      detail: hasStyle ? "Colours and look captured" : undefined,
+      status: hasStyle
+        ? "done"
+        : scanComplete || pages > 0
+          ? "active"
+          : "pending",
+    },
+    {
+      id: "images",
+      label:
+        images > 0
+          ? `${images} useful image${images === 1 ? "" : "s"} found`
+          : "Looking for useful images",
+      detail: images > 0 ? "Ready for your photo step" : undefined,
+      status: images > 0 ? "done" : scanComplete ? "done" : pages > 0 ? "active" : "pending",
+    },
+    {
+      id: "profile",
+      label: complete
+        ? "Business profile ready"
+        : "Preparing your business profile",
+      detail: complete
+        ? "We found enough to create useful content"
+        : d?.short_description
+          ? "Drafting your summary…"
+          : synthActive
+            ? "Writing your profile…"
+            : undefined,
+      status: complete ? "done" : scanComplete ? "active" : "pending",
+    },
+  ];
+
+  // Soft-promote: if scan running with no name yet, first item is active
+  if (running && !name) {
+    items[0] = { ...items[0], status: "active", detail: "Opening your website…" };
+  }
+  return items;
 }
 
 export function FastScanProgress({
@@ -128,9 +241,7 @@ export function FastScanProgress({
   const failed = scan?.status === "FAILED" || (scanComplete && synthesisFailed);
 
   const elapsedSeconds = scanElapsedSeconds(scan, now);
-  const secondsRemaining = Math.max(0, EXPECTED_SCAN_SECONDS - elapsedSeconds);
 
-  // Seconds since scan row completed (for synthesis wait / escape hatch).
   const synthesisWaitSeconds = (() => {
     if (!scanComplete) return 0;
     const completedAt = scan?.completed_at
@@ -138,7 +249,6 @@ export function FastScanProgress({
       : NaN;
     if (Number.isFinite(completedAt))
       return Math.max(0, Math.floor((now - completedAt) / 1_000));
-    // Fallback if completed_at missing: treat excess scan time as synthesis wait.
     return Math.max(0, elapsedSeconds - EXPECTED_SCAN_SECONDS);
   })();
 
@@ -149,13 +259,9 @@ export function FastScanProgress({
     synthesisWaitSeconds >= SYNTHESIS_ESCAPE_SECONDS;
 
   const canContinue = complete || failed || synthesisStuck;
+  const softSlow =
+    !complete && !failed && elapsedSeconds >= EXPECTED_SCAN_SECONDS;
 
-  const stageIndex = scanComplete
-    ? stageLabels.length - 1
-    : Math.min(
-        stageLabels.length - 2,
-        Math.floor(elapsedSeconds / (EXPECTED_SCAN_SECONDS / 4)),
-      );
   const progress = complete
     ? 100
     : failed
@@ -166,13 +272,15 @@ export function FastScanProgress({
             92,
             Math.round(
               scanComplete
-                ? 70 + Math.min(25, (synthesisWaitSeconds / SYNTHESIS_ESCAPE_SECONDS) * 25)
+                ? 70 +
+                    Math.min(
+                      25,
+                      (synthesisWaitSeconds / SYNTHESIS_ESCAPE_SECONDS) * 25,
+                    )
                 : (elapsedSeconds / EXPECTED_SCAN_SECONDS) * 70,
             ),
           );
 
-  // Always continue to business review after scan — never jump to creating/preview
-  // before photos and preferences.
   const reviewUrl = useMemo(() => {
     const params = new URLSearchParams({
       brandId,
@@ -193,25 +301,48 @@ export function FastScanProgress({
     return `/app/onboarding?${params.toString()}`;
   }, [brandId, returnTo]);
 
-  const synthesisLabel =
-    synthesisStatus === "QUEUED"
-      ? "Profile synthesis is queued…"
-      : synthesisStatus === "PROCESSING"
-        ? "Writing your business profile…"
-        : synthesisStatus === "SUCCEEDED" || synthesisStatus === "COMPLETED"
-          ? "Profile synthesis finished"
-          : synthesisStatus
-            ? `Profile step: ${synthesisStatus}`
-            : "Waiting for profile synthesis…";
+  const discoveries = buildDiscoveries(
+    scan,
+    scanComplete,
+    complete || synthesisStuck,
+    synthesisStatus,
+  );
+
+  const statusTitle = failed
+    ? "We couldn’t finish this step"
+    : complete
+      ? "Business profile ready"
+      : synthesisStuck
+        ? "Website scan ready"
+        : softSlow
+          ? "This is taking a little longer than usual"
+          : scanComplete
+            ? "Preparing your business profile"
+            : scan?.status === "QUEUED"
+              ? "Starting your scan"
+              : "Learning from your website";
+
+  const statusDetail = failed
+    ? scan?.failure_code ??
+      scan?.profile_synthesis_error ??
+      "You can continue and edit details yourself."
+    : pollWarning
+      ? "Reconnecting automatically…"
+      : complete
+        ? "We found enough information to create your content."
+        : synthesisStuck
+          ? "You can review now — profile polish may still finish in the background."
+          : softSlow
+            ? "We’re still working. Keep this tab open."
+            : "You can keep this tab open — we’ll update as we learn more.";
 
   return (
     <WaitingExperience
-      eyebrow="Business scan"
       title={
         failed
           ? "We couldn’t finish that scan"
           : complete
-            ? "Amazing!"
+            ? "Business profile ready"
             : synthesisStuck
               ? "Your website scan is ready"
               : "Learning your business"
@@ -219,41 +350,17 @@ export function FastScanProgress({
       subtitle={
         failed
           ? "You can continue manually and refine details yourself."
-          : complete
-            ? "Your profile is ready to review."
-            : synthesisStuck
-              ? "The website scan finished. Profile polish is still running in the background — you can review now."
-              : "We’re reading public pages and preparing only the useful bits for you."
+          : complete || synthesisStuck
+            ? "We found enough information to create your content."
+            : "We’re finding the details needed to create useful content for your brand."
       }
-      statusTitle={
-        failed
-          ? "Scan could not finish"
-          : complete
-            ? "Profile ready"
-            : scanComplete
-              ? synthesisLabel
-              : stageLabels[stageIndex]
+      estimate={
+        !complete && !failed && !synthesisStuck
+          ? "Usually takes around 1–2 minutes"
+          : undefined
       }
-      statusDetail={
-        failed
-          ? scan?.failure_code ??
-            scan?.profile_synthesis_error ??
-            "You can continue and edit manually."
-          : pollWarning
-            ? "Reconnecting automatically…"
-            : complete
-              ? scan?.canonical_url ?? "Ready for review"
-              : synthesisStuck
-                ? synthesisStatus === "SUCCEEDED" ||
-                  synthesisStatus === "COMPLETED"
-                  ? "Scan and profile job finished. Continue to review your brand details."
-                  : "Background profile job is still running or waiting for a worker. Safe to continue."
-                : scanComplete
-                  ? `${synthesisLabel} · ${synthesisWaitSeconds}s since scan completed`
-                  : secondsRemaining > 0
-                    ? `About ${secondsRemaining}s remaining · keep this tab open`
-                    : "Almost ready…"
-      }
+      statusTitle={statusTitle}
+      statusDetail={statusDetail}
       progress={progress}
       tips={tips}
       done={complete || synthesisStuck}
@@ -262,14 +369,16 @@ export function FastScanProgress({
         canContinue ? (
           <Link
             href={failed && !synthesisStuck ? failedReviewUrl : reviewUrl}
-            className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
+            className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#171716] px-5 text-sm font-semibold text-white transition hover:bg-black"
           >
             {complete || synthesisStuck
-              ? "Review your profile →"
-              : "Continue manually →"}
+              ? "Review my business →"
+              : "Continue with available information →"}
           </Link>
         ) : null
       }
-    />
+    >
+      <DiscoveryList items={discoveries} />
+    </WaitingExperience>
   );
 }

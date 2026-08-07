@@ -57,7 +57,7 @@ export function UpgradeMoment({
           <form action={beginPreviewUpgrade}>
             <input type="hidden" name="brandId" value={brandId} />
             <OnboardingSubmitButton
-              label="Unlock your content plan"
+              label="Unlock my content plan"
               pendingLabel="Opening secure checkout…"
               className="w-full border-0 bg-white text-[#201f29] hover:bg-[#fff0eb] sm:w-auto"
             />

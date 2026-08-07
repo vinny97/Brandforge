@@ -946,16 +946,35 @@ export default async function OnboardingPage({
       )}
 
       {step === "creating" && brand && (
-        <ProgressiveDiscoveries
-          brandId={String(brand.id)}
-          runId={params.runId}
-          returnTo={params.returnTo}
-          continueHref={`/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=preview${
-            params.returnTo
-              ? `&returnTo=${encodeURIComponent(params.returnTo)}`
-              : ""
-          }`}
-        />
+        // Prefer live post cards as soon as free preview slots exist.
+        contentPreview &&
+        contentPreview.items.some(
+          (item) =>
+            item.access_state === "FREE_PREVIEW" ||
+            item.access_state === "UNLOCKED",
+        ) ? (
+          <ContentPreview
+            brandId={String(brand.id)}
+            brandName={
+              typeof brand.name === "string"
+                ? brand.name
+                : String(brand.name ?? "")
+            }
+            preview={contentPreview}
+            plannedIdeaCount={plannedIdeaCount}
+          />
+        ) : (
+          <ProgressiveDiscoveries
+            brandId={String(brand.id)}
+            runId={params.runId}
+            returnTo={params.returnTo}
+            continueHref={`/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=preview${
+              params.returnTo
+                ? `&returnTo=${encodeURIComponent(params.returnTo)}`
+                : ""
+            }`}
+          />
+        )
       )}
 
       {step === "generate" && brand && (

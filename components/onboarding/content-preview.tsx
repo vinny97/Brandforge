@@ -105,6 +105,8 @@ function FreePreviewCard({
     format: item.format,
     contentPillar: item.content_pillar,
     visualTreatmentLabel: item.visual_treatment_label,
+    generationStatus: item.generation_status,
+    projectStatus: item.project_status,
   });
   const useInstagramMock = isInstagramPlatform(item.platform);
 
@@ -241,30 +243,42 @@ function statusCopy(input: {
   unlocked: boolean;
   freeLength: number;
   renderedCount: number;
+  brandName?: string | null;
 }) {
+  const total = Math.min(
+    FREE_PREVIEW_RENDER_COUNT,
+    input.freeLength || FREE_PREVIEW_RENDER_COUNT,
+  );
+  const brandBit = input.brandName
+    ? `Built for ${input.brandName} using your website, brand and content goals.`
+    : "Built from your website, brand and content goals.";
+
   if (input.refining) {
     return {
-      eyebrow: "First content preview",
       title: "Creating your first posts",
-      detail: "Visuals update here as each one finishes.",
-      badge: `${input.renderedCount} of ${Math.min(FREE_PREVIEW_RENDER_COUNT, input.freeLength || FREE_PREVIEW_RENDER_COUNT)} rendered`,
+      detail: brandBit,
+      badge:
+        input.renderedCount === 0
+          ? `Creating ${total} posts`
+          : `${input.renderedCount} of ${total} ready`,
       badgeTone: "warm" as const,
     };
   }
   if (input.unlocked) {
     return {
-      eyebrow: "Content plan unlocked",
       title: "Your full plan is ready",
       detail: "Edit, schedule and publish when you are ready.",
-      badge: `${input.renderedCount} ready`,
+      badge: `${input.renderedCount} posts ready ✓`,
       badgeTone: "green" as const,
     };
   }
   return {
-    eyebrow: "First content preview",
     title: "Your first posts are ready",
-    detail: `Two posts that prove we understand your business — unlock +${LOCKED_PLAN_PLUS_COUNT} more ideas.`,
-    badge: `${input.renderedCount} ready`,
+    detail: brandBit,
+    badge:
+      input.renderedCount >= total
+        ? `${total} posts ready ✓`
+        : `${input.renderedCount} of ${total} ready`,
     badgeTone: "green" as const,
   };
 }
@@ -316,33 +330,26 @@ export function ContentPreview({
     unlocked,
     freeLength: free.length,
     renderedCount,
+    brandName,
   });
   const plusCount = Math.max(
     LOCKED_PLAN_PLUS_COUNT,
     plannedIdeaCount,
     locked.length,
   );
+  const showLockedPlan = !unlocked && lockedVisible.length > 0 && upgradeGate.ready;
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col pb-8">
-      <div className="mb-5 text-center">
-        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#9161b0]">
-          {status.eyebrow}
-        </p>
-        <h1 className="mt-1.5 text-[1.65rem] font-semibold tracking-[-0.045em] text-[#171716] sm:text-[2rem]">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col pb-6">
+      <div className="mb-4 text-center sm:mb-5">
+        <h1 className="text-[1.5rem] font-semibold tracking-[-0.045em] text-[#171716] sm:text-[1.85rem]">
           {status.title}
         </h1>
-        <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[#6c6962]">
+        <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#6c6962]">
           {status.detail}
-          {brandName ? (
-            <>
-              {" "}
-              Built for <span className="font-semibold text-[#392A34]">{brandName}</span>.
-            </>
-          ) : null}
         </p>
         <span
-          className={`mt-3 inline-flex rounded-full px-3 py-1.5 text-xs font-bold ${
+          className={`mt-2.5 inline-flex rounded-full px-3 py-1 text-xs font-bold ${
             status.badgeTone === "warm"
               ? "bg-[#fff0eb] text-[#9d402a]"
               : "bg-[#eaf7ee] text-[#2f7046]"
@@ -352,7 +359,7 @@ export function ContentPreview({
         </span>
       </div>
 
-      <section aria-label="Your free preview posts" className="mt-2">
+      <section aria-label="Your free preview posts">
         <div className="mx-auto grid max-w-3xl gap-5 sm:grid-cols-2">
           {free.map((item) => (
             <FreePreviewCard
@@ -365,23 +372,25 @@ export function ContentPreview({
         </div>
       </section>
 
-      {!unlocked && lockedVisible.length > 0 ? (
-        <section aria-label="Locked content plan" className="mt-10">
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+      {showLockedPlan ? (
+        <section
+          aria-label="Locked content plan"
+          className="mt-8 animate-[onboarding-fade-in_360ms_ease-out] motion-reduce:animate-none"
+        >
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
             <div>
               <p className="text-sm font-semibold text-[#2a2430]">
-                Your full content plan
+                Your content plan is waiting
               </p>
               <p className="mt-1 text-xs text-[#777382]">
-                +{plusCount} more ideas planned. Unlock to open, edit and
-                schedule them.
+                +{plusCount} more ideas. Unlock to open, edit and schedule them.
               </p>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f1e7f8] px-3 py-1 text-[11px] font-bold text-[#794d98]">
               <LockKeyhole size={12} /> Locked
             </span>
           </div>
-          <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {lockedVisible.map((item) => (
               <LockedPlanCard key={item.id} item={item} />
             ))}
@@ -390,18 +399,22 @@ export function ContentPreview({
       ) : null}
 
       {!unlocked && upgradeGate.ready ? (
-        <UpgradeMoment
-          brandId={brandId}
-          plannedIdeaCount={plusCount}
-          renderedFreeCount={renderedCount}
-        />
+        <div className="animate-[onboarding-fade-in_360ms_ease-out] motion-reduce:animate-none">
+          <UpgradeMoment
+            brandId={brandId}
+            plannedIdeaCount={plusCount}
+            renderedFreeCount={renderedCount}
+          />
+        </div>
       ) : null}
 
       {!unlocked && !upgradeGate.ready ? (
-        <p className="mt-6 pb-4 text-center text-sm text-[#6c6962]">
+        <p className="mt-5 pb-2 text-center text-xs text-[#8a8391]">
           {free.length === 0
-            ? "We are still gathering enough brand detail to create your first posts. You can refine your profile and try again."
-            : `Unlock appears once ${FREE_PREVIEW_RENDER_COUNT} finished posts with brand-specific visuals are ready.`}
+            ? "Still preparing your first posts…"
+            : refining
+              ? "Posts appear here as each one finishes. Keep this tab open."
+              : `Unlock appears once ${FREE_PREVIEW_RENDER_COUNT} finished posts are ready.`}
         </p>
       ) : null}
     </div>

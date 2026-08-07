@@ -109,15 +109,36 @@ export function preferFinalPreviewCopy(input: {
   };
 }
 
-/** Loading label for a free-preview slot while generation is in flight. */
+/**
+ * Customer-facing loading label while a free-preview post is in flight.
+ * Never expose worker/job terminology.
+ */
 export function previewLoadingLabel(input: {
   format?: string | null;
   contentPillar?: string | null;
   creativeFormat?: string | null;
   visualTreatmentLabel?: string | null;
+  generationStatus?: string | null;
+  projectStatus?: string | null;
 }): string {
+  const gen = (input.generationStatus ?? "").toUpperCase();
+  const project = (input.projectStatus ?? "").toUpperCase();
+
+  // Map real backend phases to human stages (approximate is fine).
+  if (gen === "MEDIA_READY" || gen === "COMPLETE" || project === "READY")
+    return "Finalising…";
+  if (
+    gen.includes("MEDIA") ||
+    gen.includes("IMAGE") ||
+    gen.includes("RENDER") ||
+    project.includes("GENERATING")
+  )
+    return "Designing your post…";
+  if (gen.includes("COPY") || gen.includes("CAPTION") || gen.includes("TEXT"))
+    return "Writing your message…";
+
   if (input.visualTreatmentLabel?.trim())
-    return `Creating ${input.visualTreatmentLabel.trim().toLowerCase()}`;
+    return `Creating ${input.visualTreatmentLabel.trim().toLowerCase()}…`;
   const format = (input.creativeFormat ?? input.format ?? "").toLowerCase();
   const pillar = (input.contentPillar ?? "").toLowerCase();
   if (
@@ -126,7 +147,7 @@ export function previewLoadingLabel(input: {
     pillar.includes("product") ||
     pillar.includes("spotlight")
   )
-    return "Creating your product post";
+    return "Using your product imagery…";
   if (
     format.includes("carousel") ||
     format.includes("checklist") ||
@@ -134,7 +155,7 @@ export function previewLoadingLabel(input: {
     pillar.includes("education") ||
     pillar.includes("tip")
   )
-    return "Building your educational carousel";
+    return "Writing your carousel…";
   if (
     format.includes("comparison") ||
     format.includes("benefit") ||
@@ -142,6 +163,6 @@ export function previewLoadingLabel(input: {
     pillar.includes("benefit") ||
     pillar.includes("promot")
   )
-    return "Designing your benefit graphic";
-  return "Creating your on-brand visual";
+    return "Finding the strongest angle…";
+  return "Applying your brand style…";
 }

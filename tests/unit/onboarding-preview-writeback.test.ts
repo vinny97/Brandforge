@@ -183,7 +183,7 @@ describe("quality gate on final creative", () => {
 });
 
 describe("loading labels", () => {
-  it("uses slot-specific loading copy", () => {
+  it("uses customer-facing slot-specific loading copy", () => {
     expect(
       previewLoadingLabel({
         visualTreatmentLabel: "Real product screenshot",
@@ -191,10 +191,13 @@ describe("loading labels", () => {
     ).toMatch(/product screenshot/i);
     expect(
       previewLoadingLabel({ format: "CAROUSEL", contentPillar: "Educational tip" }),
-    ).toMatch(/educational carousel/i);
+    ).toMatch(/carousel/i);
     expect(
       previewLoadingLabel({ format: "IMAGE_POST", contentPillar: "Comparison" }),
-    ).toMatch(/benefit graphic/i);
+    ).toMatch(/strongest angle|benefit|brand style/i);
+    expect(
+      previewLoadingLabel({ format: "IMAGE_POST", generationStatus: "RENDERING" }),
+    ).toMatch(/designing/i);
   });
 });
 

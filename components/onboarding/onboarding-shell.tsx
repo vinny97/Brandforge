@@ -10,6 +10,10 @@ import {
 } from "@/lib/onboarding/shell-config";
 import { cn } from "@/lib/utils";
 
+/**
+ * Shared onboarding chrome: header + progress fixed at top, step content
+ * centred in the remaining viewport (desktop). Mobile scrolls naturally.
+ */
 export function OnboardingShell({
   step,
   children,
@@ -21,6 +25,8 @@ export function OnboardingShell({
   backLabel = "Back",
   footer,
   businessName,
+  /** Compact top chrome for loading steps (scan / creating). */
+  compact = false,
 }: {
   step: string;
   children: ReactNode;
@@ -32,28 +38,40 @@ export function OnboardingShell({
   backLabel?: string;
   footer?: ReactNode;
   businessName?: string | null;
+  compact?: boolean;
 }) {
   const meta = getOnboardingStepMeta(step);
   const width = widthOverride ?? meta.width;
   const hideHeader = hideHeaderOverride ?? meta.hideHeader ?? false;
   const title = titleOverride ?? meta.title;
   const description = descriptionOverride ?? meta.description;
+  const isLoadingStep =
+    compact || meta.loadingStep || step === "scan" || step === "creating";
 
   return (
-    <div className="relative flex min-h-[min(100dvh,920px)] flex-1 flex-col">
-      {/* Calm premium atmosphere */}
+    <div className="relative flex min-h-dvh flex-1 flex-col">
+      {/* Shared subtle BrandForge atmosphere — continuous across steps */}
       <div
         className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
         aria-hidden
       >
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_90%_70%_at_50%_-10%,#fff4ec_0%,#faf9f5_42%,#f4f0ea_100%)]" />
-        <div className="absolute -left-24 top-24 h-64 w-64 rounded-full bg-[#ffd8c4]/25 blur-3xl" />
-        <div className="absolute -right-20 bottom-32 h-72 w-72 rounded-full bg-[#e8d8f5]/22 blur-3xl" />
+        <div className="absolute inset-0 bg-[#faf9f6]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_85%_55%_at_50%_18%,rgba(255,236,224,0.55)_0%,transparent_62%)]" />
+        <div className="absolute -left-28 top-[18%] h-72 w-72 rounded-full bg-[#ffd8c4]/20 blur-3xl" />
+        <div className="absolute -right-24 bottom-[12%] h-80 w-80 rounded-full bg-[#e4d4f4]/18 blur-3xl" />
+        {/* Faint forge geometry */}
+        <div className="absolute left-1/2 top-[42%] h-[28rem] w-[28rem] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#e8e0d8]/40" />
+        <div className="absolute left-1/2 top-[42%] h-[18rem] w-[18rem] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#f0e6de]/50" />
       </div>
 
-      <div className="mx-auto w-full max-w-6xl px-4 pb-10 pt-5 sm:px-6 sm:pb-14 sm:pt-7">
-        <header className="mb-6 flex flex-col items-center gap-5 sm:mb-8">
-          <div className="flex w-full max-w-3xl items-center justify-between gap-3">
+      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pb-8 pt-4 sm:px-6 sm:pb-10 sm:pt-5">
+        <header
+          className={cn(
+            "mx-auto flex w-full max-w-3xl shrink-0 flex-col items-center",
+            isLoadingStep ? "gap-3 sm:gap-3.5" : "gap-4 sm:gap-5",
+          )}
+        >
+          <div className="flex w-full items-center justify-between gap-3">
             <BrandMark href="/" />
             {backHref ? (
               <Link
@@ -67,48 +85,70 @@ export function OnboardingShell({
               <span className="w-16" aria-hidden />
             )}
           </div>
-          <div className="w-full max-w-3xl">
+          <div className="w-full">
             <OnboardingProgress
               phase={meta.phase}
               activeIndex={meta.progressIndex}
+              compact={isLoadingStep}
             />
           </div>
         </header>
 
+        {/* Flexible content region — centre short steps in remaining viewport */}
         <div
           className={cn(
-            "mx-auto w-full animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none",
+            "mx-auto flex w-full flex-1 flex-col",
             shellMaxWidthClass(width),
+            isLoadingStep
+              ? "justify-center py-4 sm:py-6"
+              : "justify-start pt-5 sm:pt-7",
           )}
         >
-          {!hideHeader ? (
-            <div className="mb-6 text-center sm:mb-8">
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#9161b0]">
-                {meta.stepLabel}
-              </p>
-              <h1 className="mx-auto mt-2 max-w-2xl text-[1.65rem] font-semibold tracking-[-0.045em] text-[#171716] sm:text-[2rem]">
-                {title}
-              </h1>
-              {description ? (
-                <p className="mx-auto mt-2.5 max-w-xl text-sm leading-6 text-[#6c6962] sm:text-[0.95rem]">
-                  {description}
-                </p>
-              ) : null}
-              {businessName && step === "preview" ? (
-                <p className="mx-auto mt-2 max-w-xl text-xs font-medium text-[#9161b0]">
-                  Built for {businessName}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
+          <div className="w-full animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none">
+            {!hideHeader ? (
+              <div
+                className={cn(
+                  "text-center",
+                  isLoadingStep ? "mb-4 sm:mb-5" : "mb-5 sm:mb-6",
+                )}
+              >
+                <h1 className="mx-auto max-w-2xl text-[1.5rem] font-semibold tracking-[-0.045em] text-[#171716] sm:text-[1.85rem]">
+                  {title}
+                </h1>
+                {description ? (
+                  <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#6c6962]">
+                    {description}
+                    {businessName && step === "preview" ? (
+                      <>
+                        {" "}
+                        Built for{" "}
+                        <span className="font-semibold text-[#392A34]">
+                          {businessName}
+                        </span>
+                        .
+                      </>
+                    ) : null}
+                  </p>
+                ) : businessName && step === "preview" ? (
+                  <p className="mx-auto mt-2 max-w-lg text-sm text-[#6c6962]">
+                    Built for{" "}
+                    <span className="font-semibold text-[#392A34]">
+                      {businessName}
+                    </span>
+                    .
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
-          <div className="min-w-0">{children}</div>
+            <div className="min-w-0">{children}</div>
 
-          {footer ? (
-            <div className="mt-8 text-center text-xs text-[#8a8391]">
-              {footer}
-            </div>
-          ) : null}
+            {footer ? (
+              <div className="mt-6 text-center text-xs text-[#8a8391]">
+                {footer}
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -116,6 +156,14 @@ export function OnboardingShell({
         @keyframes onboarding-fade-in {
           from { opacity: 0; transform: translateY(6px); }
           to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes onboarding-discovery-in {
+          from { opacity: 0; transform: translateY(8px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes onboarding-shimmer {
+          0% { background-position: 200% 0; }
+          100% { background-position: -200% 0; }
         }
       `}</style>
     </div>

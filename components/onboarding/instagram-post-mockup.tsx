@@ -9,7 +9,7 @@ import {
 
 /**
  * Instagram feed-style chrome for free onboarding previews.
- * Matches the quick-create Instagram mock template (header, 4:5 media, actions, caption).
+ * Loading state: intentional skeleton + shimmer, never fake final content.
  */
 export function InstagramPostMockup({
   brandName,
@@ -53,37 +53,48 @@ export function InstagramPostMockup({
         <MoreHorizontal size={18} className="shrink-0 text-[#4b464b]" />
       </div>
 
-      <div
-        className={`relative overflow-hidden bg-gradient-to-br from-[#eadcf0] via-[#f6e8dd] to-[#d7c4df] ${
-          isCarousel ? "aspect-[4/5]" : "aspect-[4/5]"
-        }`}
-      >
+      <div className="relative aspect-[4/5] overflow-hidden bg-[#f0ebe6]">
         {imageUrl && state === "ready" ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={imageUrl}
             alt={headline ? `${headline} on Instagram` : "Instagram post preview"}
-            className="size-full object-cover"
+            className="size-full object-cover animate-[onboarding-fade-in_360ms_ease-out] motion-reduce:animate-none"
           />
         ) : null}
 
         {state === "loading" ? (
           <div
-            className="absolute inset-0 grid place-items-center bg-[#2a242b]/30 p-6 text-center text-white backdrop-blur-[1px]"
+            className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center"
             role="status"
             aria-live="polite"
           >
-            <div>
+            {/* Subtle shimmer skeleton */}
+            <div
+              className="absolute inset-0 opacity-80"
+              style={{
+                background:
+                  "linear-gradient(110deg, #e8e0da 8%, #f5f0eb 18%, #e8e0da 33%)",
+                backgroundSize: "200% 100%",
+                animation: "onboarding-shimmer 1.6s linear infinite",
+              }}
+            />
+            <div className="relative z-[1] rounded-2xl bg-white/80 px-4 py-3 shadow-sm backdrop-blur-sm">
               <Loader2
-                size={22}
-                className="mx-auto animate-spin text-white/90"
+                size={18}
+                className="mx-auto animate-spin text-[#9161b0]"
               />
-              <p className="mt-3 text-sm font-semibold tracking-[-.02em]">
-                {loadingLabel ?? "Creating your Instagram post"}
+              <p className="mt-2 text-sm font-semibold tracking-[-.02em] text-[#2a2430]">
+                {loadingLabel ?? "Creating your post…"}
               </p>
-              <p className="mt-1 text-[11px] text-white/75">
-                This is not the final post yet.
+              <p className="mt-1 text-[11px] text-[#8a8391]">
+                Built for {name}
               </p>
+            </div>
+            {/* Structural hint: image + headline regions */}
+            <div className="relative z-[1] mt-2 w-full max-w-[70%] space-y-2 opacity-50">
+              <div className="mx-auto h-2 w-2/3 rounded-full bg-[#d9d2cc]" />
+              <div className="mx-auto h-2 w-1/2 rounded-full bg-[#d9d2cc]" />
             </div>
           </div>
         ) : null}

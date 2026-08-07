@@ -4,14 +4,11 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { retryOnboardingPreview } from "@/app/actions/onboarding-preview";
+import {
+  DiscoveryList,
+  type DiscoveryItem,
+} from "@/components/onboarding/discovery-list";
 import { WaitingExperience, type WaitingTip } from "./waiting-experience";
-
-type Discovery = {
-  id: string;
-  label: string;
-  detail: string;
-  done: boolean;
-};
 
 type PreviewStatus = {
   ready: boolean;
@@ -27,24 +24,16 @@ type PreviewStatus = {
 
 const tips: WaitingTip[] = [
   {
-    title: "Consistency beats intensity",
-    body: "Brands that post regularly see ~67% more engagement than sporadic posters.",
+    title: "control",
+    body: "✓ Nothing is published until you approve it.",
   },
   {
-    title: "Real photos win trust",
-    body: "Your products, place and people outperform stock every time. Add them when you can.",
+    title: "photos",
+    body: "🖼 Real photos beat stock — we use what you confirmed.",
   },
   {
-    title: "Approval stays with you",
-    body: "We prepare drafts and a week of ideas — nothing goes live until you say so.",
-  },
-  {
-    title: "One brand voice, every channel",
-    body: "Instagram, TikTok, LinkedIn and more can all sound like you without rewriting from scratch.",
-  },
-  {
-    title: "Learning compounds",
-    body: "The more BrandForge understands your business, the sharper the next week of content gets.",
+    title: "voice",
+    body: "✨ Every post is written to sound like your brand.",
   },
 ];
 
@@ -52,8 +41,8 @@ const SOFT_TIMEOUT_MS = 90_000;
 const HARD_TIMEOUT_MS = 180_000;
 
 /**
- * Progressive UI while previews generate, with timeout + retry/regenerate recovery.
- * Never shows a payment path from this step.
+ * Early creating state before preview cards exist.
+ * Redirects to preview as soon as free posts are planned (or ready).
  */
 export function ProgressiveDiscoveries({
   brandId,
@@ -74,30 +63,28 @@ export function ProgressiveDiscoveries({
   const [previewStatus, setPreviewStatus] = useState<PreviewStatus | null>(
     null,
   );
-  const [discoveries, setDiscoveries] = useState<Discovery[]>([
+  const [discoveries, setDiscoveries] = useState<DiscoveryItem[]>([
     {
-      id: "pages",
-      label: "Learning your brand",
-      detail: "Reading your confirmed business profile…",
-      done: false,
+      id: "brand",
+      label: "Using your confirmed brand",
+      detail: "Profile, audience and offerings",
+      status: "active",
     },
     {
       id: "plan",
-      label: "Planning your first content",
-      detail: "Picking promo, education and brand-story angles…",
-      done: false,
+      label: "Planning your first posts",
+      detail: "Choosing useful angles…",
+      status: "pending",
     },
     {
-      id: "assets",
-      label: "Selecting your best assets",
-      detail: "Matching photos and brand cues…",
-      done: false,
+      id: "visuals",
+      label: "Selecting your best visuals",
+      status: "pending",
     },
     {
       id: "posts",
       label: "Creating your first posts",
-      detail: "Rendering two on-brand creatives…",
-      done: false,
+      status: "pending",
     },
   ]);
 
@@ -112,45 +99,59 @@ export function ProgressiveDiscoveries({
     let stopped = false;
 
     const applyProgress = (status: PreviewStatus) => {
-      setDiscoveries((current) =>
-        current.map((row) => {
-          if (row.id === "pages")
-            return {
-              ...row,
-              done: true,
-              detail: "Brand profile loaded.",
-            };
-          if (row.id === "plan")
-            return {
-              ...row,
-              done: status.freeCount > 0 || status.ready,
-              detail:
-                status.freeCount > 0
-                  ? "First-week directions selected."
-                  : "Building your content plan…",
-            };
-          if (row.id === "assets")
-            return {
-              ...row,
-              done: status.readyCount > 0 || status.ready,
-              detail:
-                status.readyCount > 0
-                  ? "Assets and layouts applied."
-                  : "Selecting brand-safe visuals…",
-            };
-          if (row.id === "posts")
-            return {
-              ...row,
-              done: status.ready,
-              detail: status.ready
-                ? "Your first posts are ready."
-                : status.failedCount >= 1
-                  ? `${status.failedCount} render(s) failed — you can retry.`
-                  : `Rendered ${status.readyCount} of 3…`,
-            };
-          return row;
-        }),
-      );
+      setDiscoveries([
+        {
+          id: "brand",
+          label: "Using your confirmed brand",
+          detail: "Profile loaded",
+          status: "done",
+        },
+        {
+          id: "plan",
+          label: "Planning your first posts",
+          detail:
+            status.freeCount > 0
+              ? "First-week directions selected"
+              : "Choosing useful angles…",
+          status: status.freeCount > 0 ? "done" : "active",
+        },
+        {
+          id: "visuals",
+          label: "Selecting your best visuals",
+          detail:
+            status.readyCount > 0
+              ? "Brand style applied"
+              : status.freeCount > 0
+                ? "Matching photos and brand cues…"
+                : undefined,
+          status:
+            status.readyCount > 0
+              ? "done"
+              : status.freeCount > 0
+                ? "active"
+                : "pending",
+        },
+        {
+          id: "posts",
+          label:
+            status.readyCount > 0
+              ? `${status.readyCount} of 2 posts ready`
+              : "Creating your first posts",
+          detail:
+            status.ready
+              ? "Your first posts are ready"
+              : status.failedCount >= 1
+                ? `${status.failedCount} need another attempt`
+                : status.freeCount > 0
+                  ? "Designing each post…"
+                  : undefined,
+          status: status.ready
+            ? "done"
+            : status.readyCount > 0 || status.freeCount > 0
+              ? "active"
+              : "pending",
+        },
+      ]);
     };
 
     const pollPreview = async () => {
@@ -164,7 +165,8 @@ export function ProgressiveDiscoveries({
         if (stopped) return;
         setPreviewStatus(data);
         applyProgress(data);
-        if (data.ready) {
+        // Jump to preview as soon as free slots exist so cards can reveal live.
+        if (data.ready || data.freeCount > 0) {
           router.replace(continueHref);
         }
       } catch {
@@ -172,44 +174,10 @@ export function ProgressiveDiscoveries({
       }
     };
 
-    const pollScan = async () => {
-      if (!runId) return;
-      try {
-        const response = await fetch(`/api/business-research/status/${runId}`);
-        if (!response.ok || stopped) return;
-        const data = (await response.json()) as {
-          selected_page_count?: number;
-          image_count?: number;
-        };
-        if (stopped) return;
-        setDiscoveries((current) =>
-          current.map((row) => {
-            if (row.id === "pages" && (data.selected_page_count ?? 0) > 0)
-              return {
-                ...row,
-                done: true,
-                detail: `Found ${data.selected_page_count} useful pages.`,
-              };
-            if (row.id === "assets" && (data.image_count ?? 0) > 0)
-              return {
-                ...row,
-                done: true,
-                detail: `Found ${data.image_count} usable images.`,
-              };
-            return row;
-          }),
-        );
-      } catch {
-        // ignore
-      }
-    };
-
     void pollPreview();
-    void pollScan();
     const interval = window.setInterval(() => {
       void pollPreview();
-      void pollScan();
-    }, 3000);
+    }, 2500);
 
     return () => {
       stopped = true;
@@ -217,29 +185,28 @@ export function ProgressiveDiscoveries({
     };
   }, [brandId, continueHref, router, runId]);
 
-  const doneCount = discoveries.filter((item) => item.done).length;
-  const active = discoveries.find((item) => !item.done) ?? discoveries.at(-1);
+  const doneCount = discoveries.filter((item) => item.status === "done").length;
+  const active = discoveries.find((item) => item.status === "active");
   const progress = useMemo(() => {
     if (previewStatus?.ready) return 100;
     const base = Math.round((doneCount / discoveries.length) * 100);
-    const renderBoost = Math.min(30, (previewStatus?.readyCount ?? 0) * 10);
-    return Math.min(96, Math.max(base, 20 + renderBoost));
+    const renderBoost = Math.min(30, (previewStatus?.readyCount ?? 0) * 15);
+    return Math.min(96, Math.max(base, 18 + renderBoost));
   }, [doneCount, discoveries.length, previewStatus]);
 
   const hardTimeout = elapsedMs >= HARD_TIMEOUT_MS;
   const softTimeout = elapsedMs >= SOFT_TIMEOUT_MS;
-  const allThreeFailed =
-    (previewStatus?.failedCount ?? 0) >= 3 &&
+  const allFailed =
+    (previewStatus?.failedCount ?? 0) >= 2 &&
     (previewStatus?.readyCount ?? 0) === 0;
   const someFailed =
     (previewStatus?.failedCount ?? 0) >= 1 &&
-    (previewStatus?.readyCount ?? 0) < 3;
+    (previewStatus?.readyCount ?? 0) < 2;
   const hungWithNone =
     softTimeout && (previewStatus?.readyCount ?? 0) === 0;
   const showRecovery =
-    hardTimeout || allThreeFailed || someFailed || hungWithNone;
+    hardTimeout || allFailed || someFailed || hungWithNone;
   const showSupport = showRecovery && retryCount >= 2;
-
   const ready = Boolean(previewStatus?.ready);
 
   const runRecovery = (mode: "failed_only" | "all") => {
@@ -255,30 +222,33 @@ export function ProgressiveDiscoveries({
 
   return (
     <WaitingExperience
-      eyebrow="Creating your posts"
       title={
         ready
           ? "Your first posts are ready"
           : showRecovery
             ? "We hit a snag creating your posts"
-            : "BrandForge is creating your first posts"
+            : "Creating your first posts"
       }
       subtitle={
         ready
           ? "Opening your preview…"
           : showRecovery
-            ? "Retry failed posts first. If that does not work, regenerate the free previews. You stay in onboarding — payment unlocks only after two valid posts."
+            ? "Retry failed posts first. You stay in onboarding — payment unlocks only after two valid posts."
             : softTimeout
-              ? "Still working — high-quality renders can take a couple of minutes."
-              : "Learning your brand, planning content, and rendering two on-brand posts."
+              ? "This is taking a little longer than usual. We’re still working."
+              : "Using your website, brand and content goals."
+      }
+      estimate={
+        !ready && !showRecovery ? "Usually takes 1–2 minutes" : undefined
       }
       statusTitle={active?.label ?? "Working…"}
-      statusDetail={active?.detail}
+      statusDetail={active?.detail ?? undefined}
       progress={progress}
       tips={tips}
       done={ready}
+      failed={showRecovery && allFailed}
       action={
-        <div className="flex w-full flex-col items-center gap-3">
+        <div className="flex w-full flex-col items-center gap-2.5">
           {showRecovery ? (
             <>
               <button
@@ -302,7 +272,6 @@ export function ProgressiveDiscoveries({
             </>
           ) : null}
 
-          {/* Never a payment CTA here — only preview when quality gate passes. */}
           <Link
             href={continueHref}
             className={`inline-flex h-11 w-full items-center justify-center rounded-full px-5 text-sm font-semibold ${
@@ -327,14 +296,15 @@ export function ProgressiveDiscoveries({
             {previewStatus
               ? `${previewStatus.readyCount} of 2 posts ready${
                   previewStatus.failedCount
-                    ? ` · ${previewStatus.failedCount} failed`
+                    ? ` · ${previewStatus.failedCount} need retry`
                     : ""
                 }`
-              : `${doneCount} of ${discoveries.length} steps`}
-            {elapsedMs > 0 ? ` · ${Math.floor(elapsedMs / 1000)}s` : ""}
+              : "Planning your content…"}
           </p>
         </div>
       }
-    />
+    >
+      <DiscoveryList items={discoveries} />
+    </WaitingExperience>
   );
 }

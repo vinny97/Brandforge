@@ -31,101 +31,100 @@ export type OnboardingStepMeta = {
   width: OnboardingShellWidth;
   /** Hide the default header when the step renders its own (e.g. creating). */
   hideHeader?: boolean;
+  /** Use compact chrome + vertical centring (scan / creating). */
+  loadingStep?: boolean;
 };
 
 const stepMeta: Record<string, OnboardingStepMeta> = {
   workspace: {
     phase: "prepay",
     progressIndex: 0,
-    stepLabel: "Step 1 of 6",
+    stepLabel: "Business",
     title: "Let BrandForge learn your business",
     description:
-      "Enter your website and we’ll create your first social content from your products, services and brand.",
+      "Add your website and we’ll prepare content from your products, services and brand.",
     width: "form",
   },
   analyse: {
     phase: "prepay",
     progressIndex: 0,
-    stepLabel: "Step 1 of 6",
-    title: "We’re learning about your business",
-    description:
-      "Reading your public website to build a useful brand profile.",
+    stepLabel: "Business",
+    title: "Learning your business",
+    description: "Finding the details needed to create useful content.",
     width: "form",
     hideHeader: true,
+    loadingStep: true,
   },
   scan: {
     phase: "prepay",
     progressIndex: 0,
-    stepLabel: "Step 1 of 6",
-    title: "We’re learning about your business",
-    description:
-      "Reading your public website to build a useful brand profile.",
+    stepLabel: "Business",
+    title: "Learning your business",
+    description: "Finding the details needed to create useful content.",
     width: "form",
     hideHeader: true,
+    loadingStep: true,
   },
   review: {
     phase: "prepay",
     progressIndex: 1,
-    stepLabel: "Step 2 of 6",
+    stepLabel: "Review",
     title: "Review what we found",
-    description:
-      "Confirm the key details below. We’ll use them to create your first content.",
+    description: "Confirm the details we’ll use for your first content.",
     width: "review",
   },
   photos: {
     phase: "prepay",
     progressIndex: 2,
-    stepLabel: "Step 3 of 6",
+    stepLabel: "Photos",
     title: "Choose images that represent you",
-    description:
-      "Pick the photos that best show your business. We’ll use them in your preview posts.",
+    description: "We’ll use these in your preview posts.",
     width: "review",
   },
   preferences: {
     phase: "prepay",
     progressIndex: 3,
-    stepLabel: "Step 4 of 6",
+    stepLabel: "Preferences",
     title: "What should your content focus on?",
-    description:
-      "A few choices help BrandForge write posts that feel right for you.",
+    description: "A few choices help posts feel right for your brand.",
     width: "form",
   },
   creating: {
     phase: "prepay",
     progressIndex: 4,
-    stepLabel: "Step 5 of 6",
-    title: "We’re creating your first posts",
-    description:
-      "Using your business details, selected images and visual style.",
+    stepLabel: "Creating",
+    title: "Creating your first posts",
+    description: "Using your website, brand and content goals.",
     width: "preview",
     hideHeader: true,
+    loadingStep: true,
   },
   generate: {
     phase: "prepay",
     progressIndex: 4,
-    stepLabel: "Step 5 of 6",
-    title: "We’re creating your first posts",
+    stepLabel: "Creating",
+    title: "Creating your first posts",
     description: "Preparing your free previews.",
     width: "preview",
     hideHeader: true,
+    loadingStep: true,
   },
   preview: {
     phase: "prepay",
     progressIndex: 5,
-    stepLabel: "Step 6 of 6",
+    stepLabel: "Preview",
     title: "Your first posts are ready",
-    description:
-      "Created from your website, business details and visual style.",
+    description: "Created from your website, brand and content goals.",
     width: "preview",
     hideHeader: true,
   },
   channels: {
     phase: "postpay",
     progressIndex: 0,
-    stepLabel: "Connect channels",
+    stepLabel: "Connect",
     title: "Where should your content go?",
     description:
-      "Connect once, then approve and schedule from BrandForge. You can change this later.",
+      "Connect once, then approve and schedule from BrandForge.",
     width: "review",
   },
   mode: {
@@ -134,7 +133,7 @@ const stepMeta: Record<string, OnboardingStepMeta> = {
     stepLabel: "Automation",
     title: "How hands-off should BrandForge be?",
     description:
-      "Start safely with review, or let Autopilot keep the calendar filled. Change this anytime.",
+      "Start with review, or let Autopilot keep the calendar filled.",
     width: "form",
   },
   competitors: {

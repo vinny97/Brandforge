@@ -39,20 +39,16 @@ const analysisStages = [
 
 const tips: WaitingTip[] = [
   {
-    title: "Got photos on your phone?",
-    body: "After this, you can upload a few real shots so posts feature your business — not stock.",
+    title: "photos",
+    body: "🖼 After this, add real photos so posts feature your business — not stock.",
   },
   {
-    title: "Public pages only",
-    body: "We only read what anyone can open in a browser. You confirm everything before it’s used.",
+    title: "public",
+    body: "✨ We only read public pages. You confirm everything before it’s used.",
   },
   {
-    title: "Consistency beats intensity",
-    body: "A steady weekly plan usually outperforms last-minute posting marathons.",
-  },
-  {
-    title: "You keep the final say",
-    body: "BrandForge prepares. You approve, edit, or pause anything before it goes live.",
+    title: "control",
+    body: "✓ You approve, edit, or pause anything before it goes live.",
   },
 ];
 
@@ -96,23 +92,21 @@ function AnalysisChecklist({
 
   return (
     <WaitingExperience
-      eyebrow="Website analysis"
       title={
         showFailure
           ? "We couldn’t finish that scan"
           : isWorking
-            ? "We’re learning your business"
+            ? "Learning your business"
             : "Ready to learn your business"
       }
       subtitle={
         showFailure
           ? reason ||
             "The website did not respond as expected. You can retry safely."
-          : "Keep this page open. You’ll review everything before we use it."
+          : "Finding the details needed to create useful content for your brand."
       }
-      statusTitle={
-        showFailure ? "Analysis paused" : stage.label
-      }
+      estimate={!showFailure && isWorking ? "Usually under a minute" : undefined}
+      statusTitle={showFailure ? "Analysis paused" : stage.label}
       statusDetail={
         showFailure
           ? reason || "Try again or continue manually."

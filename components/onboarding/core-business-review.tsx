@@ -130,7 +130,7 @@ export function CoreBusinessReview({
           </div>
         </Card>
         <OnboardingSubmitButton
-          label="Confirm and continue"
+          label="Confirm my business"
           pendingLabel="Saving your business…"
         />
       </form>
