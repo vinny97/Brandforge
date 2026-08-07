@@ -1,8 +1,11 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
-import { isFirecrawlCompetitorDiscoveryEnabled } from "@/lib/config/features";
+import {
+  isCreativeIntelligenceEnabled,
+  isFirecrawlCompetitorDiscoveryEnabled,
+  isFirecrawlWebsiteMonitorEnabled,
+} from "@/lib/config/features";
 
 /**
  * Non-blocking intelligence work after subscription + mode selection.
@@ -88,6 +91,52 @@ export async function startPostPaymentOnboardingJobs(input: {
           }
         } catch (error) {
           console.warn("Post-pay competitor discovery failed", {
+            brandId: input.brandId,
+            reason: error instanceof Error ? error.message : "UNKNOWN",
+          });
+        }
+      })(),
+    );
+  }
+
+  // Website change monitoring (Firecrawl /monitor) when flagged.
+  if (isFirecrawlWebsiteMonitorEnabled()) {
+    tasks.push(
+      (async () => {
+        try {
+          const { data: brand } = await input.database
+            .from("brands")
+            .select("name,website_url")
+            .eq("id", input.brandId)
+            .maybeSingle();
+          if (!brand?.website_url) return;
+          const { data: sources } = await input.database
+            .from("brand_sources")
+            .select("source_url")
+            .eq("brand_id", input.brandId)
+            .order("fetched_at", { ascending: false })
+            .limit(20);
+          const { setupWebsiteMonitor } = await import(
+            "@/lib/business-research/website-monitor"
+          );
+          const { getServerEnvironment } = await import("@/lib/config/env");
+          const env = getServerEnvironment();
+          const webhookBase =
+            env.APP_URL?.replace(/\/$/, "") || "https://brand-forge.co.uk";
+          await setupWebsiteMonitor({
+            database: input.database,
+            workspaceId: input.workspaceId,
+            brandId: input.brandId,
+            homepageUrl: brand.website_url,
+            businessName: brand.name,
+            candidateUrls: (sources ?? [])
+              .map((row) => row.source_url)
+              .filter((url): url is string => Boolean(url)),
+            webhookBaseUrl: webhookBase,
+            scheduleText: "daily",
+          });
+        } catch (error) {
+          console.warn("Post-pay website monitor setup failed", {
             brandId: input.brandId,
             reason: error instanceof Error ? error.message : "UNKNOWN",
           });

@@ -468,6 +468,47 @@ export class BusinessResearchService {
           deep_scan_completed_at: new Date().toISOString(),
         })
         .eq("workspace_id", run.workspace_id);
+
+      // Phase 5: register Firecrawl page monitor for high-value URLs (flag-gated).
+      try {
+        const { isFirecrawlWebsiteMonitorEnabled } = await import(
+          "@/lib/config/features"
+        );
+        if (isFirecrawlWebsiteMonitorEnabled() && result.canonicalUrl) {
+          const { setupWebsiteMonitor } = await import(
+            "@/lib/business-research/website-monitor"
+          );
+          const { getServerEnvironment } = await import("@/lib/config/env");
+          const env = getServerEnvironment();
+          const webhookBase =
+            env.APP_URL?.replace(/\/$/, "") || "https://brand-forge.co.uk";
+          const { data: brandRow } = await this.database
+            .from("brands")
+            .select("name")
+            .eq("id", run.brand_id)
+            .maybeSingle();
+          await setupWebsiteMonitor({
+            database: this.database,
+            workspaceId: String(run.workspace_id),
+            brandId: String(run.brand_id),
+            homepageUrl: result.canonicalUrl,
+            businessName: brandRow?.name ?? null,
+            candidateUrls: result.selectedPageUrls ?? result.pages.map((p) => p.finalUrl),
+            webhookBaseUrl: webhookBase,
+            scheduleText: "daily",
+          });
+        }
+      } catch (monitorError) {
+        // Monitoring must never block deep-scan completion.
+        console.warn("website_monitor_setup_failed", {
+          brandId: run.brand_id,
+          message:
+            monitorError instanceof Error
+              ? monitorError.message
+              : String(monitorError),
+        });
+      }
+
       if (
         result.imageCandidates.length ||
         result.products.length ||

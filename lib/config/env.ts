@@ -207,6 +207,10 @@ const serverEnvironmentSchema = z.object({
     .enum(["true", "false"])
     .default("false"),
   FEATURE_FIRECRAWL_BUSINESS_SCAN: z.enum(["true", "false"]).default("false"),
+  /** Post-payment Firecrawl /monitor for high-value customer pages. */
+  FEATURE_FIRECRAWL_WEBSITE_MONITOR: z
+    .enum(["true", "false"])
+    .default("false"),
   FEATURE_FAST_DEEP_BUSINESS_SCAN: z.enum(["true", "false"]).default("false"),
   FEATURE_ONBOARDING_VISUAL_SCAN: z.enum(["true", "false"]).default("false"),
   FEATURE_ONBOARDING_SOURCE_CONFIRMATION: z

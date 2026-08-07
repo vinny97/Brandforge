@@ -338,6 +338,11 @@ export function isFirecrawlCompetitorDiscoveryEnabled() {
   return process.env.FIRECRAWL_COMPETITOR_DISCOVERY_ENABLED === "true";
 }
 
+/** Customer-site Firecrawl /monitor (post-enrichment page watch). */
+export function isFirecrawlWebsiteMonitorEnabled() {
+  return process.env.FEATURE_FIRECRAWL_WEBSITE_MONITOR === "true";
+}
+
 /**
  * API key for competitor discovery only (search + shortlist scrape).
  * Prefer FIRECRAWL_API_KEY_2 so scan and competitor credit pools stay separate.
