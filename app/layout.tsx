@@ -4,6 +4,7 @@ import { DM_Sans } from "next/font/google";
 import "./globals.css";
 import { AppToaster } from "@/components/ui/toaster";
 import { productConfig } from "@/lib/config/product";
+import { getUmamiBrowserConfig } from "@/lib/marketing/umami-config";
 
 const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans" });
 
@@ -73,14 +74,18 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const umami = getUmamiBrowserConfig();
+
   return (
     <html lang="en">
       <head>
-        <script
-          defer
-          src="https://vinnyrpi4.tail0f40fc.ts.net/script.js"
-          data-website-id="e2cd096b-f9be-494c-992e-0591b1d1ef72"
-        />
+        {umami ? (
+          <script
+            defer
+            src={umami.scriptUrl}
+            data-website-id={umami.websiteId}
+          />
+        ) : null}
       </head>
       <body className={dmSans.variable}>
         {children}
