@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   isCreativeIntelligenceEnabled,
   isFirecrawlCompetitorDiscoveryEnabled,
+  isFirecrawlExternalMonitorEnabled,
   isFirecrawlWebsiteMonitorEnabled,
 } from "@/lib/config/features";
 
@@ -137,6 +138,76 @@ export async function startPostPaymentOnboardingJobs(input: {
           });
         } catch (error) {
           console.warn("Post-pay website monitor setup failed", {
+            brandId: input.brandId,
+            reason: error instanceof Error ? error.message : "UNKNOWN",
+          });
+        }
+      })(),
+    );
+  }
+
+  // External market search monitors → Opportunity Engine (never customer claims).
+  if (isFirecrawlExternalMonitorEnabled()) {
+    tasks.push(
+      (async () => {
+        try {
+          const { data: brand } = await input.database
+            .from("brands")
+            .select(
+              "name,industry,business_type,short_description,target_audience",
+            )
+            .eq("id", input.brandId)
+            .maybeSingle();
+          if (!brand) return;
+          const [{ data: offerings }, { data: location }, { data: classification }] =
+            await Promise.all([
+              input.database
+                .from("products_services")
+                .select("name")
+                .eq("brand_id", input.brandId)
+                .eq("is_active", true)
+                .limit(12),
+              input.database
+                .from("context_locations")
+                .select("display_name,country_code,subdivision_code")
+                .eq("brand_id", input.brandId)
+                .maybeSingle(),
+              input.database
+                .from("brand_content_classifications")
+                .select("business_model")
+                .eq("brand_id", input.brandId)
+                .maybeSingle(),
+            ]);
+          const { setupExternalSearchMonitor } = await import(
+            "@/lib/business-research/external-monitor"
+          );
+          const { getServerEnvironment } = await import("@/lib/config/env");
+          const env = getServerEnvironment();
+          const webhookBase =
+            env.APP_URL?.replace(/\/$/, "") || "https://brand-forge.co.uk";
+          await setupExternalSearchMonitor({
+            database: input.database,
+            workspaceId: input.workspaceId,
+            brandId: input.brandId,
+            brand: {
+              businessName: String(brand.name ?? "Business"),
+              industry: brand.industry,
+              businessType: brand.business_type,
+              businessModel:
+                typeof classification?.business_model === "string"
+                  ? classification.business_model
+                  : null,
+              description: brand.short_description,
+              offerings: (offerings ?? []).map((row) => row.name),
+              location: location?.display_name ?? null,
+              region: location?.subdivision_code ?? null,
+              countryCode: location?.country_code ?? "GB",
+              targetAudience: brand.target_audience,
+            },
+            webhookBaseUrl: webhookBase,
+          });
+        } catch (error) {
+          console.warn("Post-pay external search monitor setup failed", {
             brandId: input.brandId,
             reason: error instanceof Error ? error.message : "UNKNOWN",
           });

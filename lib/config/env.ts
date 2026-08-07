@@ -211,6 +211,10 @@ const serverEnvironmentSchema = z.object({
   FEATURE_FIRECRAWL_WEBSITE_MONITOR: z
     .enum(["true", "false"])
     .default("false"),
+  /** External web-scale search monitors for market opportunities. */
+  FEATURE_FIRECRAWL_EXTERNAL_MONITOR: z
+    .enum(["true", "false"])
+    .default("false"),
   FEATURE_FAST_DEEP_BUSINESS_SCAN: z.enum(["true", "false"]).default("false"),
   FEATURE_ONBOARDING_VISUAL_SCAN: z.enum(["true", "false"]).default("false"),
   FEATURE_ONBOARDING_SOURCE_CONFIRMATION: z

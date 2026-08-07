@@ -343,6 +343,11 @@ export function isFirecrawlWebsiteMonitorEnabled() {
   return process.env.FEATURE_FIRECRAWL_WEBSITE_MONITOR === "true";
 }
 
+/** External web-scale search monitors → Opportunity Engine (Phase 6). */
+export function isFirecrawlExternalMonitorEnabled() {
+  return process.env.FEATURE_FIRECRAWL_EXTERNAL_MONITOR === "true";
+}
+
 /**
  * API key for competitor discovery only (search + shortlist scrape).
  * Prefer FIRECRAWL_API_KEY_2 so scan and competitor credit pools stay separate.

@@ -5,17 +5,25 @@ import {
   validateMonitorWebhookAuth,
   type FirecrawlMonitorWebhookPayload,
 } from "@/lib/business-research/website-monitor";
-import { isFirecrawlWebsiteMonitorEnabled } from "@/lib/config/features";
+import { processExternalSearchWebhook } from "@/lib/business-research/external-monitor";
+import {
+  isFirecrawlExternalMonitorEnabled,
+  isFirecrawlWebsiteMonitorEnabled,
+} from "@/lib/config/features";
 
 export const runtime = "nodejs";
 
 /**
- * Firecrawl monitor webhook.
+ * Shared Firecrawl monitor webhook for:
+ * - customer website page monitors (Phase 5)
+ * - external web-scale search monitors (Phase 6)
+ *
  * Auth: Authorization Bearer <per-monitor webhook_secret>
- * Never exposes Firecrawl jargon to customers — processing only.
  */
 export async function POST(request: NextRequest) {
-  if (!isFirecrawlWebsiteMonitorEnabled()) {
+  const websiteOn = isFirecrawlWebsiteMonitorEnabled();
+  const externalOn = isFirecrawlExternalMonitorEnabled();
+  if (!websiteOn && !externalOn) {
     return NextResponse.json({ ok: false, error: "disabled" }, { status: 404 });
   }
 
@@ -23,7 +31,10 @@ export async function POST(request: NextRequest) {
   try {
     payload = (await request.json()) as FirecrawlMonitorWebhookPayload;
   } catch {
-    return NextResponse.json({ ok: false, error: "invalid_json" }, { status: 400 });
+    return NextResponse.json(
+      { ok: false, error: "invalid_json" },
+      { status: 400 },
+    );
   }
 
   const dataItems = Array.isArray(payload.data) ? payload.data : [];
@@ -32,37 +43,126 @@ export async function POST(request: NextRequest) {
     (typeof payload.metadata?.monitorId === "string"
       ? payload.metadata.monitorId
       : null);
+  const brandIdMeta =
+    typeof payload.metadata?.brandId === "string"
+      ? payload.metadata.brandId
+      : null;
+  const kind =
+    typeof payload.metadata?.monitorKind === "string"
+      ? payload.metadata.monitorKind
+      : null;
 
-  // Resolve monitor via Firecrawl id or brandId metadata.
   const admin = createSupabaseAdminClient();
-  let monitorQuery = admin.from("website_monitors").select("*").limit(1);
+  const authHeader = request.headers.get("authorization");
 
+  // Prefer external_search when metadata says so; otherwise try both tables.
+  if (externalOn && (kind === "external_search" || !kind)) {
+    let externalQuery = admin.from("external_search_monitors").select("*").limit(1);
+    if (firecrawlMonitorId) {
+      externalQuery = admin
+        .from("external_search_monitors")
+        .select("*")
+        .eq("firecrawl_monitor_id", firecrawlMonitorId)
+        .limit(1);
+    } else if (brandIdMeta) {
+      externalQuery = admin
+        .from("external_search_monitors")
+        .select("*")
+        .eq("brand_id", brandIdMeta)
+        .limit(1);
+    }
+    const { data: externalRows } = await externalQuery;
+    const external = externalRows?.[0];
+    if (external) {
+      const authorized = validateMonitorWebhookAuth({
+        authorizationHeader: authHeader,
+        expectedSecret: String(external.webhook_secret ?? ""),
+      });
+      if (!authorized) {
+        return NextResponse.json(
+          { ok: false, error: "unauthorized" },
+          { status: 401 },
+        );
+      }
+      try {
+        const { data: brand } = await admin
+          .from("brands")
+          .select("name,industry")
+          .eq("id", external.brand_id)
+          .maybeSingle();
+        const { data: offerings } = await admin
+          .from("products_services")
+          .select("name")
+          .eq("brand_id", external.brand_id)
+          .eq("is_active", true)
+          .limit(12);
+        const result = await processExternalSearchWebhook({
+          database: admin,
+          monitorRow: {
+            id: external.id,
+            workspace_id: external.workspace_id,
+            brand_id: external.brand_id,
+            webhook_secret: external.webhook_secret,
+            firecrawl_monitor_id: external.firecrawl_monitor_id,
+          },
+          brand,
+          offerings: (offerings ?? []).map((row) => row.name),
+          payload,
+          externalEventId: payload.id ?? payload.webhookId ?? null,
+        });
+        return NextResponse.json({
+          ok: true,
+          kind: "external_search",
+          eventType: result.eventType,
+          opportunities: result.opportunities,
+        });
+      } catch (error) {
+        console.error("external_search_webhook_failed", {
+          message: error instanceof Error ? error.message : String(error),
+          monitorId: external.id,
+        });
+        return NextResponse.json({ ok: false }, { status: 500 });
+      }
+    }
+  }
+
+  if (!websiteOn) {
+    return NextResponse.json(
+      { ok: false, error: "unknown_monitor" },
+      { status: 404 },
+    );
+  }
+
+  let websiteQuery = admin.from("website_monitors").select("*").limit(1);
   if (firecrawlMonitorId) {
-    monitorQuery = admin
+    websiteQuery = admin
       .from("website_monitors")
       .select("*")
       .eq("firecrawl_monitor_id", firecrawlMonitorId)
       .limit(1);
-  } else if (typeof payload.metadata?.brandId === "string") {
-    monitorQuery = admin
+  } else if (brandIdMeta) {
+    websiteQuery = admin
       .from("website_monitors")
       .select("*")
-      .eq("brand_id", payload.metadata.brandId)
+      .eq("brand_id", brandIdMeta)
       .limit(1);
   }
 
-  const { data: monitors, error: monitorError } = await monitorQuery;
-  if (monitorError) {
-    console.error("website_monitor_lookup_failed", monitorError.message);
+  const { data: websiteRows, error: websiteError } = await websiteQuery;
+  if (websiteError) {
+    console.error("website_monitor_lookup_failed", websiteError.message);
     return NextResponse.json({ ok: false }, { status: 500 });
   }
-  const monitor = monitors?.[0];
+  const monitor = websiteRows?.[0];
   if (!monitor) {
-    return NextResponse.json({ ok: false, error: "unknown_monitor" }, { status: 404 });
+    return NextResponse.json(
+      { ok: false, error: "unknown_monitor" },
+      { status: 404 },
+    );
   }
 
   const authorized = validateMonitorWebhookAuth({
-    authorizationHeader: request.headers.get("authorization"),
+    authorizationHeader: authHeader,
     expectedSecret: String(monitor.webhook_secret ?? ""),
   });
   if (!authorized) {
@@ -84,6 +184,7 @@ export async function POST(request: NextRequest) {
     });
     return NextResponse.json({
       ok: true,
+      kind: "website",
       eventType: result.eventType,
       proposals: result.proposals,
       opportunities: result.opportunities,
