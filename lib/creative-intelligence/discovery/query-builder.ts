@@ -46,15 +46,26 @@ export function buildCompetitorSearchQueries(
       queries.push(`${offering} ${region} ${country}`);
     }
   } else if (scope === "SAAS") {
+    const brandName = input.businessName?.trim();
     queries.push(
       `${industry} software for ${audience || "small businesses"}`,
     );
     queries.push(`${offering} platform alternatives ${country}`);
     queries.push(`${industry} SaaS tools`);
+    // Category peers / alternatives phrasing (never rely on this alone).
+    if (brandName && brandName.length >= 3) {
+      queries.push(`${brandName} alternatives`);
+    }
+    if (audience) {
+      queries.push(`AI ${industry} tools for ${audience}`);
+    }
   } else if (scope === "ECOMMERCE") {
     queries.push(`${country} online brands selling ${offering}`);
     queries.push(`${offering} online stores ${country}`);
     queries.push(`${offering} ecommerce brands ${country}`);
+    if (input.region?.trim()) {
+      queries.push(`${offering} brands ${input.region.trim()} ${country}`);
+    }
   } else if (scope === "NATIONAL") {
     // Agencies / professional services without a strong local footprint.
     if (audience) {

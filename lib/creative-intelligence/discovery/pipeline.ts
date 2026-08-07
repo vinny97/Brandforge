@@ -19,6 +19,10 @@ import { normalizeDomain } from "./blocklist";
 import { filterSearchResults } from "./filter";
 import { buildCompetitorSearchQueries } from "./query-builder";
 import { rankCompetitorCandidates } from "./ranker";
+import {
+  applyEnrichmentToProfile,
+  enrichCompetitorSite,
+} from "./enrich-competitor-site";
 import { scrapeCompetitorHomepage } from "./scrape-competitor";
 import type {
   CompetitorDiscoveryBrandInput,
@@ -42,12 +46,18 @@ function cleanHandle(value?: string | null) {
 }
 
 /**
- * Firecrawl search → filter → AI rank → scrape shortlist → Meta enrich → save.
+ * Firecrawl search → filter → AI rank → scrape shortlist →
+ * site enrichment (EXTERNAL) → Meta enrich → save.
+ *
+ * Competitor ads are creative intelligence / pattern discovery —
+ * never literal ad copying.
  */
 export async function runFirecrawlCompetitorDiscovery(input: {
   brand: CompetitorDiscoveryBrandInput;
   database?: SupabaseClient;
   runPreflight?: boolean;
+  /** When false, skip multi-page site enrichment (faster/cheaper). Default true. */
+  enrichSites?: boolean;
 }): Promise<CompetitorDiscoveryResult> {
   const env = getServerEnvironment();
   const limit = getCompetitorDiscoveryLimit();
@@ -172,18 +182,38 @@ export async function runFirecrawlCompetitorDiscovery(input: {
       usedAiFallback || candidate.reason.includes("AI fallback");
     const discoverySource = isAiFallback ? "AI_FALLBACK" : "FIRECRAWL";
 
-    let scraped =
-      candidate.url.startsWith("http") && !isAiFallback
-        ? await scrapeCompetitorHomepage({
-            url: candidate.url,
-            fallbackName: candidate.title,
-          })
-        : candidate.url.startsWith("http")
-          ? await scrapeCompetitorHomepage({
-              url: candidate.url,
-              fallbackName: candidate.title,
-            })
-          : null;
+    let scraped = candidate.url.startsWith("http")
+      ? await scrapeCompetitorHomepage({
+          url: candidate.url,
+          fallbackName: candidate.title,
+        })
+      : null;
+
+    // EXTERNAL site enrichment: a few high-value pages (not a full crawl).
+    let siteEnrichment: DiscoveredCompetitor["siteEnrichment"];
+    if (scraped && input.enrichSites !== false) {
+      try {
+        const enrichment = await enrichCompetitorSite({
+          homepage: scraped,
+          maxPages: 2,
+        });
+        scraped = applyEnrichmentToProfile(scraped, enrichment);
+        siteEnrichment = {
+          sourceScope: "EXTERNAL",
+          pagesScraped: enrichment.pagesScraped,
+          products: enrichment.products,
+          services: enrichment.services,
+          pricingSignals: enrichment.pricingSignals,
+          offers: enrichment.offers,
+          ctaHooks: enrichment.ctaHooks,
+          contentThemes: enrichment.contentThemes,
+          customerSegments: enrichment.customerSegments,
+          confidence: enrichment.confidence,
+        };
+      } catch {
+        // Homepage-only profile remains usable.
+      }
+    }
 
     // Resolve Meta page when scrape didn't get an ID.
     let metaPageId = scraped?.metaPageId ?? undefined;
@@ -254,6 +284,7 @@ export async function runFirecrawlCompetitorDiscovery(input: {
       rawSearchTitle: candidate.title,
       rawSearchDescription: candidate.description,
       rawSearchUrl: candidate.url,
+      siteEnrichment,
     });
   }
 
@@ -291,6 +322,7 @@ export async function runFirecrawlCompetitorDiscovery(input: {
     saved: discovered.length,
     ciEligible: creativeIntelligence.length,
     metaAdsAvailable: discovered.filter((item) => item.metaAdsAvailable).length,
+    enrichedSites: discovered.filter((item) => item.siteEnrichment).length,
     aiFallback: usedAiFallback,
     firecrawlCredits: credits || null,
     filterReasons,
@@ -366,6 +398,7 @@ async function persistDiscoveryResults(input: {
       status: "PROPOSED",
       short_description: item.shortDescription ?? null,
       positioning: item.positioning ?? null,
+      // Offerings are names only; EXTERNAL enrichment lives in discovery notes.
       offerings_json: item.offerings ?? [],
       raw_search_title: item.rawSearchTitle ?? null,
       raw_search_description: item.rawSearchDescription ?? null,
@@ -376,7 +409,22 @@ async function persistDiscoveryResults(input: {
         item.facebookUrl,
         item.instagramUrl,
       ].filter(Boolean) as string[],
+      // Append EXTERNAL enrichment as non-claim metadata in ai_reason tail when present.
+      // Full structure is also logged on the discovery run.
       updated_at: new Date().toISOString(),
+      ...(item.siteEnrichment
+        ? {
+            ai_reason: [
+              item.aiReason,
+              `[EXTERNAL enrichment: ${item.siteEnrichment.pagesScraped.length} pages;`,
+              `products=${item.siteEnrichment.products.length};`,
+              `services=${item.siteEnrichment.services.length};`,
+              `offers=${item.siteEnrichment.offers.length}]`,
+            ]
+              .join(" ")
+              .slice(0, 800),
+          }
+        : {}),
     };
 
     if (domain) {

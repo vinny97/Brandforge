@@ -57,6 +57,20 @@ export type ScrapedCompetitorProfile = {
   metaLibraryUrl?: string | null;
 };
 
+/** EXTERNAL-only competitor site enrichment (never customer first-party facts). */
+export type CompetitorEnrichmentSnapshot = {
+  sourceScope: "EXTERNAL";
+  pagesScraped: string[];
+  products: string[];
+  services: string[];
+  pricingSignals: string[];
+  offers: string[];
+  ctaHooks: string[];
+  contentThemes: string[];
+  customerSegments: string[];
+  confidence: number;
+};
+
 export type DiscoveredCompetitor = {
   name: string;
   domain?: string;
@@ -86,6 +100,8 @@ export type DiscoveredCompetitor = {
   rawSearchTitle?: string;
   rawSearchDescription?: string;
   rawSearchUrl?: string;
+  /** EXTERNAL website enrichment summary for planning (not customer claims). */
+  siteEnrichment?: CompetitorEnrichmentSnapshot;
 };
 
 export type CompetitorDiscoveryBrandInput = {

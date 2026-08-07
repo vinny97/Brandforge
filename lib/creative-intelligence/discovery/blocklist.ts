@@ -44,6 +44,15 @@ export const COMPETITOR_DOMAIN_BLOCKLIST = [
   "capterra.com",
   "glassdoor.com",
   "indeed.com",
+  "clutch.co",
+  "sortlist.com",
+  "bark.com",
+  "ratedpeople.com",
+  "mybuilder.com",
+  "houzz.com",
+  "angi.com",
+  "homeadvisor.com",
+  "nextdoor.com",
 ] as const;
 
 const PATH_BLOCK_PATTERNS = [

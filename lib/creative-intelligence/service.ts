@@ -1105,6 +1105,26 @@ export async function proposeCreativePattern(creativeId: string) {
   });
   const details = patternFamilyDetails[family];
   const hookFormula = analysis.hook_formula ?? "A clear [outcome] for [audience]";
+  // Abstract strategy patterns — never store competitor copy as reusable text.
+  const { abstractCreativeStrategyPatterns, strategyPatternKeysForStorage } =
+    await import("@/lib/creative-intelligence/creative-strategy-pattern");
+  const strategyPatterns = abstractCreativeStrategyPatterns({
+    objective: analysis.objective,
+    hookType: analysis.hook_type ?? undefined,
+    hookFormula: analysis.hook_formula ?? undefined,
+    painPoint: analysis.pain_point ?? undefined,
+    desiredOutcome: analysis.desired_outcome ?? undefined,
+    proofMechanism: analysis.proof_mechanism ?? undefined,
+    ctaStyle: analysis.cta_style ?? undefined,
+    visualStyle: analysis.visual_style ?? [],
+    layoutStyle: analysis.layout_style ?? [],
+    primaryAngle: analysis.primary_angle ?? undefined,
+    secondaryAngles: analysis.secondary_angles ?? [],
+    format: analysis.format,
+    confidenceScore: Number(analysis.confidence_score) || 0.5,
+    family,
+  });
+  const strategyKeys = strategyPatternKeysForStorage(strategyPatterns);
   const qualityScore = Math.min(
     0.95,
     Math.max(
@@ -1115,7 +1135,7 @@ export async function proposeCreativePattern(creativeId: string) {
   );
   const { data: existingPatterns, error: existingError } = await database
     .from("creative_patterns")
-    .select("id,hook_formula,source_creative_ids,quality_score")
+    .select("id,hook_formula,source_creative_ids,quality_score,use_cases")
     .eq("family", family)
     .eq("format", analysis.format)
     .in("status", ["PROPOSED", "APPROVED"])
@@ -1132,11 +1152,18 @@ export async function proposeCreativePattern(creativeId: string) {
           ...new Set([...(match.source_creative_ids ?? []), creativeId]),
         ],
         quality_score: Math.max(Number(match.quality_score), qualityScore),
+        use_cases: [
+          ...new Set([
+            ...((match.use_cases as string[] | null) ?? []),
+            ...strategyKeys,
+          ]),
+        ],
       })
       .eq("id", match.id);
     if (mergeError) throw mergeError;
-    return { proposed: false, mergedIntoPatternId: match.id };
+    return { proposed: false, mergedIntoPatternId: match.id, strategyKeys };
   }
+  const primaryStrategy = strategyPatterns[0];
   const { error: insertError } = await database
     .from("creative_patterns")
     .insert({
@@ -1144,7 +1171,14 @@ export async function proposeCreativePattern(creativeId: string) {
       format: analysis.format,
       family,
       name: `${details.name} ${analysis.format === "CAROUSEL" ? "carousel" : "post"}`,
-      description: details.description,
+      description: [
+        details.description,
+        primaryStrategy
+          ? `Strategy pattern: ${primaryStrategy.pattern} (${primaryStrategy.hookStyle}). ${primaryStrategy.whyItMayWork}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
       hook_formula: hookFormula,
       narrative_structure: details.narrative,
       copy_structure: details.copy,
@@ -1152,7 +1186,12 @@ export async function proposeCreativePattern(creativeId: string) {
       objective: analysis.objective,
       awareness_stage: analysis.awareness_stage,
       business_types: analysis.suitable_business_types ?? [],
-      use_cases: analysis.secondary_angles ?? [],
+      use_cases: [
+        ...new Set([
+          ...(analysis.secondary_angles ?? []),
+          ...strategyKeys,
+        ]),
+      ],
       required_assets: analysis.required_asset_types ?? [],
       source_creative_ids: [creativeId],
       quality_score: qualityScore,
@@ -1160,15 +1199,18 @@ export async function proposeCreativePattern(creativeId: string) {
         "Write every line from the customer’s own offer, evidence and brand voice.",
         "Use only customer-approved assets and the customer’s own visual identity.",
         "Change the composition when the reference has a distinctive visual treatment.",
+        primaryStrategy?.adaptationGuidance ??
+          "Adapt the abstract strategy to customer facts — never copy competitor ads.",
         ...details.requirements,
       ],
       forbidden_reuse_rules: [
         "Never reuse source copy, logos, product imagery, testimonials, claims or colours.",
         "Do not recreate a near-identical visual composition.",
+        "Competitor creatives are EXTERNAL inspiration only — not customer claims.",
       ],
     });
   if (insertError) throw insertError;
-  return { proposed: true };
+  return { proposed: true, strategyKeys };
 }
 
 export async function refreshPatternMatchesForBrand(brandId: string) {

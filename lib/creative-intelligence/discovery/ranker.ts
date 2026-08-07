@@ -57,9 +57,11 @@ export async function rankCompetitorCandidates(input: {
       "You rank competitor candidates from live web search for BrandForge.",
       "You MUST only rank candidates supplied in the input. Never invent new business names or URLs.",
       "Return one ranking object per input candidate using the exact candidate url.",
-      "Mark directories, marketplaces, news listicles, and unrelated brands as NOT_RELEVANT.",
+      "Mark directories, marketplaces, news listicles, Facebook groups, Reddit threads, and unrelated brands as NOT_RELEVANT.",
+      "Classify as DIRECT_LOCAL / DIRECT_ONLINE (true peers), INDIRECT (adjacent), ASPIRATIONAL (inspiration-only), or NOT_RELEVANT.",
       "Prefer direct peers serving similar customers and products/services.",
       "For local businesses, prefer same city/region. For SaaS/ecommerce, prefer category peers not local shops.",
+      "Give a short reason and confidence. Never invent missing evidence.",
     ].join(" "),
     user: {
       brand: {
