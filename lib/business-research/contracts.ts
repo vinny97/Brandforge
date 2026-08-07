@@ -193,6 +193,79 @@ export type BusinessResearchResult = {
     contentTopics: string[];
     sourceUrl: string;
   } | null;
+  /**
+   * Business-model specialised intelligence (ecommerce products, SaaS, local).
+   * Proper entities — not only free-text description fields.
+   */
+  specialisedIntelligence?: {
+    kind: string;
+    ecommerce: {
+      products: Array<{
+        name: string;
+        url: string | null;
+        description: string | null;
+        price: string | null;
+        currency: string | null;
+        salePrice: string | null;
+        category: string | null;
+        variants: string[];
+        sku: string | null;
+        availability: string | null;
+        imageUrls: string[];
+        features: string[];
+        benefits: string[];
+        ingredientsMaterials: string[];
+        useCases: string[];
+        collection: string | null;
+        sourceUrl: string;
+        confidence: number;
+      }>;
+    } | null;
+    saas: {
+      productName: string | null;
+      jobToBeDone: string | null;
+      features: Array<{ value: string; sourceUrl: string; confidence: number }>;
+      integrations: string[];
+      pricingPlans: Array<{
+        name: string;
+        price: string | null;
+        billingPeriod: string | null;
+        sourceUrl: string;
+      }>;
+      useCases: string[];
+      targetCustomerTypes: string[];
+      industries: string[];
+      workflows: string[];
+      comparisons: string[];
+      securityClaims: string[];
+      customerStories: string[];
+      sourceUrls: string[];
+    } | null;
+    local: {
+      services: Array<{
+        name: string;
+        description: string | null;
+        price: string | null;
+        sourceUrl: string;
+        confidence: number;
+      }>;
+      serviceAreas: string[];
+      location: string | null;
+      openingHours: string[];
+      bookingLinks: string[];
+      team: string[];
+      localDifferentiators: string[];
+      hasBeforeAfterEvidence: boolean;
+      sourceUrls: string[];
+    } | null;
+    summary: {
+      productCount: number;
+      serviceCount: number;
+      featureCount: number;
+      pricingPlanCount: number;
+      locationSignals: number;
+    };
+  } | null;
   selectedPageUrls?: string[];
   businessTypeHint?: string;
   providerUsage?: { credits?: number; cost?: number };

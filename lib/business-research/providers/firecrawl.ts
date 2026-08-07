@@ -25,6 +25,16 @@ import {
   type FirecrawlBusinessExtraction,
 } from "../firecrawl-extraction-schema";
 import {
+  firecrawlSpecialisedJsonFormat,
+  type SpecialisedSchemaKind,
+} from "../specialised-extraction-schemas";
+import {
+  buildSpecialisedIntelligence,
+  pickSpecialisedJsonPageUrls,
+  specialisedKindFromBusinessType,
+  specialisedSchemaKindFor,
+} from "../specialised-extraction";
+import {
   extractStructuredFromPage,
   mergePageExtractions,
   proposeContentOpportunities,
@@ -48,6 +58,7 @@ type ScrapedPage = BusinessResearchPageResult & {
   metadata: Record<string, unknown>;
   rawLinks: BusinessResearchLink[];
   firecrawlExtraction?: FirecrawlBusinessExtraction | null;
+  specialisedJson?: { kind: SpecialisedSchemaKind; data: unknown } | null;
 };
 
 type FirecrawlDependencies = {
@@ -249,16 +260,36 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
     }
 
     // Sequential scrape with early stop when new pages add little value.
+    // DEEP_SCAN: up to 2 high-value pages get business-model specialised JSON.
+    const specialisedKind = specialisedKindFromBusinessType(businessType);
+    const specialisedSchemaKind = specialisedSchemaKindFor(specialisedKind);
+    const specialisedJsonTargets = new Set(
+      request.scanType === "DEEP_SCAN" && specialisedSchemaKind
+        ? pickSpecialisedJsonPageUrls({
+            kind: specialisedKind,
+            pageUrls: selected.map((item) => item.url),
+            limit: 2,
+          })
+        : [],
+    );
+    let specialisedJsonUsed = 0;
     const pages: ScrapedPage[] = [home];
     let consecutiveLowValue = 0;
     for (const candidate of selected) {
       try {
         await this.assertPublicWebsite(candidate.url);
-        // Secondary pages: markdown only (cost control). Schema JSON is homepage-first.
+        const useSpecialisedJson =
+          specialisedSchemaKind &&
+          specialisedJsonTargets.has(candidate.url) &&
+          specialisedJsonUsed < 2;
         const page = await this.scrape(candidate.url, {
           screenshot: false,
           structuredJson: false,
+          specialisedJsonKind: useSpecialisedJson
+            ? specialisedSchemaKind
+            : null,
         });
+        if (useSpecialisedJson) specialisedJsonUsed += 1;
         pages.push(page);
         const extraction = extractStructuredFromPage({
           url: page.finalUrl,
@@ -309,6 +340,36 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
       home.firecrawlExtraction ?? null,
       canonicalUrl,
     );
+    const specialisedJsonByUrl: Record<
+      string,
+      { kind: string; data: unknown }
+    > = {};
+    for (const page of pages) {
+      if (page.specialisedJson) {
+        specialisedJsonByUrl[page.finalUrl] = page.specialisedJson;
+      }
+    }
+    const specialisedIntelligence = buildSpecialisedIntelligence({
+      businessTypeHint: businessType,
+      pages,
+      specialisedJsonByUrl,
+      structuredExtraction: merged,
+    });
+    // Prefer specialised product/service entities when richer than generic lists.
+    const specialisedProducts =
+      specialisedIntelligence.ecommerce?.products.map((item) => ({
+        name: item.name,
+        description: item.description,
+        sourceUrl: item.sourceUrl || item.url || canonicalUrl,
+        confidenceScore: item.confidence,
+      })) ?? [];
+    const specialisedServices =
+      specialisedIntelligence.local?.services.map((item) => ({
+        name: item.name,
+        description: item.description,
+        sourceUrl: item.sourceUrl,
+        confidenceScore: item.confidence,
+      })) ?? [];
 
     const allImages = deduplicateWebsiteImageCandidates(
       pages.flatMap((page) => page.images),
@@ -364,18 +425,24 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
             .filter((url) => supportedSocial.test(url)),
         ),
       ].slice(0, 12),
-      products: merged.products.map((item) => ({
-        name: item.name,
-        description: item.description ?? null,
-        sourceUrl: item.sourceUrls[0] ?? canonicalUrl,
-        confidenceScore: item.confidenceScore,
-      })),
-      services: merged.services.map((item) => ({
-        name: item.name,
-        description: item.description ?? null,
-        sourceUrl: item.sourceUrls[0] ?? canonicalUrl,
-        confidenceScore: item.confidenceScore,
-      })),
+      products: (specialisedProducts.length
+        ? specialisedProducts
+        : merged.products.map((item) => ({
+            name: item.name,
+            description: item.description ?? null,
+            sourceUrl: item.sourceUrls[0] ?? canonicalUrl,
+            confidenceScore: item.confidenceScore,
+          }))
+      ).slice(0, 40),
+      services: (specialisedServices.length
+        ? specialisedServices
+        : merged.services.map((item) => ({
+            name: item.name,
+            description: item.description ?? null,
+            sourceUrl: item.sourceUrls[0] ?? canonicalUrl,
+            confidenceScore: item.confidenceScore,
+          }))
+      ).slice(0, 40),
       structuredExtraction: {
         features: merged.features.map((item) => ({
           value: item.value,
@@ -405,12 +472,16 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
         extractionConfidence: merged.extractionConfidence,
       },
       firecrawlStructuredFacts: firecrawlFacts,
+      specialisedIntelligence,
       selectedPageUrls: pages.map((page) => page.finalUrl),
       businessTypeHint: businessType,
       warnings: [
         ...warnings,
         ...pages.flatMap((page) => page.warnings),
         ...(firecrawlFacts ? [] : ["FIRECRAWL_STRUCTURED_JSON_UNAVAILABLE"]),
+        ...(specialisedJsonUsed > 0
+          ? [`SPECIALISED_JSON_PAGES:${specialisedJsonUsed}`]
+          : []),
       ],
       startedAt,
       completedAt: new Date().toISOString(),
@@ -428,7 +499,11 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
 
   private async scrape(
     url: string,
-    options: { screenshot: boolean; structuredJson: boolean },
+    options: {
+      screenshot: boolean;
+      structuredJson: boolean;
+      specialisedJsonKind?: SpecialisedSchemaKind | null;
+    },
   ): Promise<ScrapedPage> {
     const baseFormats: unknown[] = [
       "markdown",
@@ -446,12 +521,19 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
           ]
         : []),
     ];
-    const formatsWithJson = options.structuredJson
-      ? [...baseFormats, firecrawlBusinessJsonFormat()]
-      : baseFormats;
+    const formatsWithJson = [
+      ...baseFormats,
+      ...(options.structuredJson ? [firecrawlBusinessJsonFormat()] : []),
+      ...(options.specialisedJsonKind
+        ? [firecrawlSpecialisedJsonFormat(options.specialisedJsonKind)]
+        : []),
+    ];
+    const wantsJson =
+      options.structuredJson || Boolean(options.specialisedJsonKind);
 
     let response: FirecrawlResponse;
     let usedStructuredJson = options.structuredJson;
+    let usedSpecialisedJson = Boolean(options.specialisedJsonKind);
     try {
       response = await this.request("/scrape", {
         url,
@@ -464,8 +546,9 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
       });
     } catch (error) {
       // Schema JSON can fail on some sites; never block onboarding on it.
-      if (options.structuredJson) {
+      if (wantsJson) {
         usedStructuredJson = false;
+        usedSpecialisedJson = false;
         response = await this.request("/scrape", {
           url,
           formats: baseFormats,
@@ -526,6 +609,13 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
     const firecrawlExtraction = usedStructuredJson
       ? normaliseFirecrawlBusinessExtraction(data.json)
       : null;
+    const specialisedJson =
+      usedSpecialisedJson && options.specialisedJsonKind && data.json
+        ? {
+            kind: options.specialisedJsonKind,
+            data: data.json,
+          }
+        : null;
     return {
       requestedUrl: url,
       finalUrl,
@@ -557,6 +647,7 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
       metadata,
       rawLinks: pageLinks,
       firecrawlExtraction,
+      specialisedJson,
     };
   }
 

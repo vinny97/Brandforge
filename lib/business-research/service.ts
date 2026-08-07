@@ -57,6 +57,20 @@ function buildResearchResultSummary(result: BusinessResearchResult) {
     // Evidence layer from Firecrawl schema JSON (homepage-first).
     firecrawlStructuredFacts: result.firecrawlStructuredFacts ?? null,
     creativeEvidence: summarizeCreativeEvidence(result),
+    specialisedIntelligence: result.specialisedIntelligence
+      ? {
+          kind: result.specialisedIntelligence.kind,
+          summary: result.specialisedIntelligence.summary,
+          ecommerceProductCount:
+            result.specialisedIntelligence.ecommerce?.products.length ?? 0,
+          saasFeatureCount:
+            result.specialisedIntelligence.saas?.features.length ?? 0,
+          saasPricingPlanCount:
+            result.specialisedIntelligence.saas?.pricingPlans.length ?? 0,
+          localServiceCount:
+            result.specialisedIntelligence.local?.services.length ?? 0,
+        }
+      : null,
   };
 }
 
@@ -672,10 +686,11 @@ export class BusinessResearchService {
     }
 
     // Propose product/service entities without overwriting customer-confirmed data.
+    // Ecommerce / SaaS / local specialised fields enrich price, sku, features, url.
     {
       const { data: existingOfferings } = await this.database
         .from("products_services")
-        .select("name,type,provenance")
+        .select("id,name,type,provenance,price_text,sku,url,features,benefits")
         .eq("brand_id", run.brand_id);
       const protectedNames = new Set(
         (existingOfferings ?? [])
@@ -686,32 +701,291 @@ export class BusinessResearchService {
           )
           .map((item) => item.name.toLowerCase()),
       );
-      const existingNames = new Set(
-        (existingOfferings ?? []).map((item) => item.name.toLowerCase()),
+      const existingByName = new Map(
+        (existingOfferings ?? []).map((item) => [
+          item.name.toLowerCase(),
+          item,
+        ]),
       );
-      const inferredOfferings = [
-        ...result.products.map((item) => ({
-          type: "PRODUCT" as const,
-          name: item.name,
-        })),
-        ...result.services.map((item) => ({
-          type: "SERVICE" as const,
-          name: item.name,
-        })),
-      ].filter(
-        (item) =>
-          !existingNames.has(item.name.toLowerCase()) &&
-          !protectedNames.has(item.name.toLowerCase()),
-      );
-      if (inferredOfferings.length) {
+
+      const specialisedProducts =
+        result.specialisedIntelligence?.ecommerce?.products ?? [];
+      const specialisedServices =
+        result.specialisedIntelligence?.local?.services ?? [];
+
+      type OfferingRow = {
+        type: "PRODUCT" | "SERVICE";
+        name: string;
+        description: string | null;
+        url: string | null;
+        price_text: string | null;
+        sku: string | null;
+        features: string[];
+        benefits: string[];
+      };
+
+      const richOfferings: OfferingRow[] = [
+        ...specialisedProducts.map(
+          (item) =>
+            ({
+              type: "PRODUCT" as const,
+              name: item.name.slice(0, 120),
+              description: item.description,
+              url: item.url ?? item.sourceUrl,
+              price_text: item.salePrice || item.price,
+              sku: item.sku,
+              features: item.features.slice(0, 20),
+              benefits: item.benefits.slice(0, 20),
+            }) satisfies OfferingRow,
+        ),
+        ...specialisedServices.map(
+          (item) =>
+            ({
+              type: "SERVICE" as const,
+              name: item.name.slice(0, 120),
+              description: item.description,
+              url: item.sourceUrl,
+              price_text: item.price,
+              sku: null,
+              features: [],
+              benefits: [],
+            }) satisfies OfferingRow,
+        ),
+        // Fallback generic products/services when specialised path empty.
+        ...result.products.map(
+          (item) =>
+            ({
+              type: "PRODUCT" as const,
+              name: item.name.slice(0, 120),
+              description: item.description,
+              url: item.sourceUrl,
+              price_text: null,
+              sku: null,
+              features: [],
+              benefits: [],
+            }) satisfies OfferingRow,
+        ),
+        ...result.services.map(
+          (item) =>
+            ({
+              type: "SERVICE" as const,
+              name: item.name.slice(0, 120),
+              description: item.description,
+              url: item.sourceUrl,
+              price_text: null,
+              sku: null,
+              features: [],
+              benefits: [],
+            }) satisfies OfferingRow,
+        ),
+      ];
+
+      // Dedupe by name, prefer specialised rows (earlier in list).
+      const deduped = new Map<string, OfferingRow>();
+      for (const row of richOfferings) {
+        const key = row.name.toLowerCase();
+        if (!key || protectedNames.has(key)) continue;
+        if (!deduped.has(key)) deduped.set(key, row);
+      }
+
+      const toInsert: OfferingRow[] = [];
+      for (const [key, row] of deduped) {
+        const existing = existingByName.get(key);
+        if (!existing) {
+          toInsert.push(row);
+          continue;
+        }
+        // Enrich INFERRED rows with price/sku/url when missing — never touch CONFIRMED.
+        if (String(existing.provenance ?? "") !== "INFERRED") continue;
+        const patch: Record<string, unknown> = {};
+        if (!existing.price_text && row.price_text)
+          patch.price_text = row.price_text;
+        if (!existing.sku && row.sku) patch.sku = row.sku;
+        if (!existing.url && row.url) patch.url = row.url;
+        if (
+          (!Array.isArray(existing.features) ||
+            existing.features.length === 0) &&
+          row.features.length
+        )
+          patch.features = row.features;
+        if (
+          (!Array.isArray(existing.benefits) ||
+            existing.benefits.length === 0) &&
+          row.benefits.length
+        )
+          patch.benefits = row.benefits;
+        if (row.description) patch.description = row.description;
+        if (Object.keys(patch).length) {
+          await this.database
+            .from("products_services")
+            .update(patch)
+            .eq("id", existing.id);
+        }
+      }
+
+      if (toInsert.length) {
         await this.database.from("products_services").insert(
-          inferredOfferings.slice(0, 30).map((item) => ({
+          toInsert.slice(0, 40).map((item) => ({
             brand_id: run.brand_id,
             type: item.type,
-            name: item.name.slice(0, 120),
+            name: item.name,
+            description: item.description,
+            url: item.url,
+            price_text: item.price_text,
+            sku: item.sku,
+            features: item.features,
+            benefits: item.benefits,
             provenance: "INFERRED",
           })),
         );
+      }
+
+      // SaaS pricing plans / integrations as brand_facts (proposed only).
+      const saas = result.specialisedIntelligence?.saas;
+      if (saas) {
+        const saasFactRows = [
+          ...saas.pricingPlans.map((plan) => ({
+            brand_id: run.brand_id,
+            fact_type: "PRICING_PLAN",
+            key: `pricing_plan:${plan.name.toLowerCase().replace(/\s+/g, "_").slice(0, 40)}`,
+            value_text: [plan.name, plan.price, plan.billingPeriod]
+              .filter(Boolean)
+              .join(" — ")
+              .slice(0, 500),
+            value_json: {
+              ...plan,
+              sourceScope: "FIRST_PARTY",
+            },
+            confidence: 0.7,
+            approval_status: "INFERRED" as const,
+            origin: "INFERRED" as const,
+          })),
+          ...saas.integrations.slice(0, 20).map((name) => ({
+            brand_id: run.brand_id,
+            fact_type: "INTEGRATION",
+            key: `integration:${name.toLowerCase().replace(/\s+/g, "_").slice(0, 40)}`,
+            value_text: name.slice(0, 200),
+            value_json: {
+              name,
+              sourceScope: "FIRST_PARTY",
+            },
+            confidence: 0.65,
+            approval_status: "INFERRED" as const,
+            origin: "INFERRED" as const,
+          })),
+          ...(saas.jobToBeDone
+            ? [
+                {
+                  brand_id: run.brand_id,
+                  fact_type: "JOB_TO_BE_DONE",
+                  key: "job_to_be_done:primary",
+                  value_text: saas.jobToBeDone.slice(0, 500),
+                  value_json: {
+                    value: saas.jobToBeDone,
+                    sourceScope: "FIRST_PARTY",
+                  },
+                  confidence: 0.6,
+                  approval_status: "INFERRED" as const,
+                  origin: "INFERRED" as const,
+                },
+              ]
+            : []),
+        ];
+        if (saasFactRows.length) {
+          try {
+            const keys = saasFactRows.map((row) => row.key);
+            const { data: existingFacts } = await this.database
+              .from("brand_facts")
+              .select("key,approval_status")
+              .eq("brand_id", run.brand_id)
+              .in("key", keys);
+            const protectedKeys = new Set(
+              (existingFacts ?? [])
+                .filter((row) =>
+                  ["CONFIRMED", "REJECTED"].includes(
+                    String(row.approval_status ?? ""),
+                  ),
+                )
+                .map((row) => row.key),
+            );
+            const writable = saasFactRows.filter(
+              (row) => !protectedKeys.has(row.key),
+            );
+            if (writable.length) {
+              await this.database
+                .from("brand_facts")
+                .upsert(writable, { onConflict: "brand_id,fact_type,key" });
+            }
+          } catch {
+            firstPartyWarnings.push("SAAS_FACTS_UPSERT_FAILED");
+          }
+        }
+      }
+
+      // Local hours / booking / service areas as brand_facts.
+      const local = result.specialisedIntelligence?.local;
+      if (local) {
+        const localFactRows = [
+          ...local.openingHours.slice(0, 10).map((hours, index) => ({
+            brand_id: run.brand_id,
+            fact_type: "OPENING_HOURS",
+            key: `opening_hours:${index}`,
+            value_text: hours.slice(0, 200),
+            value_json: { value: hours, sourceScope: "FIRST_PARTY" },
+            confidence: 0.6,
+            approval_status: "INFERRED" as const,
+            origin: "INFERRED" as const,
+          })),
+          ...local.serviceAreas.slice(0, 12).map((area) => ({
+            brand_id: run.brand_id,
+            fact_type: "SERVICE_AREA",
+            key: `service_area:${area.toLowerCase().replace(/\s+/g, "_").slice(0, 40)}`,
+            value_text: area.slice(0, 200),
+            value_json: { value: area, sourceScope: "FIRST_PARTY" },
+            confidence: 0.65,
+            approval_status: "INFERRED" as const,
+            origin: "INFERRED" as const,
+          })),
+          ...local.bookingLinks.slice(0, 5).map((link, index) => ({
+            brand_id: run.brand_id,
+            fact_type: "BOOKING_LINK",
+            key: `booking_link:${index}`,
+            value_text: link.slice(0, 300),
+            value_json: { url: link, sourceScope: "FIRST_PARTY" },
+            confidence: 0.7,
+            approval_status: "INFERRED" as const,
+            origin: "INFERRED" as const,
+          })),
+        ];
+        if (localFactRows.length) {
+          try {
+            const keys = localFactRows.map((row) => row.key);
+            const { data: existingFacts } = await this.database
+              .from("brand_facts")
+              .select("key,approval_status")
+              .eq("brand_id", run.brand_id)
+              .in("key", keys);
+            const protectedKeys = new Set(
+              (existingFacts ?? [])
+                .filter((row) =>
+                  ["CONFIRMED", "REJECTED"].includes(
+                    String(row.approval_status ?? ""),
+                  ),
+                )
+                .map((row) => row.key),
+            );
+            const writable = localFactRows.filter(
+              (row) => !protectedKeys.has(row.key),
+            );
+            if (writable.length) {
+              await this.database
+                .from("brand_facts")
+                .upsert(writable, { onConflict: "brand_id,fact_type,key" });
+            }
+          } catch {
+            firstPartyWarnings.push("LOCAL_FACTS_UPSERT_FAILED");
+          }
+        }
       }
     }
 
