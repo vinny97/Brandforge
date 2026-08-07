@@ -1,6 +1,6 @@
 /**
  * Evidence-only business profile synthesis.
- * Pipeline: multi-page facts → AI (facts only) → validate → confidence gate.
+ * Pipeline: multi-page facts → OpenRouter free text → validate → confidence gate.
  * Empty/uncertain beats invented marketing copy.
  */
 
@@ -14,20 +14,71 @@ import {
   validateBusinessDescription,
 } from "./synthesis";
 import type { BusinessEvidencePack } from "./business-facts";
+import { DEFAULT_OPENROUTER_TEXT_MODEL } from "@/lib/ai/openrouter-text-client";
 
-export const synthesizedBusinessProfileSchema = z.object({
-  description: z.string().max(500).nullable(),
-  offerings: z.array(z.string().max(80)).max(12),
-  audiences: z.array(z.string().max(80)).max(8),
-  category: z.string().max(80).nullable(),
-  location: z.string().max(120).nullable(),
-  confidence: z.number().min(0).max(1),
-  uncertaintyNotes: z.array(z.string().max(200)).max(5),
-});
+/**
+ * Schema returned by OpenRouter free-model synthesis.
+ * Field names match the product contract; aliases accepted for resilience.
+ */
+export const synthesizedBusinessProfileSchema = z
+  .object({
+    business_description: z.string().max(500).nullable().optional(),
+    main_offerings: z.array(z.string().max(80)).max(12).optional(),
+    target_audience: z
+      .union([z.array(z.string().max(80)).max(8), z.string().max(200)])
+      .optional()
+      .nullable(),
+    location: z.string().max(120).nullable().optional(),
+    confidence: z.number().min(0).max(1).optional(),
+    // Legacy / alternate keys some models emit
+    description: z.string().max(500).nullable().optional(),
+    offerings: z.array(z.string().max(80)).max(12).optional(),
+    audiences: z.array(z.string().max(80)).max(8).optional(),
+    category: z.string().max(80).nullable().optional(),
+    uncertaintyNotes: z.array(z.string().max(200)).max(5).optional(),
+  })
+  .transform((raw) => {
+    const description =
+      (typeof raw.business_description === "string"
+        ? raw.business_description
+        : null) ??
+      (typeof raw.description === "string" ? raw.description : null) ??
+      null;
+    const offerings = raw.main_offerings ?? raw.offerings ?? [];
+    let audiences: string[] = [];
+    if (Array.isArray(raw.target_audience)) {
+      audiences = raw.target_audience;
+    } else if (typeof raw.target_audience === "string" && raw.target_audience.trim()) {
+      audiences = raw.target_audience
+        .split(/\s*\|\s*|\n+/)
+        .map((part) => part.trim())
+        .filter(Boolean);
+    } else if (Array.isArray(raw.audiences)) {
+      audiences = raw.audiences;
+    }
+    return {
+      description: description?.trim() || null,
+      offerings,
+      audiences,
+      category: raw.category?.trim() || null,
+      location: raw.location?.trim() || null,
+      confidence:
+        typeof raw.confidence === "number" && Number.isFinite(raw.confidence)
+          ? raw.confidence
+          : 0.4,
+      uncertaintyNotes: raw.uncertaintyNotes ?? [],
+    };
+  });
 
-export type SynthesizedBusinessProfile = z.infer<
-  typeof synthesizedBusinessProfileSchema
->;
+export type SynthesizedBusinessProfile = {
+  description: string | null;
+  offerings: string[];
+  audiences: string[];
+  category: string | null;
+  location: string | null;
+  confidence: number;
+  uncertaintyNotes: string[];
+};
 
 export type ProfileConfidenceLevel = "HIGH" | "MEDIUM" | "LOW";
 
@@ -44,8 +95,8 @@ function packEvidenceForModel(pack: BusinessEvidencePack) {
     sourceUrls: pack.sourceUrls.slice(0, 10),
     categoryHint: pack.categoryHint,
     locationHint: pack.location,
-    aboutSnippets: pack.aboutSnippets.slice(0, 5),
-    // Only pass candidates that already cleared the offering score gate.
+    // Cleaned Firecrawl / site evidence only
+    aboutSnippets: pack.aboutSnippets.slice(0, 6),
     candidateOfferings: pack.acceptedOfferings.slice(0, 20),
     weakOfferingHints: pack.offerings
       .filter((o) => !o.accept && o.score >= 0.35)
@@ -106,7 +157,9 @@ function deterministicProfile(
   if (offerings.length === 0)
     uncertaintyNotes.push("No clear products or services found on the site.");
   if (pack.pageCount < 2)
-    uncertaintyNotes.push("Limited pages available — description may be incomplete.");
+    uncertaintyNotes.push(
+      "Limited pages available — description may be incomplete.",
+    );
 
   return {
     description,
@@ -121,14 +174,13 @@ function deterministicProfile(
 
 /**
  * Synthesize a customer-facing profile from multi-page evidence only.
- * Uses structured AI when available; always falls back to deterministic facts.
+ * Uses OpenRouter free models (`openrouter/free`) for text; deterministic fallback.
  */
 export async function synthesizeBusinessProfileFromEvidence(
   pack: BusinessEvidencePack,
 ): Promise<SynthesizedBusinessProfile> {
   const fallback = deterministicProfile(pack);
 
-  // Not enough evidence to bother with AI — return deterministic low-confidence.
   if (pack.pageCount === 0 && pack.acceptedOfferings.length === 0) {
     return { ...fallback, confidence: Math.min(fallback.confidence, 0.2) };
   }
@@ -141,33 +193,41 @@ export async function synthesizeBusinessProfileFromEvidence(
     const result = await completeStructuredJson({
       schema: synthesizedBusinessProfileSchema,
       schemaName: "business_profile_from_evidence",
+      openRouterModel: DEFAULT_OPENROUTER_TEXT_MODEL,
       system: [
         "You are BrandForge's business research analyst.",
+        "You receive cleaned website evidence (Firecrawl multi-page text).",
+        "Return JSON with exactly these keys:",
+        "business_description (string|null), main_offerings (string[]),",
+        "target_audience (string[]), location (string|null), confidence (0-1 number).",
         "Describe what this business actually sells and who it serves.",
-        "Use ONLY facts supported by the supplied website evidence.",
-        "Do not write marketing fluff.",
-        "Do not invent products, audiences, locations, awards, or claims that are not supported.",
-        "Offerings must be concrete things a customer can buy or book — never section titles, navigation labels, or welcome lines.",
-        "You may ONLY choose offerings from candidateOfferings (or omit them). Never invent new offering names.",
-        "If evidence is weak, set description to null, keep offerings empty, lower confidence, and explain in uncertaintyNotes.",
-        "short description: one clear factual sentence, max 220 characters when present.",
-        "confidence: 0–1 how sure you are the profile is correct.",
+        "Use ONLY facts supported by the supplied evidence.",
+        "Do not write marketing fluff. Do not invent products, audiences, or locations.",
+        "main_offerings: concrete things a customer can buy or book.",
+        "Prefer names from candidateOfferings. Never invent offerings not in evidence.",
+        "Never use section titles like 'From the Café', 'Our Solutions', or welcome lines.",
+        "business_description: one clear factual sentence, max 220 characters when present.",
+        "If evidence is weak: null description, empty arrays, low confidence.",
       ].join(" "),
       user: evidence,
     });
 
-    const data = result.data;
-    // Hard-filter offerings against allowlist — model cannot invent names.
+    const data = result.data as SynthesizedBusinessProfile;
     const allow = new Set(
       pack.acceptedOfferings.map((name) => name.toLowerCase()),
     );
     const modelOfferings = meaningfulOfferingCandidates(data.offerings ?? [])
-      .filter((name) => allow.has(name.toLowerCase()))
+      .filter((name) => allow.size === 0 || allow.has(name.toLowerCase()))
       .slice(0, 12);
+    // If allowlist exists, never invent; if model returns nothing valid use pack.
     const finalOfferings =
-      modelOfferings.length > 0
-        ? modelOfferings
-        : pack.acceptedOfferings.slice(0, 8);
+      allow.size > 0
+        ? modelOfferings.length > 0
+          ? modelOfferings.filter((name) => allow.has(name.toLowerCase()))
+          : pack.acceptedOfferings.slice(0, 8)
+        : modelOfferings.length > 0
+          ? modelOfferings
+          : pack.acceptedOfferings.slice(0, 8);
 
     let description = data.description?.trim() || null;
     if (description) {
@@ -189,7 +249,6 @@ export async function synthesizeBusinessProfileFromEvidence(
     const finalAudiences =
       audiences.length > 0 ? audiences : fallback.audiences;
 
-    // Blend model confidence with evidence density.
     let confidence = Number.isFinite(data.confidence)
       ? data.confidence
       : fallback.confidence;

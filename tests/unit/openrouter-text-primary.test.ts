@@ -43,7 +43,7 @@ describe("OpenRouter text primary routing", () => {
   it("calls OpenRouter before OpenAI for structured completion", async () => {
     const fetchMock = vi.fn(async () =>
       Response.json({
-        model: "openai/gpt-5.6-luna",
+        model: "openrouter/free",
         choices: [
           {
             message: {
@@ -89,5 +89,7 @@ describe("OpenRouter text primary routing", () => {
     expect(fetchMock).toHaveBeenCalled();
     const calledUrls = JSON.stringify(fetchMock.mock.calls);
     expect(calledUrls).toContain("openrouter.ai");
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body ?? "{}"));
+    expect(body.model).toBe("openrouter/free");
   });
 });

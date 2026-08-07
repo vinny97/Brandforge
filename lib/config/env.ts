@@ -53,10 +53,11 @@ const serverEnvironmentSchema = z.object({
     .min(3)
     .default("google/gemini-3.1-flash-image"),
   /**
-   * Primary structured text model via OpenRouter (OpenAI provider only).
-   * Direct OPENAI_API_KEY is the fallback; Gemini is last resort.
+   * Primary structured text model via OpenRouter.
+   * Default: free models router (`openrouter/free`) for synthesis/planning.
+   * Direct OPENAI_API_KEY is paid fallback only.
    */
-  OPENROUTER_TEXT_MODEL: z.string().min(3).default("openai/gpt-5.6-luna"),
+  OPENROUTER_TEXT_MODEL: z.string().min(3).default("openrouter/free"),
   OPENROUTER_SITE_URL: z.string().url().optional(),
   OPENROUTER_APP_NAME: z.string().min(2).max(80).default("BrandForge"),
   RIVERFLOW_STANDARD_MODEL: riverflowModelSchema.default(

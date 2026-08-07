@@ -5,7 +5,8 @@ import { z } from "zod";
 
 import { getServerEnvironment } from "@/lib/config/env";
 
-export const DEFAULT_OPENROUTER_TEXT_MODEL = "openai/gpt-5.6-luna";
+/** Free Models Router — zero-cost text for synthesis/planning. */
+export const DEFAULT_OPENROUTER_TEXT_MODEL = "openrouter/free";
 
 function readOpenRouterApiKey(
   env: { OPENROUTER_API_KEY?: string } = getServerEnvironment(),
@@ -123,23 +124,27 @@ Respond with a single JSON object only (no markdown fences) that matches the
       }
     : { type: "json_object" as const };
 
-  // Route entirely through OpenRouter. Prefer OpenAI-hosted models for Luna,
-  // but allow OpenRouter provider fallbacks so we never hard-pin free Gemini.
-  const body = {
+  const isFreeRouter =
+    model === "openrouter/free" || model.endsWith(":free") || model.includes("/free");
+
+  // Route entirely through OpenRouter. Free router picks free models that
+  // support the requested features (incl. structured outputs). Paid models
+  // prefer OpenAI/Anthropic hosts on OpenRouter.
+  const body: Record<string, unknown> = {
     model,
-    temperature: 0.4,
+    temperature: isFreeRouter ? 0.3 : 0.4,
     response_format: responseFormat,
     messages: [
       { role: "system", content: system },
       { role: "user", content: input.user },
     ],
-    provider: {
-      // Prefer paid OpenAI/Anthropic routes on OpenRouter; still allow fallbacks
-      // within OpenRouter rather than dropping to free-tier Gemini API.
+  };
+  if (!isFreeRouter) {
+    body.provider = {
       order: ["openai", "anthropic", "google-vertex", "google-ai-studio"],
       allow_fallbacks: true,
-    },
-  };
+    };
+  }
 
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
