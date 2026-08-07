@@ -355,6 +355,9 @@ function cleanAudienceTag(value: string) {
     return null;
   if (offeringUrlJunk.test(cleaned) || offeringNavChrome.test(cleaned))
     return null;
+  // Product lists scraped as "for brunch, cocktails, and private hire"
+  if (/,/.test(cleaned) && /\band\b/i.test(cleaned)) return null;
+  if (looksLikeSectionChrome(cleaned)) return null;
   // Truncate trailing clause noise
   const cut = cleaned.split(/\s+and\s+(?:more|beyond)\b/i)[0] ?? cleaned;
   return cut.slice(0, 80);
@@ -603,6 +606,12 @@ function soundsHuman(description: string) {
   if (words.length < 5) return false;
   // Reject ungrammatical "known for <preposition>…" assemblies even if regex missed
   if (/\bknown for\s+(?:from|to|in|at|of|on|by|for|with|welcome)\b/i.test(text))
+    return false;
+  // Incomplete: "…is a coffee shop known in Milton Keynes" (missing "for …")
+  if (/\bknown in\b/i.test(text) && !/\bknown for\b/i.test(text)) return false;
+  // Trailing location without substance: ends with "known in X" / "known for" alone
+  if (/\bknown\s+(?:in|for)\s*[A-Z][A-Za-z .'-]{0,40}\.?$/i.test(text) &&
+      !/\bknown for\s+\w.{8,}/i.test(text))
     return false;
   return true;
 }

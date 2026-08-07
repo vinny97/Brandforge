@@ -128,6 +128,83 @@ function headingSections(markdown: string) {
   return sections;
 }
 
+/** Menu section labels — never products (e.g. "From the Café", "The Menu"). */
+function isMenuSectionChrome(heading: string) {
+  return /^(?:from\s+the\s+|the\s+menu\b|menu\b|our\s+menu\b|food\s+menu\b|drinks?\s+menu\b|welcome\s+to\b)/i.test(
+    heading.trim(),
+  );
+}
+
+/**
+ * Pull real menu items from hospitality pages.
+ * Sites like cafes use ### section chrome + #### item names (with prices on next line).
+ */
+export function extractMenuItemsFromMarkdown(markdown: string): string[] {
+  const lines = markdown.split(/\r?\n/);
+  const items: string[] = [];
+  let inMenuContext = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    const h3 = line.match(/^#{1,3}\s+(.+)$/);
+    if (h3) {
+      const title = clean(h3[1]!, 120);
+      inMenuContext =
+        /menu|caf[eé]|kitchen|bar|food|drink|brunch|bakery|coffee|cocktail/i.test(
+          title,
+        ) || isMenuSectionChrome(title);
+      continue;
+    }
+    // h4+ item titles: #### Flat White / #### The Smoked Salmon Bagel
+    const h4 = line.match(/^#{4,6}\s+(.+)$/);
+    if (h4) {
+      const name = clean(
+        h4[1]!.replace(/[.…]+$/g, "").replace(/^\d+[\).]\s*/, ""),
+        80,
+      );
+      if (!name || name.length < 2 || name.length > 70) continue;
+      if (isMenuSectionChrome(name)) continue;
+      if (/about|contact|story|team|visit|event|hire|subscribe|privacy/i.test(name))
+        continue;
+      // Prefer items that look like food/drink names (not paragraphs).
+      if (name.split(/\s+/).length > 10) continue;
+      // Next line often a price — strong menu signal.
+      const next = (lines[i + 1] ?? "").trim();
+      const priceNext = /^(?:£|\$|€)?\s*\d+(?:[.,]\d{1,2})?(?:\s*\/\s*\d+)*\s*$/.test(
+        next,
+      );
+      if (inMenuContext || priceNext) {
+        items.push(name);
+      }
+      continue;
+    }
+  }
+
+  // Fallback: "Item Name" lines followed by a bare price (common menus).
+  if (items.length < 3) {
+    for (let i = 0; i < lines.length - 1; i++) {
+      const name = clean(stripMarkdown(lines[i] ?? ""), 80);
+      const price = (lines[i + 1] ?? "").trim();
+      if (
+        name.length >= 3 &&
+        name.length <= 60 &&
+        name.split(/\s+/).length <= 8 &&
+        /^(?:£|\$|€)?\s*\d+(?:[.,]\d{1,2})?\s*$/.test(price) &&
+        !isMenuSectionChrome(name)
+      ) {
+        items.push(name);
+      }
+    }
+  }
+
+  return uniqueBy(
+    items.map((name) => ({ name })),
+    (item) => item.name,
+  )
+    .map((item) => item.name)
+    .slice(0, 30);
+}
+
 function classifyFaq(question: string) {
   const q = question.toLowerCase();
   if (/price|cost|plan|fee|how much/.test(q)) return "pricing";
@@ -164,20 +241,38 @@ export function extractStructuredFromPage(input: {
   const useCases: ExtractedFinding[] = [];
   const locations: ExtractedFinding[] = [];
 
+  // Hospitality first: real menu SKUs (Flat White, croissants) not section chrome.
+  for (const menuItem of extractMenuItemsFromMarkdown(markdown)) {
+    products.push({
+      name: menuItem,
+      features: [],
+      benefits: [],
+      sourceUrls: [input.url],
+      confidenceScore: 0.8,
+    });
+  }
+
   for (const section of sections) {
     const heading = section.heading;
     const body = stripMarkdown(section.body);
     if (!body && !heading) continue;
     const combined = `${heading} ${body}`.toLowerCase();
 
-    if (
-      /product|collection|item|sku|shop/.test(combined) ||
-      pageType === "product"
-    ) {
+    // Never promote menu section labels ("From the Café") as products.
+    if (isMenuSectionChrome(heading)) continue;
+
+    // Avoid matching "shop" inside "coffee shop" prose — require clearer product signals.
+    const productSignal =
+      /\b(?:products?|collections?|skus?|our range|shop now|add to cart)\b/i.test(
+        combined,
+      ) || pageType === "product";
+    if (productSignal) {
       if (
         heading.length > 2 &&
         heading.length < 80 &&
-        !/about|contact|faq|privacy|terms/i.test(heading)
+        !/about|contact|faq|privacy|terms|menu|caf[eé]|kitchen|bar\b/i.test(
+          heading,
+        )
       ) {
         products.push({
           name: heading,
@@ -191,13 +286,16 @@ export function extractStructuredFromPage(input: {
     }
 
     if (
-      /service|treatment|solution|we help|consult/.test(combined) ||
+      /\b(?:services?|treatments?|solutions?|we help|consult)\b/i.test(
+        combined,
+      ) ||
       pageType === "service"
     ) {
       if (
         heading.length > 2 &&
         heading.length < 80 &&
-        !/about|contact|faq|privacy|terms/i.test(heading)
+        !/about|contact|faq|privacy|terms/i.test(heading) &&
+        !isMenuSectionChrome(heading)
       ) {
         services.push({
           name: heading,

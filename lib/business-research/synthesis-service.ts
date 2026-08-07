@@ -10,7 +10,7 @@ import {
   sourceBusinessDescription,
   validateBusinessDescription,
 } from "./synthesis";
-import { extractBusinessFacts } from "./extraction";
+import { extractBusinessFacts, rankHospitalityOfferings } from "./extraction";
 import { isDeepScanAfterPreviewEnabled } from "@/lib/config/features";
 import { shouldReplaceBusinessFact } from "./source-priority";
 import { BusinessResearchService } from "./service";
@@ -56,13 +56,15 @@ export class BusinessProfileSynthesisService {
     const offerings = Array.isArray(summary.offerings)
       ? (summary.offerings as Array<{ name?: unknown; type?: unknown }>)
       : [];
-    const products = meaningfulOfferingCandidates([
-      ...offerings
-        .filter((item) => item.type === "PRODUCT")
-        .map((item) => String(item.name ?? ""))
-        .filter(Boolean),
-      ...extracted.products,
-    ]);
+    const products = rankHospitalityOfferings(
+      meaningfulOfferingCandidates([
+        ...offerings
+          .filter((item) => item.type === "PRODUCT")
+          .map((item) => String(item.name ?? ""))
+          .filter(Boolean),
+        ...extracted.products,
+      ]),
+    );
     const services = meaningfulOfferingCandidates([
       ...offerings
         .filter((item) => item.type === "SERVICE")

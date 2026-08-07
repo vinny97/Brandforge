@@ -60,6 +60,7 @@ import {
   proposeAudienceCandidates,
   validateBusinessDescription,
 } from "@/lib/business-research/synthesis";
+import { rankHospitalityOfferings } from "@/lib/business-research/extraction";
 import { ConnectedAccountAvatar } from "@/components/social/connected-account-avatar";
 import { ContentPreview } from "@/components/onboarding/content-preview";
 import { OnboardingClaimField } from "@/components/onboarding/onboarding-claim-field";
@@ -355,10 +356,12 @@ export default async function OnboardingPage({
       ]);
       if (offeringsResult.error) throw offeringsResult.error;
       if (homepageSourceResult.error) throw homepageSourceResult.error;
-      // Filter junk (www, slogans, nav chrome) and keep normalized names.
+      // Filter junk (www, slogans, section chrome) and rank coffee/food first.
       const rawOfferings = offeringsResult.data ?? [];
-      const cleanedNames = meaningfulOfferingCandidates(
-        rawOfferings.map((offering) => offering.name),
+      const cleanedNames = rankHospitalityOfferings(
+        meaningfulOfferingCandidates(
+          rawOfferings.map((offering) => offering.name),
+        ),
       );
       const offeringByNormalized = new Map(
         rawOfferings.map((offering) => [

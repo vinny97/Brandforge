@@ -299,6 +299,14 @@ describe("business description synthesis", () => {
       }).valid,
     ).toBe(false);
 
+    expect(
+      validateBusinessDescription({
+        description:
+          "Hide and Seek Cafe Bar is a coffee shop known in Milton Keynes",
+        hasOfferingEvidence: true,
+      }).valid,
+    ).toBe(false);
+
     const good = deterministicBusinessDescription({
       name: "Hide and Seek Cafe Bar",
       category: "Coffee Shop",
@@ -308,5 +316,49 @@ describe("business description synthesis", () => {
     expect(good).toBe(
       "Hide and Seek Cafe Bar is a coffee shop known for flat whites, brunch plates, and house pastries.",
     );
+  });
+});
+
+describe("hospitality menu extraction", () => {
+  it("extracts real menu items and ranks coffee first", async () => {
+    const { extractMenuItemsFromMarkdown } = await import(
+      "@/lib/business-research/structured-extraction"
+    );
+    const { rankHospitalityOfferings } = await import(
+      "@/lib/business-research/extraction"
+    );
+
+    const markdown = `
+## The Menu
+### From the Café
+At our coffee shop Milton Keynes, we serve coffee.
+#### Flat White
+3.8
+#### Latté
+3.9
+#### Cappuccino
+3.8
+### From the Kitchen
+#### Freshly Baked Croissant
+2.4
+#### Home-Made Glazed Cinnamon Roll
+4.5
+### Welcome to Hide & Seek CAFÉ bar
+Not a product.
+`;
+
+    const items = extractMenuItemsFromMarkdown(markdown);
+    expect(items).toContain("Flat White");
+    expect(items).toContain("Freshly Baked Croissant");
+    expect(items).not.toContain("From the Café");
+    expect(items).not.toContain("From the Kitchen");
+    expect(items.some((item) => /welcome/i.test(item))).toBe(false);
+
+    const ranked = rankHospitalityOfferings([
+      "Freshly Baked Croissant",
+      "Flat White",
+      "Found It Espresso Martini",
+    ]);
+    expect(ranked[0]).toMatch(/flat white/i);
   });
 });
