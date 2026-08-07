@@ -14,6 +14,8 @@
     "start:worker": "node --conditions=react-server --import tsx workers/brandforge-worker.ts",
     "dev:worker": "node --conditions=react-server --import tsx workers/brandforge-worker.ts",
     "business-intelligence:refresh": "node scripts/refresh-context.mjs",
+    "validate:firecrawl": "tsx scripts/validate-firecrawl-intelligence.ts",
+    "validate:firecrawl:live": "tsx scripts/validate-firecrawl-intelligence.ts --live",
     "test": "vitest run",
     "test:watch": "vitest",
     "templates:qualify": "tsx scripts/qualify-internal-templates.ts",
