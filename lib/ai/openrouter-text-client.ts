@@ -5,9 +5,9 @@ import { z } from "zod";
 
 import { getServerEnvironment } from "@/lib/config/env";
 
-/** Free Models Router — first OpenRouter fallback after Vertex. */
+/** Free Models Router — primary structured text path. */
 export const DEFAULT_OPENROUTER_TEXT_MODEL = "openrouter/free";
-/** Paid Luna via OpenRouter — second fallback after free router fails. */
+/** Paid Luna via OpenRouter — second hop after free router fails. */
 export const DEFAULT_OPENROUTER_LUNA_MODEL = "openai/gpt-5.6-luna";
 
 function readOpenRouterApiKey(
@@ -29,7 +29,7 @@ export function isOpenRouterTextConfigured(
   return Boolean(readOpenRouterApiKey(env));
 }
 
-/** Whether a Gemini (or other) failure should try OpenRouter text. */
+/** Whether a provider failure should continue through the OpenRouter hops / chain. */
 export function shouldFallbackToOpenRouterText(error: unknown): boolean {
   if (!error) return true;
   const status =

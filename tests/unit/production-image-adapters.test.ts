@@ -38,7 +38,7 @@ describe("production image adapters", () => {
     ).rejects.toMatchObject({ code: "CONFIGURATION" });
   });
 
-  it("defaults to Google image then OpenRouter Riverflow when both configured", () => {
+  it("defaults to OpenRouter Riverflow then Google image when both configured", () => {
     const chain = resolveProductionImageProviderChain({
       environment: {
         GOOGLE_API_KEY: "AIzaSyDummyGoogleCloudApiKey123456",
@@ -51,8 +51,8 @@ describe("production image adapters", () => {
       } as unknown as NodeJS.ProcessEnv,
     });
     expect(chain.map((provider) => provider.name)).toEqual([
-      "gemini",
       "riverflow",
+      "gemini",
       "openai",
     ]);
   });

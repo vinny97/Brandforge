@@ -185,9 +185,9 @@ function coerceForSchema(schemaName: string, value: unknown): unknown {
 
 /**
  * Structured JSON completion order:
- * 1. Google Vertex AI (GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT)
- * 2. OpenRouter free (`openrouter/free`)
- * 3. OpenRouter Luna (`openai/gpt-5.6-luna` / OPENROUTER_LUNA_MODEL)
+ * 1. OpenRouter free (`openrouter/free` / OPENROUTER_TEXT_MODEL) — primary
+ * 2. OpenRouter Luna (`openai/gpt-5.6-luna` / OPENROUTER_LUNA_MODEL)
+ * 3. Google Vertex AI (GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT) when billed
  * 4. OpenAI direct (optional)
  * 5. Legacy AI Studio GEMINI_API_KEY only if Vertex is not configured
  */
@@ -211,10 +211,11 @@ export async function completeStructuredJson<T>(input: {
   const vertexReady = isGoogleVertexConfigured(env);
   const openRouterReady = isOpenRouterTextConfigured(env);
   const studioReady = Boolean(env.GEMINI_API_KEY?.trim()) && !vertexReady;
-  const requestedProvider: StructuredTextProvider = vertexReady
-    ? "google_vertex"
-    : openRouterReady
-      ? "openrouter"
+  // Prefer OpenRouter free as the requested primary when configured.
+  const requestedProvider: StructuredTextProvider = openRouterReady
+    ? "openrouter"
+    : vertexReady
+      ? "google_vertex"
       : env.OPENAI_API_KEY
         ? "openai"
         : "gemini";
@@ -231,10 +232,11 @@ export async function completeStructuredJson<T>(input: {
   logTextProvider("starting", {
     schema: input.schemaName,
     requestedProvider,
-    vertexConfigured: vertexReady,
     openRouterConfigured: openRouterReady,
+    vertexConfigured: vertexReady,
     openAiConfigured: Boolean(env.OPENAI_API_KEY),
     studioConfigured: studioReady,
+    openRouterPrimary: openRouterReady,
     vertexModel,
     vertexProject: vertexReady
       ? env.GOOGLE_CLOUD_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT
@@ -249,84 +251,7 @@ export async function completeStructuredJson<T>(input: {
   // Once Gemini/Vertex hits quota, never spend another Gemini attempt (no Studio).
   let skipRemainingGemini = false;
 
-  // 1) Google Vertex AI (GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT + location)
-  //    Host: aiplatform.googleapis.com — never generativelanguage (AI Studio).
-  if (vertexReady) {
-    attempted.push("google_vertex");
-    try {
-      const jsonSchema = z.toJSONSchema(input.schema);
-      const raw = await generateGeminiJson({
-        system: input.system,
-        user: userContent,
-        jsonSchema,
-        model: vertexModel,
-        purpose:
-          input.purpose === "business_profile" ||
-          input.schemaName === "business_profile_from_evidence"
-            ? "business_profile"
-            : "general",
-      });
-      const coerced = coerceForSchema(input.schemaName, raw);
-      logTextProvider("Google Vertex succeeded", {
-        schema: input.schemaName,
-        model: vertexModel,
-      });
-      return {
-        data: input.schema.parse(coerced),
-        provider: "google_vertex",
-        model: vertexModel,
-        requestedProvider,
-        providerAttempted: attempted,
-        providerUsed: "google_vertex",
-        fallbackUsed: false,
-        fallbackReason: null,
-        endpoint: null,
-        priorFailures: [],
-      };
-    } catch (error) {
-      lastError = error;
-      const described = describeProviderError(error);
-      const quota = isGeminiQuotaError(error);
-      if (quota) skipRemainingGemini = true;
-      recordAttemptFailure(failureLog, {
-        provider: "google_vertex",
-        model: vertexModel,
-        endpoint: described.endpoint ?? null,
-        status: described.status ?? null,
-        code: described.code ?? null,
-        message: described.message,
-      });
-      logTextProvider(
-        quota
-          ? `Google Vertex quota/429 — failing over immediately: ${described.message}`
-          : `Google Vertex FAILED — failing over: ${described.message}`,
-        {
-          schema: input.schemaName,
-          model: vertexModel,
-          mode: described.mode ?? "vertex",
-          endpoint: described.endpoint,
-          status: described.status,
-          code: described.code,
-          willTryOpenRouter: openRouterReady,
-          willTryOpenAI: Boolean(env.OPENAI_API_KEY),
-        },
-      );
-      const canFallback =
-        openRouterReady ||
-        Boolean(env.OPENAI_API_KEY) ||
-        (!skipRemainingGemini && studioReady);
-      if (!canFallback) {
-        failStructuredCompletion({
-          schemaName: input.schemaName,
-          attempts: failureLog,
-          requestedProvider,
-          cause: error,
-        });
-      }
-    }
-  }
-
-  // 2–3) OpenRouter: free first, then Luna (immediate target after Gemini quota)
+  // 1–2) OpenRouter primary: free router first, then Luna
   if (openRouterReady) {
     const freeModel =
       input.openRouterModel?.trim() ||
@@ -357,7 +282,6 @@ export async function completeStructuredJson<T>(input: {
           schema: input.schemaName,
           model: result.model,
           requestedModel: model,
-          fallbackFromGeminiQuota: skipRemainingGemini,
           priorFailures: failureLog.length,
         });
         return {
@@ -390,7 +314,9 @@ export async function completeStructuredJson<T>(input: {
         });
         logTextProvider(
           `${label} FAILED (${model}); ${
-            hasMoreOpenRouter ? "trying OpenRouter Luna" : "trying next provider"
+            hasMoreOpenRouter
+              ? "trying OpenRouter Luna"
+              : "trying fallback providers"
           }: ${described.message}`,
           { schema: input.schemaName },
         );
@@ -398,9 +324,10 @@ export async function completeStructuredJson<T>(input: {
           // Always try Luna after free fails (quota, schema, rate limit, etc.)
           continue;
         }
-        // Do not fall back to Studio after Gemini quota — that re-hits free tier.
         const canFallback =
-          Boolean(env.OPENAI_API_KEY) || (!skipRemainingGemini && studioReady);
+          vertexReady ||
+          Boolean(env.OPENAI_API_KEY) ||
+          (!skipRemainingGemini && studioReady);
         if (!canFallback) {
           failStructuredCompletion({
             schemaName: input.schemaName,
@@ -415,19 +342,102 @@ export async function completeStructuredJson<T>(input: {
           !isTransientProviderError(error)
         ) {
           if (!/schema|json|parse|invalid/i.test(described.message)) {
-            failStructuredCompletion({
-              schemaName: input.schemaName,
-              attempts: failureLog,
-              requestedProvider,
-              cause: error,
-            });
+            // Still try remaining providers for hard OpenRouter outages with
+            // non-transient wording only if nothing left — otherwise continue.
+            if (!canFallback) {
+              failStructuredCompletion({
+                schemaName: input.schemaName,
+                attempts: failureLog,
+                requestedProvider,
+                cause: error,
+              });
+            }
           }
         }
       }
     }
   }
 
-  // 3) OpenAI direct
+  // 3) Google Vertex AI fallback (when GCP billing is enabled)
+  //    Host: aiplatform.googleapis.com — never generativelanguage (AI Studio).
+  if (vertexReady) {
+    attempted.push("google_vertex");
+    try {
+      const jsonSchema = z.toJSONSchema(input.schema);
+      const raw = await generateGeminiJson({
+        system: input.system,
+        user: userContent,
+        jsonSchema,
+        model: vertexModel,
+        purpose:
+          input.purpose === "business_profile" ||
+          input.schemaName === "business_profile_from_evidence"
+            ? "business_profile"
+            : "general",
+      });
+      const coerced = coerceForSchema(input.schemaName, raw);
+      logTextProvider("Google Vertex succeeded", {
+        schema: input.schemaName,
+        model: vertexModel,
+        priorFailures: failureLog.length,
+      });
+      return {
+        data: input.schema.parse(coerced),
+        provider: "google_vertex",
+        model: vertexModel,
+        requestedProvider,
+        providerAttempted: attempted,
+        providerUsed: "google_vertex",
+        fallbackUsed: failureLog.length > 0,
+        fallbackReason: lastError
+          ? lastError instanceof Error
+            ? lastError.message
+            : "Previous provider unavailable"
+          : null,
+        endpoint: null,
+        priorFailures: [...failureLog],
+      };
+    } catch (error) {
+      lastError = error;
+      const described = describeProviderError(error);
+      const quota = isGeminiQuotaError(error);
+      if (quota) skipRemainingGemini = true;
+      recordAttemptFailure(failureLog, {
+        provider: "google_vertex",
+        model: vertexModel,
+        endpoint: described.endpoint ?? null,
+        status: described.status ?? null,
+        code: described.code ?? null,
+        message: described.message,
+      });
+      logTextProvider(
+        quota
+          ? `Google Vertex quota/429 — failing over: ${described.message}`
+          : `Google Vertex FAILED — failing over: ${described.message}`,
+        {
+          schema: input.schemaName,
+          model: vertexModel,
+          mode: described.mode ?? "vertex",
+          endpoint: described.endpoint,
+          status: described.status,
+          code: described.code,
+          willTryOpenAI: Boolean(env.OPENAI_API_KEY),
+        },
+      );
+      const canFallback =
+        Boolean(env.OPENAI_API_KEY) || (!skipRemainingGemini && studioReady);
+      if (!canFallback) {
+        failStructuredCompletion({
+          schemaName: input.schemaName,
+          attempts: failureLog,
+          requestedProvider,
+          cause: error,
+        });
+      }
+    }
+  }
+
+  // 4) OpenAI direct
   if (env.OPENAI_API_KEY) {
     attempted.push("openai");
     try {

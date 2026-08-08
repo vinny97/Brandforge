@@ -38,15 +38,20 @@ describe("structured completion provider failure chain", () => {
     vi.restoreAllMocks();
   });
 
-  it("surfaces Vertex failure details when the whole chain fails", async () => {
-    // No OpenAI — chain ends after Vertex + OpenRouter so the error must still
-    // include the Vertex (aiplatform) failure, not only the last hop.
+  it("surfaces full chain with OpenRouter first then Vertex when all fail", async () => {
+    // No OpenAI — chain: openrouter free → luna → vertex
     delete process.env.OPENAI_API_KEY;
     const { resetServerEnvironmentCache } = await import("@/lib/config/env");
     resetServerEnvironmentCache();
 
     const fetchMock = vi.fn(async (url: unknown) => {
       const urlString = String(url);
+      if (urlString.includes("openrouter.ai")) {
+        return Response.json(
+          { error: { message: "OpenRouter insufficient credits" } },
+          { status: 402 },
+        );
+      }
       if (urlString.includes("aiplatform.googleapis.com")) {
         return Response.json(
           {
@@ -58,12 +63,6 @@ describe("structured completion provider failure chain", () => {
             },
           },
           { status: 403 },
-        );
-      }
-      if (urlString.includes("openrouter.ai")) {
-        return Response.json(
-          { error: { message: "OpenRouter insufficient credits" } },
-          { status: 402 },
         );
       }
       throw new Error(`unexpected url ${urlString}`);
@@ -90,12 +89,14 @@ describe("structured completion provider failure chain", () => {
 
     expect(caught).toBeInstanceOf(StructuredCompletionError);
     const err = caught as InstanceType<typeof StructuredCompletionError>;
+    expect(err.requestedProvider).toBe("openrouter");
+    expect(err.message).toContain("openrouter");
     expect(err.message).toContain("google_vertex");
     expect(err.message).toContain("aiplatform.googleapis.com");
     expect(err.message).toMatch(/Permission denied|PERMISSION_DENIED|403/i);
-    expect(err.message).toContain("openrouter");
     expect(err.attempts.length).toBeGreaterThanOrEqual(2);
-    expect(err.attempts[0]?.provider).toBe("google_vertex");
-    expect(err.attempts[0]?.endpoint).toContain("aiplatform.googleapis.com");
+    expect(err.attempts[0]?.provider).toBe("openrouter");
+    const vertexAttempt = err.attempts.find((a) => a.provider === "google_vertex");
+    expect(vertexAttempt?.endpoint).toContain("aiplatform.googleapis.com");
   });
 });

@@ -91,11 +91,11 @@ const serverEnvironmentSchema = z.object({
     .min(3)
     .default("google/gemini-3.1-flash-image"),
   /**
-   * First OpenRouter model after Vertex (free router by default).
+   * Primary structured text model on OpenRouter (free router by default).
    */
   OPENROUTER_TEXT_MODEL: z.string().min(3).default("openrouter/free"),
   /**
-   * Second OpenRouter fallback when free router fails (Luna).
+   * Second OpenRouter hop when free router fails (Luna).
    */
   OPENROUTER_LUNA_MODEL: z.string().min(3).default("openai/gpt-5.6-luna"),
   OPENROUTER_SITE_URL: z.string().url().optional(),

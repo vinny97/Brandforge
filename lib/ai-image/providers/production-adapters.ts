@@ -221,9 +221,9 @@ export function createProductionImageAdapter(
 }
 
 /**
- * Image chain (auto):
- * 1. Google Vertex image (`GOOGLE_API_KEY` + `GEMINI_IMAGE_MODEL`) when configured
- * 2. OpenRouter Riverflow
+ * Image chain (auto) — OpenRouter Riverflow primary; Vertex/Google not first:
+ * 1. OpenRouter Riverflow (`OPENROUTER_API_KEY` + `RIVERFLOW_STANDARD_MODEL`)
+ * 2. Google Vertex / Studio image (`GOOGLE_API_KEY` + project, or `GEMINI_API_KEY`)
  * 3. OpenAI (optional last resort)
  */
 export function resolveProductionImageProviderChain(input: {
@@ -238,36 +238,25 @@ export function resolveProductionImageProviderChain(input: {
       environment.RIVERFLOW_STANDARD_MODEL,
   );
 
-  // Explicit overrides still win; otherwise Google → OpenRouter → OpenAI.
+  // Explicit overrides still win for the first hop(s); auto fill rest as
+  // riverflow → gemini → openai without promoting Vertex/Google to primary.
   let preferred: ImageGenerationProviderName[];
   if (input.primary || input.fallback) {
     const preferredPrimary =
       normaliseProviderName(input.primary) ??
-      (googleReady ? "gemini" : "riverflow");
-    const preferredFallback =
-      normaliseProviderName(input.fallback) ??
-      (preferredPrimary === "gemini" ? "riverflow" : "openai");
+      (openRouterReady ? "riverflow" : googleReady ? "gemini" : "openai");
+    const preferredFallback = normaliseProviderName(input.fallback);
     preferred = [preferredPrimary];
-    if (preferredFallback !== preferredPrimary)
+    if (preferredFallback && preferredFallback !== preferredPrimary)
       preferred.push(preferredFallback);
-    if (
-      preferredPrimary === "gemini" &&
-      openRouterReady &&
-      !preferred.includes("riverflow")
-    ) {
-      preferred.push("riverflow");
-    }
-    if (
-      preferredPrimary === "riverflow" &&
-      environment.OPENAI_API_KEY &&
-      !preferred.includes("openai")
-    ) {
-      preferred.push("openai");
+    for (const name of ["riverflow", "gemini", "openai"] as const) {
+      if (!preferred.includes(name) && isImageProviderConfigured(name, environment))
+        preferred.push(name);
     }
   } else {
     preferred = [];
-    if (googleReady) preferred.push("gemini");
     if (openRouterReady) preferred.push("riverflow");
+    if (googleReady) preferred.push("gemini");
     if (environment.OPENAI_API_KEY?.trim()) preferred.push("openai");
   }
 
@@ -276,7 +265,7 @@ export function resolveProductionImageProviderChain(input: {
   );
   const names = configured.length
     ? configured
-    : (["gemini", "riverflow", "openai"] as const).filter((name) =>
+    : (["riverflow", "gemini", "openai"] as const).filter((name) =>
         isImageProviderConfigured(name, environment),
       );
 

@@ -206,7 +206,7 @@ export class MockCreativeImageProvider implements CreativeImageProvider {
   }
 }
 
-/** Google Vertex image → OpenRouter Riverflow → OpenAI (when configured). */
+/** OpenRouter Riverflow → Google Vertex image → OpenAI (when configured). */
 export class CascadingCreativeImageProvider implements CreativeImageProvider {
   async generateImage({
     brief,
@@ -224,7 +224,7 @@ export class CascadingCreativeImageProvider implements CreativeImageProvider {
       const height =
         format === "FACEBOOK_LANDSCAPE" ? 1024 : portrait ? 1536 : 1024;
       const environment = process.env;
-      // Auto chain: Google image model → OpenRouter Riverflow → OpenAI
+      // Auto chain: OpenRouter Riverflow → Google image → OpenAI
       const [primary, ...fallbacks] = resolveProductionImageProviderChain({
         environment,
       });
