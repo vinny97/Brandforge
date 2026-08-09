@@ -15,9 +15,10 @@ import { resolve } from "node:path";
 
 describe("conversion onboarding foundation", () => {
   it("normalises domains safely", () => {
-    expect(normalizeOnboardingDomain("https://www.Example.com/path").normalizedDomain).toBe(
-      "example.com",
-    );
+    expect(
+      normalizeOnboardingDomain("https://www.Example.com/path")
+        .normalizedDomain,
+    ).toBe("example.com");
     expect(normalizeOnboardingDomain("mybusiness.co.uk").websiteUrl).toBe(
       "https://mybusiness.co.uk/",
     );
@@ -64,7 +65,9 @@ describe("conversion onboarding foundation", () => {
   });
 
   it("uses honest planned-ideas copy", () => {
-    expect(customerCopyForPlannedIdeas(12, 0)).toContain("planned 12 more post ideas");
+    expect(customerCopyForPlannedIdeas(12, 0)).toContain(
+      "planned 12 more post ideas",
+    );
     expect(customerCopyForPlannedIdeas(20, 20)).toContain("ready to go");
   });
 
@@ -79,7 +82,9 @@ describe("conversion onboarding foundation", () => {
       includeLocked: true,
     });
     expect(plan.items.length).toBeGreaterThanOrEqual(8);
-    const free = plan.items.filter((item) => item.accessState === "FREE_PREVIEW");
+    const free = plan.items.filter(
+      (item) => item.accessState === "FREE_PREVIEW",
+    );
     expect(free).toHaveLength(2);
     const templates = new Set(free.map((item) => item.templateKey));
     expect(templates.size).toBe(2);
@@ -160,8 +165,9 @@ describe("conversion onboarding foundation", () => {
       resolve(process.cwd(), "app/actions/onboarding-preferences.ts"),
       "utf8",
     );
-    // Preferences continue into free-preview generation (not pre-pay competitors).
-    expect(prefs).toContain('step: "creating"');
+    // Preview generation is background work; preferences continue to checkout.
+    expect(prefs).toContain("/app/subscribe?returnTo=");
+    expect(prefs).not.toContain('step: "creating"');
 
     const ci = readFileSync(
       resolve(process.cwd(), "app/actions/creative-intelligence.ts"),
@@ -184,10 +190,7 @@ describe("conversion onboarding foundation", () => {
 
   it("ships Phase D pattern cues and funnel analytics", () => {
     const patterns = readFileSync(
-      resolve(
-        process.cwd(),
-        "lib/onboarding/conversion/pattern-context.ts",
-      ),
+      resolve(process.cwd(), "lib/onboarding/conversion/pattern-context.ts"),
       "utf8",
     );
     expect(patterns).toContain("loadOnboardingPatternCues");
@@ -218,20 +221,14 @@ describe("conversion onboarding foundation", () => {
     expect(upgrade).toContain("full content plan");
 
     const activation = readFileSync(
-      resolve(
-        process.cwd(),
-        "lib/onboarding/conversion/activation.ts",
-      ),
+      resolve(process.cwd(), "lib/onboarding/conversion/activation.ts"),
       "utf8",
     );
     expect(activation).toContain("seedOnboardingActivationCalendar");
     expect(activation).toContain("NEEDS_APPROVAL");
 
     const adminPage = readFileSync(
-      resolve(
-        process.cwd(),
-        "app/internal/conversion-onboarding/page.tsx",
-      ),
+      resolve(process.cwd(), "app/internal/conversion-onboarding/page.tsx"),
       "utf8",
     );
     expect(adminPage).toContain("anonymous_onboarding_sessions");

@@ -11,7 +11,6 @@ import {
 } from "@/lib/config/features";
 import { BusinessResearchService } from "@/lib/business-research/service";
 import { OnboardingPreviewService } from "@/lib/onboarding/preview-service";
-import { safeOnboardingReturnPath } from "@/lib/onboarding/state";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const mainGoalSchema = z.enum([
@@ -31,9 +30,6 @@ const visualSchema = z.enum([
 export async function saveOnboardingPreferences(formData: FormData) {
   const user = await requireUser();
   const brandId = String(formData.get("brandId") ?? "");
-  const returnTo = safeOnboardingReturnPath(
-    String(formData.get("returnTo") ?? ""),
-  );
   const mainGoal = mainGoalSchema
     .catch("GET_CUSTOMERS")
     .parse(String(formData.get("mainGoal") ?? "GET_CUSTOMERS"));
@@ -76,9 +72,8 @@ export async function saveOnboardingPreferences(formData: FormData) {
     })
     .eq("workspace_id", brand.workspace_id);
 
-  const { conversionFunnelEvents, recordConversionFunnelEvent } = await import(
-    "@/lib/onboarding/conversion/analytics"
-  );
+  const { conversionFunnelEvents, recordConversionFunnelEvent } =
+    await import("@/lib/onboarding/conversion/analytics");
   await recordConversionFunnelEvent(admin, {
     workspaceId: brand.workspace_id,
     brandId,
@@ -140,8 +135,12 @@ export async function saveOnboardingPreferences(formData: FormData) {
     });
   }
 
-  const params = new URLSearchParams({ brandId, step: "creating" });
-  if (runId) params.set("runId", runId);
-  if (returnTo !== "/app") params.set("returnTo", returnTo);
-  redirect(`/app/onboarding?${params.toString()}`);
+  // Renders continue in the background. Never make customers watch a post
+  // creation screen: checkout is useful immediately and reveals the finished
+  // previews there as soon as the render queue completes.
+  await admin
+    .from("workspace_onboarding")
+    .update({ status: "AWAITING_UPGRADE", brand_id: brandId })
+    .eq("workspace_id", brand.workspace_id);
+  redirect(`/app/subscribe?returnTo=${encodeURIComponent("/app")}`);
 }

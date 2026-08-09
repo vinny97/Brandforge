@@ -44,7 +44,6 @@ type Scan = {
 
 /** Realistic expectation — fast scan + synthesis often lands here. */
 const EXPECTED_SCAN_SECONDS = 90;
-const SYNTHESIS_ESCAPE_SECONDS = 75;
 
 const tips: WaitingTip[] = [
   {
@@ -85,7 +84,8 @@ function buildDiscoveries(
     d?.audience?.trim() ||
     d?.audience_tags?.find((tag) => tag.trim())?.trim() ||
     null;
-  const images = d?.image_count ?? scan?.image_count ?? scan?.assets?.length ?? 0;
+  const images =
+    d?.image_count ?? scan?.image_count ?? scan?.assets?.length ?? 0;
   const hasStyle = Boolean(d?.has_brand_style);
   const pages = d?.pages_processed ?? scan?.pages_processed ?? 0;
   const running = scan?.status === "RUNNING" || scan?.status === "QUEUED";
@@ -151,7 +151,14 @@ function buildDiscoveries(
           ? `${images} useful image${images === 1 ? "" : "s"} found`
           : "Looking for useful images",
       detail: images > 0 ? "Ready for your photo step" : undefined,
-      status: images > 0 ? "done" : scanComplete ? "done" : pages > 0 ? "active" : "pending",
+      status:
+        images > 0
+          ? "done"
+          : scanComplete
+            ? "done"
+            : pages > 0
+              ? "active"
+              : "pending",
     },
     {
       id: "profile",
@@ -171,7 +178,11 @@ function buildDiscoveries(
 
   // Soft-promote: if scan running with no name yet, first item is active
   if (running && !name) {
-    items[0] = { ...items[0], status: "active", detail: "Opening your website…" };
+    items[0] = {
+      ...items[0],
+      status: "active",
+      detail: "Opening your website…",
+    };
   }
   return items;
 }
@@ -253,13 +264,9 @@ export function FastScanProgress({
     return Math.max(0, elapsedSeconds - EXPECTED_SCAN_SECONDS);
   })();
 
-  const synthesisStuck =
-    scanComplete &&
-    !complete &&
-    !failed &&
-    synthesisWaitSeconds >= SYNTHESIS_ESCAPE_SECONDS;
-
-  const canContinue = complete || failed || synthesisStuck;
+  // The profile is based on the same scan that is still collecting offerings.
+  // Do not let a time limit turn partial discoveries into a reviewable profile.
+  const canContinue = complete || failed;
   const softSlow =
     !complete && !failed && elapsedSeconds >= EXPECTED_SCAN_SECONDS;
 
@@ -267,20 +274,18 @@ export function FastScanProgress({
     ? 100
     : failed
       ? 12
-      : synthesisStuck
-        ? 96
-        : Math.min(
-            92,
-            Math.round(
-              scanComplete
-                ? 70 +
-                    Math.min(
-                      25,
-                      (synthesisWaitSeconds / SYNTHESIS_ESCAPE_SECONDS) * 25,
-                    )
-                : (elapsedSeconds / EXPECTED_SCAN_SECONDS) * 70,
-            ),
-          );
+      : Math.min(
+          92,
+          Math.round(
+            scanComplete
+              ? 70 +
+                  Math.min(
+                    25,
+                    (synthesisWaitSeconds / EXPECTED_SCAN_SECONDS) * 25,
+                  )
+              : (elapsedSeconds / EXPECTED_SCAN_SECONDS) * 70,
+          ),
+        );
 
   const reviewUrl = useMemo(() => {
     const params = new URLSearchParams({
@@ -305,7 +310,7 @@ export function FastScanProgress({
   const discoveries = buildDiscoveries(
     scan,
     scanComplete,
-    complete || synthesisStuck,
+    complete,
     synthesisStatus,
   );
 
@@ -313,29 +318,25 @@ export function FastScanProgress({
     ? "We couldn’t finish this step"
     : complete
       ? "Business profile ready"
-      : synthesisStuck
-        ? "Website scan ready"
-        : softSlow
-          ? "This is taking a little longer than usual"
-          : scanComplete
-            ? "Preparing your business profile"
-            : scan?.status === "QUEUED"
-              ? "Starting your scan"
-              : "Learning from your website";
+      : softSlow
+        ? "This is taking a little longer than usual"
+        : scanComplete
+          ? "Preparing your business profile"
+          : scan?.status === "QUEUED"
+            ? "Starting your scan"
+            : "Learning from your website";
 
   const statusDetail = failed
-    ? scan?.failure_code ??
+    ? (scan?.failure_code ??
       scan?.profile_synthesis_error ??
-      "You can continue and edit details yourself."
+      "You can continue and edit details yourself.")
     : pollWarning
       ? "Reconnecting automatically…"
       : complete
         ? "We found enough information to create your content."
-        : synthesisStuck
-          ? "You can review now — profile polish may still finish in the background."
-          : softSlow
-            ? "We’re still working. Keep this tab open."
-            : "You can keep this tab open — we’ll update as we learn more.";
+        : softSlow
+          ? "We’re still working. Keep this tab open."
+          : "You can keep this tab open — we’ll update as we learn more.";
 
   return (
     <WaitingExperience
@@ -344,35 +345,31 @@ export function FastScanProgress({
           ? "We couldn’t finish that scan"
           : complete
             ? "Business profile ready"
-            : synthesisStuck
-              ? "Your website scan is ready"
-              : "Learning your business"
+            : "Learning your business"
       }
       subtitle={
         failed
           ? "You can continue manually and refine details yourself."
-          : complete || synthesisStuck
+          : complete
             ? "We found enough information to create your content."
             : "We’re finding the details needed to create useful content for your brand."
       }
       estimate={
-        !complete && !failed && !synthesisStuck
-          ? "Usually takes around 1–2 minutes"
-          : undefined
+        !complete && !failed ? "Usually takes around 1–2 minutes" : undefined
       }
       statusTitle={statusTitle}
       statusDetail={statusDetail}
       progress={progress}
       tips={tips}
-      done={complete || synthesisStuck}
+      done={complete}
       failed={failed}
       action={
         canContinue ? (
           <Link
-            href={failed && !synthesisStuck ? failedReviewUrl : reviewUrl}
+            href={failed ? failedReviewUrl : reviewUrl}
             className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#171716] px-5 text-sm font-semibold text-white transition hover:bg-black"
           >
-            {complete || synthesisStuck
+            {complete
               ? "Review my business →"
               : "Continue with available information →"}
           </Link>

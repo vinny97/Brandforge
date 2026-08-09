@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  Clock3,
   LockKeyhole,
   Zap,
 } from "lucide-react";
@@ -91,8 +90,6 @@ const styles = [
   "Modern technology",
   "Local and community-led",
 ];
-
-
 
 const channelOptions = [
   {
@@ -208,16 +205,11 @@ export default async function OnboardingPage({
     category?: string;
     description?: string;
   } | null = null;
-  const claimToken = (
-    params.onboardingClaim ??
-    params.claimToken ??
-    ""
-  ).trim();
+  const claimToken = (params.onboardingClaim ?? params.claimToken ?? "").trim();
   if (step === "workspace" && claimToken) {
     try {
-      const { getAnonymousSessionByClaimToken } = await import(
-        "@/lib/onboarding/conversion/anonymous-session"
-      );
+      const { getAnonymousSessionByClaimToken } =
+        await import("@/lib/onboarding/conversion/anonymous-session");
       const session = await getAnonymousSessionByClaimToken(admin, claimToken);
       if (session?.quick_scan_status === "COMPLETED") {
         const temp =
@@ -238,7 +230,9 @@ export default async function OnboardingPage({
             (typeof temp.category === "string" ? temp.category : undefined),
           description:
             session.detected_description ??
-            (typeof temp.description === "string" ? temp.description : undefined),
+            (typeof temp.description === "string"
+              ? temp.description
+              : undefined),
         };
       }
     } catch {
@@ -296,6 +290,61 @@ export default async function OnboardingPage({
     // non-null local for review-step fields TypeScript cannot narrow on `brand`.
     const brandRow = result.data;
 
+    // `creating` belonged to the old blocking-preview flow. Old bookmarks and
+    // in-flight redirects must follow the same non-blocking checkout path as
+    // new onboarding sessions instead of waiting on the render queue.
+    if (step === "creating" && isConversionOnboardingV1Enabled()) {
+      const { redirect } = await import("next/navigation");
+      redirect(`/app/subscribe?returnTo=${encodeURIComponent("/app")}`);
+    }
+
+    // A scan is not merely a loading animation: its synthesis supplies the
+    // products and description that the customer is about to confirm. Guard
+    // the review route as well as the scan UI so a bookmarked/direct URL
+    // cannot bypass work that is still in progress.
+    if (step === "review" && isPostRegistrationOnboardingEnabled()) {
+      const scanQuery = admin
+        .from("business_research_runs")
+        .select("id,status")
+        .eq("workspace_id", brandRow.workspace_id)
+        .eq("brand_id", brandRow.id)
+        .eq("scan_type", "FAST_SCAN")
+        .order("created_at", { ascending: false })
+        .limit(1);
+      const { data: latestFastScan, error: scanError } =
+        await scanQuery.maybeSingle();
+      if (scanError) throw scanError;
+
+      if (latestFastScan && latestFastScan.status !== "FAILED") {
+        const { data: synthesisJob, error: synthesisError } = await admin
+          .from("generation_jobs")
+          .select("status")
+          .eq("workspace_id", brandRow.workspace_id)
+          .eq("job_type", "BUSINESS_PROFILE_SYNTHESIS")
+          .contains("input_payload", { runId: latestFastScan.id })
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (synthesisError) throw synthesisError;
+        // A failed synthesis is recoverable: review remains available so the
+        // customer can enter the details manually. Queued/running (or a job
+        // not yet visible) must stay on the scan.
+        if (
+          synthesisJob?.status !== "COMPLETED" &&
+          synthesisJob?.status !== "FAILED"
+        ) {
+          const { redirect } = await import("next/navigation");
+          const nextParams = new URLSearchParams({
+            brandId: brandRow.id,
+            step: "scan",
+            runId: latestFastScan.id,
+          });
+          if (params.returnTo) nextParams.set("returnTo", params.returnTo);
+          redirect(`/app/onboarding?${nextParams.toString()}`);
+        }
+      }
+    }
+
     // Free preview generation only after the customer confirmed the profile,
     // optional photos step, and preferences — not right after scan.
     if (
@@ -323,12 +372,10 @@ export default async function OnboardingPage({
     // Post-pay steps require an active subscription (no URL bypass).
     if (step === "channels" || step === "mode") {
       const { getWorkspaceBilling } = await import("@/lib/billing/stripe");
-      const { billingStatusAllowsAccess } = await import(
-        "@/lib/billing/policies"
-      );
-      const { getInternalTestWorkspaceForWorkspace } = await import(
-        "@/lib/internal-testing/access"
-      );
+      const { billingStatusAllowsAccess } =
+        await import("@/lib/billing/policies");
+      const { getInternalTestWorkspaceForWorkspace } =
+        await import("@/lib/internal-testing/access");
       const testWs = await getInternalTestWorkspaceForWorkspace(
         result.data.workspace_id,
       );
@@ -491,25 +538,31 @@ export default async function OnboardingPage({
       const existingDescription = String(
         brandRow.short_description ?? "",
       ).trim();
-      let reviewDescription: string | null = existingDescription || null;
-      if (existingDescription) {
-        const existingCheck = validateBusinessDescription({
-          description: existingDescription,
+      const scanDescription =
+        typeof synthesis?.description === "string"
+          ? synthesis.description.trim()
+          : "";
+      // Before confirmation, the multi-page synthesis is the freshest and
+      // most complete account of the business. A description already
+      // confirmed by the customer always remains the first choice.
+      const descriptionCandidates = brandRow.confirmed_at
+        ? [existingDescription, scanDescription]
+        : [scanDescription, existingDescription];
+      let reviewDescription: string | null = null;
+      for (const candidate of descriptionCandidates) {
+        const check = validateBusinessDescription({
+          description: candidate,
           hasOfferingEvidence,
         });
-        if (existingCheck.valid && existingCheck.description) {
-          // Prefer normalized human copy (e.g. em dashes converted to commas).
-          reviewDescription = existingCheck.description;
-          brand = {
-            ...brandRow,
-            short_description: existingCheck.description,
-          };
-        } else {
-          // Do not show scraper junk; leave blank for the user.
-          reviewDescription = null;
-          brand = { ...brandRow, short_description: null };
+        if (check.valid && check.description) {
+          reviewDescription = check.description;
+          break;
         }
       }
+      brand = {
+        ...brandRow,
+        short_description: reviewDescription,
+      };
 
       if (!String(reviewDescription ?? "").trim()) {
         const draft = deterministicBusinessDescription({
@@ -584,9 +637,8 @@ export default async function OnboardingPage({
           .maybeSingle();
         if (!existingBatch) {
           try {
-            const { OnboardingPreviewService } = await import(
-              "@/lib/onboarding/preview-service"
-            );
+            const { OnboardingPreviewService } =
+              await import("@/lib/onboarding/preview-service");
             const { data: latestRun } = await admin
               .from("business_research_runs")
               .select("id")
@@ -627,10 +679,8 @@ export default async function OnboardingPage({
 
     if (step === "channels") {
       try {
-        const {
-          conversionFunnelEvents,
-          recordConversionFunnelEvent,
-        } = await import("@/lib/onboarding/conversion/analytics");
+        const { conversionFunnelEvents, recordConversionFunnelEvent } =
+          await import("@/lib/onboarding/conversion/analytics");
         await recordConversionFunnelEvent(admin, {
           workspaceId: result.data.workspace_id,
           brandId: result.data.id,
@@ -640,7 +690,6 @@ export default async function OnboardingPage({
         // ignore
       }
     }
-
   }
 
   const starterPreviews: StarterPreview[] = starterPosts.map((post) => ({
@@ -793,7 +842,8 @@ export default async function OnboardingPage({
             </form>
           </Card>
           <p className="mt-5 flex items-center justify-center gap-2 text-xs text-[#777382]">
-            <LockKeyhole size={13} /> You review everything before anything is used.
+            <LockKeyhole size={13} /> You review everything before anything is
+            used.
           </p>
         </div>
       )}
@@ -1022,9 +1072,10 @@ export default async function OnboardingPage({
         />
       )}
 
-      {step === "creating" && brand && (
+      {step === "creating" &&
+        brand &&
         // Prefer live post cards as soon as free preview slots exist.
-        contentPreview &&
+        (contentPreview &&
         contentPreview.items.some(
           (item) =>
             item.access_state === "FREE_PREVIEW" ||
@@ -1051,8 +1102,7 @@ export default async function OnboardingPage({
                 : ""
             }`}
           />
-        )
-      )}
+        ))}
 
       {step === "generate" && brand && (
         <StarterContentProgress
@@ -1069,7 +1119,9 @@ export default async function OnboardingPage({
         <ContentPreview
           brandId={String(brand.id)}
           brandName={
-            typeof brand.name === "string" ? brand.name : String(brand.name ?? "")
+            typeof brand.name === "string"
+              ? brand.name
+              : String(brand.name ?? "")
           }
           preview={contentPreview}
           plannedIdeaCount={plannedIdeaCount}

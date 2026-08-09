@@ -29,8 +29,8 @@
     "remotion:render:launch-v2": "remotion render remotion/index.ts BrandForgeLaunchV2 out/brandforge-launch-v2.mp4 --codec=h264",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern .open-next",
     "typecheck": "tsc --noEmit",
-    "trigger:dev": "npx trigger.dev@latest dev",
-    "trigger:deploy": "npx trigger.dev@latest deploy"
+    "trigger:dev": "npx trigger.dev@4.5.9 dev",
+    "trigger:deploy": "npx trigger.dev@4.5.9 deploy"
   },
   "dependencies": {
     "@composio/core": "^0.9.1",

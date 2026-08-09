@@ -103,11 +103,7 @@ describe("business description synthesis", () => {
         "£4.50",
         "Banoffee waffle",
       ]),
-    ).toEqual([
-      "Campaign creation",
-      "Creator management",
-      "Banoffee waffle",
-    ]);
+    ).toEqual(["Campaign creation", "Creator management", "Banoffee waffle"]);
     expect(
       sourceBusinessDescription("Start your free trial and learn more"),
     ).toBeNull();
@@ -150,6 +146,25 @@ describe("business description synthesis", () => {
         hasOfferingEvidence: true,
       }).valid,
     ).toBe(true);
+  });
+
+  it("rejects self-referential descriptions and does not derive them from a title", () => {
+    expect(
+      validateBusinessDescription({
+        description: "Treat Street is a restaurant focused on Treat Street.",
+        hasOfferingEvidence: true,
+      }).valid,
+    ).toBe(false);
+
+    expect(
+      deterministicBusinessDescription({
+        name: "Treat Street",
+        category: "Restaurant",
+        products: [],
+        services: [],
+        sourceTitle: "Treat Street",
+      }),
+    ).toBeNull();
   });
 
   it("normalizes em dashes out of source copy", () => {
@@ -248,7 +263,12 @@ describe("business description synthesis", () => {
     const description = deterministicBusinessDescription({
       name: "Vidrate",
       category: "Beverage",
-      products: ["www", "Stay Hydrated", "On The Go", "Mouth watering flavours"],
+      products: [
+        "www",
+        "Stay Hydrated",
+        "On The Go",
+        "Mouth watering flavours",
+      ],
       services: [],
       sourceDescription:
         "Vidrate makes convenient flavoured hydration drinks for busy people on the go. Shop the range today.",
@@ -336,12 +356,10 @@ describe("business description synthesis", () => {
 
 describe("hospitality menu extraction", () => {
   it("extracts real menu items and ranks coffee first", async () => {
-    const { extractMenuItemsFromMarkdown } = await import(
-      "@/lib/business-research/structured-extraction"
-    );
-    const { rankHospitalityOfferings } = await import(
-      "@/lib/business-research/extraction"
-    );
+    const { extractMenuItemsFromMarkdown } =
+      await import("@/lib/business-research/structured-extraction");
+    const { rankHospitalityOfferings } =
+      await import("@/lib/business-research/extraction");
 
     const markdown = `
 ## The Menu

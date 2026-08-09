@@ -28,6 +28,9 @@ export type StructuredTextProvider =
   | "openai"
   | "gemini";
 
+/** Controls whether a call may use the non-OpenRouter safety-net providers. */
+export type StructuredCompletionFallbackPolicy = "default" | "openrouter_only";
+
 /** One failed provider attempt — kept on the final error and job internal_message. */
 export type ProviderAttemptFailure = {
   provider: StructuredTextProvider;
@@ -100,9 +103,7 @@ export class StructuredCompletionError extends Error {
 
 function logTextProvider(message: string, details?: Record<string, unknown>) {
   // Single-string console.error so Trigger.dev always surfaces it in the UI.
-  const suffix = details
-    ? ` ${JSON.stringify(details)}`
-    : "";
+  const suffix = details ? ` ${JSON.stringify(details)}` : "";
   console.error(`[structured-text] ${message}${suffix}`);
 }
 
@@ -124,14 +125,16 @@ function describeProviderError(error: unknown): {
   }
   if (error instanceof Error) {
     const status =
-      "status" in error && typeof (error as { status?: unknown }).status === "number"
+      "status" in error &&
+      typeof (error as { status?: unknown }).status === "number"
         ? Number((error as { status: number }).status)
         : null;
     return {
       message: error.message.slice(0, 500),
       status,
       code:
-        "code" in error && typeof (error as { code?: unknown }).code === "string"
+        "code" in error &&
+        typeof (error as { code?: unknown }).code === "string"
           ? String((error as { code: string }).code)
           : null,
       endpoint:
@@ -190,6 +193,11 @@ function coerceForSchema(schemaName: string, value: unknown): unknown {
  * 3. Google Vertex AI (GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT) when billed
  * 4. OpenAI direct (optional)
  * 5. Legacy AI Studio GEMINI_API_KEY only if Vertex is not configured
+ *
+ * Calls that create customer-facing onboarding content can opt into
+ * `openrouter_only`: free router first, then Luna, with no silent direct-OpenAI
+ * fallback. That makes a missing Trigger.dev OpenRouter secret visible rather
+ * than consuming a separate OpenAI account.
  */
 export async function completeStructuredJson<T>(input: {
   schema: ZodType<T>;
@@ -199,6 +207,7 @@ export async function completeStructuredJson<T>(input: {
   openAiModel?: string;
   geminiModel?: string;
   openRouterModel?: string;
+  fallbackPolicy?: StructuredCompletionFallbackPolicy;
   /** business_profile uses GEMINI_BUSINESS_PROFILE_MODEL on Vertex. */
   purpose?: "business_profile" | "general";
 }): Promise<StructuredCompletionResult<T>> {
@@ -211,14 +220,18 @@ export async function completeStructuredJson<T>(input: {
   const vertexReady = isGoogleVertexConfigured(env);
   const openRouterReady = isOpenRouterTextConfigured(env);
   const studioReady = Boolean(env.GEMINI_API_KEY?.trim()) && !vertexReady;
+  const fallbackPolicy = input.fallbackPolicy ?? "default";
   // Prefer OpenRouter free as the requested primary when configured.
-  const requestedProvider: StructuredTextProvider = openRouterReady
-    ? "openrouter"
-    : vertexReady
-      ? "google_vertex"
-      : env.OPENAI_API_KEY
-        ? "openai"
-        : "gemini";
+  const requestedProvider: StructuredTextProvider =
+    fallbackPolicy === "openrouter_only"
+      ? "openrouter"
+      : openRouterReady
+        ? "openrouter"
+        : vertexReady
+          ? "google_vertex"
+          : env.OPENAI_API_KEY
+            ? "openai"
+            : "gemini";
 
   const vertexModel =
     input.geminiModel?.trim() ||
@@ -228,6 +241,19 @@ export async function completeStructuredJson<T>(input: {
       : env.GEMINI_TEXT_MODEL);
 
   const failureLog: ProviderAttemptFailure[] = [];
+
+  if (fallbackPolicy === "openrouter_only" && !openRouterReady) {
+    failureLog.push({
+      provider: "openrouter",
+      message:
+        "OpenRouter is required for this customer-facing generation, but OPENROUTER_API_KEY is not configured in this worker.",
+    });
+    failStructuredCompletion({
+      schemaName: input.schemaName,
+      attempts: failureLog,
+      requestedProvider,
+    });
+  }
 
   logTextProvider("starting", {
     schema: input.schemaName,
@@ -356,6 +382,18 @@ export async function completeStructuredJson<T>(input: {
         }
       }
     }
+  }
+
+  // Customer-facing onboarding creatives deliberately stop here. The caller
+  // explicitly selected OpenRouter free → Luna and should never silently use
+  // the direct OpenAI billing account if that chain is unavailable.
+  if (fallbackPolicy === "openrouter_only") {
+    failStructuredCompletion({
+      schemaName: input.schemaName,
+      attempts: failureLog,
+      requestedProvider,
+      cause: lastError,
+    });
   }
 
   // 3) Google Vertex AI fallback (when GCP billing is enabled)
@@ -492,7 +530,11 @@ export async function completeStructuredJson<T>(input: {
         code: described.code ?? null,
         message: described.message,
       });
-      if (!studioReady || skipRemainingGemini || !shouldFallbackToGemini(error)) {
+      if (
+        !studioReady ||
+        skipRemainingGemini ||
+        !shouldFallbackToGemini(error)
+      ) {
         logTextProvider(`OpenAI FAILED: ${described.message}`, {
           schema: input.schemaName,
           model: openAiModel,

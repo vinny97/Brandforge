@@ -74,9 +74,18 @@ export function serializeWorkerError(error: unknown) {
       internalDetail ||
       (error.name === "StructuredCompletionError" ? error.message : "") ||
       error.message;
+    const providerCreditsExhausted =
+      /(?:no credits remaining|add credits to continue|insufficient[_ -]?quota|billing[^.\n]*credit|credit[^.\n]*billing)/i.test(
+        diagnostic,
+      );
     return {
       // Prefer DomainError.code (e.g. CREATIVE_PLANNING_FAILED) over class name.
-      code: domainCode || error.name || "ERROR",
+      // Provider credit exhaustion is an operational configuration issue, not a
+      // transient job failure. Naming it lets the job transition fail once,
+      // rather than spending every retry on the same unavailable provider.
+      code: providerCreditsExhausted
+        ? "AI_PROVIDER_CREDITS_EXHAUSTED"
+        : domainCode || error.name || "ERROR",
       message: diagnostic || "Unknown generation failure",
       error,
     };
@@ -145,6 +154,32 @@ async function recordTerminalCreativeFailure(
       jobId: job.id,
       message: projectUpdateError.message,
     });
+
+  // `runCreativeGeneration` normally writes this status itself. Keep the
+  // worker's terminal path as a backstop: an older deployment or an unexpected
+  // failure must never leave an onboarding preview item looking like it is
+  // still being created.
+  try {
+    const { writeBackOnboardingPreviewItem } =
+      await import("@/lib/onboarding/preview-writeback");
+    const preview = await writeBackOnboardingPreviewItem(database, {
+      projectId: job.project_id,
+      generationStatus: "FAILED",
+    });
+    if (preview.updated) {
+      await database
+        .from("workspace_onboarding")
+        .update({ status: "AWAITING_UPGRADE" })
+        .eq("workspace_id", project.workspace_id)
+        .in("status", ["GENERATING_PREVIEW_POSTS", "CREATING_CONTENT_PLAN"]);
+    }
+  } catch (previewError) {
+    console.error("Could not update failed onboarding preview", {
+      jobId: job.id,
+      message:
+        previewError instanceof Error ? previewError.message : "Unknown error",
+    });
+  }
 
   const actionUrl = `/app/projects/${job.project_id}`;
   const { data: existingNotification, error: existingNotificationError } =

@@ -173,10 +173,9 @@ export async function retryOnboardingPreview(formData: FormData) {
   });
 
   revalidatePath("/app/onboarding");
-  const params = new URLSearchParams({ brandId: brand.id, step: "creating" });
-  const returnTo = String(formData.get("returnTo") ?? "").trim();
-  if (returnTo.startsWith("/")) params.set("returnTo", returnTo);
-  redirect(`/app/onboarding?${params.toString()}`);
+  // Retry work stays in the background too — never send a customer back to
+  // the retired blocking creation step.
+  redirect(`/app/subscribe?returnTo=${encodeURIComponent("/app")}`);
 }
 
 export async function beginPreviewUpgrade(formData: FormData) {
@@ -214,7 +213,11 @@ export async function beginPreviewUpgrade(formData: FormData) {
       .from("workspace_onboarding")
       .update({ status: "AWAITING_UPGRADE", brand_id: brand.id })
       .eq("workspace_id", brand.workspace_id)
-      .in("status", ["PREVIEW_READY", "GENERATING_PREVIEW_POSTS", "REVIEW_REQUIRED"]);
+      .in("status", [
+        "PREVIEW_READY",
+        "GENERATING_PREVIEW_POSTS",
+        "REVIEW_REQUIRED",
+      ]);
     await recordConversionFunnelEvent(admin, {
       workspaceId: brand.workspace_id,
       brandId: brand.id,
@@ -224,9 +227,8 @@ export async function beginPreviewUpgrade(formData: FormData) {
   } catch {
     // never block upgrade redirect
   }
-  // After checkout, return to post-pay onboarding (channels), never bare dashboard.
-  const returnTo = `/app/onboarding?brandId=${encodeURIComponent(brand.id)}&step=channels`;
-  redirect(
-    `/app/subscribe?returnTo=${encodeURIComponent(returnTo)}`,
-  );
+  // Paid customers enter the app directly. Connecting channels remains
+  // available from settings and should not keep them in onboarding.
+  const returnTo = "/app";
+  redirect(`/app/subscribe?returnTo=${encodeURIComponent(returnTo)}`);
 }

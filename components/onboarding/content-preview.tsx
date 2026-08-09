@@ -51,7 +51,8 @@ function LockedPlanCard({ item }: { item: PreviewItem }) {
     <article className="relative overflow-hidden rounded-2xl border border-[#e0dce3] bg-white/95 p-3.5 shadow-[0_8px_22px_rgba(35,31,49,.05)]">
       <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-[.12em] text-[#8255a5]">
         <span className="truncate">
-          {item.platform.replaceAll("_", " ")} · {item.format.replaceAll("_", " ")}
+          {item.platform.replaceAll("_", " ")} ·{" "}
+          {item.format.replaceAll("_", " ")}
         </span>
         <LockKeyhole size={13} className="shrink-0 text-[#8a8391]" />
       </div>
@@ -131,7 +132,10 @@ function FreePreviewCard({
           loadingLabel={loadingLabel}
         />
         {state === "failed" ? (
-          <form action={retryOnboardingPreview} className="w-full max-w-[340px]">
+          <form
+            action={retryOnboardingPreview}
+            className="w-full max-w-[340px]"
+          >
             <input type="hidden" name="brandId" value={brandId} />
             <input type="hidden" name="mode" value="failed_only" />
             <OnboardingSubmitButton
@@ -288,6 +292,7 @@ export function ContentPreview({
   brandName,
   preview,
   plannedIdeaCount = 0,
+  showUpgrade = true,
 }: {
   brandId: string;
   brandName?: string | null;
@@ -295,6 +300,8 @@ export function ContentPreview({
   /** @deprecated Feedback/approve controls were removed from free preview. */
   swipeEnabled?: boolean;
   plannedIdeaCount?: number;
+  /** The checkout page owns purchase controls when it embeds this preview. */
+  showUpgrade?: boolean;
 }) {
   if (!preview) {
     return (
@@ -316,7 +323,8 @@ export function ContentPreview({
   const free = preview.items
     .filter(
       (item) =>
-        item.access_state === "FREE_PREVIEW" || item.access_state === "UNLOCKED",
+        item.access_state === "FREE_PREVIEW" ||
+        item.access_state === "UNLOCKED",
     )
     .slice(0, FREE_PREVIEW_RENDER_COUNT);
   const locked = preview.items.filter((item) => item.access_state === "LOCKED");
@@ -337,7 +345,8 @@ export function ContentPreview({
     plannedIdeaCount,
     locked.length,
   );
-  const showLockedPlan = !unlocked && lockedVisible.length > 0 && upgradeGate.ready;
+  const showLockedPlan =
+    !unlocked && lockedVisible.length > 0 && upgradeGate.ready;
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col pb-6">
@@ -398,7 +407,7 @@ export function ContentPreview({
         </section>
       ) : null}
 
-      {!unlocked && upgradeGate.ready ? (
+      {showUpgrade && !unlocked && upgradeGate.ready ? (
         <div className="animate-[onboarding-fade-in_360ms_ease-out] motion-reduce:animate-none">
           <UpgradeMoment
             brandId={brandId}

@@ -50,7 +50,8 @@ const offeringSloganJunk =
   /^(?:stay\s+hydrated(?:[,!]?\s+.*)?|on\s+the\s+go|mouth[- ]?watering(?:\s+flavou?rs?)?|taste\s+the\s+difference|made\s+with\s+love|quality\s+you\s+can\s+trust|simply\s+the\s+best|live\s+your\s+best|feel\s+good|look\s+good|be\s+yourself|just\s+do\s+it|think\s+different|impossible\s+is\s+nothing|good\s+vibes|no\s+worries|hassle[- ]free|stress[- ]free|worry[- ]free|sugar[- ]free\s+fun)$/i;
 
 /** Bare prices or currency fragments are not product names. */
-const barePrice = /^(?:£|\$|€|usd|gbp|eur)?\s*[\d]+(?:[.,]\d{1,2})?\s*(?:£|\$|€)?$/i;
+const barePrice =
+  /^(?:£|\$|€|usd|gbp|eur)?\s*[\d]+(?:[.,]\d{1,2})?\s*(?:£|\$|€)?$/i;
 
 /**
  * Section headings / page chrome scraped as fake products.
@@ -95,6 +96,7 @@ export function validateBusinessDescription(input: {
     malformedDescription.test(description) ||
     nonHumanSounding.test(description) ||
     looksLikeScrapedListing(description) ||
+    isSelfReferentialDescription(description) ||
     genericMarketingFluff.test(description) ||
     weakDescriptionShape.test(description)
   )
@@ -183,7 +185,9 @@ export function sourceBusinessDescription(value?: string | null) {
   const description = normalizeBusinessCopy(value ?? "");
   if (!description || description.length < 35) return null;
 
-  const firstSentence = description.match(/^(.{35,500}?[.!?])(?:[,;]?\s|$)/)?.[1];
+  const firstSentence = description.match(
+    /^(.{35,500}?[.!?])(?:[,;]?\s|$)/,
+  )?.[1];
   let candidate = normalizeBusinessCopy(
     (firstSentence ?? description).slice(0, 500),
   );
@@ -301,7 +305,8 @@ function looksLikeBenefitSlogan(item: string) {
   const hits = words.filter((word) => benefitWords.has(word)).length;
   // "Stay Hydrated", "On The Go", "Mouth watering flavours"
   if (hits >= Math.ceil(words.length * 0.6)) return true;
-  if (/^(?:on|off|in|at)\s+the\s+/i.test(item) && words.length <= 4) return true;
+  if (/^(?:on|off|in|at)\s+the\s+/i.test(item) && words.length <= 4)
+    return true;
   return false;
 }
 
@@ -395,9 +400,7 @@ function audienceFromCategory(input: {
     tags.push("People who want convenient flavoured drinks");
     tags.push("On-the-go customers");
     tags.push("Health-conscious shoppers");
-  } else if (
-    /(?:food|cafe|coffee|restaurant|dessert|bakery)/i.test(category)
-  ) {
+  } else if (/(?:food|cafe|coffee|restaurant|dessert|bakery)/i.test(category)) {
     tags.push("Local food lovers");
     tags.push("People looking for a quick treat");
   } else if (/(?:saas|software|platform)/i.test(category)) {
@@ -574,9 +577,7 @@ function looksLikeScrapedListing(description: string) {
     return true;
 
   // Long comma lists of short UI-ish / section-chrome tokens after known for / offering
-  const afterList = description.match(
-    /\b(?:offering|known for)\s+(.+)$/i,
-  )?.[1];
+  const afterList = description.match(/\b(?:offering|known for)\s+(.+)$/i)?.[1];
   if (afterList) {
     const parts = afterList
       .replace(/[.!?]+$/, "")
@@ -595,6 +596,21 @@ function looksLikeScrapedListing(description: string) {
     }
   }
   return false;
+}
+
+/**
+ * Reject a common crawl/model failure such as
+ * "Treat Street is a restaurant focused on Treat Street." The second half
+ * says nothing about what the business actually offers.
+ */
+function isSelfReferentialDescription(description: string) {
+  const match = description.match(
+    /^(.+?)\s+is an?\s+.+?\s+(?:focused on|speciali[sz]ing in)\s+(.+?)[.!?]?$/i,
+  );
+  if (!match) return false;
+  const subject = normalizeBusinessCopy(match[1]).toLowerCase();
+  const focus = normalizeBusinessCopy(match[2]).toLowerCase();
+  return Boolean(subject && focus && subject === focus);
 }
 
 function soundsHuman(description: string) {
@@ -619,8 +635,10 @@ function soundsHuman(description: string) {
   // Incomplete: "…is a coffee shop known in Milton Keynes" (missing "for …")
   if (/\bknown in\b/i.test(text) && !/\bknown for\b/i.test(text)) return false;
   // Trailing location without substance: ends with "known in X" / "known for" alone
-  if (/\bknown\s+(?:in|for)\s*[A-Z][A-Za-z .'-]{0,40}\.?$/i.test(text) &&
-      !/\bknown for\s+\w.{8,}/i.test(text))
+  if (
+    /\bknown\s+(?:in|for)\s*[A-Z][A-Za-z .'-]{0,40}\.?$/i.test(text) &&
+    !/\bknown for\s+\w.{8,}/i.test(text)
+  )
     return false;
   return true;
 }
@@ -671,13 +689,17 @@ function sourceTitleDescriptor(name: string, sourceTitle?: string | null) {
       new RegExp(`^${escapeRegExp(name)}\\s*[:|–—-]?\\s*`, "i"),
       "",
     );
+  const normalizedCandidate = normalizeBusinessCopy(
+    candidate.replace(/[.!?]+$/, ""),
+  );
   if (
     candidate.length < 8 ||
     candidate.length > 180 ||
-    /^(?:home|homepage|official (?:site|website)|welcome)$/i.test(candidate)
+    /^(?:home|homepage|official (?:site|website)|welcome)$/i.test(candidate) ||
+    normalizedCandidate.toLowerCase() === normalizedName
   )
     return null;
-  return normalizeBusinessCopy(candidate.replace(/[.!?]+$/, ""));
+  return normalizedCandidate;
 }
 
 function escapeRegExp(value: string) {

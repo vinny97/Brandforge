@@ -34,9 +34,8 @@ describe("OpenRouter text primary routing", () => {
   });
 
   it("detects OpenRouter when key is present", async () => {
-    const { isOpenRouterTextConfigured } = await import(
-      "@/lib/ai/openrouter-text-client"
-    );
+    const { isOpenRouterTextConfigured } =
+      await import("@/lib/ai/openrouter-text-client");
     expect(isOpenRouterTextConfigured()).toBe(true);
   });
 
@@ -46,8 +45,7 @@ describe("OpenRouter text primary routing", () => {
     headline: "Plan launches faster",
     supportingCopy: "One workspace for campaign planning.",
     callToAction: "See the product",
-    caption:
-      "Plan launches faster with a clear workspace for campaign teams.",
+    caption: "Plan launches faster with a clear workspace for campaign teams.",
     hashtags: ["#CampaignPlanning", "#MarketingTeams"],
     visualConcept: "Clean product UI on a calm brand background",
     imageSubject: "Product interface screenshot",
@@ -67,12 +65,10 @@ describe("OpenRouter text primary routing", () => {
     );
     globalThis.fetch = fetchMock as typeof fetch;
 
-    const { completeStructuredJson } = await import(
-      "@/lib/ai/structured-completion"
-    );
-    const { generatedCreativeBriefSchema } = await import(
-      "@/lib/domain/schemas"
-    );
+    const { completeStructuredJson } =
+      await import("@/lib/ai/structured-completion");
+    const { generatedCreativeBriefSchema } =
+      await import("@/lib/domain/schemas");
 
     const result = await completeStructuredJson({
       schema: generatedCreativeBriefSchema,
@@ -109,12 +105,10 @@ describe("OpenRouter text primary routing", () => {
     });
     globalThis.fetch = fetchMock as typeof fetch;
 
-    const { completeStructuredJson } = await import(
-      "@/lib/ai/structured-completion"
-    );
-    const { generatedCreativeBriefSchema } = await import(
-      "@/lib/domain/schemas"
-    );
+    const { completeStructuredJson } =
+      await import("@/lib/ai/structured-completion");
+    const { generatedCreativeBriefSchema } =
+      await import("@/lib/domain/schemas");
 
     const result = await completeStructuredJson({
       schema: generatedCreativeBriefSchema,
@@ -125,6 +119,33 @@ describe("OpenRouter text primary routing", () => {
 
     expect(result.providerUsed).toBe("openrouter");
     expect(result.model).toContain("luna");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not fall through to direct OpenAI for an OpenRouter-only call", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json(
+        { error: { message: "Both OpenRouter models are unavailable" } },
+        { status: 503 },
+      ),
+    );
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const { completeStructuredJson, StructuredCompletionError } =
+      await import("@/lib/ai/structured-completion");
+    const { generatedCreativeBriefSchema } =
+      await import("@/lib/domain/schemas");
+
+    await expect(
+      completeStructuredJson({
+        schema: generatedCreativeBriefSchema,
+        schemaName: "creative_brief",
+        system: "Return a creative brief.",
+        user: { objective: "demo" },
+        fallbackPolicy: "openrouter_only",
+      }),
+    ).rejects.toBeInstanceOf(StructuredCompletionError);
+
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

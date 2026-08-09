@@ -17,6 +17,12 @@ import { getWorkspaceBilling } from "@/lib/billing/stripe";
 import { getInternalTestWorkspaceForWorkspace } from "@/lib/internal-testing/access";
 import { canUseFreeTestAccount } from "@/lib/config/features";
 import { activateFreeTestAccount } from "@/app/actions/free-test-account";
+import { ContentPreview } from "@/components/onboarding/content-preview";
+import { SubscribePreviewRefresh } from "@/components/onboarding/subscribe-preview-refresh";
+import { countPlannedOnboardingIdeas } from "@/lib/onboarding/conversion/activation";
+import { canShowUpgradeMoment } from "@/lib/onboarding/conversion/quality-gate";
+import { listOnboardingPreview } from "@/lib/onboarding/preview-service";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const planFeatures = {
   STARTER: [
@@ -63,6 +69,38 @@ export default async function SubscribePage({
   const subscription = await getWorkspaceBilling(membership.workspace_id);
   if (billingStatusAllowsAccess(subscription?.status)) redirect(returnTo);
 
+  let preview: Awaited<ReturnType<typeof listOnboardingPreview>> = null;
+  let previewBrand: { id: string; name: string | null } | null = null;
+  let plannedIdeaCount = 0;
+  try {
+    const admin = createSupabaseAdminClient();
+    const { data: onboarding } = await admin
+      .from("workspace_onboarding")
+      .select("brand_id")
+      .eq("workspace_id", membership.workspace_id)
+      .maybeSingle();
+    if (onboarding?.brand_id) {
+      const { data: brand } = await admin
+        .from("brands")
+        .select("id,name")
+        .eq("id", onboarding.brand_id)
+        .maybeSingle();
+      if (brand) {
+        previewBrand = brand;
+        preview = await listOnboardingPreview(admin, brand.id, {
+          ensureReadyUserId: user.id,
+          workspaceId: membership.workspace_id,
+        });
+        plannedIdeaCount = await countPlannedOnboardingIdeas(admin, brand.id);
+      }
+    }
+  } catch {
+    // Checkout must remain available even if preview hydration is delayed.
+  }
+  const previewReady = Boolean(
+    preview && canShowUpgradeMoment(preview.items).ready,
+  );
+
   const canManage = ["OWNER", "ADMIN"].includes(membership.role);
   const billingReady = isStripeBillingEnabled();
 
@@ -77,12 +115,32 @@ export default async function SubscribePage({
             Choose your plan to start your {BILLING_TRIAL_DAYS}-day trial.
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-[#6c6962]">
-            You already have 2 free posts to review. A plan unlocks +20 more
-            content ideas, scheduling and publishing. Add payment details
-            securely in Stripe today — you will not be charged until your trial
-            ends, and you can cancel before then.
+            {previewReady
+              ? "Your personalised posts are ready below. A plan unlocks +20 more content ideas, scheduling and publishing."
+              : "Your personalised posts are finishing in the background while you choose a plan. You can start your trial now — there is no need to wait here."}{" "}
+            Add payment details securely in Stripe today — you will not be
+            charged until your trial ends, and you can cancel before then.
           </p>
         </section>
+
+        {previewReady && preview && previewBrand ? (
+          <section className="mx-auto mt-10 max-w-5xl">
+            <ContentPreview
+              brandId={previewBrand.id}
+              brandName={previewBrand.name}
+              preview={preview}
+              plannedIdeaCount={plannedIdeaCount}
+              showUpgrade={false}
+            />
+          </section>
+        ) : previewBrand ? (
+          <section className="mx-auto mt-8 max-w-2xl rounded-2xl border border-[#e7e3ea] bg-white/90 px-5 py-4 text-center text-sm leading-6 text-[#6c6962] shadow-[0_12px_30px_rgba(35,31,49,.05)]">
+            Your two personalised posts will appear here automatically when they
+            finish. You can choose a plan now and go straight into the app after
+            payment.
+            <SubscribePreviewRefresh brandId={previewBrand.id} />
+          </section>
+        ) : null}
 
         {params.checkout === "cancelled" && (
           <p className="mx-auto mt-7 max-w-3xl rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
@@ -174,12 +232,18 @@ export default async function SubscribePage({
         )}
 
         {canManage && canUseFreeTestAccount(user.email) && (
-          <form action={activateFreeTestAccount} className="mx-auto mt-6 max-w-md text-center">
+          <form
+            action={activateFreeTestAccount}
+            className="mx-auto mt-6 max-w-md text-center"
+          >
             <input type="hidden" name="returnTo" value={returnTo} />
             <Button type="submit" variant="outline" className="w-full">
               Create free test account
             </Button>
-            <p className="mt-2 text-xs text-[#77736b]">For product testing only. Includes the limited Free plan and no Stripe checkout.</p>
+            <p className="mt-2 text-xs text-[#77736b]">
+              For product testing only. Includes the limited Free plan and no
+              Stripe checkout.
+            </p>
           </form>
         )}
 
