@@ -21,5 +21,6 @@ describe("onboarding scan gate", () => {
     expect(onboardingPage).toContain("BUSINESS_PROFILE_SYNTHESIS");
     expect(onboardingPage).toContain('step: "scan"');
     expect(onboardingPage).toContain('synthesisJob?.status !== "COMPLETED"');
+    expect(onboardingPage).toContain('synthesisJob?.status !== "SUCCEEDED"');
   });
 });

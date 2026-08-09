@@ -331,6 +331,7 @@ export default async function OnboardingPage({
         // not yet visible) must stay on the scan.
         if (
           synthesisJob?.status !== "COMPLETED" &&
+          synthesisJob?.status !== "SUCCEEDED" &&
           synthesisJob?.status !== "FAILED"
         ) {
           const { redirect } = await import("next/navigation");

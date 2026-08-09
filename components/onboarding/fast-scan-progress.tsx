@@ -44,6 +44,14 @@ type Scan = {
 
 /** Realistic expectation — fast scan + synthesis often lands here. */
 const EXPECTED_SCAN_SECONDS = 90;
+/** Keep the discovery card calm even when the scan returns several facts at once. */
+const DISCOVERY_REVEAL_DELAY_MS = 1_100;
+const DISCOVERY_REVEAL_ORDER = [
+  "business",
+  "style",
+  "offerings",
+  "images",
+] as const;
 
 const tips: WaitingTip[] = [
   {
@@ -74,40 +82,29 @@ function scanElapsedSeconds(scan: Scan | null, now: number) {
 function buildDiscoveries(
   scan: Scan | null,
   scanComplete: boolean,
-  complete: boolean,
-  synthesisStatus: string | null | undefined,
 ): DiscoveryItem[] {
   const d = scan?.discoveries;
   const name = d?.business_name?.trim();
   const offerings = (d?.offerings ?? []).filter(Boolean);
-  const audience =
-    d?.audience?.trim() ||
-    d?.audience_tags?.find((tag) => tag.trim())?.trim() ||
-    null;
   const images =
     d?.image_count ?? scan?.image_count ?? scan?.assets?.length ?? 0;
   const hasStyle = Boolean(d?.has_brand_style);
   const pages = d?.pages_processed ?? scan?.pages_processed ?? 0;
   const running = scan?.status === "RUNNING" || scan?.status === "QUEUED";
-  const synthActive =
-    scanComplete &&
-    !complete &&
-    synthesisStatus !== "FAILED" &&
-    synthesisStatus !== "SUCCEEDED" &&
-    synthesisStatus !== "COMPLETED";
 
   const items: DiscoveryItem[] = [
     {
       id: "business",
-      label: "Business identified",
-      detail: name || undefined,
-      status: name
-        ? "done"
-        : running || scanComplete
-          ? pages > 0 || scan?.status === "RUNNING"
-            ? "active"
-            : "pending"
-          : "pending",
+      label: name ? "Business identified" : "Business website reviewed",
+      detail: name || (scanComplete ? "Ready for you to confirm" : undefined),
+      status:
+        name || scanComplete
+          ? "done"
+          : running
+            ? pages > 0 || scan?.status === "RUNNING"
+              ? "active"
+              : "pending"
+            : "pending",
     },
     {
       id: "offerings",
@@ -115,42 +112,49 @@ function buildDiscoveries(
       // Never fall back to category — that's not what they sell.
       detail: offerings.length
         ? offerings.slice(0, 3).join(", ")
-        : name || pages > 0
-          ? "Looking for products & services…"
-          : undefined,
+        : scanComplete
+          ? "We’ll ask you to confirm this"
+          : name || pages > 0
+            ? "Looking for products & services…"
+            : undefined,
       status: offerings.length
         ? "done"
-        : name || pages > 0
-          ? "active"
-          : "pending",
-    },
-    {
-      id: "audience",
-      label: "Audience identified",
-      detail: audience || undefined,
-      status: audience
-        ? "done"
-        : offerings.length || name
-          ? "active"
-          : "pending",
+        : scanComplete
+          ? "done"
+          : name || pages > 0
+            ? "active"
+            : "pending",
     },
     {
       id: "style",
-      label: "Brand style detected",
-      detail: hasStyle ? "Colours and look captured" : undefined,
+      label: hasStyle ? "Brand style detected" : "Brand style checked",
+      detail: hasStyle
+        ? "Colours and look captured"
+        : scanComplete
+          ? "We’ll ask you to confirm your style"
+          : undefined,
       status: hasStyle
         ? "done"
-        : scanComplete || pages > 0
-          ? "active"
-          : "pending",
+        : scanComplete
+          ? "done"
+          : pages > 0
+            ? "active"
+            : "pending",
     },
     {
       id: "images",
       label:
         images > 0
           ? `${images} useful image${images === 1 ? "" : "s"} found`
-          : "Looking for useful images",
-      detail: images > 0 ? "Ready for your photo step" : undefined,
+          : scanComplete
+            ? "Useful images checked"
+            : "Looking for useful images",
+      detail:
+        images > 0
+          ? "Ready for your photo step"
+          : scanComplete
+            ? "You can add photos later"
+            : undefined,
       status:
         images > 0
           ? "done"
@@ -159,20 +163,6 @@ function buildDiscoveries(
             : pages > 0
               ? "active"
               : "pending",
-    },
-    {
-      id: "profile",
-      label: complete
-        ? "Business profile ready"
-        : "Preparing your business profile",
-      detail: complete
-        ? "We found enough to create useful content"
-        : d?.short_description
-          ? "Drafting your summary…"
-          : synthActive
-            ? "Writing your profile…"
-            : undefined,
-      status: complete ? "done" : scanComplete ? "active" : "pending",
     },
   ];
 
@@ -187,6 +177,30 @@ function buildDiscoveries(
   return items;
 }
 
+/**
+ * The API may return every discovery in one response. Reveal just one current
+ * item at a time so the scan feels deliberate and leaves room for the rest of
+ * the onboarding interface to load.
+ */
+export function paceDiscoveries(
+  items: DiscoveryItem[],
+  revealedCount: number,
+): DiscoveryItem[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const paced: DiscoveryItem[] = [];
+  for (const [index, id] of DISCOVERY_REVEAL_ORDER.entries()) {
+    const item = byId.get(id);
+    if (!item) continue;
+    if (index < revealedCount) {
+      paced.push({ ...item, status: "done" });
+      continue;
+    }
+    if (index === revealedCount) paced.push({ ...item, status: "active" });
+    else paced.push({ ...item, detail: undefined, status: "pending" });
+  }
+  return paced;
+}
+
 export function FastScanProgress({
   runId,
   brandId,
@@ -199,6 +213,7 @@ export function FastScanProgress({
   const [scan, setScan] = useState<Scan | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [pollWarning, setPollWarning] = useState(false);
+  const [revealedDiscoveryCount, setRevealedDiscoveryCount] = useState(0);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1_000);
@@ -307,11 +322,34 @@ export function FastScanProgress({
     return `/app/onboarding?${params.toString()}`;
   }, [brandId, returnTo]);
 
-  const discoveries = buildDiscoveries(
-    scan,
-    scanComplete,
-    complete,
-    synthesisStatus,
+  const rawDiscoveries = useMemo(
+    () => buildDiscoveries(scan, scanComplete),
+    [scan, scanComplete],
+  );
+  const currentDiscovery = rawDiscoveries.find(
+    (item) => item.id === DISCOVERY_REVEAL_ORDER[revealedDiscoveryCount],
+  );
+
+  useEffect(() => {
+    if (
+      !currentDiscovery ||
+      currentDiscovery.status !== "done" ||
+      revealedDiscoveryCount >= DISCOVERY_REVEAL_ORDER.length
+    )
+      return;
+    const timer = window.setTimeout(
+      () =>
+        setRevealedDiscoveryCount((count) =>
+          Math.min(count + 1, DISCOVERY_REVEAL_ORDER.length),
+        ),
+      DISCOVERY_REVEAL_DELAY_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [currentDiscovery, revealedDiscoveryCount]);
+
+  const discoveries = useMemo(
+    () => paceDiscoveries(rawDiscoveries, revealedDiscoveryCount),
+    [rawDiscoveries, revealedDiscoveryCount],
   );
 
   const statusTitle = failed
