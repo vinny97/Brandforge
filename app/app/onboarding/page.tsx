@@ -55,8 +55,6 @@ import {
   deterministicBusinessDescription,
   meaningfulOfferingCandidates,
   normalizeBusinessCopy,
-  parseAudienceTags,
-  proposeAudienceCandidates,
   validateBusinessDescription,
 } from "@/lib/business-research/synthesis";
 import { rankHospitalityOfferings } from "@/lib/business-research/extraction";
@@ -252,8 +250,6 @@ export default async function OnboardingPage({
     type: string;
     description: string | null;
   }> = [];
-  let reviewAudienceTags: string[] = [];
-  let reviewAudienceSuggestions: string[] = [];
   let suggestedBusinessDescription: string | null = null;
   let reviewUnderstanding: {
     description?: string | null;
@@ -267,6 +263,7 @@ export default async function OnboardingPage({
   let contentPreview: Awaited<ReturnType<typeof listOnboardingPreview>> = null;
   let onboardingPrefs: {
     main_goal_preference?: string | null;
+    posting_frequency_preference?: string | null;
     content_priority_preferences?: string[] | null;
     visual_preference?: string | null;
     notes_preference?: string | null;
@@ -464,9 +461,6 @@ export default async function OnboardingPage({
           offerings: Array.isArray(synthesis.offerings)
             ? synthesis.offerings.map(String)
             : [],
-          audiences: Array.isArray(synthesis.audiences)
-            ? synthesis.audiences.map(String)
-            : [],
           category:
             typeof synthesis.category === "string" ? synthesis.category : null,
           location:
@@ -496,43 +490,6 @@ export default async function OnboardingPage({
           ? { ...existing, name }
           : { name, type: "PRODUCT", description: null };
       });
-
-      const homepageMeta =
-        homepageSourceResult.data?.metadata &&
-        typeof homepageSourceResult.data.metadata === "object"
-          ? (homepageSourceResult.data.metadata as Record<string, unknown>)
-          : {};
-      const homepageDescription =
-        typeof homepageMeta.description === "string"
-          ? homepageMeta.description
-          : null;
-      const proposedAudiences = proposeAudienceCandidates({
-        sourceTexts: [
-          homepageDescription ?? "",
-          homepageSourceResult.data?.source_title ?? "",
-        ],
-        category: String(brandRow.industry ?? ""),
-        products: reviewOfferings
-          .filter((offering) => offering.type === "PRODUCT")
-          .map((offering) => offering.name),
-        services: reviewOfferings
-          .filter((offering) => offering.type === "SERVICE")
-          .map((offering) => offering.name),
-        name: String(brandRow.name ?? ""),
-      });
-      reviewAudienceTags = parseAudienceTags(
-        String(brandRow.target_audience ?? ""),
-      );
-      if (!reviewAudienceTags.length) {
-        // Auto-show extracted tags even if synthesis has not written them yet.
-        reviewAudienceTags = proposedAudiences.slice(0, 6);
-      }
-      reviewAudienceSuggestions = proposedAudiences.filter(
-        (tag) =>
-          !reviewAudienceTags.some(
-            (selected) => selected.toLowerCase() === tag.toLowerCase(),
-          ),
-      );
 
       const hasOfferingEvidence =
         reviewOfferings.length > 0 || Boolean(brandRow.industry);
@@ -671,7 +628,7 @@ export default async function OnboardingPage({
       const { data: onboardingRow } = await admin
         .from("workspace_onboarding")
         .select(
-          "main_goal_preference,content_priority_preferences,visual_preference,notes_preference",
+          "main_goal_preference,posting_frequency_preference,content_priority_preferences,visual_preference,notes_preference",
         )
         .eq("workspace_id", result.data.workspace_id)
         .maybeSingle();
@@ -879,8 +836,6 @@ export default async function OnboardingPage({
           <CoreBusinessReview
             brand={brand}
             offerings={reviewOfferings}
-            audienceTags={reviewAudienceTags}
-            audienceSuggestions={reviewAudienceSuggestions}
             suggestedDescription={suggestedBusinessDescription}
             understanding={reviewUnderstanding}
             errorMessage={params.profile === "invalid" ? params.reason : null}
@@ -1066,6 +1021,7 @@ export default async function OnboardingPage({
           returnTo={params.returnTo}
           defaults={{
             mainGoal: onboardingPrefs?.main_goal_preference,
+            postingFrequency: onboardingPrefs?.posting_frequency_preference,
             contentPriorities: onboardingPrefs?.content_priority_preferences,
             visualPreference: onboardingPrefs?.visual_preference,
             notes: onboardingPrefs?.notes_preference,

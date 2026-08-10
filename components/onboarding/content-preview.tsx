@@ -305,16 +305,32 @@ export function ContentPreview({
 }) {
   if (!preview) {
     return (
-      <div className="mx-auto flex min-h-[min(70dvh,640px)] w-full max-w-2xl flex-1 flex-col items-center justify-center">
-        <div className="w-full rounded-[28px] border border-[#e7e3ea] bg-white/95 p-8 text-center shadow-[0_18px_50px_rgba(35,31,49,.07)] backdrop-blur-sm">
+      <div className="mx-auto w-full max-w-3xl rounded-[28px] border border-[#e7e3ea] bg-white/95 p-5 shadow-[0_18px_50px_rgba(35,31,49,.07)] backdrop-blur-sm sm:p-7">
+        <div className="text-center">
           <Sparkles className="mx-auto text-[#8255a5]" size={28} />
-          <h1 className="mt-4 text-2xl font-semibold tracking-[-.05em] sm:text-3xl">
-            Your content plan is being prepared.
-          </h1>
-          <p className="mt-3 text-sm leading-6 text-[#6c6962]">
-            We&apos;re turning the business details we found into a varied set
-            of personalised posts.
+          <h2 className="mt-3 text-xl font-semibold tracking-[-.05em] sm:text-2xl">
+            Building your two personalised posts
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-[#6c6962]">
+            We&apos;re turning your confirmed business details into an image
+            post and a useful carousel. They will appear here automatically.
           </p>
+        </div>
+        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          {[
+            "Your business, made clear",
+            "Useful content for your audience",
+          ].map((label) => (
+            <div
+              key={label}
+              className="rounded-2xl border border-[#e4dfe7] p-3"
+            >
+              <p className="text-center text-[10px] font-bold uppercase tracking-[.12em] text-[#8255a5]">
+                {label}
+              </p>
+              <div className="mt-3 aspect-[4/5] animate-pulse rounded-xl bg-[linear-gradient(145deg,#2f2a38,#5c4670)]" />
+            </div>
+          ))}
         </div>
       </div>
     );

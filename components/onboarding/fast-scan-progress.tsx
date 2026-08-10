@@ -12,8 +12,6 @@ type ScanDiscoveries = {
   business_name?: string | null;
   category?: string | null;
   offerings?: string[];
-  audience?: string | null;
-  audience_tags?: string[];
   image_count?: number;
   has_brand_style?: boolean;
   pages_processed?: number;

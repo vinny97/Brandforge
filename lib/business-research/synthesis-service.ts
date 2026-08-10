@@ -4,7 +4,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildBusinessEvidencePack } from "./business-facts";
 import {
   confidenceLevel,
-  serializeProfileAudience,
   synthesizeBusinessProfileFromEvidence,
 } from "./fact-synthesis";
 import { isDeepScanAfterPreviewEnabled } from "@/lib/config/features";
@@ -88,9 +87,9 @@ export class BusinessProfileSynthesisService {
           description: profile.description,
           hasOfferingEvidence: Boolean(
             profile.offerings.length ||
-              profile.category ||
-              brand.industry ||
-              pack.pageCount > 0,
+            profile.category ||
+            brand.industry ||
+            pack.pageCount > 0,
           ),
         })
       : { valid: false as const };
@@ -116,7 +115,6 @@ export class BusinessProfileSynthesisService {
           uncertaintyNotes: profile.uncertaintyNotes,
           pageCount: pack.pageCount,
           offerings: profile.offerings,
-          audiences: profile.audiences,
           location: profile.location,
           category: profile.category,
         },
@@ -234,21 +232,11 @@ export class BusinessProfileSynthesisService {
         proposed: proposedSource,
       });
 
-    const proposedAudience = serializeProfileAudience(profile);
-    const canAutoApplyAudience =
-      Boolean(proposedAudience) &&
-      !String(brand.target_audience ?? "").trim() &&
-      !onboarding?.core_completed_at &&
-      level !== "LOW";
-
     const brandPatch: Record<string, unknown> = {};
     if (canAutoApplyDescription && !onboarding?.core_completed_at) {
       brandPatch.short_description = finalDescription;
       brandPatch.detailed_description =
         brand.detailed_description || finalDescription;
-    }
-    if (canAutoApplyAudience) {
-      brandPatch.target_audience = proposedAudience;
     }
     // Always store category/location hints when empty and evidence exists.
     if (
@@ -290,7 +278,6 @@ export class BusinessProfileSynthesisService {
             description: finalDescription,
             offerings: profile.offerings,
             primaryOffering: profile.primaryOffering,
-            audiences: profile.audiences,
             category: profile.category,
             location: profile.location,
             businessModel: profile.businessModel,

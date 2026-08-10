@@ -6,10 +6,7 @@ import {
 } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SupabaseAssetStorage } from "@/lib/brandforge/storage";
-import {
-  meaningfulOfferingCandidates,
-  parseAudienceTags,
-} from "@/lib/business-research/synthesis";
+import { meaningfulOfferingCandidates } from "@/lib/business-research/synthesis";
 
 export async function GET(
   _request: Request,
@@ -18,7 +15,10 @@ export async function GET(
   const user = await requireUser();
   const membership = await getCurrentWorkspace(user.id);
   if (!membership)
-    return NextResponse.json({ error: "Workspace not found." }, { status: 404 });
+    return NextResponse.json(
+      { error: "Workspace not found." },
+      { status: 404 },
+    );
   await requireWorkspaceAccess(user.id, membership.workspace_id, [
     "OWNER",
     "ADMIN",
@@ -75,7 +75,7 @@ export async function GET(
       .maybeSingle(),
     database
       .from("brands")
-      .select("name,industry,short_description,target_audience,primary_colour")
+      .select("name,industry,short_description,primary_colour")
       .eq("id", run.brand_id)
       .maybeSingle(),
     database
@@ -113,20 +113,17 @@ export async function GET(
     ...summaryOfferings,
   ]).slice(0, 4);
 
-  const audienceTags = parseAudienceTags(brand?.target_audience);
   const imageCount =
     (assets ?? []).filter((a) => a.candidate_type !== "SCREENSHOT").length ||
     (typeof summary.image_count === "number" ? summary.image_count : 0);
   const hasBrandStyle = Boolean(
     brand?.primary_colour ||
-      (Array.isArray(summary.colours) && summary.colours.length > 0) ||
-      (Array.isArray(summary.fonts) && summary.fonts.length > 0),
+    (Array.isArray(summary.colours) && summary.colours.length > 0) ||
+    (Array.isArray(summary.fonts) && summary.fonts.length > 0),
   );
   const pagesProcessed =
     run.pages_processed ??
-    (typeof summary.pages_processed === "number"
-      ? summary.pages_processed
-      : 0);
+    (typeof summary.pages_processed === "number" ? summary.pages_processed : 0);
 
   return NextResponse.json({
     ...run,
@@ -148,8 +145,6 @@ export async function GET(
       business_name: brand?.name?.trim() || null,
       category: brand?.industry?.trim() || null,
       offerings: cleanedOfferings,
-      audience: audienceTags[0] ?? null,
-      audience_tags: audienceTags.slice(0, 4),
       image_count: imageCount,
       has_brand_style: hasBrandStyle,
       pages_processed: pagesProcessed,

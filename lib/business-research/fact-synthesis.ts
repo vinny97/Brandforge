@@ -8,8 +8,6 @@ import { z } from "zod";
 import {
   deterministicBusinessDescription,
   meaningfulOfferingCandidates,
-  proposeAudienceCandidates,
-  serializeAudienceTags,
   sourceBusinessDescription,
   validateBusinessDescription,
 } from "./synthesis";
@@ -51,17 +49,6 @@ export const synthesizedBusinessProfileSchema = z
       (typeof raw.description === "string" ? raw.description : null) ??
       null;
     const offerings = raw.main_offerings ?? raw.offerings ?? [];
-    let audiences: string[] = [];
-    if (Array.isArray(raw.target_audience)) {
-      audiences = raw.target_audience;
-    } else if (typeof raw.target_audience === "string" && raw.target_audience.trim()) {
-      audiences = raw.target_audience
-        .split(/\s*\|\s*|\n+/)
-        .map((part) => part.trim())
-        .filter(Boolean);
-    } else if (Array.isArray(raw.audiences)) {
-      audiences = raw.audiences;
-    }
     const location =
       (typeof raw.location_market === "string" ? raw.location_market : null) ??
       (typeof raw.location === "string" ? raw.location : null) ??
@@ -74,7 +61,7 @@ export const synthesizedBusinessProfileSchema = z
       description: description?.trim() || null,
       primaryOffering: raw.primary_offering?.trim() || null,
       offerings,
-      audiences,
+      audiences: [],
       category: category?.trim() || null,
       location: location?.trim() || null,
       businessModel: raw.business_model?.trim() || null,
@@ -165,15 +152,6 @@ function deterministicProfile(
     description = check.valid ? (check.description ?? null) : null;
   }
 
-  const audiences = proposeAudienceCandidates({
-    sourceTexts: pack.aboutSnippets,
-    category: pack.categoryHint,
-    products: offerings,
-    services: [],
-    location: pack.location,
-    name: pack.businessName,
-  }).slice(0, 5);
-
   let confidence = 0.25;
   if (description) confidence += 0.25;
   if (offerings.length >= 2) confidence += 0.25;
@@ -197,7 +175,7 @@ function deterministicProfile(
     description,
     primaryOffering: offerings[0] ?? null,
     offerings,
-    audiences,
+    audiences: [],
     category: pack.categoryHint,
     location: pack.location,
     businessModel: pack.businessModel,
@@ -222,9 +200,8 @@ export async function synthesizeBusinessProfileFromEvidence(
   }
 
   try {
-    const { completeStructuredJson } = await import(
-      "@/lib/ai/structured-completion"
-    );
+    const { completeStructuredJson } =
+      await import("@/lib/ai/structured-completion");
     const evidence = packEvidenceForModel(pack);
     const result = await completeStructuredJson({
       schema: synthesizedBusinessProfileSchema,
@@ -237,12 +214,12 @@ export async function synthesizeBusinessProfileFromEvidence(
         "You receive cleaned website evidence (Firecrawl multi-page text + structured facts).",
         "Return JSON with these keys:",
         "business_description (string|null), primary_offering (string|null),",
-        "main_offerings (string[]), target_audience (string[]),",
+        "main_offerings (string[]),",
         "business_model (string|null), location_market (string|null),",
         "key_differentiators (string[]), content_safe_claims (string[]),",
         "classification (string|null), confidence (0-1 number).",
         "HARD RULE: Use only supplied evidence. If evidence is missing, return null/empty rather than infer.",
-        "Do not write marketing fluff. Do not invent products, audiences, locations, or claims.",
+        "Do not write marketing fluff. Do not invent products, locations, or claims.",
         "main_offerings / primary_offering: concrete things a customer can buy or book.",
         "Prefer names from candidateOfferings. Never invent offerings not in evidence.",
         "Never use section titles like 'From the Café', 'Our Solutions', or welcome lines.",
@@ -282,24 +259,6 @@ export async function synthesizeBusinessProfileFromEvidence(
       description = check.valid ? (check.description ?? null) : null;
     }
     if (!description) description = fallback.description;
-
-    const audiences = (data.audiences ?? [])
-      .map((tag) => tag.trim())
-      .filter((tag) => tag.length >= 4 && tag.length <= 80)
-      .filter((tag) => !/,/.test(tag) || !/\band\b/i.test(tag))
-      .filter(
-        (tag) =>
-          !/^(?:the people you serve|people you serve|customers|users|everyone|people|businesses|clients)$/i.test(
-            tag,
-          ),
-      )
-      .slice(0, 6);
-    const finalAudiences =
-      audiences.length > 0
-        ? audiences
-        : pack.targetCustomers.length > 0
-          ? pack.targetCustomers.slice(0, 5)
-          : fallback.audiences;
 
     let primaryOffering = data.primaryOffering?.trim() || null;
     if (
@@ -347,24 +306,19 @@ export async function synthesizeBusinessProfileFromEvidence(
       description,
       primaryOffering,
       offerings: finalOfferings,
-      audiences: finalAudiences,
+      audiences: [],
       category: data.category?.trim() || pack.categoryHint,
       location: data.location?.trim() || pack.location,
       businessModel: data.businessModel?.trim() || pack.businessModel,
       keyDifferentiators: differentiators,
       contentSafeClaims: claims,
       confidence: Math.max(0, Math.min(1, confidence)),
-      uncertaintyNotes: (
-        data.uncertaintyNotes?.length
-          ? data.uncertaintyNotes
-          : fallback.uncertaintyNotes
+      uncertaintyNotes: (data.uncertaintyNotes?.length
+        ? data.uncertaintyNotes
+        : fallback.uncertaintyNotes
       ).slice(0, 5),
     };
   } catch {
     return fallback;
   }
-}
-
-export function serializeProfileAudience(profile: SynthesizedBusinessProfile) {
-  return serializeAudienceTags(profile.audiences);
 }

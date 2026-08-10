@@ -26,6 +26,13 @@ const visualSchema = z.enum([
   "MIXED_TEMPLATES",
   "AI_WHEN_HELPFUL",
 ]);
+const postingFrequencySchema = z.enum([
+  "TWICE_WEEKLY",
+  "THREE_WEEKLY",
+  "FIVE_WEEKLY",
+  "DAILY",
+  "UNDECIDED",
+]);
 
 export async function saveOnboardingPreferences(formData: FormData) {
   const user = await requireUser();
@@ -36,6 +43,9 @@ export async function saveOnboardingPreferences(formData: FormData) {
   const visualPreference = visualSchema
     .catch("MIXED_TEMPLATES")
     .parse(String(formData.get("visualPreference") ?? "MIXED_TEMPLATES"));
+  const postingFrequency = postingFrequencySchema
+    .catch("THREE_WEEKLY")
+    .parse(String(formData.get("postingFrequency") ?? "THREE_WEEKLY"));
   const contentPriorities = formData
     .getAll("contentPriorities")
     .map(String)
@@ -66,7 +76,7 @@ export async function saveOnboardingPreferences(formData: FormData) {
       visual_preference: visualPreference,
       notes_preference: notes || null,
       // Keep legacy columns stable for older readers.
-      posting_frequency_preference: "THREE_WEEKLY",
+      posting_frequency_preference: postingFrequency,
       approval_preference: "REVIEW_EVERYTHING",
       brand_id: brandId,
     })
@@ -80,6 +90,7 @@ export async function saveOnboardingPreferences(formData: FormData) {
     eventName: conversionFunnelEvents.PREFERENCES_SAVED,
     metadata: {
       main_goal: mainGoal,
+      posting_frequency: postingFrequency,
       visual: visualPreference,
       priorities: contentPriorities,
       has_notes: Boolean(notes),
@@ -114,7 +125,8 @@ export async function saveOnboardingPreferences(formData: FormData) {
     }
   }
 
-  // Ensure content plan + three premium renders are queued.
+  // Safety-net only: core confirmation normally starts this work before the
+  // customer gets here. Keep this retry for older/incomplete sessions.
   try {
     const { data: latestRun } = await admin
       .from("business_research_runs")

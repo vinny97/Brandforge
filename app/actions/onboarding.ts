@@ -774,21 +774,14 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     });
   }
   const shortDescription = textFromForm(formData, "shortDescription", 500);
-  const {
-    meaningfulOfferingCandidates,
-    parseAudienceTags,
-    serializeAudienceTags,
-  } = await import("@/lib/business-research/synthesis");
+  const { meaningfulOfferingCandidates } =
+    await import("@/lib/business-research/synthesis");
   // Prefer newline-separated tags from TagMultiSelect; still accept commas.
   const offerings = meaningfulOfferingCandidates(
     listFromForm(formData.get("offerings")).slice(0, 40),
   )
     .slice(0, 30)
     .map((name) => name.slice(0, 200));
-  // TagMultiSelect serializes with newlines; parse also accepts "|".
-  const targetAudience = serializeAudienceTags(
-    parseAudienceTags(String(formData.get("audiences") ?? "")),
-  );
   const validation = validateBusinessDescription({
     description: shortDescription,
     hasOfferingEvidence: Boolean(industry || offerings.length),
@@ -833,7 +826,9 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
       website_url: websiteUrl || null,
       short_description: validation.description,
       detailed_description: validation.description,
-      target_audience: targetAudience || null,
+      // Audience guesses are deliberately not collected during onboarding.
+      // Clearing the field also removes any previous scan-derived guess.
+      target_audience: null,
       onboarding_status: "COMPLETE",
       onboarding_completed_at: new Date().toISOString(),
       confirmed_at: new Date().toISOString(),
@@ -999,17 +994,19 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     } catch {
       // ignore analytics
     }
+    let previewRunId = brandId;
     if (
       websiteUrl &&
       (isFastDeepBusinessScanEnabled() || isFirecrawlBusinessScanEnabled())
     ) {
       try {
-        await new BusinessResearchService(admin).startDeepScan({
+        const scan = await new BusinessResearchService(admin).startDeepScan({
           workspaceId: brand.workspace_id,
           brandId,
           userId: user.id,
           requestedUrl: websiteUrl,
         });
+        previewRunId = scan.runId;
       } catch (error) {
         console.warn("Deep scan after core confirm failed", {
           brandId,
@@ -1019,6 +1016,26 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
               : "BUSINESS_DEEP_SCAN_QUEUE_FAILED",
         });
       }
+    }
+    // The confirmed profile is the first trustworthy point in the journey.
+    // Queue the two free previews now, while the customer chooses their
+    // preferences and optionally adds photos. Rendering itself stays in the
+    // background, so no one is parked on a generation screen.
+    try {
+      const { OnboardingPreviewService } =
+        await import("@/lib/onboarding/preview-service");
+      await new OnboardingPreviewService(admin).prepare({
+        runId: previewRunId,
+        workspaceId: brand.workspace_id,
+        brandId,
+      });
+    } catch (error) {
+      // The remaining onboarding steps are still useful if the queue is
+      // briefly unavailable. The preferences save retries preparation.
+      console.warn("Preview prepare after core confirm failed", {
+        brandId,
+        reason: error instanceof Error ? error.message : "UNKNOWN",
+      });
     }
     revalidatePath("/app");
     // Photos first (optional) so posts can use real business imagery.
@@ -1247,9 +1264,8 @@ export async function confirmBrand(brandId: string, formData: FormData) {
 
   // Post-payment intelligence: competitors + deep enrichment in the background.
   try {
-    const { startPostPaymentOnboardingJobs } = await import(
-      "@/lib/onboarding/post-payment-jobs"
-    );
+    const { startPostPaymentOnboardingJobs } =
+      await import("@/lib/onboarding/post-payment-jobs");
     await startPostPaymentOnboardingJobs({
       database: admin,
       workspaceId: brand.workspace_id,
@@ -1507,9 +1523,8 @@ export async function createStarterPosts(brandId: string, formData?: FormData) {
       .maybeSingle();
     if (jobError && jobError.code !== "23505") throw jobError;
     if (job?.id) {
-      const { dispatchGenerationJobToTrigger } = await import(
-        "@/lib/jobs/dispatch-generation-job"
-      );
+      const { dispatchGenerationJobToTrigger } =
+        await import("@/lib/jobs/dispatch-generation-job");
       await dispatchGenerationJobToTrigger({
         jobId: job.id,
         jobType: "CREATIVE_PLANNING",

@@ -7,6 +7,17 @@ function source(path: string) {
 }
 
 describe("background onboarding preview", () => {
+  it("starts the free preview queue as soon as the customer confirms the business", () => {
+    const onboarding = source("app/actions/onboarding.ts");
+    const coreConfirmation = onboarding.slice(
+      onboarding.indexOf("export async function confirmCoreBusinessProfile"),
+      onboarding.indexOf("export async function uploadBrandLogo"),
+    );
+    expect(coreConfirmation).toContain("Preview prepare after core confirm");
+    expect(coreConfirmation).toContain("new OnboardingPreviewService(admin).prepare");
+    expect(coreConfirmation).toContain('step: "photos"');
+  });
+
   it("moves from preferences to checkout while renders continue", () => {
     const preferences = source("app/actions/onboarding-preferences.ts");
     expect(preferences).toContain("AWAITING_UPGRADE");
@@ -28,6 +39,8 @@ describe("background onboarding preview", () => {
     );
     expect(subscribe).toContain("<ContentPreview");
     expect(subscribe).toContain("showUpgrade={false}");
+    expect(subscribe).toContain("Your first week, ready to schedule");
+    expect(subscribe).toContain("Unlock your plan");
     expect(refresh).toContain("router.refresh()");
   });
 

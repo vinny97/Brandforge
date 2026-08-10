@@ -55,6 +55,13 @@ const visuals = [
   },
 ] as const;
 
+const frequencies = [
+  { value: "TWICE_WEEKLY", label: "Twice a week" },
+  { value: "THREE_WEEKLY", label: "A few times a week", recommended: true },
+  { value: "FIVE_WEEKLY", label: "Weekdays" },
+  { value: "DAILY", label: "Every day" },
+] as const;
+
 export function PersonalisationPreferences({
   brandId,
   returnTo,
@@ -64,6 +71,7 @@ export function PersonalisationPreferences({
   returnTo?: string;
   defaults?: {
     mainGoal?: string | null;
+    postingFrequency?: string | null;
     contentPriorities?: string[] | null;
     visualPreference?: string | null;
     notes?: string | null;
@@ -106,7 +114,42 @@ export function PersonalisationPreferences({
           </div>
         </Card>
 
-        <Card className="p-6">
+        <Card className="p-5 shadow-[0_12px_40px_rgba(35,31,49,.05)] sm:p-6">
+          <h2 className="text-base font-semibold tracking-[-0.02em]">
+            How often should BrandForge post for you?
+          </h2>
+          <p className="mt-1 text-sm leading-6 text-[#6c6962]">
+            We&apos;ll map a realistic first week. You can change this whenever
+            you like.
+          </p>
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            {frequencies.map((option) => (
+              <label
+                key={option.value}
+                className="flex cursor-pointer items-center gap-3 rounded-2xl border border-[#ebe6ea] p-4 has-[:checked]:border-[#c9a4df] has-[:checked]:bg-[#faf6ff]"
+              >
+                <input
+                  type="radio"
+                  name="postingFrequency"
+                  value={option.value}
+                  defaultChecked={
+                    defaults?.postingFrequency === option.value ||
+                    (!defaults?.postingFrequency &&
+                      option.value === "THREE_WEEKLY")
+                  }
+                />
+                <span className="text-sm font-semibold">
+                  {option.label}
+                  {"recommended" in option && option.recommended
+                    ? " · Recommended"
+                    : ""}
+                </span>
+              </label>
+            ))}
+          </div>
+        </Card>
+
+        <Card className="p-5 shadow-[0_12px_40px_rgba(35,31,49,.05)] sm:p-6">
           <h2 className="text-lg font-semibold">
             What should we post more often?
           </h2>
@@ -164,7 +207,9 @@ export function PersonalisationPreferences({
         </Card>
 
         <Card className="p-6">
-          <h2 className="text-lg font-semibold">Anything else we should know?</h2>
+          <h2 className="text-lg font-semibold">
+            Anything else we should know?
+          </h2>
           <p className="mt-1 text-xs text-[#6c6962]">Optional.</p>
           <textarea
             name="notes"

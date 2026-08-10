@@ -9,7 +9,6 @@ import { OnboardingSubmitButton } from "./onboarding-submit-button";
 export type ProfileUnderstanding = {
   description?: string | null;
   offerings?: string[];
-  audiences?: string[];
   category?: string | null;
   location?: string | null;
   confidenceLevel?: "HIGH" | "MEDIUM" | "LOW" | null;
@@ -19,8 +18,6 @@ export type ProfileUnderstanding = {
 export function CoreBusinessReview({
   brand,
   offerings,
-  audienceTags = [],
-  audienceSuggestions = [],
   suggestedDescription,
   understanding,
   errorMessage,
@@ -28,8 +25,6 @@ export function CoreBusinessReview({
 }: {
   brand: Record<string, unknown>;
   offerings: Array<{ name: string; type: string; description: string | null }>;
-  audienceTags?: string[];
-  audienceSuggestions?: string[];
   suggestedDescription?: string | null;
   /** Structured "what we understood" from multi-page synthesis. */
   understanding?: ProfileUnderstanding | null;
@@ -84,8 +79,8 @@ export function CoreBusinessReview({
               </ul>
             ) : (
               <p className="mt-1 text-xs">
-                Edit anything that looks off before continuing — we only use what
-                you confirm.
+                Edit anything that looks off before continuing — we only use
+                what you confirm.
               </p>
             )}
           </div>
@@ -155,27 +150,12 @@ export function CoreBusinessReview({
 
           {understanding?.location ? (
             <p className="mt-3 text-xs text-[#6c6962]">
-              <span className="font-semibold text-[#2a2430]">Market / location:</span>{" "}
+              <span className="font-semibold text-[#2a2430]">
+                Market / location:
+              </span>{" "}
               {understanding.location}
             </p>
           ) : null}
-
-          <div className="mt-4">
-            <TagMultiSelect
-              id="audiences"
-              name="audiences"
-              label="Who you serve"
-              defaultTags={
-                audienceTags.length
-                  ? audienceTags
-                  : understanding?.audiences ?? []
-              }
-              suggestions={audienceSuggestions}
-              placeholder="Add an audience and press Enter"
-              maxTags={10}
-              hint="Only shown when supported by your site — add or remove freely."
-            />
-          </div>
         </Card>
 
         <Card className="p-5 shadow-[0_12px_40px_rgba(35,31,49,.05)] sm:p-6">
@@ -194,7 +174,7 @@ export function CoreBusinessReview({
               defaultTags={
                 offeringNames.length
                   ? offeringNames
-                  : understanding?.offerings ?? []
+                  : (understanding?.offerings ?? [])
               }
               placeholder="Add a product or service and press Enter"
               maxTags={24}

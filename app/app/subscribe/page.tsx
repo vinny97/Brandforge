@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { Check, LockKeyhole } from "lucide-react";
+import { CalendarDays, Check, LockKeyhole, Send, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CheckoutLoadingButton } from "@/components/billing/checkout-loading-button";
 import { requireUser } from "@/lib/auth/require-user";
@@ -20,7 +20,6 @@ import { activateFreeTestAccount } from "@/app/actions/free-test-account";
 import { ContentPreview } from "@/components/onboarding/content-preview";
 import { SubscribePreviewRefresh } from "@/components/onboarding/subscribe-preview-refresh";
 import { countPlannedOnboardingIdeas } from "@/lib/onboarding/conversion/activation";
-import { canShowUpgradeMoment } from "@/lib/onboarding/conversion/quality-gate";
 import { listOnboardingPreview } from "@/lib/onboarding/preview-service";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -97,17 +96,13 @@ export default async function SubscribePage({
   } catch {
     // Checkout must remain available even if preview hydration is delayed.
   }
-  const previewReady = Boolean(
-    preview && canShowUpgradeMoment(preview.items).ready,
-  );
-
   const canManage = ["OWNER", "ADMIN"].includes(membership.role);
   const billingReady = isStripeBillingEnabled();
 
   return (
     <div className="min-h-screen bg-[#faf9f5] px-4 py-8 text-[#171716] sm:px-6 sm:py-12">
-      <div className="mx-auto max-w-5xl">
-        <section className="mx-auto mt-12 max-w-3xl text-center">
+      <div className="mx-auto max-w-6xl">
+        <section className="mx-auto mt-8 max-w-3xl text-center sm:mt-12">
           <p className="text-xs font-bold uppercase tracking-[.16em] text-[#c24a2d]">
             Unlock after your free preview
           </p>
@@ -115,32 +110,41 @@ export default async function SubscribePage({
             Choose your plan to start your {BILLING_TRIAL_DAYS}-day trial.
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-[#6c6962]">
-            {previewReady
-              ? "Your personalised posts are ready below. A plan unlocks +20 more content ideas, scheduling and publishing."
-              : "Your personalised posts are finishing in the background while you choose a plan. You can start your trial now — there is no need to wait here."}{" "}
-            Add payment details securely in Stripe today — you will not be
-            charged until your trial ends, and you can cancel before then.
+            Your two personalised posts are being made from your confirmed
+            business details. Start your trial when you see work you want to
+            keep — a plan unlocks the rest of your content calendar, scheduling
+            and publishing. Add payment details securely in Stripe today — you
+            will not be charged until your trial ends, and you can cancel before
+            then.
           </p>
         </section>
 
-        {previewReady && preview && previewBrand ? (
-          <section className="mx-auto mt-10 max-w-5xl">
-            <ContentPreview
-              brandId={previewBrand.id}
-              brandName={previewBrand.name}
-              preview={preview}
-              plannedIdeaCount={plannedIdeaCount}
-              showUpgrade={false}
+        <section className="mt-8 grid items-start gap-7 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="min-w-0">
+            {previewBrand ? (
+              <>
+                <ContentPreview
+                  brandId={previewBrand.id}
+                  brandName={previewBrand.name}
+                  preview={preview}
+                  plannedIdeaCount={plannedIdeaCount}
+                  showUpgrade={false}
+                />
+                <SubscribePreviewRefresh brandId={previewBrand.id} />
+              </>
+            ) : (
+              <PreviewPreparing />
+            )}
+          </div>
+          <aside className="lg:sticky lg:top-6">
+            <CheckoutPlanPicker
+              workspaceId={membership.workspace_id}
+              returnTo={returnTo}
+              canManage={canManage}
+              billingReady={billingReady}
             />
-          </section>
-        ) : previewBrand ? (
-          <section className="mx-auto mt-8 max-w-2xl rounded-2xl border border-[#e7e3ea] bg-white/90 px-5 py-4 text-center text-sm leading-6 text-[#6c6962] shadow-[0_12px_30px_rgba(35,31,49,.05)]">
-            Your two personalised posts will appear here automatically when they
-            finish. You can choose a plan now and go straight into the app after
-            payment.
-            <SubscribePreviewRefresh brandId={previewBrand.id} />
-          </section>
-        ) : null}
+          </aside>
+        </section>
 
         {params.checkout === "cancelled" && (
           <p className="mx-auto mt-7 max-w-3xl rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
@@ -151,83 +155,6 @@ export default async function SubscribePage({
         {params.checkout === "unavailable" && (
           <p className="mx-auto mt-7 max-w-3xl rounded-2xl border border-[#f0cbc1] bg-[#fff1ed] px-5 py-4 text-sm text-[#9f3219]">
             We could not open secure checkout. Please try again shortly.
-          </p>
-        )}
-
-        {canManage && billingReady ? (
-          <div className="mt-10 grid gap-5 lg:grid-cols-2">
-            {(["STARTER", "GROWTH"] as const).map((plan) => {
-              const details = PLAN_CONFIG[plan];
-              const growth = plan === "GROWTH";
-              return (
-                <article
-                  key={plan}
-                  className={`rounded-[28px] border p-6 shadow-[0_16px_36px_rgba(24,24,22,.09)] sm:p-7 ${growth ? "border-[#181816] bg-[#181816] text-white" : "border-[#dedbd1] bg-white"}`}
-                >
-                  <p
-                    className={`text-xs font-bold uppercase tracking-[.16em] ${growth ? "text-[#ffb49f]" : "text-[#c24a2d]"}`}
-                  >
-                    {growth ? "For growing teams" : "For focused creators"}
-                  </p>
-                  <h2 className="mt-3 text-3xl font-semibold">
-                    {details.name}
-                  </h2>
-                  <p
-                    className={`mt-2 text-sm leading-6 ${growth ? "text-white/70" : "text-[#716e66]"}`}
-                  >
-                    {details.description}
-                  </p>
-                  <ul className="mt-6 space-y-3 text-sm">
-                    {planFeatures[plan].map((feature) => (
-                      <li key={feature} className="flex items-center gap-2">
-                        <Check
-                          size={16}
-                          className={
-                            growth ? "text-[#ffb49f]" : "text-[#ff5c35]"
-                          }
-                        />
-                        {feature}
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="mt-7 grid gap-3 sm:grid-cols-2">
-                    <TrialCheckoutButton
-                      workspaceId={membership.workspace_id}
-                      plan={plan}
-                      interval="MONTHLY"
-                      returnTo={returnTo}
-                      className={
-                        growth
-                          ? "bg-white text-[#181816] hover:bg-[#fff0eb]"
-                          : ""
-                      }
-                    >
-                      Start trial · {price(details.monthlyPricePence)}/mo
-                    </TrialCheckoutButton>
-                    <TrialCheckoutButton
-                      workspaceId={membership.workspace_id}
-                      plan={plan}
-                      interval="ANNUAL"
-                      returnTo={returnTo}
-                      variant="outline"
-                      className={
-                        growth
-                          ? "border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
-                          : ""
-                      }
-                    >
-                      Annual · {price(annualPricePence(plan))}/yr
-                    </TrialCheckoutButton>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="mx-auto mt-10 max-w-xl rounded-2xl border border-[#f0cbc1] bg-[#fff1ed] p-5 text-center text-sm text-[#9f3219]">
-            {canManage
-              ? "Subscriptions are not configured yet. Please contact BrandForge support."
-              : "Only a workspace owner or administrator can start the trial."}
           </p>
         )}
 
@@ -251,6 +178,149 @@ export default async function SubscribePage({
           <LockKeyhole size={16} className="shrink-0 text-[#ff5c35]" />
           Payment details are collected by Stripe for paid plans.
         </div>
+      </div>
+    </div>
+  );
+}
+
+function PreviewPreparing() {
+  return (
+    <div className="rounded-[28px] border border-[#e7e3ea] bg-white/95 p-6 text-center shadow-[0_16px_40px_rgba(35,31,49,.06)] sm:p-8">
+      <Sparkles className="mx-auto text-[#8255a5]" size={27} />
+      <h2 className="mt-3 text-xl font-semibold tracking-[-.04em]">
+        Your personalised preview is on its way
+      </h2>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#6c6962]">
+        We&apos;ll reveal two finished posts here as soon as your confirmed
+        brand details reach the creative queue.
+      </p>
+    </div>
+  );
+}
+
+function CheckoutPlanPicker({
+  workspaceId,
+  returnTo,
+  canManage,
+  billingReady,
+}: {
+  workspaceId: string;
+  returnTo: string;
+  canManage: boolean;
+  billingReady: boolean;
+}) {
+  if (!canManage || !billingReady) {
+    return (
+      <p className="rounded-2xl border border-[#f0cbc1] bg-[#fff1ed] p-5 text-center text-sm leading-6 text-[#9f3219]">
+        {canManage
+          ? "Subscriptions are not configured yet. Please contact BrandForge support."
+          : "Only a workspace owner or administrator can start the trial."}
+      </p>
+    );
+  }
+
+  return (
+    <div className="grid gap-4">
+      <div className="rounded-[24px] border border-[#dedbd1] bg-white p-5 shadow-[0_12px_30px_rgba(24,24,22,.06)]">
+        <p className="text-xs font-bold uppercase tracking-[.14em] text-[#c24a2d]">
+          Unlock your plan
+        </p>
+        <p className="mt-2 text-sm leading-6 text-[#6c6962]">
+          Keep these two posts, unlock 20+ more ideas and turn them into a
+          schedule for Instagram and TikTok.
+        </p>
+      </div>
+
+      {(["STARTER", "GROWTH"] as const).map((plan) => {
+        const details = PLAN_CONFIG[plan];
+        const growth = plan === "GROWTH";
+        return (
+          <article
+            key={plan}
+            className={`rounded-[24px] border p-5 shadow-[0_12px_30px_rgba(24,24,22,.07)] ${growth ? "border-[#181816] bg-[#181816] text-white" : "border-[#dedbd1] bg-white"}`}
+          >
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="text-xl font-semibold">{details.name}</h2>
+              <span
+                className={
+                  growth ? "text-sm text-white/75" : "text-sm text-[#6c6962]"
+                }
+              >
+                {price(details.monthlyPricePence)}/mo
+              </span>
+            </div>
+            <p
+              className={`mt-1 text-xs leading-5 ${growth ? "text-white/70" : "text-[#716e66]"}`}
+            >
+              {details.description}
+            </p>
+            <ul className="mt-4 space-y-2 text-xs leading-5">
+              {planFeatures[plan].slice(0, 3).map((feature) => (
+                <li key={feature} className="flex gap-2">
+                  <Check
+                    size={15}
+                    className={
+                      growth
+                        ? "mt-0.5 shrink-0 text-[#ffb49f]"
+                        : "mt-0.5 shrink-0 text-[#ff5c35]"
+                    }
+                  />
+                  <span>{feature}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-5 grid gap-2">
+              <TrialCheckoutButton
+                workspaceId={workspaceId}
+                plan={plan}
+                interval="MONTHLY"
+                returnTo={returnTo}
+                className={
+                  growth ? "bg-white text-[#181816] hover:bg-[#fff0eb]" : ""
+                }
+              >
+                Start {BILLING_TRIAL_DAYS}-day trial
+              </TrialCheckoutButton>
+              <TrialCheckoutButton
+                workspaceId={workspaceId}
+                plan={plan}
+                interval="ANNUAL"
+                returnTo={returnTo}
+                variant="outline"
+                className={
+                  growth
+                    ? "border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
+                    : ""
+                }
+              >
+                Annual · {price(annualPricePence(plan))}/yr
+              </TrialCheckoutButton>
+            </div>
+          </article>
+        );
+      })}
+
+      <div className="rounded-[24px] border border-[#e1d9ea] bg-[#fdfaff] p-5">
+        <div className="flex items-center gap-2 text-sm font-semibold text-[#342c3d]">
+          <CalendarDays size={17} className="text-[#8255a5]" />
+          Your first week, ready to schedule
+        </div>
+        <div className="mt-4 grid grid-cols-3 gap-2 text-center text-[10px] font-semibold text-[#6d6176]">
+          {["Mon", "Wed", "Fri"].map((day, index) => (
+            <div
+              key={day}
+              className="rounded-xl border border-[#e5ddec] bg-white p-2"
+            >
+              <span>{day}</span>
+              <div className="mt-2 flex justify-center gap-1 text-[#8255a5]">
+                {index === 1 ? <Send size={12} /> : <Sparkles size={12} />}
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 text-xs leading-5 text-[#766c7e]">
+          Edit once, then schedule for Instagram and TikTok from one calendar.
+        </p>
       </div>
     </div>
   );
