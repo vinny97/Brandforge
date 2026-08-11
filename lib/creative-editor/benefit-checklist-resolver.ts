@@ -18,7 +18,7 @@ import { stableLayerId } from "./stable-identity";
 import { fitMeasuredText } from "./text-measurement";
 
 export const BENEFIT_CHECKLIST_TEMPLATE_ID = "benefit-checklist-pilot";
-export const BENEFIT_CHECKLIST_TEMPLATE_VERSION = 1;
+export const BENEFIT_CHECKLIST_TEMPLATE_VERSION = 2;
 
 type BrandTokens = {
   name: string;

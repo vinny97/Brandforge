@@ -18,7 +18,7 @@ import { stableLayerId } from "./stable-identity";
 import { fitMeasuredText } from "./text-measurement";
 
 export const PEDESTAL_TEMPLATE_ID = "pedestal-product-pilot";
-export const PEDESTAL_TEMPLATE_VERSION = 1;
+export const PEDESTAL_TEMPLATE_VERSION = 2;
 
 type PedestalAsset = {
   id: string;

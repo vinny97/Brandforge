@@ -40,6 +40,22 @@ describe("template selection", () => {
     expect(result.reasonCodes).toContain("CATEGORY_FALLBACK");
   });
 
+  it("prefers a metadata match and avoids a recently used visual family", () => {
+    const result = selectTemplate(templates, {
+      ...request,
+      businessType: "SAAS",
+      purpose: "feature_spotlight",
+      marketingGoal: "education",
+      visualStyleTags: ["professional"],
+      availableAssetTypes: ["product_image", "app_screenshot"],
+      recentTemplateFamilies: ["PRODUCT_SHOWCASE"],
+    });
+
+    expect(result.template?.id).toBe("product-stage");
+    expect(result.reasonCodes).toContain("METADATA_PREFERRED");
+    expect(result.reasonCodes).toContain("RECENT_FAMILY_AVOIDED");
+  });
+
   it("only returns typography-compatible no-image templates when no asset is available", () => {
     const result = selectTemplate(templates, { ...request, assetCount: 0 });
 

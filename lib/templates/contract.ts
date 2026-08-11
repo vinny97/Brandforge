@@ -45,6 +45,92 @@ export type TemplateTone = (typeof TEMPLATE_TONES)[number];
 export const TEMPLATE_STATUSES = ["DRAFT", "QUALIFIED", "DISABLED"] as const;
 export type TemplateStatus = (typeof TEMPLATE_STATUSES)[number];
 
+/** Controlled vocabulary for choosing a reusable template, not for customer copy. */
+export const TEMPLATE_BUSINESS_TYPES = [
+  "SAAS",
+  "ECOMMERCE",
+  "LOCAL_SERVICE",
+  "BEAUTY_WELLNESS",
+  "HOSPITALITY",
+  "PROFESSIONAL_SERVICES",
+  "AGENCY",
+  "CREATOR",
+  "GENERIC",
+] as const;
+export type TemplateBusinessType = (typeof TEMPLATE_BUSINESS_TYPES)[number];
+
+export const TEMPLATE_PURPOSES = [
+  "product_showcase",
+  "feature_spotlight",
+  "educational",
+  "checklist",
+  "how_to",
+  "comparison",
+  "before_after",
+  "testimonial",
+  "social_proof",
+  "offer",
+  "announcement",
+  "launch",
+  "seasonal",
+  "FAQ",
+  "quote",
+  "statistic",
+  "process",
+  "benefit",
+  "menu_item",
+  "event",
+] as const;
+export type TemplatePurpose = (typeof TEMPLATE_PURPOSES)[number];
+
+export const TEMPLATE_MARKETING_GOALS = [
+  "awareness",
+  "engagement",
+  "education",
+  "conversion",
+  "trust",
+  "retention",
+] as const;
+export type TemplateMarketingGoal = (typeof TEMPLATE_MARKETING_GOALS)[number];
+
+export const TEMPLATE_ASSET_TYPES = [
+  "product_image",
+  "app_screenshot",
+  "service_photo",
+  "before_after_pair",
+  "person_photo",
+  "logo",
+  "no_image_required",
+] as const;
+export type TemplateAssetType = (typeof TEMPLATE_ASSET_TYPES)[number];
+
+const templateMetadataSchema = z
+  .object({
+    family: z.string().regex(/^[A-Z][A-Z0-9_]*$/),
+    variant: z.string().regex(/^[A-Z][A-Z0-9_]*$/),
+    businessTypes: z.array(z.enum(TEMPLATE_BUSINESS_TYPES)).min(1).max(9),
+    purposes: z.array(z.enum(TEMPLATE_PURPOSES)).min(1).max(6),
+    goals: z.array(z.enum(TEMPLATE_MARKETING_GOALS)).min(1).max(6),
+    visualStyleTags: z.array(z.string().min(2).max(32)).min(1).max(8),
+    assetRequirements: z
+      .object({
+        required: z.array(z.enum(TEMPLATE_ASSET_TYPES)).max(4),
+        optional: z.array(z.enum(TEMPLATE_ASSET_TYPES)).max(4),
+      })
+      .strict(),
+    supports: z
+      .object({
+        cta: z.boolean(),
+        price: z.boolean(),
+        badge: z.boolean(),
+        testimonial: z.boolean(),
+        bullets: z.boolean(),
+        maximumBullets: z.number().int().min(0).max(8),
+      })
+      .strict(),
+  })
+  .strict();
+
 const assetSlotSchema = z.object({
   name: z.string().regex(/^[a-z][a-zA-Z0-9]*$/),
   required: z.boolean(),
@@ -119,6 +205,7 @@ export const creativeTemplateDefinitionSchema = z
     supportedFormats: z.array(outputFormatSchema).min(1),
     supportedPlatforms: z.array(providerSchema).min(1),
     supportedTones: z.array(z.enum(TEMPLATE_TONES)).min(1),
+    metadata: templateMetadataSchema,
     capabilities: templateCapabilitiesSchema,
     requirements: z.object({
       minImages: z.number().int().min(0).max(2),

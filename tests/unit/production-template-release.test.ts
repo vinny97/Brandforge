@@ -20,6 +20,22 @@ const brand = {
 };
 
 describe("production template release", () => {
+  it("ships governed metadata for every qualified definition", () => {
+    const templates = qualifiedDefinitions(
+      productionTemplateDefinitions,
+      qualifyTemplateDefinitions(productionTemplateDefinitions),
+    );
+
+    expect(templates).toHaveLength(18);
+    for (const template of templates) {
+      expect(template.version).toBe(2);
+      expect(template.metadata.family).toMatch(/^[A-Z][A-Z0-9_]*$/);
+      expect(template.metadata.purposes.length).toBeGreaterThan(0);
+      expect(template.metadata.goals.length).toBeGreaterThan(0);
+      expect(template.metadata.businessTypes.length).toBeGreaterThan(0);
+    }
+  });
+
   it("makes each rebuilt family available only after qualification", () => {
     const templates = qualifiedDefinitions(
       productionTemplateDefinitions,

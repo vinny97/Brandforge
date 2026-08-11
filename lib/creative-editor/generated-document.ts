@@ -47,7 +47,7 @@ export async function createTemplateGeneratedDocument(
   if (!noImage && !input.selectedAsset)
     throw new Error("This template requires a selected approved asset.");
   const shared = {
-    templateVersion: 1,
+    templateVersion: 2,
     ...(input.templateId ? { templateId: input.templateId } : {}),
     format: input.format,
     platform: input.platform,

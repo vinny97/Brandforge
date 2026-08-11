@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-07-29T08:24:38.688Z",
+  "generatedAt": "2026-08-11T15:47:13.506Z",
   "totalReferences": 952,
   "formatBreakdown": {
     "jpeg 720×720": 919,
@@ -10,102 +10,83 @@
     "jpeg 405×720": 2
   },
   "categorySummary": {
-    "ANNOUNCEMENT": 10,
+    "ANNOUNCEMENT": 13,
     "BEFORE_AFTER": 6,
+    "CALL_TO_ACTION": 1,
     "FEATURE_SPOTLIGHT": 51,
-    "MENU_ITEM": 2,
-    "OFFER": 5,
-    "PRODUCT_SHOWCASE": 838,
-    "SEASONAL": 3,
-    "TESTIMONIAL": 37
+    "MENU_ITEM": 5,
+    "OFFER": 8,
+    "PRODUCT_SHOWCASE": 824,
+    "SEASONAL": 5,
+    "TESTIMONIAL": 39
   },
   "sourceCategorySummary": {
-    "announcements-seasonal": 5,
+    "announcements-seasonal": 13,
     "before-after": 3,
-    "comparisons": 2,
+    "comparisons": 3,
     "education-benefits": 2,
-    "food-drink": 18,
-    "general-product": 878,
-    "offers-sales": 15,
+    "food-drink": 22,
+    "general-product": 845,
+    "offers-sales": 19,
     "product-benefits": 9,
-    "restocks": 10,
-    "service-cta": 1,
-    "testimonials-reviews": 9
+    "restocks": 13,
+    "service-cta": 2,
+    "testimonials-reviews": 21
   },
   "familySummary": {
     "Before-and-after proof": 6,
     "Benefit checklist": 48,
     "Comparison columns": 3,
-    "Launch signal": 10,
-    "Menu or product feature": 2,
-    "Offer callout": 5,
-    "Product showcase": 838,
-    "Proof quote": 37,
-    "Seasonal callout": 3
+    "Launch signal": 13,
+    "Menu or product feature": 5,
+    "Offer callout": 8,
+    "Product showcase": 824,
+    "Proof quote": 39,
+    "Seasonal callout": 5,
+    "Service CTA": 1
   },
   "recommendationSummary": {
-    "ART_DIRECTION_ONLY": 773,
+    "ART_DIRECTION_ONLY": 760,
     "DUPLICATE": 101,
     "LOW_QUALITY": 16,
     "NEEDS_REVIEW": 9,
-    "REBUILD_NOW": 53
+    "REBUILD_NOW": 66
   },
   "duplicateGroups": [
-    {
-      "id": "exact-2de559e0059e",
-      "files": [
-        "ad-templates-organized/announcements-seasonal/imgi_176_e6lxhdit2v3qlx.jpg",
-        "ad-templates-organized/general-product/imgi_572_xrhftcdx2ndc8n.jpg"
-      ]
-    },
     {
       "id": "exact-262fdb8d707a",
       "files": [
         "ad-templates-organized/announcements-seasonal/imgi_101_snpy9x9h76i7l4.jpg",
-        "ad-templates-organized/general-product/imgi_294_5qcgi0xyeh036s.jpg"
+        "ad-templates-organized/announcements-seasonal/imgi_294_5qcgi0xyeh036s.jpg"
+      ]
+    },
+    {
+      "id": "exact-2de559e0059e",
+      "files": [
+        "ad-templates-organized/announcements-seasonal/imgi_176_e6lxhdit2v3qlx.jpg",
+        "ad-templates-organized/announcements-seasonal/imgi_572_xrhftcdx2ndc8n.jpg"
+      ]
+    },
+    {
+      "id": "exact-55a8c6da8cac",
+      "files": [
+        "ad-templates-organized/announcements-seasonal/imgi_181_mzw9lwo61vebrk.jpg",
+        "ad-templates-organized/general-product/imgi_296_4gwrt7996btz4o.jpg"
       ]
     },
     {
       "id": "exact-527b0930acf1",
       "files": [
         "ad-templates-organized/food-drink/imgi_140_upq6qs0r8q3tn2.jpg",
-        "ad-templates-organized/general-product/imgi_612_wz314k050m66uu.jpg",
-        "ad-templates-organized/general-product/imgi_625_pvrb9gwvgiv6fc.jpg"
+        "ad-templates-organized/food-drink/imgi_612_wz314k050m66uu.jpg",
+        "ad-templates-organized/food-drink/imgi_625_pvrb9gwvgiv6fc.jpg"
       ]
     },
     {
       "id": "exact-90fa07e443f8",
       "files": [
         "ad-templates-organized/food-drink/imgi_20_3z0ldlnpd09pao.jpg",
-        "ad-templates-organized/general-product/imgi_634_43tbuwpd0gbuy0.jpg"
-      ]
-    },
-    {
-      "id": "exact-399e7cd2c71e",
-      "files": [
-        "ad-templates-organized/general-product/imgi_110_zkhtpe6162m2m1.jpg",
-        "ad-templates-organized/general-product/imgi_180_qcs3mfnqrvn90c.jpg"
-      ]
-    },
-    {
-      "id": "exact-7c76cee8ff4e",
-      "files": [
-        "ad-templates-organized/general-product/imgi_145_lcgrdgfppsnvx6.jpg",
-        "ad-templates-organized/general-product/imgi_331_yz2e8rvg6qzvyu.jpg"
-      ]
-    },
-    {
-      "id": "exact-55a8c6da8cac",
-      "files": [
-        "ad-templates-organized/general-product/imgi_181_mzw9lwo61vebrk.jpg",
-        "ad-templates-organized/general-product/imgi_296_4gwrt7996btz4o.jpg"
-      ]
-    },
-    {
-      "id": "exact-54eb51938c1a",
-      "files": [
-        "ad-templates-organized/general-product/imgi_207_or4xtqu0891k2t.jpg",
-        "ad-templates-organized/general-product/imgi_584_3kcb3madet1cog.jpg"
+        "ad-templates-organized/food-drink/imgi_634_43tbuwpd0gbuy0.jpg"
       ]
     },
     {
@@ -116,17 +97,17 @@
       ]
     },
     {
+      "id": "exact-a0dbba917f10",
+      "files": [
+        "ad-templates-organized/general-product/imgi_217_6ciyml60jel73l.jpg",
+        "ad-templates-organized/general-product/imgi_587_i7jayl90yv1q8z.jpg"
+      ]
+    },
+    {
       "id": "exact-068d1f851911",
       "files": [
         "ad-templates-organized/general-product/imgi_221_nxaari24nbnnl4.jpg",
         "ad-templates-organized/general-product/imgi_642_xl0d85espzoj8r.jpg"
-      ]
-    },
-    {
-      "id": "exact-4dde535329cd",
-      "files": [
-        "ad-templates-organized/general-product/imgi_223_24i2908l0dns3t.jpg",
-        "ad-templates-organized/general-product/imgi_256_zsrh5zqh2b2x7o.jpg"
       ]
     },
     {
@@ -137,17 +118,17 @@
       ]
     },
     {
+      "id": "exact-4dde535329cd",
+      "files": [
+        "ad-templates-organized/general-product/imgi_223_24i2908l0dns3t.jpg",
+        "ad-templates-organized/general-product/imgi_256_zsrh5zqh2b2x7o.jpg"
+      ]
+    },
+    {
       "id": "exact-e9d3549c3df4",
       "files": [
         "ad-templates-organized/general-product/imgi_229_ufnj07d25nly1u.jpg",
         "ad-templates-organized/general-product/imgi_447_pe5c4cxb3n6tpf.jpg"
-      ]
-    },
-    {
-      "id": "exact-414631ad5047",
-      "files": [
-        "ad-templates-organized/general-product/imgi_234_oo8v3ar9o1vzrg.jpg",
-        "ad-templates-organized/general-product/imgi_435_d9ocqs82k5qe0z.jpg"
       ]
     },
     {
@@ -158,10 +139,10 @@
       ]
     },
     {
-      "id": "exact-a0dbba917f10",
+      "id": "exact-414631ad5047",
       "files": [
-        "ad-templates-organized/general-product/imgi_217_6ciyml60jel73l.jpg",
-        "ad-templates-organized/general-product/imgi_587_i7jayl90yv1q8z.jpg"
+        "ad-templates-organized/general-product/imgi_234_oo8v3ar9o1vzrg.jpg",
+        "ad-templates-organized/general-product/imgi_435_d9ocqs82k5qe0z.jpg"
       ]
     },
     {
@@ -172,24 +153,10 @@
       ]
     },
     {
-      "id": "exact-92accd393bea",
-      "files": [
-        "ad-templates-organized/general-product/imgi_277_4fuqrkm3tvpjhe.jpg",
-        "ad-templates-organized/general-product/imgi_507_0p173m287fh8uk.jpg"
-      ]
-    },
-    {
       "id": "exact-193f6bfea2fc",
       "files": [
         "ad-templates-organized/general-product/imgi_276_5i8ok3v2iuou5o.jpg",
         "ad-templates-organized/general-product/imgi_477_t6cg2uccup2v85.jpg"
-      ]
-    },
-    {
-      "id": "exact-70decde7b38d",
-      "files": [
-        "ad-templates-organized/general-product/imgi_285_kndqjjg2d4yw17.jpg",
-        "ad-templates-organized/general-product/imgi_396_snpdxf2wo8rrst.jpg"
       ]
     },
     {
@@ -200,17 +167,24 @@
       ]
     },
     {
+      "id": "exact-92accd393bea",
+      "files": [
+        "ad-templates-organized/general-product/imgi_277_4fuqrkm3tvpjhe.jpg",
+        "ad-templates-organized/general-product/imgi_507_0p173m287fh8uk.jpg"
+      ]
+    },
+    {
+      "id": "exact-789508981367",
+      "files": [
+        "ad-templates-organized/general-product/imgi_295_43az7uqggngjyu.jpg",
+        "ad-templates-organized/general-product/imgi_873_23u7setvix2vul.jpg"
+      ]
+    },
+    {
       "id": "exact-916275eb5c68",
       "files": [
         "ad-templates-organized/general-product/imgi_292_zinyzgtqzycver.jpg",
         "ad-templates-organized/general-product/imgi_428_5o0ybkeuic66ma.jpg"
-      ]
-    },
-    {
-      "id": "exact-fa09f54b2cca",
-      "files": [
-        "ad-templates-organized/general-product/imgi_293_4vp8vy1wwh65tl.jpg",
-        "ad-templates-organized/testimonials-reviews/imgi_190_cbio3xz0mn0vxg.jpg"
       ]
     },
     {
@@ -228,17 +202,10 @@
       ]
     },
     {
-      "id": "exact-9d9949c49fa8",
+      "id": "exact-70decde7b38d",
       "files": [
-        "ad-templates-organized/general-product/imgi_301_fjp12ebew3wki2.jpg",
-        "ad-templates-organized/restocks/imgi_138_o15h7t3kiz78oy.jpg"
-      ]
-    },
-    {
-      "id": "exact-789508981367",
-      "files": [
-        "ad-templates-organized/general-product/imgi_295_43az7uqggngjyu.jpg",
-        "ad-templates-organized/general-product/imgi_873_23u7setvix2vul.jpg"
+        "ad-templates-organized/general-product/imgi_285_kndqjjg2d4yw17.jpg",
+        "ad-templates-organized/general-product/imgi_396_snpdxf2wo8rrst.jpg"
       ]
     },
     {
@@ -256,10 +223,10 @@
       ]
     },
     {
-      "id": "exact-ef385a69d564",
+      "id": "exact-7c76cee8ff4e",
       "files": [
-        "ad-templates-organized/general-product/imgi_338_sj4gxwjh5th0q6.jpg",
-        "ad-templates-organized/restocks/imgi_169_tbp4j9xoy8frjv.jpg"
+        "ad-templates-organized/general-product/imgi_331_yz2e8rvg6qzvyu.jpg",
+        "ad-templates-organized/testimonials-reviews/imgi_145_lcgrdgfppsnvx6.jpg"
       ]
     },
     {
@@ -291,13 +258,6 @@
       ]
     },
     {
-      "id": "exact-9597ad46df92",
-      "files": [
-        "ad-templates-organized/general-product/imgi_45_p7s31e161tglje.jpg",
-        "ad-templates-organized/offers-sales/imgi_204_dzyftb1uwzewg2.jpg"
-      ]
-    },
-    {
       "id": "exact-21167dd5dfa6",
       "files": [
         "ad-templates-organized/general-product/imgi_475_70i6jlbdwfvc3b.jpg",
@@ -309,6 +269,13 @@
       "files": [
         "ad-templates-organized/general-product/imgi_488_qpgcmj06tsm4te.jpg",
         "ad-templates-organized/general-product/imgi_560_lbb4lzc0fhryg3.jpg"
+      ]
+    },
+    {
+      "id": "exact-dde180a5a103",
+      "files": [
+        "ad-templates-organized/general-product/imgi_496_mzouj0dw2tv0te.jpg",
+        "ad-templates-organized/general-product/imgi_563_0nifeerwko9jae.jpg"
       ]
     },
     {
@@ -326,31 +293,10 @@
       ]
     },
     {
-      "id": "exact-dde180a5a103",
+      "id": "exact-54eb51938c1a",
       "files": [
-        "ad-templates-organized/general-product/imgi_496_mzouj0dw2tv0te.jpg",
-        "ad-templates-organized/general-product/imgi_563_0nifeerwko9jae.jpg"
-      ]
-    },
-    {
-      "id": "exact-e3fb0db0b3c8",
-      "files": [
-        "ad-templates-organized/general-product/imgi_557_6or65msdf7lbh4.jpg",
-        "ad-templates-organized/testimonials-reviews/imgi_102_bbxle3eqlfid8z.jpg"
-      ]
-    },
-    {
-      "id": "exact-fb1d820eb00c",
-      "files": [
-        "ad-templates-organized/general-product/imgi_602_ouorsewo9ftd36.jpg",
-        "ad-templates-organized/general-product/imgi_8_w7mhffkt9fhlml.jpg"
-      ]
-    },
-    {
-      "id": "exact-615c112a587f",
-      "files": [
-        "ad-templates-organized/general-product/imgi_580_4zjbt7s6kh0j8g.jpg",
-        "ad-templates-organized/offers-sales/imgi_156_dscijfn5w3r4hu.jpg"
+        "ad-templates-organized/general-product/imgi_584_3kcb3madet1cog.jpg",
+        "ad-templates-organized/testimonials-reviews/imgi_207_or4xtqu0891k2t.jpg"
       ]
     },
     {
@@ -361,10 +307,10 @@
       ]
     },
     {
-      "id": "exact-80481faf6816",
+      "id": "exact-fb1d820eb00c",
       "files": [
-        "ad-templates-organized/general-product/imgi_609_cls2zypxijq2qv.jpg",
-        "ad-templates-organized/offers-sales/imgi_201_spnkdypf43e7z7.jpg"
+        "ad-templates-organized/general-product/imgi_602_ouorsewo9ftd36.jpg",
+        "ad-templates-organized/general-product/imgi_8_w7mhffkt9fhlml.jpg"
       ]
     },
     {
@@ -375,24 +321,31 @@
       ]
     },
     {
-      "id": "exact-ac98b05d424f",
-      "files": [
-        "ad-templates-organized/general-product/imgi_679_3491w3fwlcb5as.jpg",
-        "ad-templates-organized/service-cta/imgi_194_wicrlp1yq3h982.jpg"
-      ]
-    },
-    {
-      "id": "exact-340269ee7d28",
-      "files": [
-        "ad-templates-organized/general-product/imgi_67_5ufl3plhy36i8x.jpg",
-        "ad-templates-organized/restocks/imgi_160_t6lnswlzi28ohc.jpg"
-      ]
-    },
-    {
       "id": "exact-d5a30bbf11e3",
       "files": [
-        "ad-templates-organized/general-product/imgi_721_nnt6kq1zeveje5.jpg",
-        "ad-templates-organized/general-product/imgi_722_996mxf6uycszl3.jpg"
+        "ad-templates-organized/general-product/imgi_722_996mxf6uycszl3.jpg",
+        "ad-templates-organized/general-product/imgi_721_nnt6kq1zeveje5.jpg"
+      ]
+    },
+    {
+      "id": "exact-615c112a587f",
+      "files": [
+        "ad-templates-organized/offers-sales/imgi_156_dscijfn5w3r4hu.jpg",
+        "ad-templates-organized/offers-sales/imgi_580_4zjbt7s6kh0j8g.jpg"
+      ]
+    },
+    {
+      "id": "exact-9597ad46df92",
+      "files": [
+        "ad-templates-organized/offers-sales/imgi_204_dzyftb1uwzewg2.jpg",
+        "ad-templates-organized/offers-sales/imgi_45_p7s31e161tglje.jpg"
+      ]
+    },
+    {
+      "id": "exact-80481faf6816",
+      "files": [
+        "ad-templates-organized/offers-sales/imgi_609_cls2zypxijq2qv.jpg",
+        "ad-templates-organized/offers-sales/imgi_201_spnkdypf43e7z7.jpg"
       ]
     },
     {
@@ -400,6 +353,55 @@
       "files": [
         "ad-templates-organized/restocks/imgi_115_1vozyl2c6expja.jpg",
         "ad-templates-organized/restocks/imgi_195_hrj8xj6lwbo3jw.jpg"
+      ]
+    },
+    {
+      "id": "exact-ef385a69d564",
+      "files": [
+        "ad-templates-organized/restocks/imgi_169_tbp4j9xoy8frjv.jpg",
+        "ad-templates-organized/restocks/imgi_338_sj4gxwjh5th0q6.jpg"
+      ]
+    },
+    {
+      "id": "exact-340269ee7d28",
+      "files": [
+        "ad-templates-organized/restocks/imgi_160_t6lnswlzi28ohc.jpg",
+        "ad-templates-organized/restocks/imgi_67_5ufl3plhy36i8x.jpg"
+      ]
+    },
+    {
+      "id": "exact-9d9949c49fa8",
+      "files": [
+        "ad-templates-organized/restocks/imgi_301_fjp12ebew3wki2.jpg",
+        "ad-templates-organized/restocks/imgi_138_o15h7t3kiz78oy.jpg"
+      ]
+    },
+    {
+      "id": "exact-ac98b05d424f",
+      "files": [
+        "ad-templates-organized/service-cta/imgi_194_wicrlp1yq3h982.jpg",
+        "ad-templates-organized/service-cta/imgi_679_3491w3fwlcb5as.jpg"
+      ]
+    },
+    {
+      "id": "exact-399e7cd2c71e",
+      "files": [
+        "ad-templates-organized/testimonials-reviews/imgi_110_zkhtpe6162m2m1.jpg",
+        "ad-templates-organized/testimonials-reviews/imgi_180_qcs3mfnqrvn90c.jpg"
+      ]
+    },
+    {
+      "id": "exact-e3fb0db0b3c8",
+      "files": [
+        "ad-templates-organized/testimonials-reviews/imgi_102_bbxle3eqlfid8z.jpg",
+        "ad-templates-organized/testimonials-reviews/imgi_557_6or65msdf7lbh4.jpg"
+      ]
+    },
+    {
+      "id": "exact-fa09f54b2cca",
+      "files": [
+        "ad-templates-organized/testimonials-reviews/imgi_190_cbio3xz0mn0vxg.jpg",
+        "ad-templates-organized/testimonials-reviews/imgi_293_4vp8vy1wwh65tl.jpg"
       ]
     }
   ],
@@ -423,6 +425,69 @@
       "designFamily": "Benefit checklist",
       "rebuildDifficulty": "MEDIUM",
       "recommendation": "DUPLICATE",
+      "sourceCategory": "announcements-seasonal"
+    },
+    {
+      "path": "ad-templates-organized/announcements-seasonal/imgi_116_ikyfxf29gsxmti.jpg",
+      "filename": "imgi_116_ikyfxf29gsxmti.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#a6a49e"
+      ],
+      "likelyCategory": "ANNOUNCEMENT",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": false,
+      "complexity": "HIGH",
+      "duplicateGroup": null,
+      "designFamily": "Launch signal",
+      "rebuildDifficulty": "LOW",
+      "recommendation": "REBUILD_NOW",
+      "sourceCategory": "announcements-seasonal"
+    },
+    {
+      "path": "ad-templates-organized/announcements-seasonal/imgi_126_8qbcwyi61tclpy.jpg",
+      "filename": "imgi_126_8qbcwyi61tclpy.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#d1d0d6"
+      ],
+      "likelyCategory": "ANNOUNCEMENT",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": false,
+      "complexity": "LOW",
+      "duplicateGroup": null,
+      "designFamily": "Launch signal",
+      "rebuildDifficulty": "LOW",
+      "recommendation": "REBUILD_NOW",
+      "sourceCategory": "announcements-seasonal"
+    },
+    {
+      "path": "ad-templates-organized/announcements-seasonal/imgi_12_s1wcbbwlkmcrer.jpg",
+      "filename": "imgi_12_s1wcbbwlkmcrer.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#bf7663"
+      ],
+      "likelyCategory": "SEASONAL",
+      "likelyIndustry": "Consumer goods",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": false,
+      "complexity": "MEDIUM",
+      "duplicateGroup": null,
+      "designFamily": "Seasonal callout",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "REBUILD_NOW",
       "sourceCategory": "announcements-seasonal"
     },
     {
@@ -468,6 +533,69 @@
       "sourceCategory": "announcements-seasonal"
     },
     {
+      "path": "ad-templates-organized/announcements-seasonal/imgi_181_mzw9lwo61vebrk.jpg",
+      "filename": "imgi_181_mzw9lwo61vebrk.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#f2e4e4"
+      ],
+      "likelyCategory": "FEATURE_SPOTLIGHT",
+      "likelyIndustry": "Beauty and wellness",
+      "imageSlots": 1,
+      "textHierarchy": "headline → proof points → CTA",
+      "supportsNoImage": false,
+      "complexity": "MEDIUM",
+      "duplicateGroup": "exact-55a8c6da8cac",
+      "designFamily": "Benefit checklist",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "announcements-seasonal"
+    },
+    {
+      "path": "ad-templates-organized/announcements-seasonal/imgi_182_0jup977i2eddlm.jpg",
+      "filename": "imgi_182_0jup977i2eddlm.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#b2a78c"
+      ],
+      "likelyCategory": "ANNOUNCEMENT",
+      "likelyIndustry": "Beauty and wellness",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": false,
+      "complexity": "HIGH",
+      "duplicateGroup": null,
+      "designFamily": "Launch signal",
+      "rebuildDifficulty": "LOW",
+      "recommendation": "REBUILD_NOW",
+      "sourceCategory": "announcements-seasonal"
+    },
+    {
+      "path": "ad-templates-organized/announcements-seasonal/imgi_183_16is3vcajz9wdz.jpg",
+      "filename": "imgi_183_16is3vcajz9wdz.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#bfb0a4"
+      ],
+      "likelyCategory": "ANNOUNCEMENT",
+      "likelyIndustry": "Beauty and wellness",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": false,
+      "complexity": "HIGH",
+      "duplicateGroup": null,
+      "designFamily": "Launch signal",
+      "rebuildDifficulty": "LOW",
+      "recommendation": "REBUILD_NOW",
+      "sourceCategory": "announcements-seasonal"
+    },
+    {
       "path": "ad-templates-organized/announcements-seasonal/imgi_18_32icauyp1w1865.jpg",
       "filename": "imgi_18_32icauyp1w1865.jpg",
       "width": 720,
@@ -507,6 +635,48 @@
       "designFamily": "Benefit checklist",
       "rebuildDifficulty": "MEDIUM",
       "recommendation": "REBUILD_NOW",
+      "sourceCategory": "announcements-seasonal"
+    },
+    {
+      "path": "ad-templates-organized/announcements-seasonal/imgi_294_5qcgi0xyeh036s.jpg",
+      "filename": "imgi_294_5qcgi0xyeh036s.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#44ad8d"
+      ],
+      "likelyCategory": "SEASONAL",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": false,
+      "complexity": "MEDIUM",
+      "duplicateGroup": "exact-262fdb8d707a",
+      "designFamily": "Seasonal callout",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "announcements-seasonal"
+    },
+    {
+      "path": "ad-templates-organized/announcements-seasonal/imgi_572_xrhftcdx2ndc8n.jpg",
+      "filename": "imgi_572_xrhftcdx2ndc8n.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#eee8e3"
+      ],
+      "likelyCategory": "SEASONAL",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": false,
+      "complexity": "MEDIUM",
+      "duplicateGroup": "exact-2de559e0059e",
+      "designFamily": "Seasonal callout",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "DUPLICATE",
       "sourceCategory": "announcements-seasonal"
     },
     {
@@ -594,6 +764,27 @@
       "sourceCategory": "comparisons"
     },
     {
+      "path": "ad-templates-organized/comparisons/imgi_123_qr9gkvo73x9msb.jpg",
+      "filename": "imgi_123_qr9gkvo73x9msb.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#d5be98"
+      ],
+      "likelyCategory": "FEATURE_SPOTLIGHT",
+      "likelyIndustry": "Consumer goods",
+      "imageSlots": 1,
+      "textHierarchy": "headline → proof points → CTA",
+      "supportsNoImage": false,
+      "complexity": "MEDIUM",
+      "duplicateGroup": null,
+      "designFamily": "Comparison columns",
+      "rebuildDifficulty": "HIGH",
+      "recommendation": "NEEDS_REVIEW",
+      "sourceCategory": "comparisons"
+    },
+    {
       "path": "ad-templates-organized/comparisons/imgi_163_mhju78apxrxt33.jpg",
       "filename": "imgi_163_mhju78apxrxt33.jpg",
       "width": 720,
@@ -664,6 +855,27 @@
       "format": "jpeg",
       "dominantColours": [
         "#ecebe5"
+      ],
+      "likelyCategory": "TESTIMONIAL",
+      "likelyIndustry": "Food and drink",
+      "imageSlots": 1,
+      "textHierarchy": "quote → proof → CTA",
+      "supportsNoImage": true,
+      "complexity": "MEDIUM",
+      "duplicateGroup": null,
+      "designFamily": "Proof quote",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "REBUILD_NOW",
+      "sourceCategory": "food-drink"
+    },
+    {
+      "path": "ad-templates-organized/food-drink/imgi_122_hqgyu4n8mce6d8.jpg",
+      "filename": "imgi_122_hqgyu4n8mce6d8.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#ccd8da"
       ],
       "likelyCategory": "TESTIMONIAL",
       "likelyIndustry": "Food and drink",
@@ -1035,6 +1247,69 @@
       "sourceCategory": "food-drink"
     },
     {
+      "path": "ad-templates-organized/food-drink/imgi_612_wz314k050m66uu.jpg",
+      "filename": "imgi_612_wz314k050m66uu.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#ddbdae"
+      ],
+      "likelyCategory": "MENU_ITEM",
+      "likelyIndustry": "Food and drink",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": false,
+      "complexity": "MEDIUM",
+      "duplicateGroup": "exact-527b0930acf1",
+      "designFamily": "Menu or product feature",
+      "rebuildDifficulty": "LOW",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "food-drink"
+    },
+    {
+      "path": "ad-templates-organized/food-drink/imgi_625_pvrb9gwvgiv6fc.jpg",
+      "filename": "imgi_625_pvrb9gwvgiv6fc.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#ddbdae"
+      ],
+      "likelyCategory": "MENU_ITEM",
+      "likelyIndustry": "Food and drink",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": false,
+      "complexity": "MEDIUM",
+      "duplicateGroup": "exact-527b0930acf1",
+      "designFamily": "Menu or product feature",
+      "rebuildDifficulty": "LOW",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "food-drink"
+    },
+    {
+      "path": "ad-templates-organized/food-drink/imgi_634_43tbuwpd0gbuy0.jpg",
+      "filename": "imgi_634_43tbuwpd0gbuy0.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#bebcbd"
+      ],
+      "likelyCategory": "MENU_ITEM",
+      "likelyIndustry": "Food and drink",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": false,
+      "complexity": "HIGH",
+      "duplicateGroup": "exact-90fa07e443f8",
+      "designFamily": "Menu or product feature",
+      "rebuildDifficulty": "LOW",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "food-drink"
+    },
+    {
       "path": "ad-templates-organized/general-product/batch_1775662772928_13e1ec-1-8c4b91.png",
       "filename": "batch_1775662772928_13e1ec-1-8c4b91.png",
       "width": 1024,
@@ -1098,27 +1373,6 @@
       "sourceCategory": "general-product"
     },
     {
-      "path": "ad-templates-organized/general-product/imgi_105_a7rvtka86ucxho.jpg",
-      "filename": "imgi_105_a7rvtka86ucxho.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#a19a97"
-      ],
-      "likelyCategory": "TESTIMONIAL",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "quote → proof → CTA",
-      "supportsNoImage": true,
-      "complexity": "HIGH",
-      "duplicateGroup": null,
-      "designFamily": "Proof quote",
-      "rebuildDifficulty": "MEDIUM",
-      "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
       "path": "ad-templates-organized/general-product/imgi_108_wsxw26exqomxhk.jpg",
       "filename": "imgi_108_wsxw26exqomxhk.jpg",
       "width": 720,
@@ -1161,69 +1415,6 @@
       "sourceCategory": "general-product"
     },
     {
-      "path": "ad-templates-organized/general-product/imgi_110_zkhtpe6162m2m1.jpg",
-      "filename": "imgi_110_zkhtpe6162m2m1.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#b9c1c1"
-      ],
-      "likelyCategory": "TESTIMONIAL",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "quote → proof → CTA",
-      "supportsNoImage": true,
-      "complexity": "MEDIUM",
-      "duplicateGroup": "exact-399e7cd2c71e",
-      "designFamily": "Proof quote",
-      "rebuildDifficulty": "MEDIUM",
-      "recommendation": "DUPLICATE",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_111_2crpi0agpq4fnb.jpg",
-      "filename": "imgi_111_2crpi0agpq4fnb.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#acbaba"
-      ],
-      "likelyCategory": "TESTIMONIAL",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "quote → proof → CTA",
-      "supportsNoImage": true,
-      "complexity": "LOW",
-      "duplicateGroup": null,
-      "designFamily": "Proof quote",
-      "rebuildDifficulty": "MEDIUM",
-      "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_116_ikyfxf29gsxmti.jpg",
-      "filename": "imgi_116_ikyfxf29gsxmti.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#a6a49e"
-      ],
-      "likelyCategory": "ANNOUNCEMENT",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "HIGH",
-      "duplicateGroup": null,
-      "designFamily": "Launch signal",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
       "path": "ad-templates-organized/general-product/imgi_119_cjfjxc8g9w0d6h.jpg",
       "filename": "imgi_119_cjfjxc8g9w0d6h.jpg",
       "width": 720,
@@ -1242,48 +1433,6 @@
       "designFamily": "Product showcase",
       "rebuildDifficulty": "LOW",
       "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_122_hqgyu4n8mce6d8.jpg",
-      "filename": "imgi_122_hqgyu4n8mce6d8.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#ccd8da"
-      ],
-      "likelyCategory": "TESTIMONIAL",
-      "likelyIndustry": "Food and drink",
-      "imageSlots": 1,
-      "textHierarchy": "quote → proof → CTA",
-      "supportsNoImage": true,
-      "complexity": "MEDIUM",
-      "duplicateGroup": null,
-      "designFamily": "Proof quote",
-      "rebuildDifficulty": "MEDIUM",
-      "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_123_qr9gkvo73x9msb.jpg",
-      "filename": "imgi_123_qr9gkvo73x9msb.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#d5be98"
-      ],
-      "likelyCategory": "FEATURE_SPOTLIGHT",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → proof points → CTA",
-      "supportsNoImage": false,
-      "complexity": "MEDIUM",
-      "duplicateGroup": null,
-      "designFamily": "Comparison columns",
-      "rebuildDifficulty": "HIGH",
-      "recommendation": "NEEDS_REVIEW",
       "sourceCategory": "general-product"
     },
     {
@@ -1308,27 +1457,6 @@
       "sourceCategory": "general-product"
     },
     {
-      "path": "ad-templates-organized/general-product/imgi_126_8qbcwyi61tclpy.jpg",
-      "filename": "imgi_126_8qbcwyi61tclpy.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#d1d0d6"
-      ],
-      "likelyCategory": "ANNOUNCEMENT",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "LOW",
-      "duplicateGroup": null,
-      "designFamily": "Launch signal",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
       "path": "ad-templates-organized/general-product/imgi_129_3b2favggbeiho7.jpg",
       "filename": "imgi_129_3b2favggbeiho7.jpg",
       "width": 720,
@@ -1345,27 +1473,6 @@
       "complexity": "LOW",
       "duplicateGroup": null,
       "designFamily": "Benefit checklist",
-      "rebuildDifficulty": "MEDIUM",
-      "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_12_s1wcbbwlkmcrer.jpg",
-      "filename": "imgi_12_s1wcbbwlkmcrer.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#bf7663"
-      ],
-      "likelyCategory": "SEASONAL",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "MEDIUM",
-      "duplicateGroup": null,
-      "designFamily": "Seasonal callout",
       "rebuildDifficulty": "MEDIUM",
       "recommendation": "ART_DIRECTION_ONLY",
       "sourceCategory": "general-product"
@@ -1408,27 +1515,6 @@
       "complexity": "MEDIUM",
       "duplicateGroup": null,
       "designFamily": "Benefit checklist",
-      "rebuildDifficulty": "MEDIUM",
-      "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_132_owlg8xujjocb28.jpg",
-      "filename": "imgi_132_owlg8xujjocb28.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#d4b9ac"
-      ],
-      "likelyCategory": "TESTIMONIAL",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "quote → proof → CTA",
-      "supportsNoImage": true,
-      "complexity": "MEDIUM",
-      "duplicateGroup": null,
-      "designFamily": "Proof quote",
       "rebuildDifficulty": "MEDIUM",
       "recommendation": "ART_DIRECTION_ONLY",
       "sourceCategory": "general-product"
@@ -1518,27 +1604,6 @@
       "sourceCategory": "general-product"
     },
     {
-      "path": "ad-templates-organized/general-product/imgi_142_wfo1rfdncrnydd.jpg",
-      "filename": "imgi_142_wfo1rfdncrnydd.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#2269a3"
-      ],
-      "likelyCategory": "TESTIMONIAL",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "quote → proof → CTA",
-      "supportsNoImage": true,
-      "complexity": "MEDIUM",
-      "duplicateGroup": null,
-      "designFamily": "Proof quote",
-      "rebuildDifficulty": "MEDIUM",
-      "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
       "path": "ad-templates-organized/general-product/imgi_143_fcu9fxq5yr0qdd.jpg",
       "filename": "imgi_143_fcu9fxq5yr0qdd.jpg",
       "width": 720,
@@ -1578,27 +1643,6 @@
       "designFamily": "Benefit checklist",
       "rebuildDifficulty": "MEDIUM",
       "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_145_lcgrdgfppsnvx6.jpg",
-      "filename": "imgi_145_lcgrdgfppsnvx6.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#c0c4c7"
-      ],
-      "likelyCategory": "TESTIMONIAL",
-      "likelyIndustry": "Beauty and wellness",
-      "imageSlots": 1,
-      "textHierarchy": "quote → proof → CTA",
-      "supportsNoImage": true,
-      "complexity": "HIGH",
-      "duplicateGroup": "exact-7c76cee8ff4e",
-      "designFamily": "Proof quote",
-      "rebuildDifficulty": "MEDIUM",
-      "recommendation": "DUPLICATE",
       "sourceCategory": "general-product"
     },
     {
@@ -1686,48 +1730,6 @@
       "sourceCategory": "general-product"
     },
     {
-      "path": "ad-templates-organized/general-product/imgi_153_6jekje3x1egbaw.jpg",
-      "filename": "imgi_153_6jekje3x1egbaw.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#86b9e4"
-      ],
-      "likelyCategory": "TESTIMONIAL",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "quote → proof → CTA",
-      "supportsNoImage": true,
-      "complexity": "HIGH",
-      "duplicateGroup": null,
-      "designFamily": "Proof quote",
-      "rebuildDifficulty": "MEDIUM",
-      "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_157_gqd949mu3a62k8.jpg",
-      "filename": "imgi_157_gqd949mu3a62k8.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#3f4145"
-      ],
-      "likelyCategory": "FEATURE_SPOTLIGHT",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → proof points → CTA",
-      "supportsNoImage": false,
-      "complexity": "HIGH",
-      "duplicateGroup": null,
-      "designFamily": "Benefit checklist",
-      "rebuildDifficulty": "MEDIUM",
-      "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
       "path": "ad-templates-organized/general-product/imgi_165_pajmm7y3t63j4m.jpg",
       "filename": "imgi_165_pajmm7y3t63j4m.jpg",
       "width": 720,
@@ -1770,27 +1772,6 @@
       "sourceCategory": "general-product"
     },
     {
-      "path": "ad-templates-organized/general-product/imgi_172_ma3utwfo9cou0h.jpg",
-      "filename": "imgi_172_ma3utwfo9cou0h.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#d3d3d3"
-      ],
-      "likelyCategory": "TESTIMONIAL",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "quote → proof → CTA",
-      "supportsNoImage": true,
-      "complexity": "MEDIUM",
-      "duplicateGroup": null,
-      "designFamily": "Proof quote",
-      "rebuildDifficulty": "MEDIUM",
-      "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
       "path": "ad-templates-organized/general-product/imgi_17_k92nsr5bqjuh7v.jpg",
       "filename": "imgi_17_k92nsr5bqjuh7v.jpg",
       "width": 720,
@@ -1808,90 +1789,6 @@
       "duplicateGroup": null,
       "designFamily": "Offer callout",
       "rebuildDifficulty": "MEDIUM",
-      "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_180_qcs3mfnqrvn90c.jpg",
-      "filename": "imgi_180_qcs3mfnqrvn90c.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#b9c1c1"
-      ],
-      "likelyCategory": "TESTIMONIAL",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "quote → proof → CTA",
-      "supportsNoImage": true,
-      "complexity": "MEDIUM",
-      "duplicateGroup": "exact-399e7cd2c71e",
-      "designFamily": "Proof quote",
-      "rebuildDifficulty": "MEDIUM",
-      "recommendation": "DUPLICATE",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_181_mzw9lwo61vebrk.jpg",
-      "filename": "imgi_181_mzw9lwo61vebrk.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#f2e4e4"
-      ],
-      "likelyCategory": "FEATURE_SPOTLIGHT",
-      "likelyIndustry": "Beauty and wellness",
-      "imageSlots": 1,
-      "textHierarchy": "headline → proof points → CTA",
-      "supportsNoImage": false,
-      "complexity": "MEDIUM",
-      "duplicateGroup": "exact-55a8c6da8cac",
-      "designFamily": "Benefit checklist",
-      "rebuildDifficulty": "MEDIUM",
-      "recommendation": "DUPLICATE",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_182_0jup977i2eddlm.jpg",
-      "filename": "imgi_182_0jup977i2eddlm.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#b2a78c"
-      ],
-      "likelyCategory": "ANNOUNCEMENT",
-      "likelyIndustry": "Beauty and wellness",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "HIGH",
-      "duplicateGroup": null,
-      "designFamily": "Launch signal",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_183_16is3vcajz9wdz.jpg",
-      "filename": "imgi_183_16is3vcajz9wdz.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#bfb0a4"
-      ],
-      "likelyCategory": "ANNOUNCEMENT",
-      "likelyIndustry": "Beauty and wellness",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "HIGH",
-      "duplicateGroup": null,
-      "designFamily": "Launch signal",
-      "rebuildDifficulty": "LOW",
       "recommendation": "ART_DIRECTION_ONLY",
       "sourceCategory": "general-product"
     },
@@ -2019,27 +1916,6 @@
       "designFamily": "Product showcase",
       "rebuildDifficulty": "LOW",
       "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_207_or4xtqu0891k2t.jpg",
-      "filename": "imgi_207_or4xtqu0891k2t.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#c0c1ce"
-      ],
-      "likelyCategory": "TESTIMONIAL",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "quote → proof → CTA",
-      "supportsNoImage": true,
-      "complexity": "HIGH",
-      "duplicateGroup": "exact-54eb51938c1a",
-      "designFamily": "Proof quote",
-      "rebuildDifficulty": "MEDIUM",
-      "recommendation": "DUPLICATE",
       "sourceCategory": "general-product"
     },
     {
@@ -3975,48 +3851,6 @@
       "sourceCategory": "general-product"
     },
     {
-      "path": "ad-templates-organized/general-product/imgi_293_4vp8vy1wwh65tl.jpg",
-      "filename": "imgi_293_4vp8vy1wwh65tl.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#c7c5c1"
-      ],
-      "likelyCategory": "PRODUCT_SHOWCASE",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "LOW",
-      "duplicateGroup": "exact-fa09f54b2cca",
-      "designFamily": "Product showcase",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "DUPLICATE",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_294_5qcgi0xyeh036s.jpg",
-      "filename": "imgi_294_5qcgi0xyeh036s.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#44ad8d"
-      ],
-      "likelyCategory": "PRODUCT_SHOWCASE",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "MEDIUM",
-      "duplicateGroup": "exact-262fdb8d707a",
-      "designFamily": "Product showcase",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "DUPLICATE",
-      "sourceCategory": "general-product"
-    },
-    {
       "path": "ad-templates-organized/general-product/imgi_295_43az7uqggngjyu.jpg",
       "filename": "imgi_295_43az7uqggngjyu.jpg",
       "width": 720,
@@ -4182,27 +4016,6 @@
       "designFamily": "Product showcase",
       "rebuildDifficulty": "LOW",
       "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_301_fjp12ebew3wki2.jpg",
-      "filename": "imgi_301_fjp12ebew3wki2.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#c0672f"
-      ],
-      "likelyCategory": "PRODUCT_SHOWCASE",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "HIGH",
-      "duplicateGroup": "exact-9d9949c49fa8",
-      "designFamily": "Product showcase",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "DUPLICATE",
       "sourceCategory": "general-product"
     },
     {
@@ -5022,27 +4835,6 @@
       "designFamily": "Product showcase",
       "rebuildDifficulty": "LOW",
       "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_338_sj4gxwjh5th0q6.jpg",
-      "filename": "imgi_338_sj4gxwjh5th0q6.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#786550"
-      ],
-      "likelyCategory": "PRODUCT_SHOWCASE",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "MEDIUM",
-      "duplicateGroup": "exact-ef385a69d564",
-      "designFamily": "Product showcase",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "DUPLICATE",
       "sourceCategory": "general-product"
     },
     {
@@ -7860,27 +7652,6 @@
       "sourceCategory": "general-product"
     },
     {
-      "path": "ad-templates-organized/general-product/imgi_45_p7s31e161tglje.jpg",
-      "filename": "imgi_45_p7s31e161tglje.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#9896c2"
-      ],
-      "likelyCategory": "PRODUCT_SHOWCASE",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "HIGH",
-      "duplicateGroup": "exact-9597ad46df92",
-      "designFamily": "Product showcase",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "DUPLICATE",
-      "sourceCategory": "general-product"
-    },
-    {
       "path": "ad-templates-organized/general-product/imgi_460_g865u420qe7270.jpg",
       "filename": "imgi_460_g865u420qe7270.jpg",
       "width": 720,
@@ -10128,27 +9899,6 @@
       "sourceCategory": "general-product"
     },
     {
-      "path": "ad-templates-organized/general-product/imgi_557_6or65msdf7lbh4.jpg",
-      "filename": "imgi_557_6or65msdf7lbh4.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#9eb7c9"
-      ],
-      "likelyCategory": "PRODUCT_SHOWCASE",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "MEDIUM",
-      "duplicateGroup": "exact-e3fb0db0b3c8",
-      "designFamily": "Product showcase",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "DUPLICATE",
-      "sourceCategory": "general-product"
-    },
-    {
       "path": "ad-templates-organized/general-product/imgi_558_2i1ka6va1jkmmb.jpg",
       "filename": "imgi_558_2i1ka6va1jkmmb.jpg",
       "width": 720,
@@ -10485,27 +10235,6 @@
       "sourceCategory": "general-product"
     },
     {
-      "path": "ad-templates-organized/general-product/imgi_572_xrhftcdx2ndc8n.jpg",
-      "filename": "imgi_572_xrhftcdx2ndc8n.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#eee8e3"
-      ],
-      "likelyCategory": "PRODUCT_SHOWCASE",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "MEDIUM",
-      "duplicateGroup": "exact-2de559e0059e",
-      "designFamily": "Product showcase",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "DUPLICATE",
-      "sourceCategory": "general-product"
-    },
-    {
       "path": "ad-templates-organized/general-product/imgi_573_46hxw2aup11c1z.jpg",
       "filename": "imgi_573_46hxw2aup11c1z.jpg",
       "width": 720,
@@ -10671,27 +10400,6 @@
       "designFamily": "Product showcase",
       "rebuildDifficulty": "LOW",
       "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_580_4zjbt7s6kh0j8g.jpg",
-      "filename": "imgi_580_4zjbt7s6kh0j8g.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#e3ece5"
-      ],
-      "likelyCategory": "PRODUCT_SHOWCASE",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "MEDIUM",
-      "duplicateGroup": "exact-615c112a587f",
-      "designFamily": "Product showcase",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "DUPLICATE",
       "sourceCategory": "general-product"
     },
     {
@@ -11346,27 +11054,6 @@
       "sourceCategory": "general-product"
     },
     {
-      "path": "ad-templates-organized/general-product/imgi_609_cls2zypxijq2qv.jpg",
-      "filename": "imgi_609_cls2zypxijq2qv.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#f1dac9"
-      ],
-      "likelyCategory": "PRODUCT_SHOWCASE",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "MEDIUM",
-      "duplicateGroup": "exact-80481faf6816",
-      "designFamily": "Product showcase",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "DUPLICATE",
-      "sourceCategory": "general-product"
-    },
-    {
       "path": "ad-templates-organized/general-product/imgi_60_3x6sqjqnstq73p.jpg",
       "filename": "imgi_60_3x6sqjqnstq73p.jpg",
       "width": 720,
@@ -11427,27 +11114,6 @@
       "designFamily": "Product showcase",
       "rebuildDifficulty": "LOW",
       "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_612_wz314k050m66uu.jpg",
-      "filename": "imgi_612_wz314k050m66uu.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#ddbdae"
-      ],
-      "likelyCategory": "PRODUCT_SHOWCASE",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "MEDIUM",
-      "duplicateGroup": "exact-527b0930acf1",
-      "designFamily": "Product showcase",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "DUPLICATE",
       "sourceCategory": "general-product"
     },
     {
@@ -11724,27 +11390,6 @@
       "sourceCategory": "general-product"
     },
     {
-      "path": "ad-templates-organized/general-product/imgi_625_pvrb9gwvgiv6fc.jpg",
-      "filename": "imgi_625_pvrb9gwvgiv6fc.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#ddbdae"
-      ],
-      "likelyCategory": "PRODUCT_SHOWCASE",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "MEDIUM",
-      "duplicateGroup": "exact-527b0930acf1",
-      "designFamily": "Product showcase",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "DUPLICATE",
-      "sourceCategory": "general-product"
-    },
-    {
       "path": "ad-templates-organized/general-product/imgi_626_g4exxxar33uscp.jpg",
       "filename": "imgi_626_g4exxxar33uscp.jpg",
       "width": 720,
@@ -11931,27 +11576,6 @@
       "designFamily": "Product showcase",
       "rebuildDifficulty": "LOW",
       "recommendation": "ART_DIRECTION_ONLY",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_634_43tbuwpd0gbuy0.jpg",
-      "filename": "imgi_634_43tbuwpd0gbuy0.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#bebcbd"
-      ],
-      "likelyCategory": "PRODUCT_SHOWCASE",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "HIGH",
-      "duplicateGroup": "exact-90fa07e443f8",
-      "designFamily": "Product showcase",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "DUPLICATE",
       "sourceCategory": "general-product"
     },
     {
@@ -12957,48 +12581,6 @@
       "supportsNoImage": false,
       "complexity": "HIGH",
       "duplicateGroup": "exact-cb0696412255",
-      "designFamily": "Product showcase",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "DUPLICATE",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_679_3491w3fwlcb5as.jpg",
-      "filename": "imgi_679_3491w3fwlcb5as.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#e6e0d6"
-      ],
-      "likelyCategory": "PRODUCT_SHOWCASE",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "MEDIUM",
-      "duplicateGroup": "exact-ac98b05d424f",
-      "designFamily": "Product showcase",
-      "rebuildDifficulty": "LOW",
-      "recommendation": "DUPLICATE",
-      "sourceCategory": "general-product"
-    },
-    {
-      "path": "ad-templates-organized/general-product/imgi_67_5ufl3plhy36i8x.jpg",
-      "filename": "imgi_67_5ufl3plhy36i8x.jpg",
-      "width": 720,
-      "height": 720,
-      "format": "jpeg",
-      "dominantColours": [
-        "#c9ccc4"
-      ],
-      "likelyCategory": "PRODUCT_SHOWCASE",
-      "likelyIndustry": "Consumer goods",
-      "imageSlots": 1,
-      "textHierarchy": "headline → supporting text → CTA",
-      "supportsNoImage": false,
-      "complexity": "MEDIUM",
-      "duplicateGroup": "exact-340269ee7d28",
       "designFamily": "Product showcase",
       "rebuildDifficulty": "LOW",
       "recommendation": "DUPLICATE",
@@ -19620,6 +19202,27 @@
       "sourceCategory": "offers-sales"
     },
     {
+      "path": "ad-templates-organized/offers-sales/imgi_157_gqd949mu3a62k8.jpg",
+      "filename": "imgi_157_gqd949mu3a62k8.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#3f4145"
+      ],
+      "likelyCategory": "FEATURE_SPOTLIGHT",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "headline → proof points → CTA",
+      "supportsNoImage": false,
+      "complexity": "HIGH",
+      "duplicateGroup": null,
+      "designFamily": "Benefit checklist",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "REBUILD_NOW",
+      "sourceCategory": "offers-sales"
+    },
+    {
       "path": "ad-templates-organized/offers-sales/imgi_164_mcopl4pyf5m81h.jpg",
       "filename": "imgi_164_mcopl4pyf5m81h.jpg",
       "width": 720,
@@ -19783,6 +19386,69 @@
       "complexity": "HIGH",
       "duplicateGroup": "exact-9597ad46df92",
       "designFamily": "Proof quote",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "offers-sales"
+    },
+    {
+      "path": "ad-templates-organized/offers-sales/imgi_45_p7s31e161tglje.jpg",
+      "filename": "imgi_45_p7s31e161tglje.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#9896c2"
+      ],
+      "likelyCategory": "OFFER",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": true,
+      "complexity": "HIGH",
+      "duplicateGroup": "exact-9597ad46df92",
+      "designFamily": "Offer callout",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "offers-sales"
+    },
+    {
+      "path": "ad-templates-organized/offers-sales/imgi_580_4zjbt7s6kh0j8g.jpg",
+      "filename": "imgi_580_4zjbt7s6kh0j8g.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#e3ece5"
+      ],
+      "likelyCategory": "OFFER",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": true,
+      "complexity": "MEDIUM",
+      "duplicateGroup": "exact-615c112a587f",
+      "designFamily": "Offer callout",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "offers-sales"
+    },
+    {
+      "path": "ad-templates-organized/offers-sales/imgi_609_cls2zypxijq2qv.jpg",
+      "filename": "imgi_609_cls2zypxijq2qv.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#f1dac9"
+      ],
+      "likelyCategory": "OFFER",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": true,
+      "complexity": "MEDIUM",
+      "duplicateGroup": "exact-80481faf6816",
+      "designFamily": "Offer callout",
       "rebuildDifficulty": "MEDIUM",
       "recommendation": "DUPLICATE",
       "sourceCategory": "offers-sales"
@@ -20187,6 +19853,69 @@
       "sourceCategory": "restocks"
     },
     {
+      "path": "ad-templates-organized/restocks/imgi_301_fjp12ebew3wki2.jpg",
+      "filename": "imgi_301_fjp12ebew3wki2.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#c0672f"
+      ],
+      "likelyCategory": "ANNOUNCEMENT",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": false,
+      "complexity": "HIGH",
+      "duplicateGroup": "exact-9d9949c49fa8",
+      "designFamily": "Launch signal",
+      "rebuildDifficulty": "LOW",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "restocks"
+    },
+    {
+      "path": "ad-templates-organized/restocks/imgi_338_sj4gxwjh5th0q6.jpg",
+      "filename": "imgi_338_sj4gxwjh5th0q6.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#786550"
+      ],
+      "likelyCategory": "ANNOUNCEMENT",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": false,
+      "complexity": "MEDIUM",
+      "duplicateGroup": "exact-ef385a69d564",
+      "designFamily": "Launch signal",
+      "rebuildDifficulty": "LOW",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "restocks"
+    },
+    {
+      "path": "ad-templates-organized/restocks/imgi_67_5ufl3plhy36i8x.jpg",
+      "filename": "imgi_67_5ufl3plhy36i8x.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#c9ccc4"
+      ],
+      "likelyCategory": "ANNOUNCEMENT",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": false,
+      "complexity": "MEDIUM",
+      "duplicateGroup": "exact-340269ee7d28",
+      "designFamily": "Launch signal",
+      "rebuildDifficulty": "LOW",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "restocks"
+    },
+    {
       "path": "ad-templates-organized/service-cta/imgi_194_wicrlp1yq3h982.jpg",
       "filename": "imgi_194_wicrlp1yq3h982.jpg",
       "width": 720,
@@ -20204,6 +19933,27 @@
       "duplicateGroup": "exact-ac98b05d424f",
       "designFamily": "Proof quote",
       "rebuildDifficulty": "MEDIUM",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "service-cta"
+    },
+    {
+      "path": "ad-templates-organized/service-cta/imgi_679_3491w3fwlcb5as.jpg",
+      "filename": "imgi_679_3491w3fwlcb5as.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#e6e0d6"
+      ],
+      "likelyCategory": "CALL_TO_ACTION",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "headline → supporting text → CTA",
+      "supportsNoImage": false,
+      "complexity": "MEDIUM",
+      "duplicateGroup": "exact-ac98b05d424f",
+      "designFamily": "Service CTA",
+      "rebuildDifficulty": "LOW",
       "recommendation": "DUPLICATE",
       "sourceCategory": "service-cta"
     },
@@ -20226,6 +19976,153 @@
       "designFamily": "Proof quote",
       "rebuildDifficulty": "MEDIUM",
       "recommendation": "DUPLICATE",
+      "sourceCategory": "testimonials-reviews"
+    },
+    {
+      "path": "ad-templates-organized/testimonials-reviews/imgi_105_a7rvtka86ucxho.jpg",
+      "filename": "imgi_105_a7rvtka86ucxho.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#a19a97"
+      ],
+      "likelyCategory": "TESTIMONIAL",
+      "likelyIndustry": "Consumer goods",
+      "imageSlots": 1,
+      "textHierarchy": "quote → proof → CTA",
+      "supportsNoImage": true,
+      "complexity": "HIGH",
+      "duplicateGroup": null,
+      "designFamily": "Proof quote",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "REBUILD_NOW",
+      "sourceCategory": "testimonials-reviews"
+    },
+    {
+      "path": "ad-templates-organized/testimonials-reviews/imgi_110_zkhtpe6162m2m1.jpg",
+      "filename": "imgi_110_zkhtpe6162m2m1.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#b9c1c1"
+      ],
+      "likelyCategory": "TESTIMONIAL",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "quote → proof → CTA",
+      "supportsNoImage": true,
+      "complexity": "MEDIUM",
+      "duplicateGroup": "exact-399e7cd2c71e",
+      "designFamily": "Proof quote",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "testimonials-reviews"
+    },
+    {
+      "path": "ad-templates-organized/testimonials-reviews/imgi_111_2crpi0agpq4fnb.jpg",
+      "filename": "imgi_111_2crpi0agpq4fnb.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#acbaba"
+      ],
+      "likelyCategory": "TESTIMONIAL",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "quote → proof → CTA",
+      "supportsNoImage": true,
+      "complexity": "LOW",
+      "duplicateGroup": null,
+      "designFamily": "Proof quote",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "REBUILD_NOW",
+      "sourceCategory": "testimonials-reviews"
+    },
+    {
+      "path": "ad-templates-organized/testimonials-reviews/imgi_132_owlg8xujjocb28.jpg",
+      "filename": "imgi_132_owlg8xujjocb28.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#d4b9ac"
+      ],
+      "likelyCategory": "TESTIMONIAL",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "quote → proof → CTA",
+      "supportsNoImage": true,
+      "complexity": "MEDIUM",
+      "duplicateGroup": null,
+      "designFamily": "Proof quote",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "REBUILD_NOW",
+      "sourceCategory": "testimonials-reviews"
+    },
+    {
+      "path": "ad-templates-organized/testimonials-reviews/imgi_142_wfo1rfdncrnydd.jpg",
+      "filename": "imgi_142_wfo1rfdncrnydd.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#2269a3"
+      ],
+      "likelyCategory": "TESTIMONIAL",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "quote → proof → CTA",
+      "supportsNoImage": true,
+      "complexity": "MEDIUM",
+      "duplicateGroup": null,
+      "designFamily": "Proof quote",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "REBUILD_NOW",
+      "sourceCategory": "testimonials-reviews"
+    },
+    {
+      "path": "ad-templates-organized/testimonials-reviews/imgi_145_lcgrdgfppsnvx6.jpg",
+      "filename": "imgi_145_lcgrdgfppsnvx6.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#c0c4c7"
+      ],
+      "likelyCategory": "TESTIMONIAL",
+      "likelyIndustry": "Beauty and wellness",
+      "imageSlots": 1,
+      "textHierarchy": "quote → proof → CTA",
+      "supportsNoImage": true,
+      "complexity": "HIGH",
+      "duplicateGroup": "exact-7c76cee8ff4e",
+      "designFamily": "Proof quote",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "testimonials-reviews"
+    },
+    {
+      "path": "ad-templates-organized/testimonials-reviews/imgi_153_6jekje3x1egbaw.jpg",
+      "filename": "imgi_153_6jekje3x1egbaw.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#86b9e4"
+      ],
+      "likelyCategory": "TESTIMONIAL",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "quote → proof → CTA",
+      "supportsNoImage": true,
+      "complexity": "HIGH",
+      "duplicateGroup": null,
+      "designFamily": "Proof quote",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "REBUILD_NOW",
       "sourceCategory": "testimonials-reviews"
     },
     {
@@ -20313,6 +20210,48 @@
       "sourceCategory": "testimonials-reviews"
     },
     {
+      "path": "ad-templates-organized/testimonials-reviews/imgi_172_ma3utwfo9cou0h.jpg",
+      "filename": "imgi_172_ma3utwfo9cou0h.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#d3d3d3"
+      ],
+      "likelyCategory": "TESTIMONIAL",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "quote → proof → CTA",
+      "supportsNoImage": true,
+      "complexity": "MEDIUM",
+      "duplicateGroup": null,
+      "designFamily": "Proof quote",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "REBUILD_NOW",
+      "sourceCategory": "testimonials-reviews"
+    },
+    {
+      "path": "ad-templates-organized/testimonials-reviews/imgi_180_qcs3mfnqrvn90c.jpg",
+      "filename": "imgi_180_qcs3mfnqrvn90c.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#b9c1c1"
+      ],
+      "likelyCategory": "TESTIMONIAL",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "quote → proof → CTA",
+      "supportsNoImage": true,
+      "complexity": "MEDIUM",
+      "duplicateGroup": "exact-399e7cd2c71e",
+      "designFamily": "Proof quote",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "testimonials-reviews"
+    },
+    {
       "path": "ad-templates-organized/testimonials-reviews/imgi_190_cbio3xz0mn0vxg.jpg",
       "filename": "imgi_190_cbio3xz0mn0vxg.jpg",
       "width": 720,
@@ -20376,6 +20315,27 @@
       "sourceCategory": "testimonials-reviews"
     },
     {
+      "path": "ad-templates-organized/testimonials-reviews/imgi_207_or4xtqu0891k2t.jpg",
+      "filename": "imgi_207_or4xtqu0891k2t.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#c0c1ce"
+      ],
+      "likelyCategory": "TESTIMONIAL",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "quote → proof → CTA",
+      "supportsNoImage": true,
+      "complexity": "HIGH",
+      "duplicateGroup": "exact-54eb51938c1a",
+      "designFamily": "Proof quote",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "testimonials-reviews"
+    },
+    {
       "path": "ad-templates-organized/testimonials-reviews/imgi_211_6ojxaa16a8nzhy.jpg",
       "filename": "imgi_211_6ojxaa16a8nzhy.jpg",
       "width": 720,
@@ -20394,6 +20354,48 @@
       "designFamily": "Proof quote",
       "rebuildDifficulty": "MEDIUM",
       "recommendation": "REBUILD_NOW",
+      "sourceCategory": "testimonials-reviews"
+    },
+    {
+      "path": "ad-templates-organized/testimonials-reviews/imgi_293_4vp8vy1wwh65tl.jpg",
+      "filename": "imgi_293_4vp8vy1wwh65tl.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#c7c5c1"
+      ],
+      "likelyCategory": "TESTIMONIAL",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "quote → proof → CTA",
+      "supportsNoImage": true,
+      "complexity": "LOW",
+      "duplicateGroup": "exact-fa09f54b2cca",
+      "designFamily": "Proof quote",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "DUPLICATE",
+      "sourceCategory": "testimonials-reviews"
+    },
+    {
+      "path": "ad-templates-organized/testimonials-reviews/imgi_557_6or65msdf7lbh4.jpg",
+      "filename": "imgi_557_6or65msdf7lbh4.jpg",
+      "width": 720,
+      "height": 720,
+      "format": "jpeg",
+      "dominantColours": [
+        "#9eb7c9"
+      ],
+      "likelyCategory": "TESTIMONIAL",
+      "likelyIndustry": "General small business",
+      "imageSlots": 1,
+      "textHierarchy": "quote → proof → CTA",
+      "supportsNoImage": true,
+      "complexity": "MEDIUM",
+      "duplicateGroup": "exact-e3fb0db0b3c8",
+      "designFamily": "Proof quote",
+      "rebuildDifficulty": "MEDIUM",
+      "recommendation": "DUPLICATE",
       "sourceCategory": "testimonials-reviews"
     }
   ]

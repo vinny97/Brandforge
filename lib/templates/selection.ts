@@ -5,7 +5,11 @@ import {
   supportsFormat,
   supportsCreativeFormat,
   type CreativeTemplateDefinition,
+  type TemplateAssetType,
+  type TemplateBusinessType,
   type TemplateCategory,
+  type TemplateMarketingGoal,
+  type TemplatePurpose,
   type TemplateTone,
 } from "./contract";
 import type { CreativeFormat } from "@/lib/creatives/strategy/types";
@@ -23,7 +27,9 @@ export const TEMPLATE_SELECTION_REASON_CODES = [
   "REQUESTED_TEMPLATE_INCOMPATIBLE",
   "USER_SELECTED_TEMPLATE",
   "CATEGORY_FALLBACK",
+  "METADATA_PREFERRED",
   "RECENT_TEMPLATE_AVOIDED",
+  "RECENT_FAMILY_AVOIDED",
 ] as const;
 export type TemplateSelectionReasonCode =
   (typeof TEMPLATE_SELECTION_REASON_CODES)[number];
@@ -40,6 +46,12 @@ export type TemplateSelectionRequest = {
   slideCount?: number;
   requestedTemplateId?: string;
   recentTemplateIds?: string[];
+  recentTemplateFamilies?: string[];
+  businessType?: TemplateBusinessType;
+  purpose?: TemplatePurpose;
+  marketingGoal?: TemplateMarketingGoal;
+  visualStyleTags?: string[];
+  availableAssetTypes?: TemplateAssetType[];
 };
 
 export type TemplateSelectionResult = {
@@ -81,6 +93,31 @@ function supportsAssetCount(
     assetCount >= template.requirements.minImages &&
     assetCount <= template.requirements.maxImages
   );
+}
+
+function supportsAvailableAssets(
+  template: CreativeTemplateDefinition,
+  available: TemplateAssetType[] | undefined,
+) {
+  if (!available) return true;
+  return template.metadata.assetRequirements.required.every(
+    (asset) => asset === "no_image_required" || available.includes(asset),
+  );
+}
+
+function metadataScore(
+  template: CreativeTemplateDefinition,
+  request: TemplateSelectionRequest,
+) {
+  let score = 0;
+  if (request.businessType && !template.metadata.businessTypes.includes(request.businessType)) score += 4;
+  if (request.purpose && !template.metadata.purposes.includes(request.purpose)) score += 3;
+  if (request.marketingGoal && !template.metadata.goals.includes(request.marketingGoal)) score += 2;
+  if (
+    request.visualStyleTags?.length &&
+    !request.visualStyleTags.some((tag) => template.metadata.visualStyleTags.includes(tag))
+  ) score += 1;
+  return score;
 }
 
 /**
@@ -130,7 +167,8 @@ export function selectTemplate(
       consideredTemplateIds: platformCompatible.map((template) => template.id),
     };
   const assetCompatible = toneCompatible.filter((template) =>
-    supportsAssetCount(template, request.assetCount),
+    supportsAssetCount(template, request.assetCount) &&
+    supportsAvailableAssets(template, request.availableAssetTypes),
   );
   if (!assetCompatible.length)
     return {
@@ -220,15 +258,28 @@ export function selectTemplate(
   const withoutRecent = slideCompatible.filter(
     (template) => !recent.has(template.id),
   );
-  const candidates = withoutRecent.length ? withoutRecent : slideCompatible;
+  const withoutRecentFamilies = withoutRecent.filter(
+    (template) => !request.recentTemplateFamilies?.includes(template.metadata.family),
+  );
+  const candidates = withoutRecentFamilies.length
+    ? withoutRecentFamilies
+    : withoutRecent.length
+      ? withoutRecent
+      : slideCompatible;
   if (withoutRecent.length !== slideCompatible.length)
     reasonCodes.push("RECENT_TEMPLATE_AVOIDED");
+  if (withoutRecentFamilies.length !== withoutRecent.length)
+    reasonCodes.push("RECENT_FAMILY_AVOIDED");
   const selected = [...candidates].sort(
     (left, right) =>
+      metadataScore(left, request) - metadataScore(right, request) ||
       categoryScore(left, request.category) -
         categoryScore(right, request.category) ||
       left.id.localeCompare(right.id),
   )[0]!;
+  if (metadataScore(selected, request) === 0 && (
+    request.businessType || request.purpose || request.marketingGoal || request.visualStyleTags?.length
+  )) reasonCodes.push("METADATA_PREFERRED");
   if (categoryScore(selected, request.category) > 0)
     reasonCodes.push("CATEGORY_FALLBACK");
   return {

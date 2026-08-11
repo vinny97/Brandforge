@@ -7,12 +7,17 @@ import type { CreativeTemplateDefinition } from "./contract";
 export const pilotTemplateDefinitions: CreativeTemplateDefinition[] = [
   {
     id: "pedestal-product-pilot",
-    version: 1,
+    version: 2,
     name: "Pedestal product showcase (pilot)",
     category: "PRODUCT_SHOWCASE",
     supportedFormats: ["INSTAGRAM_SQUARE", "INSTAGRAM_PORTRAIT"],
     supportedPlatforms: ["INSTAGRAM"],
     supportedTones: ["PREMIUM", "CALM", "EDITORIAL"],
+    metadata: {
+      family: "PRODUCT_ON_PEDESTAL", variant: "EDITORIAL_PRODUCT", businessTypes: ["ECOMMERCE", "BEAUTY_WELLNESS", "HOSPITALITY", "GENERIC"], purposes: ["product_showcase", "benefit", "launch"], goals: ["awareness", "conversion"], visualStyleTags: ["premium", "editorial", "clean"],
+      assetRequirements: { required: ["product_image"], optional: ["logo"] },
+      supports: { cta: true, price: true, badge: true, testimonial: false, bullets: false, maximumBullets: 0 },
+    },
     capabilities: {
       supportedCreativeFormats: ["asset_led", "ai_supporting_visual"],
       minAssets: 1,
@@ -143,12 +148,17 @@ export const pilotTemplateDefinitions: CreativeTemplateDefinition[] = [
   },
   {
     id: "benefit-checklist-pilot",
-    version: 1,
+    version: 2,
     name: "Benefit checklist (pilot)",
     category: "EDUCATIONAL_TIP",
     supportedFormats: ["INSTAGRAM_SQUARE", "INSTAGRAM_PORTRAIT"],
     supportedPlatforms: ["INSTAGRAM"],
     supportedTones: ["CALM", "BOLD", "EDITORIAL"],
+    metadata: {
+      family: "BENEFIT_CHECKLIST", variant: "TEXT_FIRST_CHECKLIST", businessTypes: ["SAAS", "PROFESSIONAL_SERVICES", "AGENCY", "CREATOR", "GENERIC"], purposes: ["educational", "checklist", "benefit"], goals: ["education", "trust", "engagement"], visualStyleTags: ["clean", "professional", "editorial"],
+      assetRequirements: { required: ["no_image_required"], optional: ["logo"] },
+      supports: { cta: true, price: false, badge: true, testimonial: false, bullets: true, maximumBullets: 5 },
+    },
     capabilities: {
       supportedCreativeFormats: ["checklist", "typography"],
       minAssets: 0,
@@ -204,12 +214,17 @@ export const pilotTemplateDefinitions: CreativeTemplateDefinition[] = [
   },
   {
     id: "menu-product-feature-pilot",
-    version: 1,
+    version: 2,
     name: "Menu or product feature (pilot)",
     category: "FEATURE_SPOTLIGHT",
     supportedFormats: ["INSTAGRAM_SQUARE", "INSTAGRAM_PORTRAIT"],
     supportedPlatforms: ["INSTAGRAM"],
     supportedTones: ["PREMIUM", "CALM", "EDITORIAL"],
+    metadata: {
+      family: "MENU_OR_PRODUCT_FEATURE", variant: "PRODUCT_STAGE", businessTypes: ["HOSPITALITY", "ECOMMERCE", "BEAUTY_WELLNESS", "GENERIC"], purposes: ["menu_item", "feature_spotlight", "product_showcase"], goals: ["awareness", "conversion"], visualStyleTags: ["premium", "clean", "editorial"],
+      assetRequirements: { required: ["product_image"], optional: ["logo"] },
+      supports: { cta: true, price: true, badge: true, testimonial: false, bullets: true, maximumBullets: 3 },
+    },
     capabilities: {
       supportedCreativeFormats: ["asset_led", "ai_supporting_visual"],
       minAssets: 1,
@@ -279,12 +294,17 @@ export const pilotTemplateDefinitions: CreativeTemplateDefinition[] = [
   },
   {
     id: "seasonal-callout-pilot",
-    version: 1,
+    version: 2,
     name: "Seasonal callout (pilot)",
     category: "SEASONAL",
     supportedFormats: ["INSTAGRAM_SQUARE", "INSTAGRAM_PORTRAIT"],
     supportedPlatforms: ["INSTAGRAM"],
     supportedTones: ["PREMIUM", "BOLD", "CALM", "EDITORIAL"],
+    metadata: {
+      family: "SEASONAL_CALLOUT", variant: "PRODUCT_ANNOUNCEMENT", businessTypes: ["ECOMMERCE", "HOSPITALITY", "BEAUTY_WELLNESS", "LOCAL_SERVICE"], purposes: ["seasonal", "announcement", "offer"], goals: ["awareness", "conversion", "engagement"], visualStyleTags: ["bold", "premium", "friendly"],
+      assetRequirements: { required: ["product_image"], optional: ["logo"] },
+      supports: { cta: true, price: true, badge: true, testimonial: false, bullets: false, maximumBullets: 0 },
+    },
     capabilities: {
       supportedCreativeFormats: ["asset_led", "ai_supporting_visual"],
       minAssets: 1,
@@ -353,12 +373,17 @@ export const pilotTemplateDefinitions: CreativeTemplateDefinition[] = [
   },
   {
     id: "offer-callout-pilot",
-    version: 1,
+    version: 2,
     name: "Offer callout (pilot)",
     category: "OFFER",
     supportedFormats: ["INSTAGRAM_SQUARE", "INSTAGRAM_PORTRAIT"],
     supportedPlatforms: ["INSTAGRAM"],
     supportedTones: ["BOLD", "CALM", "EDITORIAL"],
+    metadata: {
+      family: "OFFER_CALLOUT", variant: "TYPE_LED_OFFER", businessTypes: ["ECOMMERCE", "LOCAL_SERVICE", "HOSPITALITY", "GENERIC"], purposes: ["offer", "announcement"], goals: ["conversion", "retention"], visualStyleTags: ["bold", "clean", "editorial"],
+      assetRequirements: { required: ["no_image_required"], optional: ["logo", "product_image"] },
+      supports: { cta: true, price: true, badge: true, testimonial: false, bullets: true, maximumBullets: 3 },
+    },
     capabilities: {
       supportedCreativeFormats: ["typography", "checklist"],
       minAssets: 0,
@@ -413,12 +438,17 @@ export const pilotTemplateDefinitions: CreativeTemplateDefinition[] = [
   },
   {
     id: "proof-quote-pilot",
-    version: 1,
+    version: 2,
     name: "Proof quote (pilot)",
     category: "TESTIMONIAL",
     supportedFormats: ["INSTAGRAM_SQUARE", "INSTAGRAM_PORTRAIT"],
     supportedPlatforms: ["INSTAGRAM"],
     supportedTones: ["CALM", "PREMIUM", "EDITORIAL"],
+    metadata: {
+      family: "PROOF_QUOTE", variant: "TEXT_FIRST_TESTIMONIAL", businessTypes: ["ECOMMERCE", "LOCAL_SERVICE", "BEAUTY_WELLNESS", "PROFESSIONAL_SERVICES", "GENERIC"], purposes: ["testimonial", "social_proof", "quote"], goals: ["trust", "conversion"], visualStyleTags: ["premium", "clean", "professional"],
+      assetRequirements: { required: ["no_image_required"], optional: ["person_photo", "logo"] },
+      supports: { cta: true, price: false, badge: true, testimonial: true, bullets: false, maximumBullets: 0 },
+    },
     capabilities: {
       supportedCreativeFormats: ["quote_proof", "typography"],
       minAssets: 0,
@@ -473,12 +503,17 @@ export const pilotTemplateDefinitions: CreativeTemplateDefinition[] = [
   },
   {
     id: "launch-signal-pilot",
-    version: 1,
+    version: 2,
     name: "Launch signal (pilot)",
     category: "ANNOUNCEMENT",
     supportedFormats: ["INSTAGRAM_SQUARE", "INSTAGRAM_PORTRAIT"],
     supportedPlatforms: ["INSTAGRAM"],
     supportedTones: ["BOLD", "PREMIUM", "EDITORIAL"],
+    metadata: {
+      family: "LAUNCH_SIGNAL", variant: "PRODUCT_LAUNCH", businessTypes: ["ECOMMERCE", "SAAS", "BEAUTY_WELLNESS", "HOSPITALITY", "GENERIC"], purposes: ["launch", "announcement", "product_showcase"], goals: ["awareness", "conversion", "engagement"], visualStyleTags: ["bold", "premium", "clean"],
+      assetRequirements: { required: ["product_image"], optional: ["logo"] },
+      supports: { cta: true, price: false, badge: true, testimonial: false, bullets: false, maximumBullets: 0 },
+    },
     capabilities: {
       supportedCreativeFormats: ["asset_led", "ai_supporting_visual"],
       minAssets: 1,
