@@ -51,9 +51,7 @@ import {
   generateProductionImage,
   validateProductionImageProviderConfig,
 } from "@/lib/ai-image/providers/production-router";
-import {
-  resolveProductionImageProviderChain,
-} from "@/lib/ai-image/providers/production-adapters";
+import { resolveProductionImageProviderChain } from "@/lib/ai-image/providers/production-adapters";
 import {
   persistCreativeSourceResolution,
   resolveCreativeSources,
@@ -222,7 +220,7 @@ async function generateAndStoreSupportingBackground(input: {
     riverflowModel: environment.RIVERFLOW_STANDARD_MODEL,
     openRouterApiKey: environment.OPENROUTER_API_KEY,
     openAiApiKey: environment.OPENAI_API_KEY,
-    geminiApiKey: environment.GEMINI_API_KEY,
+    geminiApiKey: environment.GOOGLE_API_KEY || environment.GEMINI_API_KEY,
   });
   const prompt = aiSupportingBackgroundPrompt({
     objective: input.objective,
@@ -1458,7 +1456,9 @@ export async function runCreativeGeneration(input: {
               strategy: creativeStrategy,
               assets: productionAssetData,
               relevanceTags: creativeRelevanceTags(project, brief),
-              requestedPostType: templateCategoryForObjective(project.objective),
+              requestedPostType: templateCategoryForObjective(
+                project.objective,
+              ),
               recentAssetIds: dedupeRecentIds,
               preferredAssetId,
               excludedAssetIds: isFreePreview
@@ -2530,9 +2530,8 @@ export async function runCreativeGeneration(input: {
         .eq("project_id", project.id);
     // Free onboarding preview: seed copy is not the product — write final creative back.
     try {
-      const { writeBackOnboardingPreviewItem } = await import(
-        "@/lib/onboarding/preview-writeback"
-      );
+      const { writeBackOnboardingPreviewItem } =
+        await import("@/lib/onboarding/preview-writeback");
       await writeBackOnboardingPreviewItem(admin, {
         projectId: project.id,
         versionId: createdVersion.id,
@@ -2546,9 +2545,7 @@ export async function runCreativeGeneration(input: {
       console.warn("Onboarding preview write-back failed", {
         projectId: project.id,
         reason:
-          writeBackError instanceof Error
-            ? writeBackError.message
-            : "UNKNOWN",
+          writeBackError instanceof Error ? writeBackError.message : "UNKNOWN",
       });
     }
     if (input.mode !== "INITIAL")
@@ -2590,9 +2587,8 @@ export async function runCreativeGeneration(input: {
       .update({ status: "FAILED" })
       .eq("id", project.id);
     try {
-      const { writeBackOnboardingPreviewItem } = await import(
-        "@/lib/onboarding/preview-writeback"
-      );
+      const { writeBackOnboardingPreviewItem } =
+        await import("@/lib/onboarding/preview-writeback");
       await writeBackOnboardingPreviewItem(admin, {
         projectId: project.id,
         generationStatus: "FAILED",

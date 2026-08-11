@@ -18,8 +18,8 @@ import { getInternalTestWorkspaceForWorkspace } from "@/lib/internal-testing/acc
 import { canUseFreeTestAccount } from "@/lib/config/features";
 import { activateFreeTestAccount } from "@/app/actions/free-test-account";
 import { ContentPreview } from "@/components/onboarding/content-preview";
-import { SubscribePreviewRefresh } from "@/components/onboarding/subscribe-preview-refresh";
 import { countPlannedOnboardingIdeas } from "@/lib/onboarding/conversion/activation";
+import { canShowUpgradeMoment } from "@/lib/onboarding/conversion/quality-gate";
 import { listOnboardingPreview } from "@/lib/onboarding/preview-service";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -71,6 +71,7 @@ export default async function SubscribePage({
   let preview: Awaited<ReturnType<typeof listOnboardingPreview>> = null;
   let previewBrand: { id: string; name: string | null } | null = null;
   let plannedIdeaCount = 0;
+  let previewReady = false;
   try {
     const admin = createSupabaseAdminClient();
     const { data: onboarding } = await admin
@@ -91,10 +92,21 @@ export default async function SubscribePage({
           workspaceId: membership.workspace_id,
         });
         plannedIdeaCount = await countPlannedOnboardingIdeas(admin, brand.id);
+        previewReady = canShowUpgradeMoment(preview?.items ?? []).ready;
       }
     }
   } catch {
-    // Checkout must remain available even if preview hydration is delayed.
+    // A transient hydration problem belongs before checkout. The finishing
+    // step will keep polling and retrying without exposing an empty paywall.
+    previewReady = false;
+  }
+  if (previewBrand && !previewReady) {
+    const next = new URLSearchParams({
+      brandId: previewBrand.id,
+      step: "creating",
+      returnTo,
+    });
+    redirect(`/app/onboarding?${next.toString()}`);
   }
   const canManage = ["OWNER", "ADMIN"].includes(membership.role);
   const billingReady = isStripeBillingEnabled();
@@ -110,11 +122,11 @@ export default async function SubscribePage({
             Choose your plan to start your {BILLING_TRIAL_DAYS}-day trial.
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-[#6c6962]">
-            Your two personalised posts are being made from your confirmed
-            business details. Start your trial when you see work you want to
-            keep — a plan unlocks the rest of your content calendar, scheduling
-            and publishing. Add payment details securely in Stripe today — you
-            will not be charged until your trial ends, and you can cancel before
+            Your two personalised posts are ready, built from your confirmed
+            business details. Start your trial if you see work you want to keep
+            — a plan unlocks the rest of your content calendar, scheduling and
+            publishing. Add payment details securely in Stripe today — you will
+            not be charged until your trial ends, and you can cancel before
             then.
           </p>
         </section>
@@ -122,16 +134,13 @@ export default async function SubscribePage({
         <section className="mt-8 grid items-start gap-7 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="min-w-0">
             {previewBrand ? (
-              <>
-                <ContentPreview
-                  brandId={previewBrand.id}
-                  brandName={previewBrand.name}
-                  preview={preview}
-                  plannedIdeaCount={plannedIdeaCount}
-                  showUpgrade={false}
-                />
-                <SubscribePreviewRefresh brandId={previewBrand.id} />
-              </>
+              <ContentPreview
+                brandId={previewBrand.id}
+                brandName={previewBrand.name}
+                preview={preview}
+                plannedIdeaCount={plannedIdeaCount}
+                showUpgrade={false}
+              />
             ) : (
               <PreviewPreparing />
             )}

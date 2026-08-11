@@ -7,41 +7,66 @@ function source(path: string) {
 }
 
 describe("background onboarding preview", () => {
-  it("starts the free preview queue as soon as the customer confirms the business", () => {
+  it("starts the free preview after the optional photo decision", () => {
     const onboarding = source("app/actions/onboarding.ts");
+    const photos = source("app/actions/onboarding-photos.ts");
     const coreConfirmation = onboarding.slice(
       onboarding.indexOf("export async function confirmCoreBusinessProfile"),
       onboarding.indexOf("export async function uploadBrandLogo"),
     );
-    expect(coreConfirmation).toContain("Preview prepare after core confirm");
-    expect(coreConfirmation).toContain("new OnboardingPreviewService(admin).prepare");
     expect(coreConfirmation).toContain('step: "photos"');
-  });
-
-  it("moves from preferences to checkout while renders continue", () => {
-    const preferences = source("app/actions/onboarding-preferences.ts");
-    expect(preferences).toContain("AWAITING_UPGRADE");
-    expect(preferences).toContain("/app/subscribe?returnTo=");
-    expect(preferences).not.toContain('step: "creating"');
-  });
-
-  it("redirects legacy creation links to checkout instead of a waiting screen", () => {
-    const onboarding = source("app/app/onboarding/page.tsx");
-    expect(onboarding).toContain('step === "creating"');
-    expect(onboarding).toContain("old blocking-preview flow");
-    expect(onboarding).toContain("/app/subscribe?returnTo=");
-  });
-
-  it("shows completed previews on checkout and refreshes without blocking", () => {
-    const subscribe = source("app/app/subscribe/page.tsx");
-    const refresh = source(
-      "components/onboarding/subscribe-preview-refresh.tsx",
+    expect(coreConfirmation).not.toContain(
+      "new OnboardingPreviewService(admin).prepare",
     );
+    expect(photos).toContain("Preview prepare after onboarding photos");
+    expect(photos).toContain("new OnboardingPreviewService(admin).prepare");
+  });
+
+  it("holds before checkout until both creatives are ready", () => {
+    const preferences = source("app/actions/onboarding-preferences.ts");
+    expect(preferences).toContain("GENERATING_PREVIEW_POSTS");
+    expect(preferences).toContain('step: "creating"');
+    expect(preferences).not.toContain("redirect(`/app/subscribe?returnTo=");
+  });
+
+  it("opens checkout only after the quality gate reports both posts ready", () => {
+    const onboarding = source("app/app/onboarding/page.tsx");
+    const progress = source(
+      "components/onboarding/progressive-discoveries.tsx",
+    );
+    const subscribe = source("app/app/subscribe/page.tsx");
+    expect(onboarding).toContain('step === "creating"');
+    expect(onboarding).toContain("<ProgressiveDiscoveries");
+    expect(progress).toContain("if (data.ready)");
+    expect(progress).not.toContain("data.ready || data.freeCount > 0");
+    expect(subscribe).toContain("canShowUpgradeMoment");
+    expect(subscribe).toContain("previewBrand && !previewReady");
+  });
+
+  it("keeps the preview route usable when optional preview hydration fails", () => {
+    const onboarding = source("app/app/onboarding/page.tsx");
+    expect(onboarding).toContain("Onboarding preview hydration failed");
+    expect(onboarding).toContain("contentPreview = null");
+    expect(onboarding).toContain("plannedIdeaCount = 0");
+  });
+
+  it("shows only completed previews beside checkout", () => {
+    const subscribe = source("app/app/subscribe/page.tsx");
     expect(subscribe).toContain("<ContentPreview");
     expect(subscribe).toContain("showUpgrade={false}");
     expect(subscribe).toContain("Your first week, ready to schedule");
     expect(subscribe).toContain("Unlock your plan");
-    expect(refresh).toContain("router.refresh()");
+    expect(subscribe).not.toContain("<SubscribePreviewRefresh");
+  });
+
+  it("asks onboarding preferences one question at a time", () => {
+    const preferences = source(
+      "components/onboarding/personalisation-preferences.tsx",
+    );
+    expect(preferences).toContain("Question ${number} of 5");
+    expect(preferences).toContain('"tip-control"');
+    expect(preferences).toContain('"tip-assets"');
+    expect(preferences).toContain("Preview building in the background");
   });
 
   it("returns paid customers directly to the app", () => {

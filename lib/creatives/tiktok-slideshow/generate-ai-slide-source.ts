@@ -31,7 +31,7 @@ export async function generateTikTokSlideAiSource(input: {
     riverflowModel: process.env.RIVERFLOW_STANDARD_MODEL,
     openRouterApiKey: process.env.OPENROUTER_API_KEY,
     openAiApiKey: process.env.OPENAI_API_KEY,
-    geminiApiKey: process.env.GEMINI_API_KEY,
+    geminiApiKey: process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY,
   });
   const { data: existingAsset, error: existingAssetError } = await admin
     .from("assets")

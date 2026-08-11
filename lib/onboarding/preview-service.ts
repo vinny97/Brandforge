@@ -25,12 +25,105 @@ import {
   mapOnboardingAnalyticsEventName,
   recordConversionFunnelEvent,
 } from "@/lib/onboarding/conversion/analytics";
-import { evaluateBusinessContentReadiness } from "@/lib/business-research/content-readiness";
+import {
+  evaluateBusinessContentReadiness,
+  evaluateTargetedResearchReadiness,
+} from "@/lib/business-research/content-readiness";
+import type { WebsiteContentOpportunity } from "@/lib/business-research/structured-extraction";
 import { meaningfulOfferingCandidates } from "@/lib/business-research/synthesis";
 import {
   FREE_PREVIEW_RENDER_COUNT,
   freePreviewReady,
 } from "@/lib/onboarding/conversion/free-preview-policy";
+
+type ResearchRunForPreview = {
+  id: string;
+  status: string;
+  scan_type: string;
+  provider: string;
+  pages_processed: number | null;
+  result_summary: unknown;
+  completed_at: string | null;
+};
+
+function objectValue(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object"
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function numberValue(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function researchSignals(run: ResearchRunForPreview | null) {
+  const summary = objectValue(run?.result_summary);
+  const creativeEvidence = objectValue(summary?.creativeEvidence);
+  const structured = objectValue(summary?.structuredExtraction);
+  const rawOpportunities = Array.isArray(structured?.contentOpportunities)
+    ? structured.contentOpportunities
+    : [];
+  const contentOpportunities = rawOpportunities
+    .map((raw): WebsiteContentOpportunity | null => {
+      const row = objectValue(raw);
+      if (!row) return null;
+      const opportunityType = String(row.opportunityType ?? "").toUpperCase();
+      const allowedTypes = new Set<
+        WebsiteContentOpportunity["opportunityType"]
+      >([
+        "PRODUCT",
+        "SERVICE",
+        "FEATURE",
+        "BENEFIT",
+        "FAQ",
+        "OBJECTION",
+        "TESTIMONIAL",
+        "PROOF",
+        "OFFER",
+        "USE_CASE",
+        "PROCESS",
+      ]);
+      if (
+        !allowedTypes.has(
+          opportunityType as WebsiteContentOpportunity["opportunityType"],
+        )
+      )
+        return null;
+      const sourceUrls = Array.isArray(row.sourceUrls)
+        ? row.sourceUrls.map(String).filter(Boolean)
+        : [];
+      const recommendedFormats = Array.isArray(row.recommendedFormats)
+        ? row.recommendedFormats
+            .map(String)
+            .filter(
+              (format): format is "STATIC" | "CAROUSEL" =>
+                format === "STATIC" || format === "CAROUSEL",
+            )
+        : [];
+      return {
+        title: String(row.title ?? "").trim(),
+        summary: String(row.summary ?? "").trim(),
+        opportunityType:
+          opportunityType as WebsiteContentOpportunity["opportunityType"],
+        sourceUrls,
+        recommendedFormats: recommendedFormats.length
+          ? recommendedFormats
+          : ["STATIC"],
+        relevanceScore: numberValue(row.relevanceScore) ?? 0,
+        evidenceConfidence:
+          numberValue(row.evidenceConfidence) ??
+          numberValue(row.relevanceScore) ??
+          0,
+      };
+    })
+    .filter((item): item is WebsiteContentOpportunity => Boolean(item));
+  return {
+    safeCreativeEvidenceCount:
+      numberValue(creativeEvidence?.safeForContent) ?? 0,
+    contentOpportunities,
+    extractionConfidence: numberValue(summary?.extractionConfidence),
+  };
+}
 
 export class OnboardingPreviewService {
   constructor(private readonly database: SupabaseClient) {}
@@ -46,6 +139,8 @@ export class OnboardingPreviewService {
       { data: offerings, error: offeringsError },
       { data: sources, error: sourcesError },
       { data: onboarding, error: onboardingLookupError },
+      { data: preferredRun, error: preferredRunError },
+      { data: completedRuns, error: completedRunsError },
     ] = await Promise.all([
       this.database
         .from("onboarding_preview_batches")
@@ -56,7 +151,7 @@ export class OnboardingPreviewService {
       this.database
         .from("brands")
         .select(
-          "name,short_description,target_audience,business_type,industry,default_call_to_action",
+          "name,website_url,short_description,target_audience,business_type,industry,default_call_to_action,confirmed_at",
         )
         .eq("id", input.brandId)
         .single(),
@@ -68,7 +163,7 @@ export class OnboardingPreviewService {
         .limit(12),
       this.database
         .from("brand_sources")
-        .select("id")
+        .select("id,source_url")
         .eq("brand_id", input.brandId)
         .order("fetched_at", { ascending: false })
         .limit(12),
@@ -77,37 +172,86 @@ export class OnboardingPreviewService {
         .select("owner_user_id")
         .eq("workspace_id", input.workspaceId)
         .maybeSingle(),
+      this.database
+        .from("business_research_runs")
+        .select(
+          "id,status,scan_type,provider,pages_processed,result_summary,completed_at",
+        )
+        .eq("id", input.runId)
+        .eq("brand_id", input.brandId)
+        .maybeSingle(),
+      this.database
+        .from("business_research_runs")
+        .select(
+          "id,status,scan_type,provider,pages_processed,result_summary,completed_at",
+        )
+        .eq("brand_id", input.brandId)
+        .eq("status", "COMPLETED")
+        .in("scan_type", ["FAST_SCAN", "DEEP_SCAN"])
+        .order("completed_at", { ascending: false })
+        .limit(5),
     ]);
     if (
       existingError ||
       brandError ||
       offeringsError ||
       sourcesError ||
-      onboardingLookupError
+      onboardingLookupError ||
+      preferredRunError ||
+      completedRunsError
     )
       throw (
         existingError ??
         brandError ??
         offeringsError ??
         sourcesError ??
-        onboardingLookupError
+        onboardingLookupError ??
+        preferredRunError ??
+        completedRunsError
       );
 
     const cleanedOfferings = meaningfulOfferingCandidates(
       (offerings ?? []).map((offering) => offering.name),
     );
+    const runCandidates = [
+      ...((completedRuns ?? []) as ResearchRunForPreview[]),
+      ...(preferredRun ? [preferredRun as ResearchRunForPreview] : []),
+    ]
+      .filter(
+        (run, index, rows) =>
+          rows.findIndex((candidate) => candidate.id === run.id) === index,
+      )
+      .sort((left, right) => {
+        const deepDifference =
+          Number(right.scan_type === "DEEP_SCAN") -
+          Number(left.scan_type === "DEEP_SCAN");
+        if (deepDifference) return deepDifference;
+        return (right.pages_processed ?? 0) - (left.pages_processed ?? 0);
+      });
+    // Prefer the richest completed pack. A newly queued deep scan must never
+    // displace the completed targeted scan that is already safe to use.
+    const researchRun =
+      runCandidates.find((candidate) => {
+        const signals = researchSignals(candidate);
+        return evaluateTargetedResearchReadiness({
+          status: candidate.status,
+          pagesProcessed: candidate.pages_processed,
+          safeCreativeEvidenceCount: signals.safeCreativeEvidenceCount,
+          contentOpportunityCount: signals.contentOpportunities.length,
+          offeringCount: cleanedOfferings.length,
+          extractionConfidence: signals.extractionConfidence,
+        }).ready;
+      }) ?? null;
+    const research = researchSignals(researchRun);
 
     // Shared classifier: confirmed → high-confidence stored → derive from profile.
     const { data: classification } = await this.database
       .from("brand_content_classifications")
-      .select(
-        "business_model,business_model_confidence,customer_confirmed",
-      )
+      .select("business_model,business_model_confidence,customer_confirmed")
       .eq("brand_id", input.brandId)
       .maybeSingle();
-    const { resolveBusinessModelForPreview } = await import(
-      "@/lib/onboarding/preview-content"
-    );
+    const { resolveBusinessModelForPreview } =
+      await import("@/lib/onboarding/preview-content");
     const resolvedModel = resolveBusinessModelForPreview({
       name: brand.name,
       businessType: brand.business_type,
@@ -137,16 +281,55 @@ export class OnboardingPreviewService {
           ? classification.business_model
           : resolvedModel,
       offerings: cleanedOfferings,
-      evidencePageCount: (sources ?? []).length,
+      evidencePageCount: researchRun?.pages_processed ?? 0,
+      extractionConfidence: research.extractionConfidence,
+      safeCreativeEvidenceCount: research.safeCreativeEvidenceCount,
+      contentOpportunityCount: research.contentOpportunities.length,
+      researchStatus: researchRun?.status ?? null,
+      profileConfirmed: Boolean(brand.confirmed_at),
+      requireCompletedTargetedResearch: Boolean(brand.website_url),
+      // Audience guesses are not part of conversion onboarding.
+      requireAudience: false,
       // Onboarding always has stock / AI supporting-image routes.
       hasSafeVisualRoute: true,
     });
+
+    // Do not create a generic batch and do not dispatch Trigger.dev until the
+    // customer-confirmed profile and targeted evidence pack are both ready.
+    if (!readiness.ready) {
+      console.info(
+        "Onboarding preview deferred until evidence is content-ready",
+        {
+          brandId: input.brandId,
+          requestedRunId: input.runId,
+          selectedRunId: researchRun?.id ?? null,
+          reasons: readiness.reasons,
+          missing: readiness.missing,
+        },
+      );
+      return {
+        batchId: existing?.id ?? null,
+        reused: Boolean(existing),
+        brandReady: false,
+        deferred: true,
+        readinessReasons: readiness.reasons,
+        readinessMissing: readiness.missing,
+        needsQuickCheck: readiness.needsQuickCheck,
+        quickCheckFields: readiness.quickCheckFields,
+        readinessConfidence: readiness.confidence,
+      };
+    }
 
     await this.database
       .from("workspace_onboarding")
       .update({ status: "CREATING_CONTENT_PLAN", brand_id: input.brandId })
       .eq("workspace_id", input.workspaceId);
     const evidenceIds = (sources ?? []).map((source) => source.id);
+    const sourceIdByUrl = new Map(
+      (sources ?? [])
+        .filter((source) => source.source_url)
+        .map((source) => [String(source.source_url), source.id] as const),
+    );
     // Always include locked teaser items (7–10) for the conversion preview grid.
     const builtPlan = buildPreviewContent({
       name: brand.name,
@@ -158,6 +341,7 @@ export class OnboardingPreviewService {
       offerings: cleanedOfferings,
       cta: brand.default_call_to_action,
       includeLocked: true,
+      contentOpportunities: research.contentOpportunities,
     });
     const previewItems = builtPlan.items;
     const plan = isPreviewPostRankingEnabled()
@@ -173,7 +357,7 @@ export class OnboardingPreviewService {
           .insert({
             workspace_id: input.workspaceId,
             brand_id: input.brandId,
-            research_run_id: input.runId,
+            research_run_id: researchRun?.id ?? input.runId,
             business_type: builtPlan.businessType,
             source_evidence_ids: evidenceIds,
           })
@@ -187,26 +371,33 @@ export class OnboardingPreviewService {
     const { error: itemError } = await this.database
       .from("onboarding_preview_items")
       .upsert(
-        plan.map((item) => ({
-          batch_id: batch.id,
-          item_key: item.itemKey,
-          platform: item.platform,
-          format: item.format,
-          objective: item.objective,
-          content_pillar: item.contentPillar,
-          topic: item.topic,
-          headline: item.headline,
-          caption: item.caption,
-          cta: item.cta,
-          rationale: item.rationale,
-          recommended_day: item.recommendedDay,
-          template_key: item.templateKey,
-          preview_score: item.previewScore,
-          preview_rank: item.previewRank,
-          access_state: item.accessState,
-          generation_status: "COPY_READY",
-          source_evidence_ids: evidenceIds,
-        })),
+        plan.map((item) => {
+          const matchedEvidenceIds = (item.sourceUrls ?? [])
+            .map((url) => sourceIdByUrl.get(url))
+            .filter((id): id is string => Boolean(id));
+          return {
+            batch_id: batch.id,
+            item_key: item.itemKey,
+            platform: item.platform,
+            format: item.format,
+            objective: item.objective,
+            content_pillar: item.contentPillar,
+            topic: item.topic,
+            headline: item.headline,
+            caption: item.caption,
+            cta: item.cta,
+            rationale: item.rationale,
+            recommended_day: item.recommendedDay,
+            template_key: item.templateKey,
+            preview_score: item.previewScore,
+            preview_rank: item.previewRank,
+            access_state: item.accessState,
+            generation_status: "COPY_READY",
+            source_evidence_ids: matchedEvidenceIds.length
+              ? matchedEvidenceIds
+              : evidenceIds,
+          };
+        }),
         { onConflict: "batch_id,item_key" },
       );
     if (itemError) throw itemError;
@@ -333,11 +524,16 @@ export class OnboardingPreviewService {
       .eq("workspace_id", input.workspaceId);
     if (onboardingError) throw onboardingError;
     if (nextStatus === "PREVIEW_READY") {
-      await this.recordEvent(input.workspaceId, input.brandId, "preview_ready", {
-        batch_id: batch.id,
-        item_count: plan.length,
-        generation_skipped: !shouldMaterialize,
-      });
+      await this.recordEvent(
+        input.workspaceId,
+        input.brandId,
+        "preview_ready",
+        {
+          batch_id: batch.id,
+          item_count: plan.length,
+          generation_skipped: !shouldMaterialize,
+        },
+      );
     }
     return {
       batchId: batch.id,
@@ -426,20 +622,15 @@ export class OnboardingPreviewService {
       .maybeSingle();
     const { data: classification } = await this.database
       .from("brand_content_classifications")
-      .select(
-        "business_model,business_model_confidence,customer_confirmed",
-      )
+      .select("business_model,business_model_confidence,customer_confirmed")
       .eq("brand_id", input.brandId)
       .maybeSingle();
-    const { resolveBusinessModelForPreview } = await import(
-      "@/lib/onboarding/preview-content"
-    );
-    const { previewVisualVarietyForModel } = await import(
-      "@/lib/onboarding/preview-visual-variety"
-    );
-    const { formatCreativeVarietyAssignment } = await import(
-      "@/lib/creatives/strategy/variety-assignment"
-    );
+    const { resolveBusinessModelForPreview } =
+      await import("@/lib/onboarding/preview-content");
+    const { previewVisualVarietyForModel } =
+      await import("@/lib/onboarding/preview-visual-variety");
+    const { formatCreativeVarietyAssignment } =
+      await import("@/lib/creatives/strategy/variety-assignment");
     const businessModel = resolveBusinessModelForPreview({
       name: brandRow?.name,
       industry: brandRow?.industry,
@@ -521,9 +712,9 @@ export class OnboardingPreviewService {
           (cue) =>
             cue.format &&
             item.format &&
-            cue.format.toUpperCase().includes(
-              item.format.replace("_POST", "").toUpperCase(),
-            ),
+            cue.format
+              .toUpperCase()
+              .includes(item.format.replace("_POST", "").toUpperCase()),
         ) ?? patternCues[0];
       const patternLine = matchingCue
         ? `Primary pattern cue: “${matchingCue.name}”${matchingCue.hookFormula ? ` (hook structure: ${matchingCue.hookFormula})` : ""}.`
@@ -644,7 +835,8 @@ export class OnboardingPreviewService {
       .neq("access_state", "DISCARDED");
     const free = (items ?? []).filter(
       (item) =>
-        item.access_state === "FREE_PREVIEW" || item.access_state === "UNLOCKED",
+        item.access_state === "FREE_PREVIEW" ||
+        item.access_state === "UNLOCKED",
     );
     const projectIds = free.flatMap((item) =>
       item.project_id ? [item.project_id] : [],
@@ -695,9 +887,8 @@ export class OnboardingPreviewService {
       .eq("is_active", true)
       .limit(12);
 
-    const { preferFinalPreviewCopy } = await import(
-      "@/lib/onboarding/preview-writeback"
-    );
+    const { preferFinalPreviewCopy } =
+      await import("@/lib/onboarding/preview-writeback");
     const freeHydrated = free.map((item) => {
       const version = item.project_id
         ? versionByProject.get(item.project_id)
@@ -767,10 +958,15 @@ export class OnboardingPreviewService {
         .update({ status: "PREVIEW_READY", brand_id: input.brandId })
         .eq("workspace_id", input.workspaceId)
         .in("status", ["GENERATING_PREVIEW_POSTS", "CREATING_CONTENT_PLAN"]);
-      await this.recordEvent(input.workspaceId, input.brandId, "preview_ready", {
-        batch_id: batch.id,
-        passed: passes.length,
-      });
+      await this.recordEvent(
+        input.workspaceId,
+        input.brandId,
+        "preview_ready",
+        {
+          batch_id: batch.id,
+          passed: passes.length,
+        },
+      );
       await recordConversionFunnelEvent(this.database, {
         workspaceId: input.workspaceId,
         brandId: input.brandId,
@@ -807,7 +1003,9 @@ export class OnboardingPreviewService {
 
     const { data: planned } = await this.database
       .from("onboarding_planned_concepts")
-      .select("id,title,hook,objective,category,recommended_format,score,metadata,status")
+      .select(
+        "id,title,hook,objective,category,recommended_format,score,metadata,status",
+      )
       .eq("batch_id", batch.id)
       .eq("status", "PLANNED")
       .order("score", { ascending: false })
@@ -851,10 +1049,7 @@ export class OnboardingPreviewService {
           plannedId: row.id,
         };
       });
-      const next = nextReplacementCandidate(
-        metaCandidates,
-        excluded,
-      );
+      const next = nextReplacementCandidate(metaCandidates, excluded);
       if (!next) continue;
       excluded.add(next.itemKey);
 
@@ -925,9 +1120,7 @@ export class OnboardingPreviewService {
   /**
    * Lightweight status for the creating step (poll + timeout UI).
    */
-  async getPreviewGenerationStatus(input: {
-    brandId: string;
-  }): Promise<{
+  async getPreviewGenerationStatus(input: { brandId: string }): Promise<{
     ready: boolean;
     freeCount: number;
     readyCount: number;
@@ -1019,9 +1212,8 @@ export class OnboardingPreviewService {
       );
     }
 
-    const { preferFinalPreviewCopy } = await import(
-      "@/lib/onboarding/preview-writeback"
-    );
+    const { preferFinalPreviewCopy } =
+      await import("@/lib/onboarding/preview-writeback");
     let readyCount = 0;
     let failedCount = 0;
     let pendingCount = 0;
@@ -1061,9 +1253,7 @@ export class OnboardingPreviewService {
         imageUrl,
         projectStatus: pStatus,
         format: item.format,
-        generationStatus: copy.isFinal
-          ? "MEDIA_READY"
-          : item.generation_status,
+        generationStatus: copy.isFinal ? "MEDIA_READY" : item.generation_status,
         hasFinalCreativeCopy: copy.isFinal,
         finalAssetId: version?.final_asset_id ?? item.rendered_media_id,
       });
@@ -1446,25 +1636,31 @@ export async function listOnboardingPreview(
         .filter((id): id is string => Boolean(id)),
     ),
   ];
-  const { data: finalAssets } = finalAssetIds.length
+  const { data: finalAssets, error: finalAssetsError } = finalAssetIds.length
     ? await database
         .from("assets")
         .select("id,storage_path")
         .in("id", finalAssetIds)
-    : { data: [] as Array<{ id: string; storage_path: string | null }> };
+    : {
+        data: [] as Array<{ id: string; storage_path: string | null }>,
+        error: null,
+      };
+  if (finalAssetsError) {
+    console.error("listOnboardingPreview assets query failed", {
+      brandId,
+      message: finalAssetsError.message,
+    });
+  }
   const pathByAssetId = new Map(
     (finalAssets ?? []).map((row) => [row.id, row.storage_path] as const),
   );
 
-  const { preferFinalPreviewCopy } = await import(
-    "@/lib/onboarding/preview-writeback"
-  );
+  const { preferFinalPreviewCopy } =
+    await import("@/lib/onboarding/preview-writeback");
   const storage = new SupabaseAssetStorage();
   const hydratedItems = await Promise.all(
     (items ?? []).map(async (item) => {
-      const project = item.project_id
-        ? projectById.get(item.project_id)
-        : null;
+      const project = item.project_id ? projectById.get(item.project_id) : null;
       const version = item.project_id
         ? versionByProject.get(item.project_id)
         : null;
@@ -1491,9 +1687,8 @@ export async function listOnboardingPreview(
         project?.status === "READY"
       ) {
         try {
-          const { writeBackOnboardingPreviewItem } = await import(
-            "@/lib/onboarding/preview-writeback"
-          );
+          const { writeBackOnboardingPreviewItem } =
+            await import("@/lib/onboarding/preview-writeback");
           await writeBackOnboardingPreviewItem(database, {
             projectId: item.project_id,
             versionId: version.id,
@@ -1523,12 +1718,23 @@ export async function listOnboardingPreview(
         versionCta: version?.call_to_action,
       });
 
-      const image_url = storagePath
-        ? await storage.createSignedUrl({
+      let image_url: string | null = null;
+      if (storagePath) {
+        try {
+          image_url = await storage.createSignedUrl({
             path: storagePath,
             expiresIn: 600,
-          })
-        : null;
+          });
+        } catch (error) {
+          // A stale/deleted asset should leave this individual card in its
+          // queued state, never make the complete checkout preview disappear.
+          console.warn("Onboarding preview asset could not be signed", {
+            brandId,
+            itemId: item.id,
+            reason: error instanceof Error ? error.message : "UNKNOWN",
+          });
+        }
+      }
 
       return {
         ...item,
@@ -1538,9 +1744,7 @@ export async function listOnboardingPreview(
         creative_version_id: version?.id ?? item.creative_version_id ?? null,
         final_asset_id: finalAssetId,
         generation_status:
-          copy.isFinal && image_url
-            ? "MEDIA_READY"
-            : item.generation_status,
+          copy.isFinal && image_url ? "MEDIA_READY" : item.generation_status,
         project_status: project?.status ?? null,
         is_final_copy: copy.isFinal,
         image_url,

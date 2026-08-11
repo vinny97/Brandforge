@@ -287,14 +287,6 @@ export default async function OnboardingPage({
     // non-null local for review-step fields TypeScript cannot narrow on `brand`.
     const brandRow = result.data;
 
-    // `creating` belonged to the old blocking-preview flow. Old bookmarks and
-    // in-flight redirects must follow the same non-blocking checkout path as
-    // new onboarding sessions instead of waiting on the render queue.
-    if (step === "creating" && isConversionOnboardingV1Enabled()) {
-      const { redirect } = await import("next/navigation");
-      redirect(`/app/subscribe?returnTo=${encodeURIComponent("/app")}`);
-    }
-
     // A scan is not merely a loading animation: its synthesis supplies the
     // products and description that the customer is about to confirm. Guard
     // the review route as well as the scan UI so a bookmarked/direct URL
@@ -343,8 +335,9 @@ export default async function OnboardingPage({
       }
     }
 
-    // Free preview generation only after the customer confirmed the profile,
-    // optional photos step, and preferences — not right after scan.
+    // Checkout-facing steps remain behind the preference sequence. Preview
+    // rendering itself starts after the optional photo decision in the
+    // background, so these questions occupy useful generation time.
     if (
       isConversionOnboardingV1Enabled() &&
       (step === "creating" || step === "preview" || step === "generate")
@@ -585,7 +578,8 @@ export default async function OnboardingPage({
     }
 
     if (step === "preview" || step === "creating") {
-      // Ensure a plan exists if the user reached creating via competitors skip.
+      // Ensure a plan exists if an older or interrupted session reaches the
+      // finishing gate without the normal core-confirmation queue step.
       if (step === "creating") {
         const { data: existingBatch } = await admin
           .from("onboarding_preview_batches")
@@ -614,14 +608,49 @@ export default async function OnboardingPage({
           }
         }
       }
-      contentPreview = await listOnboardingPreview(admin, result.data.id, {
-        ensureReadyUserId: user.id,
-        workspaceId: result.data.workspace_id,
-      });
-      plannedIdeaCount = await countPlannedOnboardingIdeas(
-        admin,
-        result.data.id,
-      );
+      if (step === "preview") {
+        // Preview hydration is optional presentation data. A missing asset,
+        // expired signed URL, or a transient database response must never
+        // blank the whole route.
+        try {
+          contentPreview = await listOnboardingPreview(admin, result.data.id, {
+            ensureReadyUserId: user.id,
+            workspaceId: result.data.workspace_id,
+          });
+          plannedIdeaCount = await countPlannedOnboardingIdeas(
+            admin,
+            result.data.id,
+          );
+        } catch (error) {
+          console.error("Onboarding preview hydration failed", {
+            brandId: result.data.id,
+            step,
+            reason: error instanceof Error ? error.message : "UNKNOWN",
+          });
+          contentPreview = null;
+          plannedIdeaCount = 0;
+        }
+
+        // Conversion onboarding reveals finished work beside the plan picker.
+        // A direct/old preview URL must not expose loading cards or an empty
+        // payment state while either creative is still unfinished.
+        if (isConversionOnboardingV1Enabled()) {
+          const { canShowUpgradeMoment } =
+            await import("@/lib/onboarding/conversion/quality-gate");
+          const { redirect } = await import("next/navigation");
+          if (!canShowUpgradeMoment(contentPreview?.items ?? []).ready) {
+            const waiting = new URLSearchParams({
+              brandId: result.data.id,
+              step: "creating",
+            });
+            if (params.returnTo) waiting.set("returnTo", params.returnTo);
+            redirect(`/app/onboarding?${waiting.toString()}`);
+          }
+          redirect(
+            `/app/subscribe?returnTo=${encodeURIComponent(params.returnTo || "/app")}`,
+          );
+        }
+      }
     }
 
     if (step === "preferences") {
@@ -840,6 +869,7 @@ export default async function OnboardingPage({
             understanding={reviewUnderstanding}
             errorMessage={params.profile === "invalid" ? params.reason : null}
             returnTo={params.returnTo}
+            runId={params.runId}
           />
         ) : (
           <div className="mx-auto max-w-3xl">
@@ -1010,6 +1040,7 @@ export default async function OnboardingPage({
         <OnboardingPhotosStep
           brandId={String(brand.id)}
           returnTo={params.returnTo}
+          runId={params.runId}
           nextStep="preferences"
           existingCount={0}
         />
@@ -1019,6 +1050,7 @@ export default async function OnboardingPage({
         <PersonalisationPreferences
           brandId={String(brand.id)}
           returnTo={params.returnTo}
+          runId={params.runId}
           defaults={{
             mainGoal: onboardingPrefs?.main_goal_preference,
             postingFrequency: onboardingPrefs?.posting_frequency_preference,
@@ -1029,37 +1061,14 @@ export default async function OnboardingPage({
         />
       )}
 
-      {step === "creating" &&
-        brand &&
-        // Prefer live post cards as soon as free preview slots exist.
-        (contentPreview &&
-        contentPreview.items.some(
-          (item) =>
-            item.access_state === "FREE_PREVIEW" ||
-            item.access_state === "UNLOCKED",
-        ) ? (
-          <ContentPreview
-            brandId={String(brand.id)}
-            brandName={
-              typeof brand.name === "string"
-                ? brand.name
-                : String(brand.name ?? "")
-            }
-            preview={contentPreview}
-            plannedIdeaCount={plannedIdeaCount}
-          />
-        ) : (
-          <ProgressiveDiscoveries
-            brandId={String(brand.id)}
-            runId={params.runId}
-            returnTo={params.returnTo}
-            continueHref={`/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=preview${
-              params.returnTo
-                ? `&returnTo=${encodeURIComponent(params.returnTo)}`
-                : ""
-            }`}
-          />
-        ))}
+      {step === "creating" && brand && (
+        <ProgressiveDiscoveries
+          brandId={String(brand.id)}
+          runId={params.runId}
+          returnTo={params.returnTo}
+          continueHref={`/app/subscribe?returnTo=${encodeURIComponent(params.returnTo || "/app")}`}
+        />
+      )}
 
       {step === "generate" && brand && (
         <StarterContentProgress

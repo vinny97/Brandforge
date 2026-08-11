@@ -165,9 +165,10 @@ describe("conversion onboarding foundation", () => {
       resolve(process.cwd(), "app/actions/onboarding-preferences.ts"),
       "utf8",
     );
-    // Preview generation is background work; preferences continue to checkout.
-    expect(prefs).toContain("/app/subscribe?returnTo=");
-    expect(prefs).not.toContain('step: "creating"');
+    // Preview generation remains background work, but checkout is only revealed
+    // after both free creatives pass the finishing quality gate.
+    expect(prefs).toContain("GENERATING_PREVIEW_POSTS");
+    expect(prefs).toContain('step: "creating"');
 
     const ci = readFileSync(
       resolve(process.cwd(), "app/actions/creative-intelligence.ts"),

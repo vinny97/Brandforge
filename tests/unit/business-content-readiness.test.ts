@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { evaluateBusinessContentReadiness } from "@/lib/business-research/content-readiness";
+import {
+  evaluateBusinessContentReadiness,
+  evaluateTargetedResearchReadiness,
+} from "@/lib/business-research/content-readiness";
 
 describe("BusinessContentReadiness", () => {
   it("blocks generic Remitly-style profiles before preview generation", () => {
@@ -78,5 +81,48 @@ describe("BusinessContentReadiness", () => {
     expect(result.ready).toBe(false);
     expect(result.checks.clear_offering).toBe(false);
     expect(result.checks.business_classification).toBe(false);
+  });
+
+  it("requires a completed reusable multi-page pack for website previews", () => {
+    const queued = evaluateTargetedResearchReadiness({
+      status: "RUNNING",
+      pagesProcessed: 4,
+      safeCreativeEvidenceCount: 6,
+      contentOpportunityCount: 4,
+      offeringCount: 2,
+    });
+    expect(queued.ready).toBe(false);
+    expect(queued.reasons).toContain("research_not_complete");
+
+    const homepageOnly = evaluateTargetedResearchReadiness({
+      status: "COMPLETED",
+      pagesProcessed: 1,
+      safeCreativeEvidenceCount: 1,
+      contentOpportunityCount: 1,
+      offeringCount: 1,
+    });
+    expect(homepageOnly.ready).toBe(false);
+    expect(homepageOnly.reasons).toContain("research_not_multi_page");
+  });
+
+  it("allows conversion previews without storing a guessed audience", () => {
+    const result = evaluateBusinessContentReadiness({
+      name: "Treat Street",
+      shortDescription:
+        "Treat Street is a dessert shop known for waffles and crepes.",
+      targetAudience: null,
+      industry: "Restaurant",
+      offerings: ["Waffles", "Crepes"],
+      evidencePageCount: 4,
+      researchStatus: "COMPLETED",
+      safeCreativeEvidenceCount: 5,
+      contentOpportunityCount: 3,
+      requireCompletedTargetedResearch: true,
+      requireAudience: false,
+      profileConfirmed: true,
+    });
+    expect(result.ready).toBe(true);
+    expect(result.checks.non_generic_audience).toBe(true);
+    expect(result.checks.targeted_research_complete).toBe(true);
   });
 });

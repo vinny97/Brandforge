@@ -37,6 +37,9 @@ const postingFrequencySchema = z.enum([
 export async function saveOnboardingPreferences(formData: FormData) {
   const user = await requireUser();
   const brandId = String(formData.get("brandId") ?? "");
+  const confirmedResearchRunId = String(formData.get("runId") ?? "")
+    .trim()
+    .slice(0, 80);
   const mainGoal = mainGoalSchema
     .catch("GET_CUSTOMERS")
     .parse(String(formData.get("mainGoal") ?? "GET_CUSTOMERS"));
@@ -127,6 +130,7 @@ export async function saveOnboardingPreferences(formData: FormData) {
 
   // Safety-net only: core confirmation normally starts this work before the
   // customer gets here. Keep this retry for older/incomplete sessions.
+  let previewQueued = false;
   try {
     const { data: latestRun } = await admin
       .from("business_research_runs")
@@ -135,11 +139,12 @@ export async function saveOnboardingPreferences(formData: FormData) {
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
-    await new OnboardingPreviewService(admin).prepare({
-      runId: runId ?? latestRun?.id ?? brandId,
+    const preparation = await new OnboardingPreviewService(admin).prepare({
+      runId: confirmedResearchRunId || runId || latestRun?.id || brandId,
       workspaceId: brand.workspace_id,
       brandId,
     });
+    previewQueued = preparation.brandReady;
   } catch (error) {
     console.warn("Preview prepare after preferences failed", {
       brandId,
@@ -147,12 +152,19 @@ export async function saveOnboardingPreferences(formData: FormData) {
     });
   }
 
-  // Renders continue in the background. Never make customers watch a post
-  // creation screen: checkout is useful immediately and reveals the finished
-  // previews there as soon as the render queue completes.
+  // The payment reveal is only useful once both free creatives are finished.
+  // Keep generation in the background throughout photos/preferences, then use
+  // the short finishing step as the final quality gate before checkout.
   await admin
     .from("workspace_onboarding")
-    .update({ status: "AWAITING_UPGRADE", brand_id: brandId })
+    .update({
+      status: previewQueued
+        ? "GENERATING_PREVIEW_POSTS"
+        : "CREATING_CONTENT_PLAN",
+      brand_id: brandId,
+    })
     .eq("workspace_id", brand.workspace_id);
-  redirect(`/app/subscribe?returnTo=${encodeURIComponent("/app")}`);
+  const next = new URLSearchParams({ brandId, step: "creating" });
+  next.set("returnTo", "/app");
+  redirect(`/app/onboarding?${next.toString()}`);
 }

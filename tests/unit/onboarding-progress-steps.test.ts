@@ -34,7 +34,10 @@ describe("onboarding progress steps", () => {
       resolve(process.cwd(), "components/onboarding/fast-scan-progress.tsx"),
       "utf8",
     );
-    expect(progressSource).toContain("scanComplete && scan?.profile_ready");
+    expect(progressSource).toContain(
+      "scan?.profile_ready && scan?.content_ready",
+    );
+    expect(progressSource).toContain("needs_manual_input");
     expect(progressSource).toContain('step: "review"');
     // Never jump straight from scan to preview/creating.
     expect(progressSource).not.toContain('preview_ready ? "preview"');

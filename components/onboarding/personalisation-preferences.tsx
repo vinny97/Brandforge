@@ -1,3 +1,8 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, LoaderCircle, Sparkles } from "lucide-react";
+
 import { saveOnboardingPreferences } from "@/app/actions/onboarding-preferences";
 import { Card } from "@/components/ui/card";
 import { OnboardingSubmitButton } from "./onboarding-submit-button";
@@ -8,22 +13,10 @@ const mainGoals = [
     label: "Get more customers or enquiries",
     recommended: true,
   },
-  {
-    value: "BUILD_AWARENESS",
-    label: "Build brand awareness",
-  },
-  {
-    value: "PROMOTE_OFFERS",
-    label: "Promote products, services or offers",
-  },
-  {
-    value: "EDUCATE",
-    label: "Educate my audience",
-  },
-  {
-    value: "STAY_CONSISTENT",
-    label: "Stay consistent online",
-  },
+  { value: "BUILD_AWARENESS", label: "Build brand awareness" },
+  { value: "PROMOTE_OFFERS", label: "Promote products, services or offers" },
+  { value: "EDUCATE", label: "Educate my audience" },
+  { value: "STAY_CONSISTENT", label: "Stay consistent online" },
 ] as const;
 
 const priorities = [
@@ -36,14 +29,8 @@ const priorities = [
 ] as const;
 
 const visuals = [
-  {
-    value: "REAL_PHOTOS",
-    label: "Use my real photos and products",
-  },
-  {
-    value: "WEBSITE_ASSETS",
-    label: "Use my website assets",
-  },
+  { value: "REAL_PHOTOS", label: "Use my real photos and products" },
+  { value: "WEBSITE_ASSETS", label: "Use my website assets" },
   {
     value: "MIXED_TEMPLATES",
     label: "Mix real assets with designed templates",
@@ -62,13 +49,68 @@ const frequencies = [
   { value: "DAILY", label: "Every day" },
 ] as const;
 
+const steps = [
+  "intro",
+  "goal",
+  "tip-control",
+  "frequency",
+  "priorities",
+  "tip-assets",
+  "visuals",
+  "notes",
+] as const;
+
+type Step = (typeof steps)[number];
+
+const questionNumber: Partial<Record<Step, number>> = {
+  goal: 1,
+  frequency: 2,
+  priorities: 3,
+  visuals: 4,
+  notes: 5,
+};
+
+function ChoiceButton({
+  label,
+  recommended,
+  selected,
+  onClick,
+}: {
+  label: string;
+  recommended?: boolean;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left text-sm font-semibold transition ${
+        selected
+          ? "border-[#b987d3] bg-[#faf6ff] text-[#30243a] shadow-[0_6px_18px_rgba(92,59,112,.08)]"
+          : "border-[#ebe6ea] bg-white text-[#302b34] hover:border-[#d9c7e4] hover:bg-[#fdfaff]"
+      }`}
+    >
+      <span>{label}</span>
+      {recommended ? (
+        <span className="shrink-0 rounded-full bg-[#f1e7f8] px-2 py-1 text-[10px] font-bold uppercase tracking-[.08em] text-[#794d98]">
+          Recommended
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
 export function PersonalisationPreferences({
   brandId,
   returnTo,
+  runId,
   defaults,
 }: {
   brandId: string;
   returnTo?: string;
+  runId?: string;
   defaults?: {
     mainGoal?: string | null;
     postingFrequency?: string | null;
@@ -77,154 +119,268 @@ export function PersonalisationPreferences({
     notes?: string | null;
   };
 }) {
+  const [stepIndex, setStepIndex] = useState(0);
+  const [mainGoal, setMainGoal] = useState(
+    defaults?.mainGoal || "GET_CUSTOMERS",
+  );
+  const [postingFrequency, setPostingFrequency] = useState(
+    defaults?.postingFrequency || "THREE_WEEKLY",
+  );
+  const [contentPriorities, setContentPriorities] = useState<string[]>(
+    defaults?.contentPriorities?.slice(0, 3) ?? [],
+  );
+  const [visualPreference, setVisualPreference] = useState(
+    defaults?.visualPreference || "MIXED_TEMPLATES",
+  );
+  const [notes, setNotes] = useState(defaults?.notes ?? "");
+  const step = steps[stepIndex]!;
+  const number = questionNumber[step];
+
+  const next = () =>
+    setStepIndex((current) => Math.min(current + 1, steps.length - 1));
+  const back = () => setStepIndex((current) => Math.max(0, current - 1));
+  const selectAndContinue = (update: () => void) => {
+    update();
+    window.setTimeout(next, 180);
+  };
+  const togglePriority = (priority: string) => {
+    setContentPriorities((current) => {
+      if (current.includes(priority))
+        return current.filter((item) => item !== priority);
+      if (current.length >= 3) return current;
+      return [...current, priority];
+    });
+  };
+
   return (
-    <div>
-      <form action={saveOnboardingPreferences} className="grid gap-4">
-        <input type="hidden" name="brandId" value={brandId} />
-        {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
-
-        <Card className="p-5 shadow-[0_12px_40px_rgba(35,31,49,.05)] sm:p-6">
-          <h2 className="text-base font-semibold tracking-[-0.02em]">
-            Main goal
-          </h2>
-          <div className="mt-4 grid gap-2">
-            {mainGoals.map((option) => (
-              <label
-                key={option.value}
-                className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#ebe6ea] p-4 has-[:checked]:border-[#c9a4df] has-[:checked]:bg-[#faf6ff]"
-              >
-                <input
-                  type="radio"
-                  name="mainGoal"
-                  value={option.value}
-                  defaultChecked={
-                    defaults?.mainGoal === option.value ||
-                    (!defaults?.mainGoal && option.value === "GET_CUSTOMERS")
-                  }
-                  className="mt-1"
-                />
-                <span className="text-sm font-semibold">
-                  {option.label}
-                  {"recommended" in option && option.recommended
-                    ? " · Recommended"
-                    : ""}
-                </span>
-              </label>
-            ))}
-          </div>
-        </Card>
-
-        <Card className="p-5 shadow-[0_12px_40px_rgba(35,31,49,.05)] sm:p-6">
-          <h2 className="text-base font-semibold tracking-[-0.02em]">
-            How often should BrandForge post for you?
-          </h2>
-          <p className="mt-1 text-sm leading-6 text-[#6c6962]">
-            We&apos;ll map a realistic first week. You can change this whenever
-            you like.
-          </p>
-          <div className="mt-4 grid gap-2 sm:grid-cols-2">
-            {frequencies.map((option) => (
-              <label
-                key={option.value}
-                className="flex cursor-pointer items-center gap-3 rounded-2xl border border-[#ebe6ea] p-4 has-[:checked]:border-[#c9a4df] has-[:checked]:bg-[#faf6ff]"
-              >
-                <input
-                  type="radio"
-                  name="postingFrequency"
-                  value={option.value}
-                  defaultChecked={
-                    defaults?.postingFrequency === option.value ||
-                    (!defaults?.postingFrequency &&
-                      option.value === "THREE_WEEKLY")
-                  }
-                />
-                <span className="text-sm font-semibold">
-                  {option.label}
-                  {"recommended" in option && option.recommended
-                    ? " · Recommended"
-                    : ""}
-                </span>
-              </label>
-            ))}
-          </div>
-        </Card>
-
-        <Card className="p-5 shadow-[0_12px_40px_rgba(35,31,49,.05)] sm:p-6">
-          <h2 className="text-lg font-semibold">
-            What should we post more often?
-          </h2>
-          <p className="mt-1 text-xs text-[#6c6962]">Choose up to three.</p>
-          <div className="mt-4 grid gap-2 sm:grid-cols-2">
-            {priorities.map((priority) => (
-              <label
-                key={priority}
-                className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#ebe6ea] px-3 py-3 text-sm has-[:checked]:border-[#c9a4df] has-[:checked]:bg-[#faf6ff]"
-              >
-                <input
-                  type="checkbox"
-                  name="contentPriorities"
-                  value={priority}
-                  defaultChecked={defaults?.contentPriorities?.includes(
-                    priority,
-                  )}
-                />
-                {priority}
-              </label>
-            ))}
-          </div>
-        </Card>
-
-        <Card className="p-6">
-          <h2 className="text-lg font-semibold">
-            Which visual style should we prioritise?
-          </h2>
-          <div className="mt-4 grid gap-2">
-            {visuals.map((option) => (
-              <label
-                key={option.value}
-                className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#ebe6ea] p-4 has-[:checked]:border-[#c9a4df] has-[:checked]:bg-[#faf6ff]"
-              >
-                <input
-                  type="radio"
-                  name="visualPreference"
-                  value={option.value}
-                  defaultChecked={
-                    defaults?.visualPreference === option.value ||
-                    (!defaults?.visualPreference &&
-                      option.value === "MIXED_TEMPLATES")
-                  }
-                  className="mt-1"
-                />
-                <span className="text-sm font-semibold">
-                  {option.label}
-                  {"recommended" in option && option.recommended
-                    ? " · Recommended"
-                    : ""}
-                </span>
-              </label>
-            ))}
-          </div>
-        </Card>
-
-        <Card className="p-6">
-          <h2 className="text-lg font-semibold">
-            Anything else we should know?
-          </h2>
-          <p className="mt-1 text-xs text-[#6c6962]">Optional.</p>
-          <textarea
-            name="notes"
-            rows={3}
-            defaultValue={defaults?.notes ?? ""}
-            placeholder="e.g. We’re launching a summer menu next week…"
-            className="mt-4 w-full rounded-2xl border border-[#ebe6ea] bg-white px-4 py-3 text-sm leading-6 text-[#302b34] outline-none focus:border-[#c9a4df]"
-          />
-        </Card>
-
-        <OnboardingSubmitButton
-          label="Create my preview"
-          pendingLabel="Preparing your content…"
+    <form
+      action={saveOnboardingPreferences}
+      className="mx-auto w-full max-w-xl"
+    >
+      <input type="hidden" name="brandId" value={brandId} />
+      {runId ? <input type="hidden" name="runId" value={runId} /> : null}
+      {returnTo ? (
+        <input type="hidden" name="returnTo" value={returnTo} />
+      ) : null}
+      <input type="hidden" name="mainGoal" value={mainGoal} />
+      <input type="hidden" name="postingFrequency" value={postingFrequency} />
+      <input type="hidden" name="visualPreference" value={visualPreference} />
+      {contentPriorities.map((priority) => (
+        <input
+          key={priority}
+          type="hidden"
+          name="contentPriorities"
+          value={priority}
         />
-      </form>
+      ))}
+      <input type="hidden" name="notes" value={notes} />
+
+      <div className="mb-3 flex items-center justify-between gap-3 px-1 text-xs text-[#8a8391]">
+        <span>
+          {number ? `Question ${number} of 5` : "Personalising your plan"}
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <LoaderCircle size={13} className="animate-spin text-[#b66b27]" />
+          Preview building in the background
+        </span>
+      </div>
+
+      <Card className="min-h-[25rem] p-5 shadow-[0_16px_46px_rgba(35,31,49,.07)] sm:p-7">
+        {step === "intro" ? (
+          <div className="flex min-h-[21rem] flex-col items-center justify-center text-center">
+            <span className="grid size-14 place-items-center rounded-2xl bg-[#f4eafa] text-[#8255a5]">
+              <Sparkles size={25} />
+            </span>
+            <h2 className="mt-5 text-2xl font-semibold tracking-[-.045em]">
+              Let&apos;s shape your first week
+            </h2>
+            <p className="mt-3 max-w-md text-sm leading-6 text-[#6c6962]">
+              While BrandForge analyses your website and creates your preview,
+              answer five quick questions—one at a time.
+            </p>
+            <button
+              type="button"
+              onClick={next}
+              className="mt-7 inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-6 text-sm font-semibold text-white"
+            >
+              Start <ArrowRight size={16} />
+            </button>
+          </div>
+        ) : null}
+
+        {step === "goal" ? (
+          <Question title="What would you most like your content to do?">
+            {mainGoals.map((option) => (
+              <ChoiceButton
+                key={option.value}
+                label={option.label}
+                recommended={"recommended" in option && option.recommended}
+                selected={mainGoal === option.value}
+                onClick={() =>
+                  selectAndContinue(() => setMainGoal(option.value))
+                }
+              />
+            ))}
+          </Question>
+        ) : null}
+
+        {step === "tip-control" ? (
+          <Tip
+            title="You stay in control"
+            body="Nothing is published automatically. Your posts stay editable and require your approval before they go anywhere."
+            onContinue={next}
+          />
+        ) : null}
+
+        {step === "frequency" ? (
+          <Question
+            title="How often would you like to post?"
+            detail="We’ll turn this into a realistic first-week calendar."
+          >
+            {frequencies.map((option) => (
+              <ChoiceButton
+                key={option.value}
+                label={option.label}
+                recommended={"recommended" in option && option.recommended}
+                selected={postingFrequency === option.value}
+                onClick={() =>
+                  selectAndContinue(() => setPostingFrequency(option.value))
+                }
+              />
+            ))}
+          </Question>
+        ) : null}
+
+        {step === "priorities" ? (
+          <Question
+            title="What should we post more often?"
+            detail={`Choose up to three · ${contentPriorities.length}/3 selected`}
+          >
+            <div className="grid gap-2 sm:grid-cols-2">
+              {priorities.map((priority) => (
+                <ChoiceButton
+                  key={priority}
+                  label={priority}
+                  selected={contentPriorities.includes(priority)}
+                  onClick={() => togglePriority(priority)}
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={next}
+              className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
+            >
+              Continue <ArrowRight size={16} />
+            </button>
+          </Question>
+        ) : null}
+
+        {step === "tip-assets" ? (
+          <Tip
+            title="Real business, recognisable content"
+            body="We prefer approved photos and website assets when they fit. AI is used as supporting material, never to invent products, people, premises or results."
+            onContinue={next}
+          />
+        ) : null}
+
+        {step === "visuals" ? (
+          <Question title="Which visual direction should we prioritise?">
+            {visuals.map((option) => (
+              <ChoiceButton
+                key={option.value}
+                label={option.label}
+                recommended={"recommended" in option && option.recommended}
+                selected={visualPreference === option.value}
+                onClick={() =>
+                  selectAndContinue(() => setVisualPreference(option.value))
+                }
+              />
+            ))}
+          </Question>
+        ) : null}
+
+        {step === "notes" ? (
+          <Question
+            title="Anything timely we should know?"
+            detail="Optional—add an offer, event or launch, or leave this blank."
+          >
+            <textarea
+              rows={5}
+              value={notes}
+              onChange={(event) => setNotes(event.target.value.slice(0, 1000))}
+              placeholder="e.g. We’re launching a summer menu next week…"
+              className="w-full rounded-2xl border border-[#ebe6ea] bg-white px-4 py-3 text-sm leading-6 text-[#302b34] outline-none focus:border-[#c9a4df]"
+            />
+            <OnboardingSubmitButton
+              label="Finish my preview"
+              pendingLabel="Checking your creatives…"
+              className="mt-4 w-full"
+            />
+          </Question>
+        ) : null}
+
+        {stepIndex > 0 ? (
+          <button
+            type="button"
+            onClick={back}
+            className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#776f7d]"
+          >
+            <ArrowLeft size={14} /> Back
+          </button>
+        ) : null}
+      </Card>
+    </form>
+  );
+}
+
+function Question({
+  title,
+  detail,
+  children,
+}: {
+  title: string;
+  detail?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none">
+      <h2 className="text-xl font-semibold tracking-[-.035em] sm:text-2xl">
+        {title}
+      </h2>
+      {detail ? (
+        <p className="mt-2 text-sm leading-6 text-[#6c6962]">{detail}</p>
+      ) : null}
+      <div className="mt-5 grid gap-2">{children}</div>
+    </div>
+  );
+}
+
+function Tip({
+  title,
+  body,
+  onContinue,
+}: {
+  title: string;
+  body: string;
+  onContinue: () => void;
+}) {
+  return (
+    <div className="flex min-h-[20rem] flex-col items-center justify-center text-center animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none">
+      <span className="grid size-14 place-items-center rounded-2xl bg-[#fff2e8] text-[#c26b2b]">
+        <Sparkles size={24} />
+      </span>
+      <h2 className="mt-5 text-2xl font-semibold tracking-[-.045em]">
+        {title}
+      </h2>
+      <p className="mt-3 max-w-md text-sm leading-6 text-[#6c6962]">{body}</p>
+      <button
+        type="button"
+        onClick={onContinue}
+        className="mt-7 inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-6 text-sm font-semibold text-white"
+      >
+        Continue <ArrowRight size={16} />
+      </button>
     </div>
   );
 }

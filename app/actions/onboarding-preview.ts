@@ -173,9 +173,14 @@ export async function retryOnboardingPreview(formData: FormData) {
   });
 
   revalidatePath("/app/onboarding");
-  // Retry work stays in the background too — never send a customer back to
-  // the retired blocking creation step.
-  redirect(`/app/subscribe?returnTo=${encodeURIComponent("/app")}`);
+  // Stay before checkout until both replacement creatives pass the quality
+  // gate. The finishing step polls and opens the payment reveal when ready.
+  const next = new URLSearchParams({
+    brandId: brand.id,
+    step: "creating",
+    returnTo: "/app",
+  });
+  redirect(`/app/onboarding?${next.toString()}`);
 }
 
 export async function beginPreviewUpgrade(formData: FormData) {

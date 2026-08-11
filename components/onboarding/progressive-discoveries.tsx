@@ -20,6 +20,8 @@ type PreviewStatus = {
   recoverable?: boolean;
   paymentEligible?: boolean;
   failureReasons?: string[];
+  researchStatus?: string | null;
+  researchPagesProcessed?: number;
 };
 
 const tips: WaitingTip[] = [
@@ -41,8 +43,8 @@ const SOFT_TIMEOUT_MS = 90_000;
 const HARD_TIMEOUT_MS = 180_000;
 
 /**
- * Early creating state before preview cards exist.
- * Redirects to preview as soon as free posts are planned (or ready).
+ * Final pre-checkout state. The cards stay hidden until both free posts have
+ * finished and passed the server-side quality gate.
  */
 export function ProgressiveDiscoveries({
   brandId,
@@ -67,7 +69,7 @@ export function ProgressiveDiscoveries({
     {
       id: "brand",
       label: "Using your confirmed brand",
-      detail: "Profile, audience and offerings",
+      detail: "Profile and offerings",
       status: "active",
     },
     {
@@ -99,6 +101,10 @@ export function ProgressiveDiscoveries({
     let stopped = false;
 
     const applyProgress = (status: PreviewStatus) => {
+      const researchStillRunning =
+        status.freeCount === 0 &&
+        (status.researchStatus === "QUEUED" ||
+          status.researchStatus === "RUNNING");
       setDiscoveries([
         {
           id: "brand",
@@ -108,11 +114,17 @@ export function ProgressiveDiscoveries({
         },
         {
           id: "plan",
-          label: "Planning your first posts",
+          label: researchStillRunning
+            ? "Finishing your website research"
+            : "Planning your first posts",
           detail:
             status.freeCount > 0
               ? "First-week directions selected"
-              : "Choosing useful angles…",
+              : researchStillRunning
+                ? status.researchPagesProcessed
+                  ? `${status.researchPagesProcessed} useful pages reviewed…`
+                  : "Reading your most useful pages…"
+                : "Choosing useful angles…",
           status: status.freeCount > 0 ? "done" : "active",
         },
         {
@@ -137,14 +149,13 @@ export function ProgressiveDiscoveries({
             status.readyCount > 0
               ? `${status.readyCount} of 2 posts ready`
               : "Creating your first posts",
-          detail:
-            status.ready
-              ? "Your first posts are ready"
-              : status.failedCount >= 1
-                ? `${status.failedCount} need another attempt`
-                : status.freeCount > 0
-                  ? "Designing each post…"
-                  : undefined,
+          detail: status.ready
+            ? "Your first posts are ready"
+            : status.failedCount >= 1
+              ? `${status.failedCount} need another attempt`
+              : status.freeCount > 0
+                ? "Designing each post…"
+                : undefined,
           status: status.ready
             ? "done"
             : status.readyCount > 0 || status.freeCount > 0
@@ -165,8 +176,9 @@ export function ProgressiveDiscoveries({
         if (stopped) return;
         setPreviewStatus(data);
         applyProgress(data);
-        // Jump to preview as soon as free slots exist so cards can reveal live.
-        if (data.ready || data.freeCount > 0) {
+        // Checkout is the reveal. Never send the customer there while either
+        // creative is still planned, rendering, failed, or missing final copy.
+        if (data.ready) {
           router.replace(continueHref);
         }
       } catch {
@@ -202,10 +214,8 @@ export function ProgressiveDiscoveries({
   const someFailed =
     (previewStatus?.failedCount ?? 0) >= 1 &&
     (previewStatus?.readyCount ?? 0) < 2;
-  const hungWithNone =
-    softTimeout && (previewStatus?.readyCount ?? 0) === 0;
-  const showRecovery =
-    hardTimeout || allFailed || someFailed || hungWithNone;
+  const hungWithNone = softTimeout && (previewStatus?.readyCount ?? 0) === 0;
+  const showRecovery = hardTimeout || allFailed || someFailed || hungWithNone;
   const showSupport = showRecovery && retryCount >= 2;
   const ready = Boolean(previewStatus?.ready);
 
@@ -272,16 +282,14 @@ export function ProgressiveDiscoveries({
             </>
           ) : null}
 
-          <Link
-            href={continueHref}
-            className={`inline-flex h-11 w-full items-center justify-center rounded-full px-5 text-sm font-semibold ${
-              ready
-                ? "bg-[#171716] text-white"
-                : "border border-[#d9d4df] bg-white text-[#302b34]"
-            }`}
-          >
-            {ready ? "See your first posts →" : "Check preview status"}
-          </Link>
+          {ready ? (
+            <Link
+              href={continueHref}
+              className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
+            >
+              See your first posts →
+            </Link>
+          ) : null}
 
           {showSupport ? (
             <a

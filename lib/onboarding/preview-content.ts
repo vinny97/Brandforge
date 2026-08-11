@@ -1,6 +1,7 @@
 import type { BusinessModel } from "@/lib/content-intelligence/types";
 import { deriveBusinessClassification } from "@/lib/content-intelligence/classification";
 import type { CreativeFormat } from "@/lib/creatives/strategy/types";
+import type { WebsiteContentOpportunity } from "@/lib/business-research/structured-extraction";
 import {
   selectPremiumPreviewTrio,
   type PremiumPreviewRole,
@@ -40,6 +41,8 @@ export type PreviewContentItem = {
   /** When false, render path must not invent product/UI imagery via AI. */
   allowAiBackground?: boolean;
   visualTreatmentLabel?: string;
+  /** Exact first-party pages supporting this concept. */
+  sourceUrls?: string[];
 };
 
 /** Map shared BusinessModel → onboarding preview platform group. */
@@ -112,7 +115,13 @@ export function inferBusinessModelFromProfile(input: {
       detailedDescription: profileBlob,
     },
     pages: profileBlob
-      ? [{ url: "profile://onboarding", title: "Brand profile", content: profileBlob }]
+      ? [
+          {
+            url: "profile://onboarding",
+            title: "Brand profile",
+            content: profileBlob,
+          },
+        ]
       : [],
   });
   return derived.businessModel;
@@ -183,6 +192,96 @@ function platformFor(
   return index % 4 === 3 ? "LINKEDIN" : "INSTAGRAM";
 }
 
+function opportunityKey(
+  opportunity: Pick<WebsiteContentOpportunity, "opportunityType" | "title">,
+  index: number,
+) {
+  const slug = opportunity.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 42);
+  return `evidence-${opportunity.opportunityType.toLowerCase()}-${slug || index + 1}`;
+}
+
+function opportunityTemplate(
+  type: WebsiteContentOpportunity["opportunityType"],
+) {
+  if (type === "FAQ" || type === "OBJECTION") return "faq";
+  if (type === "PROCESS") return "process";
+  if (type === "FEATURE" || type === "BENEFIT") return "benefit-checklist";
+  if (type === "OFFER") return "conversion";
+  if (type === "TESTIMONIAL" || type === "PROOF") return "proof-point";
+  return "product-spotlight";
+}
+
+function opportunityPillar(type: WebsiteContentOpportunity["opportunityType"]) {
+  if (type === "FAQ" || type === "OBJECTION") return "Helpful answer";
+  if (type === "PROCESS") return "How it works";
+  if (type === "FEATURE" || type === "BENEFIT") return "Useful expertise";
+  if (type === "OFFER") return "Current offer";
+  if (type === "TESTIMONIAL" || type === "PROOF") return "Business proof";
+  return type === "SERVICE" ? "Service spotlight" : "Product spotlight";
+}
+
+/** Turn Firecrawl findings into ranked concepts before generic planning seeds. */
+function evidenceOpportunityItems(input: {
+  opportunities: WebsiteContentOpportunity[];
+  businessType: PreviewBusinessType;
+  cta: string;
+}): PreviewContentItem[] {
+  const seen = new Set<string>();
+  return input.opportunities
+    .filter(
+      (opportunity) =>
+        opportunity.evidenceConfidence >= 0.45 &&
+        opportunity.sourceUrls.length > 0 &&
+        opportunity.title.trim().length >= 4 &&
+        opportunity.summary.trim().length >= 8,
+    )
+    .filter((opportunity) => {
+      const key =
+        `${opportunity.opportunityType}:${opportunity.title}`.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, 12)
+    .map((opportunity, index) => {
+      const carouselPreferred =
+        opportunity.recommendedFormats.includes("CAROUSEL") &&
+        (opportunity.opportunityType === "FAQ" ||
+          opportunity.opportunityType === "OBJECTION" ||
+          opportunity.opportunityType === "PROCESS" ||
+          opportunity.opportunityType === "FEATURE" ||
+          opportunity.opportunityType === "BENEFIT");
+      const contentPillar = opportunityPillar(opportunity.opportunityType);
+      return {
+        itemKey: opportunityKey(opportunity, index),
+        platform: platformFor(input.businessType, index),
+        format: carouselPreferred ? "CAROUSEL" : "IMAGE_POST",
+        objective: `Create a ${contentPillar.toLowerCase()} post using the cited website evidence.`,
+        contentPillar,
+        topic: opportunity.title.trim().slice(0, 180),
+        headline: opportunity.title.trim().slice(0, 180),
+        caption: `${opportunity.summary.trim()} ${input.cta}.`
+          .replace(/\s+/g, " ")
+          .slice(0, 500),
+        cta: input.cta,
+        rationale:
+          "Selected from a concrete opportunity found in the business website scan.",
+        recommendedDay: index + 1,
+        templateKey: opportunityTemplate(opportunity.opportunityType),
+        previewScore:
+          9.5 +
+          opportunity.relevanceScore * 0.7 +
+          opportunity.evidenceConfidence * 0.8,
+        accessState: "LOCKED",
+        sourceUrls: [...new Set(opportunity.sourceUrls)].slice(0, 6),
+      } satisfies PreviewContentItem;
+    });
+}
+
 /**
  * Builds a varied, evidence-safe initial plan. It intentionally uses only
  * brand facts supplied by the scan, never guessed pricing, results or proof.
@@ -198,6 +297,8 @@ export function buildPreviewContent(input: {
   offerings: string[];
   cta?: string | null;
   includeLocked?: boolean;
+  /** Concrete, source-linked opportunities extracted by the targeted scan. */
+  contentOpportunities?: WebsiteContentOpportunity[];
 }): {
   businessType: PreviewBusinessType;
   businessModel: BusinessModel;
@@ -213,16 +314,9 @@ export function buildPreviewContent(input: {
   const businessType = previewBusinessTypeFromModel(businessModel);
   const offering = firstUseful(input.offerings, input.name);
   // Prefer real profile fields only — never plant weak fallbacks into seed copy.
-  const audience =
-    input.targetAudience?.trim() ||
-    (businessType === "SAAS"
-      ? "teams that need a clearer workflow"
-      : businessType === "LOCAL_SERVICE"
-        ? "local customers nearby"
-        : "customers who need this offering");
+  const audience = input.targetAudience?.trim() || null;
   const description =
-    input.shortDescription?.trim() ||
-    `${input.name} helps ${audience} with ${offering}.`;
+    input.shortDescription?.trim() || `${input.name} offers ${offering}.`;
   const cta = input.cta?.trim() || "Learn more";
   const role = businessType === "LOCAL_SERVICE" ? "service" : "offering";
   // Business-specific planning seeds — generation will replace copy when ready.
@@ -241,7 +335,9 @@ export function buildPreviewContent(input: {
       "problem",
       "Customer problem",
       "Name the problem the business is built to solve",
-      `When ${audience} need help with ${offering}`,
+      audience
+        ? `When ${audience} need help with ${offering}`
+        : `When you need help with ${offering}`,
       "Build relevance by starting with the customer problem.",
       "bold-headline",
       8.1,
@@ -277,7 +373,9 @@ export function buildPreviewContent(input: {
       "benefit",
       "Benefit-led post",
       "Turn the business description into a customer-facing benefit",
-      `What ${audience} get from ${offering}`,
+      audience
+        ? `What ${audience} get from ${offering}`
+        : `What to expect from ${offering}`,
       "Connect the offer to the value customers are looking for.",
       "benefit-checklist",
       8.7,
@@ -286,7 +384,9 @@ export function buildPreviewContent(input: {
       "comparison",
       "Comparison",
       "Help customers assess alternatives without unverified comparisons",
-      `Choosing the right ${role} for ${audience}`,
+      audience
+        ? `Choosing the right ${role} for ${audience}`
+        : `Choosing the right ${role}`,
       "Offer a useful decision framework, not a claim about competitors.",
       "comparison",
       7.5,
@@ -339,7 +439,7 @@ export function buildPreviewContent(input: {
   ] as const;
   // All candidates start LOCKED; FREE_PREVIEW is assigned by variety selection
   // (selectPremiumPreviewTrio) so we never hard-code the free pair blindly.
-  const allItems = seed.map<PreviewContentItem>(
+  const genericItems = seed.map<PreviewContentItem>(
     (
       [
         itemKey,
@@ -371,6 +471,18 @@ export function buildPreviewContent(input: {
       accessState: "LOCKED" as const,
     }),
   );
+
+  // Evidence-backed concepts outrank generic fallback angles. The fallback
+  // menu remains available so a sparse site can still supply visual variety,
+  // but it must never displace a stronger, cited opportunity.
+  const allItems = [
+    ...evidenceOpportunityItems({
+      opportunities: input.contentOpportunities ?? [],
+      businessType,
+      cta,
+    }),
+    ...genericItems,
+  ];
 
   const { selected, remaining } = selectPremiumPreviewTrio(
     allItems,

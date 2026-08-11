@@ -25,11 +25,13 @@ function photoId(file: File) {
 export function OnboardingPhotosStep({
   brandId,
   returnTo,
+  runId,
   nextStep = "preferences",
   existingCount = 0,
 }: {
   brandId: string;
   returnTo?: string;
+  runId?: string;
   nextStep?: string;
   existingCount?: number;
 }) {
@@ -99,6 +101,7 @@ export function OnboardingPhotosStep({
         <form action={submitPhotos} className="grid gap-4">
           <input type="hidden" name="brandId" value={brandId} />
           <input type="hidden" name="nextStep" value={nextStep} />
+          {runId ? <input type="hidden" name="runId" value={runId} /> : null}
           {returnTo ? (
             <input type="hidden" name="returnTo" value={returnTo} />
           ) : null}
@@ -145,9 +148,7 @@ export function OnboardingPhotosStep({
             </span>
             <span className="mt-1 text-xs text-[#8a8490]">
               Up to {MAX_PHOTOS} images · PNG, JPEG or WebP · max 12 MB each
-              {photos.length
-                ? " · selecting more adds to your list"
-                : ""}
+              {photos.length ? " · selecting more adds to your list" : ""}
             </span>
             <input
               ref={inputRef}
@@ -193,9 +194,7 @@ export function OnboardingPhotosStep({
                 ? `Upload ${photos.length} photo${photos.length === 1 ? "" : "s"} & continue`
                 : "Continue without photos"
             }
-            pendingLabel={
-              photos.length ? "Saving your photos…" : "Continuing…"
-            }
+            pendingLabel={photos.length ? "Saving your photos…" : "Continuing…"}
           />
           <p className="text-center text-[11px] leading-5 text-[#8a8490]">
             <Upload size={11} className="mr-1 inline" />

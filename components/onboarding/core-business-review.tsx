@@ -22,6 +22,7 @@ export function CoreBusinessReview({
   understanding,
   errorMessage,
   returnTo,
+  runId,
 }: {
   brand: Record<string, unknown>;
   offerings: Array<{ name: string; type: string; description: string | null }>;
@@ -30,6 +31,7 @@ export function CoreBusinessReview({
   understanding?: ProfileUnderstanding | null;
   errorMessage?: string | null;
   returnTo?: string;
+  runId?: string;
 }) {
   const offeringNames = offerings.map((item) => item.name).filter(Boolean);
   const descriptionValue = String(
@@ -56,6 +58,7 @@ export function CoreBusinessReview({
         )}
         <input type="hidden" name="brandId" value={String(brand.id)} />
         {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
+        {runId && <input type="hidden" name="runId" value={runId} />}
 
         {(lowConfidence || mediumConfidence) && (
           <div

@@ -64,6 +64,53 @@ describe("onboarding preview content", () => {
     ).toBeGreaterThanOrEqual(1);
   });
 
+  it("ranks source-linked Firecrawl opportunities ahead of generic seeds", () => {
+    const plan = buildPreviewContent({
+      name: "Treat Street",
+      industry: "Restaurant",
+      shortDescription:
+        "Treat Street is a dessert shop known for waffles and crepes.",
+      offerings: ["Waffles", "Crepes"],
+      cta: "View the menu",
+      contentOpportunities: [
+        {
+          title: "Spotlight: Build Your Own Waffle",
+          summary: "Choose a waffle base and add toppings from the menu.",
+          opportunityType: "PRODUCT",
+          sourceUrls: ["https://example.com/menu"],
+          recommendedFormats: ["STATIC"],
+          relevanceScore: 0.92,
+          evidenceConfidence: 0.9,
+        },
+        {
+          title: "Can I collect my order?",
+          summary: "Orders can be collected from the Milton Keynes shop.",
+          opportunityType: "FAQ",
+          sourceUrls: ["https://example.com/faq"],
+          recommendedFormats: ["CAROUSEL"],
+          relevanceScore: 0.85,
+          evidenceConfidence: 0.88,
+        },
+      ],
+    });
+    const free = plan.items.filter(
+      (item) => item.accessState === "FREE_PREVIEW",
+    );
+    expect(free).toHaveLength(2);
+    expect(free.map((item) => item.itemKey)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("evidence-product"),
+        expect.stringContaining("evidence-faq"),
+      ]),
+    );
+    expect(free.flatMap((item) => item.sourceUrls ?? [])).toEqual(
+      expect.arrayContaining([
+        "https://example.com/menu",
+        "https://example.com/faq",
+      ]),
+    );
+  });
+
   it("classifies local plumbing as local_service via shared model", () => {
     expect(
       inferBusinessModelFromProfile({
@@ -71,9 +118,9 @@ describe("onboarding preview content", () => {
         description: "Emergency boiler repairs across the city.",
       }),
     ).toBe("local_service");
-    expect(
-      previewBusinessType({ industry: "Local plumbing service" }),
-    ).toBe("LOCAL_SERVICE");
+    expect(previewBusinessType({ industry: "Local plumbing service" })).toBe(
+      "LOCAL_SERVICE",
+    );
   });
 
   it("keeps free previews useful when locked content is disabled", () => {
@@ -306,10 +353,10 @@ describe("classification confidence", () => {
 
 describe("soft variety uniqueness", () => {
   it("keeps three unique format families after soft fallbacks", () => {
-    const slots = softenPreviewVariety(
-      previewVisualVarietyForModel("saas"),
-      { hasScreenshot: false, hasAnyApprovedAsset: false },
-    );
+    const slots = softenPreviewVariety(previewVisualVarietyForModel("saas"), {
+      hasScreenshot: false,
+      hasAnyApprovedAsset: false,
+    });
     expect(slots).toHaveLength(3);
     expect(new Set(slots.map((s) => s.creativeFormat)).size).toBe(3);
     expect(new Set(slots.map((s) => s.role)).size).toBe(3);

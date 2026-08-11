@@ -7,6 +7,7 @@ import {
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SupabaseAssetStorage } from "@/lib/brandforge/storage";
 import { meaningfulOfferingCandidates } from "@/lib/business-research/synthesis";
+import { evaluateTargetedResearchReadiness } from "@/lib/business-research/content-readiness";
 
 export async function GET(
   _request: Request,
@@ -124,6 +125,36 @@ export async function GET(
   const pagesProcessed =
     run.pages_processed ??
     (typeof summary.pages_processed === "number" ? summary.pages_processed : 0);
+  const creativeEvidence =
+    summary.creativeEvidence && typeof summary.creativeEvidence === "object"
+      ? (summary.creativeEvidence as Record<string, unknown>)
+      : null;
+  const structuredExtraction =
+    summary.structuredExtraction &&
+    typeof summary.structuredExtraction === "object"
+      ? (summary.structuredExtraction as Record<string, unknown>)
+      : null;
+  const contentOpportunities = Array.isArray(
+    structuredExtraction?.contentOpportunities,
+  )
+    ? structuredExtraction.contentOpportunities.length
+    : typeof summary.contentOpportunities === "number"
+      ? summary.contentOpportunities
+      : 0;
+  const researchReadiness = evaluateTargetedResearchReadiness({
+    status: run.status,
+    pagesProcessed,
+    safeCreativeEvidenceCount:
+      typeof creativeEvidence?.safeForContent === "number"
+        ? creativeEvidence.safeForContent
+        : 0,
+    contentOpportunityCount: contentOpportunities,
+    offeringCount: cleanedOfferings.length,
+    extractionConfidence:
+      typeof summary.extractionConfidence === "number"
+        ? summary.extractionConfidence
+        : null,
+  });
 
   return NextResponse.json({
     ...run,
@@ -140,6 +171,12 @@ export async function GET(
     preview_ready: Boolean(previewBatch),
     profile_synthesis_status: synthesisJob?.status ?? null,
     profile_synthesis_error: synthesisJob?.error_code ?? null,
+    content_ready: researchReadiness.ready,
+    content_readiness_reasons: researchReadiness.reasons,
+    needs_manual_input:
+      run.status === "COMPLETED" &&
+      synthesisJob?.status === "SUCCEEDED" &&
+      !researchReadiness.ready,
     // Real discovery payload for the progressive scan UI (never invent).
     discoveries: {
       business_name: brand?.name?.trim() || null,

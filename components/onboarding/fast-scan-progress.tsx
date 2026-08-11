@@ -30,6 +30,9 @@ type Scan = {
   preview_ready: boolean;
   profile_synthesis_status: string | null;
   profile_synthesis_error?: string | null;
+  content_ready?: boolean;
+  content_readiness_reasons?: string[];
+  needs_manual_input?: boolean;
   discoveries?: ScanDiscoveries;
   image_count?: number;
   assets: Array<{
@@ -262,8 +265,14 @@ export function FastScanProgress({
   const synthesisStatus = scan?.profile_synthesis_status;
   const synthesisFailed =
     synthesisStatus === "FAILED" || Boolean(scan?.profile_synthesis_error);
-  const complete = Boolean(scanComplete && scan?.profile_ready);
-  const failed = scan?.status === "FAILED" || (scanComplete && synthesisFailed);
+  const complete = Boolean(
+    scanComplete && scan?.profile_ready && scan?.content_ready,
+  );
+  const needsManualInput = Boolean(scan?.needs_manual_input);
+  const failed =
+    scan?.status === "FAILED" ||
+    (scanComplete && synthesisFailed) ||
+    needsManualInput;
 
   const elapsedSeconds = scanElapsedSeconds(scan, now);
 
@@ -351,7 +360,9 @@ export function FastScanProgress({
   );
 
   const statusTitle = failed
-    ? "We couldn’t finish this step"
+    ? needsManualInput
+      ? "We need one quick check from you"
+      : "We couldn’t finish this step"
     : complete
       ? "Business profile ready"
       : softSlow
@@ -363,9 +374,11 @@ export function FastScanProgress({
             : "Learning from your website";
 
   const statusDetail = failed
-    ? (scan?.failure_code ??
-      scan?.profile_synthesis_error ??
-      "You can continue and edit details yourself.")
+    ? needsManualInput
+      ? "We did not find enough reusable website evidence, so please complete the missing business details yourself."
+      : (scan?.failure_code ??
+        scan?.profile_synthesis_error ??
+        "You can continue and edit details yourself.")
     : pollWarning
       ? "Reconnecting automatically…"
       : complete
@@ -378,14 +391,18 @@ export function FastScanProgress({
     <WaitingExperience
       title={
         failed
-          ? "We couldn’t finish that scan"
+          ? needsManualInput
+            ? "Your input will finish the profile"
+            : "We couldn’t finish that scan"
           : complete
             ? "Business profile ready"
             : "Learning your business"
       }
       subtitle={
         failed
-          ? "You can continue manually and refine details yourself."
+          ? needsManualInput
+            ? "Review what we found and add anything the website did not explain clearly."
+            : "You can continue manually and refine details yourself."
           : complete
             ? "We found enough information to create your content."
             : "We’re finding the details needed to create useful content for your brand."

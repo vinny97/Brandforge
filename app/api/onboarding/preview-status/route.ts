@@ -14,7 +14,10 @@ export async function GET(request: NextRequest) {
   const user = await requireUser();
   const brandId = request.nextUrl.searchParams.get("brandId")?.trim();
   if (!brandId) {
-    return NextResponse.json({ error: "brandId is required." }, { status: 400 });
+    return NextResponse.json(
+      { error: "brandId is required." },
+      { status: 400 },
+    );
   }
 
   const admin = createSupabaseAdminClient();
@@ -33,8 +36,32 @@ export async function GET(request: NextRequest) {
   ]);
 
   const service = new OnboardingPreviewService(admin);
-  // Advance replacement / PREVIEW_READY when possible.
+  let researchStatus: string | null = null;
+  let researchPagesProcessed = 0;
+  // If the targeted scan was still finishing at the earlier hand-off, start
+  // preparation as soon as a completed evidence pack becomes available.
   try {
+    const initialStatus = await service.getPreviewGenerationStatus({
+      brandId: brand.id,
+    });
+    if (!initialStatus.batchId) {
+      const { data: latestResearchRun } = await admin
+        .from("business_research_runs")
+        .select("id,status,pages_processed")
+        .eq("brand_id", brand.id)
+        .in("scan_type", ["DEEP_SCAN", "FAST_SCAN"])
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      researchStatus = latestResearchRun?.status ?? null;
+      researchPagesProcessed = latestResearchRun?.pages_processed ?? 0;
+      await service.prepare({
+        runId: latestResearchRun?.id ?? brand.id,
+        workspaceId: brand.workspace_id,
+        brandId: brand.id,
+      });
+    }
+    // Advance replacement / PREVIEW_READY when possible.
     await service.ensurePremiumPreviewReady({
       workspaceId: brand.workspace_id,
       brandId: brand.id,
@@ -55,7 +82,9 @@ export async function GET(request: NextRequest) {
       status.failedCount >= 1 ||
       status.readyCount === 0 ||
       status.pendingCount > 0,
-    /** Payment must never unlock without three quality-passing posts. */
+    /** Payment must never appear without both quality-passing free posts. */
     paymentEligible: status.ready,
+    researchStatus,
+    researchPagesProcessed,
   });
 }

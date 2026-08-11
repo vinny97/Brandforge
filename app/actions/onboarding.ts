@@ -12,7 +12,6 @@ import {
 import {
   isConversionOnboardingEnabledForWorkspace,
   isConversionOnboardingV1Enabled,
-  isCreativeIntelligenceEnabled,
   isFastDeepBusinessScanEnabled,
   isFirecrawlBusinessScanEnabled,
   isPostRegistrationOnboardingEnabled,
@@ -760,6 +759,7 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
   const returnTo = safeOnboardingReturnPath(
     String(formData.get("returnTo") ?? ""),
   );
+  const confirmedResearchRunId = textFromForm(formData, "runId", 80);
   let websiteUrl = "";
   try {
     websiteUrl = websiteFromForm(formData.get("websiteUrl"));
@@ -994,19 +994,17 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     } catch {
       // ignore analytics
     }
-    let previewRunId = brandId;
     if (
       websiteUrl &&
       (isFastDeepBusinessScanEnabled() || isFirecrawlBusinessScanEnabled())
     ) {
       try {
-        const scan = await new BusinessResearchService(admin).startDeepScan({
+        await new BusinessResearchService(admin).startDeepScan({
           workspaceId: brand.workspace_id,
           brandId,
           userId: user.id,
           requestedUrl: websiteUrl,
         });
-        previewRunId = scan.runId;
       } catch (error) {
         console.warn("Deep scan after core confirm failed", {
           brandId,
@@ -1017,29 +1015,11 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
         });
       }
     }
-    // The confirmed profile is the first trustworthy point in the journey.
-    // Queue the two free previews now, while the customer chooses their
-    // preferences and optionally adds photos. Rendering itself stays in the
-    // background, so no one is parked on a generation screen.
-    try {
-      const { OnboardingPreviewService } =
-        await import("@/lib/onboarding/preview-service");
-      await new OnboardingPreviewService(admin).prepare({
-        runId: previewRunId,
-        workspaceId: brand.workspace_id,
-        brandId,
-      });
-    } catch (error) {
-      // The remaining onboarding steps are still useful if the queue is
-      // briefly unavailable. The preferences save retries preparation.
-      console.warn("Preview prepare after core confirm failed", {
-        brandId,
-        reason: error instanceof Error ? error.message : "UNKNOWN",
-      });
-    }
     revalidatePath("/app");
-    // Photos first (optional) so posts can use real business imagery.
+    // Photos come before dispatch so a quick worker cannot miss a customer
+    // upload. The photo action starts generation before the question sequence.
     const params = new URLSearchParams({ brandId, step: "photos" });
+    if (confirmedResearchRunId) params.set("runId", confirmedResearchRunId);
     if (returnTo && returnTo !== "/app") params.set("returnTo", returnTo);
     redirect(`/app/onboarding?${params.toString()}`);
   }
