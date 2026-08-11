@@ -1,6 +1,7 @@
 import "server-only";
 import OpenAI from "openai";
 import sharp from "sharp";
+import { z } from "zod";
 import { completeStructuredJson } from "@/lib/ai/structured-completion";
 import { getServerEnvironment } from "@/lib/config/env";
 import { generatedCreativeBriefSchema } from "@/lib/domain/schemas";
@@ -20,6 +21,56 @@ import {
   generateProductionImage,
   validateProductionImageProviderConfig,
 } from "@/lib/ai-image/providers/production-router";
+
+/**
+ * The paid OpenRouter fallbacks can reliably produce ordinary JSON, but do not
+ * consistently honour the complete production brief schema.  Ask them for the
+ * creative decisions only, then add request-derived fields locally.
+ */
+const creativeBriefScaffoldSchema = z.object({
+  headline: z.string().min(2).max(90),
+  supportingCopy: z.string().max(180).nullable(),
+  callToAction: z.string().min(2).max(40),
+  caption: z.string().min(2).max(2200),
+  hashtags: z.array(z.string()).max(20),
+  visualConcept: z.string().min(5).max(600),
+  imagePrompt: z.string().min(10).max(3000),
+});
+
+function buildCreativeBriefFromScaffold(
+  input: Parameters<CreativeIntelligenceProvider["generateCreativeBrief"]>[0],
+  scaffold: z.infer<typeof creativeBriefScaffoldSchema>,
+): GeneratedCreativeBrief {
+  const intendedAudience =
+    input.audience?.trim() ||
+    input.brand.target_audience?.trim() ||
+    "Potential customers who would value this offer";
+  const visualConcept = scaffold.visualConcept.trim();
+
+  return {
+    objective: input.objective.trim(),
+    intendedAudience,
+    headline: scaffold.headline,
+    supportingCopy: scaffold.supportingCopy,
+    callToAction: scaffold.callToAction,
+    caption: scaffold.caption,
+    hashtags: scaffold.hashtags,
+    visualConcept,
+    imageSubject: visualConcept,
+    compositionDirection:
+      "Keep the main subject clear and balanced, with usable negative space for separately rendered brand copy.",
+    imagePrompt: scaffold.imagePrompt,
+    exclusions: [
+      "logos",
+      "headline text",
+      "price text",
+      "CTA text",
+      "watermarks",
+      "interface text",
+    ],
+    templateFamily: "bold-headline",
+  };
+}
 
 const mockBrief = (
   brand: Brand,
@@ -105,8 +156,8 @@ export class OpenAICreativeIntelligenceProvider implements CreativeIntelligenceP
   }) {
     try {
       const completed = await completeStructuredJson({
-        schema: generatedCreativeBriefSchema,
-        schemaName: "creative_brief",
+        schema: creativeBriefScaffoldSchema,
+        schemaName: "creative_brief_scaffold",
         // Onboarding copy is intentionally paid through OpenRouter only:
         // free router first, then Luna. Do not quietly fall back to a separate
         // direct OpenAI account when Trigger is missing its OpenRouter secret.
@@ -130,7 +181,9 @@ export class OpenAICreativeIntelligenceProvider implements CreativeIntelligenceP
         endpoint: completed.endpoint ?? null,
       });
       return generatedCreativeBriefSchema.parse(
-        normaliseCreativeBrief(completed.data),
+        normaliseCreativeBrief(
+          buildCreativeBriefFromScaffold(input, completed.data),
+        ),
       );
     } catch (error) {
       const detail =

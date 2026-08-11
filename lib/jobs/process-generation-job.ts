@@ -75,9 +75,11 @@ export function serializeWorkerError(error: unknown) {
       (error.name === "StructuredCompletionError" ? error.message : "") ||
       error.message;
     const providerCreditsExhausted =
-      /(?:no credits remaining|add credits to continue|insufficient[_ -]?quota|billing[^.\n]*credit|credit[^.\n]*billing)/i.test(
+      /(?:no credits remaining|add\s+\d+\s+credits?|add credits to continue|insufficient[_ -]?quota|billing[^.\n]*credit|credit[^.\n]*billing)/i.test(
         diagnostic,
       );
+    const providerChainExhausted =
+      /Structured completion failed \[creative_brief\]/i.test(diagnostic);
     return {
       // Prefer DomainError.code (e.g. CREATIVE_PLANNING_FAILED) over class name.
       // Provider credit exhaustion is an operational configuration issue, not a
@@ -85,7 +87,9 @@ export function serializeWorkerError(error: unknown) {
       // rather than spending every retry on the same unavailable provider.
       code: providerCreditsExhausted
         ? "AI_PROVIDER_CREDITS_EXHAUSTED"
-        : domainCode || error.name || "ERROR",
+        : providerChainExhausted
+          ? "AI_PROVIDER_CHAIN_EXHAUSTED"
+          : domainCode || error.name || "ERROR",
       message: diagnostic || "Unknown generation failure",
       error,
     };

@@ -98,6 +98,13 @@ const serverEnvironmentSchema = z.object({
    * Second OpenRouter hop when free router fails (Luna).
    */
   OPENROUTER_LUNA_MODEL: z.string().min(3).default("openai/gpt-5.6-luna"),
+  /**
+   * Creative-brief-only OpenRouter fallback after Luna is unavailable.
+   */
+  OPENROUTER_CREATIVE_BRIEF_FALLBACK_MODEL: z
+    .string()
+    .min(3)
+    .default("qwen/qwen3.7-flash"),
   OPENROUTER_SITE_URL: z.string().url().optional(),
   OPENROUTER_APP_NAME: z.string().min(2).max(80).default("BrandForge"),
   RIVERFLOW_STANDARD_MODEL: riverflowModelSchema.default(

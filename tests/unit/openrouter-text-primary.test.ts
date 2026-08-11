@@ -56,6 +56,16 @@ describe("OpenRouter text primary routing", () => {
     templateFamily: "bold-headline",
   };
 
+  const scaffoldJson = {
+    headline: briefJson.headline,
+    supportingCopy: briefJson.supportingCopy,
+    callToAction: briefJson.callToAction,
+    caption: briefJson.caption,
+    hashtags: briefJson.hashtags,
+    visualConcept: briefJson.visualConcept,
+    imagePrompt: briefJson.imagePrompt,
+  };
+
   it("calls OpenRouter free before OpenAI for structured completion", async () => {
     const fetchMock = vi.fn(async () =>
       Response.json({
@@ -89,7 +99,11 @@ describe("OpenRouter text primary routing", () => {
     let call = 0;
     const fetchMock = vi.fn(async (_url: unknown, init?: { body?: string }) => {
       call += 1;
-      const body = JSON.parse(String(init?.body ?? "{}")) as { model?: string };
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        model?: string;
+        provider?: unknown;
+        response_format?: unknown;
+      };
       if (call === 1) {
         expect(body.model).toBe("openrouter/free");
         return Response.json(
@@ -98,6 +112,14 @@ describe("OpenRouter text primary routing", () => {
         );
       }
       expect(body.model).toBe("openai/gpt-5.6-luna");
+      expect(body.provider).toEqual({
+        order: ["openai"],
+        allow_fallbacks: false,
+      });
+      expect(body.response_format).toBeUndefined();
+      expect(String((body as { messages?: Array<{ content?: string }> }).messages?.[0]?.content)).toContain(
+        "Use this JSON Schema exactly",
+      );
       return Response.json({
         model: "openai/gpt-5.6-luna",
         choices: [{ message: { content: JSON.stringify(briefJson) } }],
@@ -120,6 +142,48 @@ describe("OpenRouter text primary routing", () => {
     expect(result.providerUsed).toBe("openrouter");
     expect(result.model).toContain("luna");
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses Qwen for a creative brief when free and Luna both fail", async () => {
+    let call = 0;
+    const fetchMock = vi.fn(async (_url: unknown, init?: { body?: string }) => {
+      call += 1;
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        model?: string;
+        provider?: unknown;
+        response_format?: unknown;
+      };
+      if (call < 3) {
+        return Response.json(
+          { error: { message: "Provider temporarily unavailable" } },
+          { status: 503 },
+        );
+      }
+      expect(body.model).toBe("qwen/qwen3.7-flash");
+      expect(body.provider).toBeUndefined();
+      expect(body.response_format).toBeUndefined();
+      return Response.json({
+        model: "qwen/qwen3.7-flash",
+        choices: [{ message: { content: JSON.stringify(briefJson) } }],
+      });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const { completeStructuredJson } =
+      await import("@/lib/ai/structured-completion");
+    const { generatedCreativeBriefSchema } =
+      await import("@/lib/domain/schemas");
+
+    const result = await completeStructuredJson({
+      schema: generatedCreativeBriefSchema,
+      schemaName: "creative_brief",
+      system: "Return a creative brief.",
+      user: { objective: "demo" },
+      fallbackPolicy: "openrouter_only",
+    });
+
+    expect(result.model).toBe("qwen/qwen3.7-flash");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("does not fall through to direct OpenAI for an OpenRouter-only call", async () => {
@@ -146,6 +210,36 @@ describe("OpenRouter text primary routing", () => {
       }),
     ).rejects.toBeInstanceOf(StructuredCompletionError);
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("uses the smaller creative-brief scaffold without a provider response format", async () => {
+    const fetchMock = vi.fn(async (_url: unknown, init?: { body?: string }) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        response_format?: unknown;
+        messages?: Array<{ content?: string }>;
+      };
+      expect(body.response_format).toBeUndefined();
+      expect(String(body.messages?.[0]?.content)).toContain("creative_brief_scaffold");
+      return Response.json({
+        model: "openrouter/free",
+        choices: [{ message: { content: JSON.stringify(scaffoldJson) } }],
+      });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const { completeStructuredJson } =
+      await import("@/lib/ai/structured-completion");
+    const { z } = await import("zod");
+    const result = await completeStructuredJson({
+      schema: z.object({ headline: z.string(), imagePrompt: z.string() }),
+      schemaName: "creative_brief_scaffold",
+      system: "Return a creative brief scaffold.",
+      user: { objective: "demo" },
+      fallbackPolicy: "openrouter_only",
+    });
+
+    expect(result.data.headline).toBe(briefJson.headline);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

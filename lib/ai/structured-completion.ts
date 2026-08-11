@@ -13,6 +13,7 @@ import {
   shouldFallbackToGemini,
 } from "@/lib/ai/gemini-client";
 import {
+  DEFAULT_OPENROUTER_CREATIVE_BRIEF_FALLBACK_MODEL,
   DEFAULT_OPENROUTER_LUNA_MODEL,
   DEFAULT_OPENROUTER_TEXT_MODEL,
   generateOpenRouterStructuredJson,
@@ -134,8 +135,9 @@ function describeProviderError(error: unknown): {
       status,
       code:
         "code" in error &&
-        typeof (error as { code?: unknown }).code === "string"
-          ? String((error as { code: string }).code)
+        (typeof (error as { code?: unknown }).code === "string" ||
+          typeof (error as { code?: unknown }).code === "number")
+          ? String((error as { code: string | number }).code)
           : null,
       endpoint:
         "endpoint" in error &&
@@ -182,7 +184,12 @@ function failStructuredCompletion(input: {
 }
 
 function coerceForSchema(schemaName: string, value: unknown): unknown {
-  if (schemaName === "creative_brief") return normaliseCreativeBrief(value);
+  if (
+    schemaName === "creative_brief" ||
+    schemaName === "creative_brief_scaffold"
+  ) {
+    return normaliseCreativeBrief(value);
+  }
   return value;
 }
 
@@ -190,14 +197,15 @@ function coerceForSchema(schemaName: string, value: unknown): unknown {
  * Structured JSON completion order:
  * 1. OpenRouter free (`openrouter/free` / OPENROUTER_TEXT_MODEL) — primary
  * 2. OpenRouter Luna (`openai/gpt-5.6-luna` / OPENROUTER_LUNA_MODEL)
- * 3. Google Vertex AI (GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT) when billed
- * 4. OpenAI direct (optional)
- * 5. Legacy AI Studio GEMINI_API_KEY only if Vertex is not configured
+ * 3. OpenRouter Qwen (`qwen/qwen3.7-flash`) for `creative_brief` only
+ * 4. Google Vertex AI (GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT) when billed
+ * 5. OpenAI direct (optional)
+ * 6. Legacy AI Studio GEMINI_API_KEY only if Vertex is not configured
  *
  * Calls that create customer-facing onboarding content can opt into
- * `openrouter_only`: free router first, then Luna, with no silent direct-OpenAI
- * fallback. That makes a missing Trigger.dev OpenRouter secret visible rather
- * than consuming a separate OpenAI account.
+ * `openrouter_only`: free router first, then Luna (and Qwen for creative briefs),
+ * with no silent direct-OpenAI fallback. That makes a missing Trigger.dev
+ * OpenRouter secret visible rather than consuming a separate OpenAI account.
  */
 export async function completeStructuredJson<T>(input: {
   schema: ZodType<T>;
@@ -285,15 +293,23 @@ export async function completeStructuredJson<T>(input: {
       DEFAULT_OPENROUTER_TEXT_MODEL;
     const lunaModel =
       env.OPENROUTER_LUNA_MODEL?.trim() || DEFAULT_OPENROUTER_LUNA_MODEL;
+    const creativeBriefFallbackModel =
+      env.OPENROUTER_CREATIVE_BRIEF_FALLBACK_MODEL?.trim() ||
+      DEFAULT_OPENROUTER_CREATIVE_BRIEF_FALLBACK_MODEL;
     const openRouterModels = [
-      freeModel,
-      // Only add Luna if it's a different model id
-      ...(lunaModel !== freeModel ? [lunaModel] : []),
-    ];
+      { model: freeModel, label: "OpenRouter free" },
+      { model: lunaModel, label: "OpenRouter Luna" },
+      ...(input.schemaName === "creative_brief" ||
+      input.schemaName === "creative_brief_scaffold"
+        ? [{ model: creativeBriefFallbackModel, label: "OpenRouter Qwen" }]
+        : []),
+    ].filter(
+      (candidate, index, candidates) =>
+        candidates.findIndex((other) => other.model === candidate.model) === index,
+    );
 
     for (let index = 0; index < openRouterModels.length; index += 1) {
-      const model = openRouterModels[index]!;
-      const label = index === 0 ? "OpenRouter free" : "OpenRouter Luna";
+      const { model, label } = openRouterModels[index]!;
       attempted.push("openrouter");
       try {
         const result = await generateOpenRouterStructuredJson({
@@ -341,7 +357,7 @@ export async function completeStructuredJson<T>(input: {
         logTextProvider(
           `${label} FAILED (${model}); ${
             hasMoreOpenRouter
-              ? "trying OpenRouter Luna"
+              ? `trying ${openRouterModels[index + 1]!.label}`
               : "trying fallback providers"
           }: ${described.message}`,
           { schema: input.schemaName },

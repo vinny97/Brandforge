@@ -9,6 +9,22 @@ import { getServerEnvironment } from "@/lib/config/env";
 export const DEFAULT_OPENROUTER_TEXT_MODEL = "openrouter/free";
 /** Paid Luna via OpenRouter — second hop after free router fails. */
 export const DEFAULT_OPENROUTER_LUNA_MODEL = "openai/gpt-5.6-luna";
+/** Creative-brief-only OpenRouter fallback after Luna is unavailable. */
+export const DEFAULT_OPENROUTER_CREATIVE_BRIEF_FALLBACK_MODEL =
+  "qwen/qwen3.7-flash";
+
+class OpenRouterTextRequestError extends Error {
+  readonly endpoint = "https://openrouter.ai/api/v1/chat/completions";
+
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string | number,
+  ) {
+    super(message);
+    this.name = "OpenRouterTextRequestError";
+  }
+}
 
 function readOpenRouterApiKey(
   env: { OPENROUTER_API_KEY?: string } = getServerEnvironment(),
@@ -77,9 +93,8 @@ function stripCodeFences(content: string) {
 
 /**
  * Primary structured JSON via OpenRouter (default Luna).
- * Prefer json_schema when possible; fall back to json_object.
- * Do not hard-pin only OpenAI as host — that made Luna fail whenever OpenAI
- * was rate-limited on OpenRouter, then fail again on direct OpenAI.
+ * Creative briefs rely on the JSON-only prompt and local Zod validation because
+ * their full schema is rejected by some OpenRouter providers.
  */
 export async function generateOpenRouterStructuredJson<T>(input: {
   schema: ZodType<T>;
@@ -103,11 +118,6 @@ export async function generateOpenRouterStructuredJson<T>(input: {
     DEFAULT_OPENROUTER_TEXT_MODEL;
   const timeoutMs = input.timeoutMs ?? env.OPENAI_REQUEST_TIMEOUT_MS;
 
-  const system = `${input.system}
-
-Respond with a single JSON object only (no markdown fences) that matches the
-"${input.schemaName}" schema. All required fields must be present.`;
-
   let jsonSchema: Record<string, unknown> | undefined;
   try {
     jsonSchema = z.toJSONSchema(input.schema) as Record<string, unknown>;
@@ -125,29 +135,43 @@ Respond with a single JSON object only (no markdown fences) that matches the
         },
       }
     : { type: "json_object" as const };
+  const usesCreativeBriefScaffold =
+    input.schemaName === "creative_brief" ||
+    input.schemaName === "creative_brief_scaffold";
+  const shouldUseResponseFormat = !usesCreativeBriefScaffold;
+  const schemaInstructions =
+    usesCreativeBriefScaffold && jsonSchema
+      ? `\n\nUse this JSON Schema exactly:\n${JSON.stringify(jsonSchema)}`
+      : "";
+  const system = `${input.system}
+
+Respond with a single JSON object only (no markdown fences) that matches the
+"${input.schemaName}" schema. All required fields must be present.${schemaInstructions}`;
 
   const isFreeRouter =
     model === "openrouter/free" || model.endsWith(":free") || model.includes("/free");
 
   // Route entirely through OpenRouter. Free router picks free models that
-  // support the requested features (incl. structured outputs). Paid models
-  // prefer OpenAI/Anthropic hosts on OpenRouter.
+  // support the requested features (incl. structured outputs). Luna must use
+  // OpenAI only; other paid models (such as Qwen) remain unpinned so OpenRouter
+  // can select a healthy compatible host.
   const body: Record<string, unknown> = {
     model,
     temperature: isFreeRouter ? 0.3 : 0.4,
-    response_format: responseFormat,
+    ...(shouldUseResponseFormat ? { response_format: responseFormat } : {}),
     messages: [
       { role: "system", content: system },
       { role: "user", content: input.user },
     ],
   };
-  if (!isFreeRouter) {
+  const lunaModel =
+    env.OPENROUTER_LUNA_MODEL?.trim() || DEFAULT_OPENROUTER_LUNA_MODEL;
+  if (model === lunaModel) {
     body.provider = {
-      order: ["openai", "anthropic", "google-vertex", "google-ai-studio"],
-      allow_fallbacks: true,
+      order: ["openai"],
+      allow_fallbacks: false,
     };
   }
-
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(timeoutMs),
@@ -168,9 +192,11 @@ Respond with a single JSON object only (no markdown fences) that matches the
     choices?: Array<{ message?: { content?: string | null } }>;
   };
   if (!response.ok) {
-    throw new Error(
+    throw new OpenRouterTextRequestError(
       payload.error?.message ||
         `OpenRouter text request failed with HTTP ${response.status}.`,
+      response.status,
+      payload.error?.code,
     );
   }
 
