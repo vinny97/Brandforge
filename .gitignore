@@ -20,6 +20,8 @@ next-env.d.ts
 
 # Test output
 coverage/
+test/gallery/onboarding-internal-qa/
+test/gallery/rendrkit-qualification/
 
 # Local tooling and operating-system files
 .vercel/
@@ -32,3 +34,7 @@ pnpm-debug.log*
 
 # Trigger.dev local cache
 .trigger/
+
+# Local QA gallery generators
+scripts/download-rendrkit-qa-gallery.ts
+scripts/render-onboarding-internal-qa-gallery.ts
