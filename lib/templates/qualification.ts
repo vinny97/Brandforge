@@ -20,6 +20,7 @@ const TRUSTED_DEFINITION_PATHS = new Set([
   INTERNAL_DEFINITION_PATH,
   PILOT_DEFINITION_PATH,
   "lib/templates/final-approved/organic-social/template-definitions.ts",
+  "lib/templates/final-approved/organic-social/onboarding-template-definitions.ts",
 ]);
 
 export type TemplateQualificationCode =

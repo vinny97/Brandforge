@@ -47,6 +47,7 @@ import {
 } from "@/lib/creatives/strategy";
 import { persistCreativeHistory } from "@/lib/creatives/history";
 import { renderStructuredVisual } from "@/lib/creatives/structured";
+import { renderOrganicPhoto } from "@/lib/creatives/organic-photo-renderer";
 import {
   generateProductionImage,
   validateProductionImageProviderConfig,
@@ -87,6 +88,7 @@ import { isInternalTestWorkspace } from "@/lib/internal-testing/billing";
 import { AssetSelectionService } from "@/lib/assets/asset-selection-service";
 import { produceInitialTikTokSlideshow } from "@/lib/creatives/tiktok-slideshow/production";
 import { createCreativeProvenance } from "@/lib/creatives/provenance";
+import { resolveOnboardingRenderPath } from "@/lib/onboarding/render-coverage";
 
 type GenerateMode =
   | "INITIAL"
@@ -866,6 +868,47 @@ async function generateAndPersistCreativeStrategy(input: {
       }
     : generatedStrategy;
   let strategy = resolveProductionStrategy(assignedStrategy, availableAssets);
+  if (
+    /free onboarding preview/i.test(
+      input.project.additional_instructions ?? "",
+    ) &&
+    [
+      "asset_led",
+      "product_screenshot",
+      "before_after",
+      "process",
+      "checklist",
+      "comparison",
+      "typography",
+    ].includes(strategy.creativeFormat as CreativeFormat)
+  ) {
+    const onboardingPath = resolveOnboardingRenderPath({
+      strategy: strategy.creativeFormat as Parameters<
+        typeof resolveOnboardingRenderPath
+      >[0]["strategy"],
+      hasRequiredAssets: hasRequiredStrategySource(
+        strategy.creativeFormat,
+        availableAssets,
+      ),
+    });
+    // A missing template must choose a deterministic structured fallback. The
+    // PHOTO_ONLY path remains available to the organic-photo renderer when a
+    // real asset route is selected; do not turn it into an AI request here.
+    if (
+      onboardingPath.route === "STRUCTURED_RENDER" &&
+      onboardingPath.resolvedStrategy !== strategy.creativeFormat
+    )
+      strategy = {
+        ...strategy,
+        creativeFormat: onboardingPath.resolvedStrategy,
+        formatReasoning: `${strategy.formatReasoning} Onboarding render coverage selected ${onboardingPath.resolvedStrategy} (${onboardingPath.fallbackReason}).`,
+        aiGeneration: {
+          allowed: false,
+          role: "none",
+          restrictions: strategy.aiGeneration.restrictions,
+        },
+      };
+  }
   if (strategy.creativeFormat === "typography") {
     const suitability = isTypographyStrategicallySuitable({
       goal: strategy.contentGoal,
@@ -1499,9 +1542,25 @@ export async function runCreativeGeneration(input: {
           creativeFormat: productionSourceResolution.selectedFormat,
           formatReasoning: `${creativeStrategy.formatReasoning} The shared source resolver selected ${productionSourceResolution.selectedFormat} because the preferred source was unavailable.`,
         };
+      // The current source resolver intentionally returns one ranked source.
+      // Before/after proof needs a verified pair plus a hero image, so a lone
+      // candidate must take the safe evidence-free route instead of reaching a
+      // three-image template and failing late in rendering.
+      if (
+        creativeStrategy.creativeFormat === "before_after" &&
+        productionSourceResolution.selectedSources.length < 3 &&
+        (/free onboarding preview/i.test(
+          project.additional_instructions ?? "",
+        ) ||
+          aiBackgroundDisallowed)
+      )
+        creativeStrategy = evidenceFreeFallbackStrategy(
+          creativeStrategy,
+          "A verified before/after pair was not available; selected a safe evidence-free route.",
+        );
     }
 
-    let sourceAssetId: string | null;
+    let sourceAssetId: string | null = null;
     let sourceImage!: Buffer;
     let rendered!: {
       bytes: Uint8Array;
@@ -1512,9 +1571,84 @@ export async function runCreativeGeneration(input: {
     let templateRenderMetadata: Record<string, unknown> | undefined;
     let renderRecipeContext: Record<string, unknown> = {};
     let templateQa: Awaited<ReturnType<typeof runTemplateRenderQa>> | undefined;
+    let organicFallbackApplied = false;
+    if (
+      creativeStrategy &&
+      /free onboarding preview/i.test(project.additional_instructions ?? "") &&
+      ["asset_led", "product_screenshot"].includes(
+        creativeStrategy.creativeFormat,
+      ) &&
+      productionSourceResolution?.selectedSources[0]?.id &&
+      productionAssetData?.length
+    ) {
+      const onboardingPath = resolveOnboardingRenderPath({
+        strategy: creativeStrategy.creativeFormat as Parameters<
+          typeof resolveOnboardingRenderPath
+        >[0]["strategy"],
+        hasRequiredAssets: true,
+      });
+      const selectedRecord = productionAssetData.find(
+        (asset) =>
+          asset.id === productionSourceResolution?.selectedSources[0]?.id,
+      );
+      const outputFormat = [
+        "INSTAGRAM_PORTRAIT",
+        "INSTAGRAM_SQUARE",
+        "FACEBOOK_LANDSCAPE",
+      ].includes(project.output_format)
+        ? (project.output_format as
+            | "INSTAGRAM_PORTRAIT"
+            | "INSTAGRAM_SQUARE"
+            | "FACEBOOK_LANDSCAPE")
+        : null;
+      if (
+        onboardingPath.route === "PHOTO_ONLY" &&
+        selectedRecord?.storage_path &&
+        outputFormat
+      ) {
+        const organic = await renderOrganicPhoto({
+          presentationStrategy: "PHOTO_ONLY",
+          assets: [selectedRecord],
+          loadAsset: async () => fetchAsset(selectedRecord.storage_path!),
+          outputFormat,
+          relevanceTags: creativeRelevanceTags(project, brief),
+          requestedPostType: templateCategoryForObjective(project.objective),
+        });
+        if (organic.rendered) {
+          sourceAssetId = organic.provenance.selectedAssetId;
+          rendered = organic;
+          imageProvider = "organic-photo-renderer";
+          imageModel = "sharp-organic-photo-v1";
+          templateRenderMetadata = {
+            rendererVersion: "organic-photo-v1",
+            ...organic.provenance,
+          };
+          renderRecipeContext = {
+            creativeFormat: creativeStrategy.creativeFormat,
+            presentationStrategy: organic.provenance.presentationStrategy,
+            sourceSelection: {
+              type: "organic_photo",
+              assetId: organic.provenance.selectedAssetId,
+              assetSource: organic.provenance.assetSource,
+              resolverScore: organic.provenance.resolverScore,
+              cropMode: organic.provenance.cropMode,
+            },
+            fallbackReason: "NO_APPROVED_COMPATIBLE_TEMPLATE",
+          };
+          organicFallbackApplied = true;
+        } else {
+          creativeStrategy = evidenceFreeFallbackStrategy(
+            creativeStrategy,
+            "The selected real asset could not be rendered as a safe photo; switched to an evidence-free route.",
+          );
+        }
+      }
+    }
     const templatePipelineEnabled =
       isTemplateImagePipelineV1Enabled() || Boolean(creativeStrategy);
-    if (
+    if (organicFallbackApplied) {
+      // The real-photo route has already produced a validated image.
+    } else if (
       creativeStrategy &&
       ["comparison", "checklist", "process"].includes(
         creativeStrategy.creativeFormat,
@@ -1548,29 +1682,37 @@ export async function runCreativeGeneration(input: {
             model: "approved-brand-asset",
           };
         } else {
-          if (productionSettings.ai_visual_mode === "disabled")
+          const isOnboardingPreview = /free onboarding preview/i.test(
+            project.additional_instructions ?? "",
+          );
+          if (
+            productionSettings.ai_visual_mode === "disabled" &&
+            !isOnboardingPreview
+          )
             throw new Error(
               "BrandForge needs an approved image because AI supporting visuals are disabled for this workspace.",
             );
-          const generatedBackground =
-            await generateAndStoreSupportingBackground({
-              workspaceId: project.workspace_id,
-              brandId: brand.id,
-              projectId: project.id,
-              strategyId: persistedStrategy!.id,
-              idempotencyKey: `${effectiveIdempotencyKey}:structured-background`,
-              objective: project.objective,
-              outputFormat: project.output_format,
-              brand,
-              settings: productionSettings,
-              restrictions: nonFactualBackgroundRestrictions,
-            });
-          structuredBackground = {
-            assetId: generatedBackground.assetId,
-            bytes: generatedBackground.generated.imageBuffer,
-            provider: generatedBackground.generated.provider,
-            model: generatedBackground.generated.providerModel,
-          };
+          if (!isOnboardingPreview) {
+            const generatedBackground =
+              await generateAndStoreSupportingBackground({
+                workspaceId: project.workspace_id,
+                brandId: brand.id,
+                projectId: project.id,
+                strategyId: persistedStrategy!.id,
+                idempotencyKey: `${effectiveIdempotencyKey}:structured-background`,
+                objective: project.objective,
+                outputFormat: project.output_format,
+                brand,
+                settings: productionSettings,
+                restrictions: nonFactualBackgroundRestrictions,
+              });
+            structuredBackground = {
+              assetId: generatedBackground.assetId,
+              bytes: generatedBackground.generated.imageBuffer,
+              provider: generatedBackground.generated.provider,
+              model: generatedBackground.generated.providerModel,
+            };
+          }
         }
       }
       sourceAssetId = structuredBackground?.assetId ?? null;

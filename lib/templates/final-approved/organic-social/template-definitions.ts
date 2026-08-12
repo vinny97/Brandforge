@@ -1,4 +1,5 @@
 import type { CreativeTemplateDefinition } from "../../contract";
+import { onboardingTemplateDefinitions } from "./onboarding-template-definitions";
 
 /**
  * The manually approved production catalogue.
@@ -143,4 +144,5 @@ export const beforeAfterProofGrid01: CreativeTemplateDefinition = {
 
 export const organicSocialTemplateDefinitions: CreativeTemplateDefinition[] = [
   beforeAfterProofGrid01,
+  ...onboardingTemplateDefinitions,
 ];
