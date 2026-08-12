@@ -46,6 +46,10 @@ function buildCreativeBriefFromScaffold(
     input.brand.target_audience?.trim() ||
     "Potential customers who would value this offer";
   const visualConcept = scaffold.visualConcept.trim();
+  const imageSubject =
+    visualConcept.length <= 300
+      ? visualConcept
+      : `${visualConcept.slice(0, 299).trimEnd()}…`;
 
   return {
     objective: input.objective.trim(),
@@ -56,7 +60,7 @@ function buildCreativeBriefFromScaffold(
     caption: scaffold.caption,
     hashtags: scaffold.hashtags,
     visualConcept,
-    imageSubject: visualConcept,
+    imageSubject,
     compositionDirection:
       "Keep the main subject clear and balanced, with usable negative space for separately rendered brand copy.",
     imagePrompt: scaffold.imagePrompt,

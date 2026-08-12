@@ -242,4 +242,56 @@ describe("OpenRouter text primary routing", () => {
     expect(result.data.headline).toBe(briefJson.headline);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps the derived image subject within the production brief limit", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({
+        model: "openrouter/free",
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                ...scaffoldJson,
+                visualConcept: "A".repeat(600),
+              }),
+            },
+          },
+        ],
+      }),
+    );
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const { OpenAICreativeIntelligenceProvider } =
+      await import("@/lib/ai/providers");
+    const brief = await new OpenAICreativeIntelligenceProvider().generateCreativeBrief({
+      brand: {
+        id: "brand-id",
+        workspace_id: "workspace-id",
+        name: "Test brand",
+        website_url: null,
+        industry: null,
+        short_description: null,
+        detailed_description: null,
+        target_audience: null,
+        brand_voice: null,
+        visual_style: null,
+        primary_colour: "#000000",
+        secondary_colour: "#111111",
+        accent_colour: "#222222",
+        light_background_colour: "#ffffff",
+        dark_background_colour: "#000000",
+        default_call_to_action: null,
+        brand_guidelines: null,
+        required_phrases: [],
+        prohibited_words: [],
+        logo_asset_id: null,
+        onboarding_status: "COMPLETE",
+        updated_at: "2026-08-12T00:00:00.000Z",
+      },
+      objective: "Test the image subject boundary",
+      offer: "Test offer",
+    });
+
+    expect(brief.imageSubject).toHaveLength(300);
+  });
 });

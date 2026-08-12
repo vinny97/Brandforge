@@ -1,13 +1,12 @@
 import type { CreativeTemplateDefinition } from "./contract";
-import { internalTemplateDefinitions } from "./internal-template-definitions";
-import { pilotTemplateDefinitions } from "./pilot-template-definitions";
+import { promotionalAdTemplateDefinitions } from "./final-approved/promotional-ad/template-definitions";
+import { organicSocialTemplateDefinitions } from "./final-approved/organic-social/template-definitions";
 
 /**
- * The complete renderer-backed release set. Draft definitions become available
- * only through `qualifiedDefinitions`, which keeps qualification as the final
- * production gate rather than trusting the source status alone.
+ * This is intentionally empty until templates complete DRAFT → QA → APPROVED.
+ * Do not import draft definitions here: this is the only production catalogue.
  */
 export const productionTemplateDefinitions: CreativeTemplateDefinition[] = [
-  ...internalTemplateDefinitions,
-  ...pilotTemplateDefinitions,
+  ...promotionalAdTemplateDefinitions,
+  ...organicSocialTemplateDefinitions,
 ];

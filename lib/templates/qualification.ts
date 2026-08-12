@@ -19,6 +19,7 @@ const PILOT_DEFINITION_PATH = "lib/templates/pilot-template-definitions.ts";
 const TRUSTED_DEFINITION_PATHS = new Set([
   INTERNAL_DEFINITION_PATH,
   PILOT_DEFINITION_PATH,
+  "lib/templates/final-approved/organic-social/template-definitions.ts",
 ]);
 
 export type TemplateQualificationCode =
@@ -41,8 +42,8 @@ export type TemplateQualificationResult = {
   templateId: string;
   version: number;
   fingerprint: string;
-  status: "QUALIFIED" | "DISABLED";
-  rendererKey?: TemplateFamily;
+  status: "QA" | "DISABLED";
+  rendererKey?: TemplateFamily | "before_after_proof_grid";
   issues: TemplateQualificationIssue[];
 };
 
@@ -86,11 +87,14 @@ export function qualifyTemplateDefinition(
 
   const definition = validation.definition;
   const issues: TemplateQualificationIssue[] = [];
-  const rendererKey = templateFamilies.includes(
-    definition.layout.rendererKey as TemplateFamily,
-  )
-    ? (definition.layout.rendererKey as TemplateFamily)
-    : undefined;
+  const rendererKey =
+    definition.layout.rendererKey === "before_after_proof_grid"
+      ? "before_after_proof_grid"
+      : templateFamilies.includes(
+            definition.layout.rendererKey as TemplateFamily,
+          )
+        ? (definition.layout.rendererKey as TemplateFamily)
+        : undefined;
   if (definition.status === "DISABLED") {
     issues.push({
       code: "DISABLED_TEMPLATE",
@@ -127,7 +131,7 @@ export function qualifyTemplateDefinition(
     fingerprint: structuralFingerprint(definition),
     status: issues.some((issue) => issue.severity === "error")
       ? "DISABLED"
-      : "QUALIFIED",
+      : "QA",
     ...(rendererKey ? { rendererKey } : {}),
     issues,
   };
@@ -140,7 +144,7 @@ export function qualifyTemplateDefinitions(
   const results = definitions.map(qualifyTemplateDefinition);
   const fingerprintGroups = new Map<string, TemplateQualificationResult[]>();
   for (const result of results) {
-    if (result.status !== "QUALIFIED") continue;
+    if (result.status !== "QA") continue;
     const group = fingerprintGroups.get(result.fingerprint) ?? [];
     group.push(result);
     fingerprintGroups.set(result.fingerprint, group);
@@ -163,7 +167,7 @@ export function qualifyTemplateDefinitions(
     generatedAt,
     results,
     qualifiedTemplateIds: results
-      .filter((result) => result.status === "QUALIFIED")
+      .filter((result) => result.status === "QA")
       .map((result) => result.templateId),
     disabledTemplateIds: results
       .filter((result) => result.status === "DISABLED")
@@ -176,14 +180,17 @@ export function qualifiedDefinitions(
   report: TemplateQualificationReport,
 ) {
   const qualified = new Set(report.qualifiedTemplateIds);
-  return definitions
-    .filter((definition) => qualified.has(definition.id))
-    .map((definition) => ({ ...definition, status: "QUALIFIED" as const }));
+  return definitions.filter(
+    (definition) =>
+      qualified.has(definition.id) &&
+      (definition.status === "APPROVED" ||
+        definition.status === "ONBOARDING_APPROVED"),
+  );
 }
 
 /**
- * The only registry constructor that promotes a draft definition to available.
- * Callers must retain the report alongside the registry for operational audit.
+ * Qualification validates structural readiness but never promotes a draft.
+ * Availability requires an explicit APPROVED or ONBOARDING_APPROVED status.
  */
 export function createQualifiedTemplateRegistry(
   definitions: readonly CreativeTemplateDefinition[],
@@ -198,9 +205,13 @@ export async function renderQualificationPreview(
   definition: CreativeTemplateDefinition,
 ): Promise<Uint8Array> {
   const result = qualifyTemplateDefinition(definition);
-  if (result.status !== "QUALIFIED" || !result.rendererKey)
+  if (result.status !== "QA" || !result.rendererKey)
     throw new Error(
       `Template ${definition.id} is not eligible for preview rendering.`,
+    );
+  if (result.rendererKey === "before_after_proof_grid")
+    throw new Error(
+      "Before / After Proof Grid qualification requires its three-image fixture gallery.",
     );
 
   const renderer = new SharpStaticCreativeRenderer();

@@ -995,9 +995,13 @@ export class OnboardingPreviewService {
       return { ready: true as const, passed: passes.length };
     }
 
-    // Retry: discard failed free items and promote next planned concepts.
+    // Retry only terminal failures. A status poll happens while jobs are still
+    // queued/processing; treating a pending render as a failed one discards a
+    // perfectly good post and repeatedly burns through the free preview slots.
     const failed = freeHydrated.filter(
-      (_, index) => reports[index]?.result !== "PASS",
+      (item, index) =>
+        reports[index]?.result !== "PASS" &&
+        (item.generation_status === "FAILED" || item.project_status === "FAILED"),
     );
     if (!failed.length) return { ready: false as const, passed: passes.length };
 

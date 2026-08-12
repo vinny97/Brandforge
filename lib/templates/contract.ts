@@ -42,8 +42,32 @@ export const TEMPLATE_TONES = [
 ] as const;
 export type TemplateTone = (typeof TEMPLATE_TONES)[number];
 
-export const TEMPLATE_STATUSES = ["DRAFT", "QUALIFIED", "DISABLED"] as const;
+/** Templates advance only through an explicit human-reviewed release path. */
+export const TEMPLATE_STATUSES = [
+  "DRAFT",
+  "QA",
+  "APPROVED",
+  "ONBOARDING_APPROVED",
+  "DISABLED",
+  /** Legacy persisted value. New templates must use QA or APPROVED instead. */
+  "QUALIFIED",
+] as const;
 export type TemplateStatus = (typeof TEMPLATE_STATUSES)[number];
+
+export const CREATIVE_CONTEXTS = [
+  "ORGANIC_SOCIAL",
+  "PROMOTIONAL_SOCIAL",
+  "PAID_AD",
+] as const;
+export type CreativeContext = (typeof CREATIVE_CONTEXTS)[number];
+
+export const COMMERCIAL_INTENSITIES = [
+  "NONE",
+  "LOW",
+  "MEDIUM",
+  "HIGH",
+] as const;
+export type CommercialIntensity = (typeof COMMERCIAL_INTENSITIES)[number];
 
 /** Controlled vocabulary for choosing a reusable template, not for customer copy. */
 export const TEMPLATE_BUSINESS_TYPES = [
@@ -128,6 +152,13 @@ const templateMetadataSchema = z
         maximumBullets: z.number().int().min(0).max(8),
       })
       .strict(),
+    /** Context belongs to reusable layout metadata, not to its original source. */
+    creativeContext: z.enum(CREATIVE_CONTEXTS).optional(),
+    commercialIntensity: z.enum(COMMERCIAL_INTENSITIES).optional(),
+    feedNaturalnessScore: z.number().min(0).max(1).optional(),
+    organicSocialSuitabilityScore: z.number().min(0).max(1).optional(),
+    promotionalSocialSuitabilityScore: z.number().min(0).max(1).optional(),
+    paidAdSuitabilityScore: z.number().min(0).max(1).optional(),
   })
   .strict();
 
@@ -208,8 +239,8 @@ export const creativeTemplateDefinitionSchema = z
     metadata: templateMetadataSchema,
     capabilities: templateCapabilitiesSchema,
     requirements: z.object({
-      minImages: z.number().int().min(0).max(2),
-      maxImages: z.number().int().min(0).max(2),
+      minImages: z.number().int().min(0).max(3),
+      maxImages: z.number().int().min(0).max(3),
       supportsNoImage: z.boolean(),
       requiresLogo: z.boolean(),
       requiredFields: z.array(z.enum(["headline", "supportingText", "cta"])),
@@ -378,7 +409,10 @@ export function validateTemplateDefinition(raw: unknown) {
 }
 
 export function isTemplateAvailable(definition: CreativeTemplateDefinition) {
-  return definition.status === "QUALIFIED";
+  return (
+    definition.status === "APPROVED" ||
+    definition.status === "ONBOARDING_APPROVED"
+  );
 }
 
 export function supportsFormat(

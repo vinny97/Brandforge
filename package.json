@@ -19,6 +19,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "templates:qualify": "tsx scripts/qualify-internal-templates.ts",
+    "templates:gallery:clinical": "node --conditions=react-server --import tsx scripts/render-clinical-before-after-grid-fixtures.ts",
     "remotion:studio": "remotion studio remotion/index.ts",
     "remotion:render": "remotion render remotion/index.ts BrandForgeInstagramStory",
     "remotion:render:founder": "remotion render remotion/index.ts FounderReality out/founder-reality.mp4",

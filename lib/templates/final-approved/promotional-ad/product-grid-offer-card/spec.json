@@ -1,0 +1,518 @@
+{
+  "template_metadata": {
+    "reference_file": "imgi_24_gtwaf4mwbn9z1u.jpg",
+    "template_name": "product_grid_offer_card",
+    "template_family": "offer_announcement",
+    "variant": "central_card_collage",
+    "business_types": [
+      "ECOMMERCE",
+      "BEAUTY_WELLNESS",
+      "LOCAL_SERVICE",
+      "GENERIC"
+    ],
+    "content_purposes": [
+      "offer",
+      "product_showcase",
+      "retention",
+      "announcement",
+      "seasonal"
+    ],
+    "marketing_goals": [
+      "conversion",
+      "retention",
+      "engagement"
+    ],
+    "platforms": [
+      "instagram",
+      "facebook",
+      "pinterest"
+    ],
+    "aspect_ratios": [
+      "1:1"
+    ],
+    "visual_style_tags": [
+      "collage",
+      "card_grid",
+      "playful",
+      "bold",
+      "image_led",
+      "product_focused"
+    ],
+    "tone_tags": [
+      "vibrant",
+      "inviting",
+      "promotional",
+      "energetic"
+    ],
+    "asset_requirements": [
+      {
+        "slot": "grid_image_1",
+        "required": true,
+        "allowed_types": ["product_image", "lifestyle_image", "texture"],
+        "can_be_omitted_safely": false
+      },
+      {
+        "slot": "grid_image_2",
+        "required": false,
+        "allowed_types": ["product_image", "lifestyle_image"],
+        "can_be_omitted_safely": true
+      },
+      {
+        "slot": "grid_image_3",
+        "required": false,
+        "allowed_types": ["product_image", "lifestyle_image"],
+        "can_be_omitted_safely": true
+      },
+      {
+        "slot": "grid_image_4",
+        "required": false,
+        "allowed_types": ["product_image", "lifestyle_image"],
+        "can_be_omitted_safely": true
+      },
+      {
+        "slot": "grid_image_5",
+        "required": false,
+        "allowed_types": ["product_image", "lifestyle_image"],
+        "can_be_omitted_safely": true
+      },
+      {
+        "slot": "grid_image_6",
+        "required": false,
+        "allowed_types": ["product_image", "lifestyle_image"],
+        "can_be_omitted_safely": true
+      },
+      {
+        "slot": "grid_image_7",
+        "required": false,
+        "allowed_types": ["product_image", "lifestyle_image"],
+        "can_be_omitted_safely": true
+      }
+    ],
+    "asset_semantics": {
+      "grid_images": "Various products, catalog items, or brand lifestyle imagery to create an immersive background texture that supports the central offer."
+    },
+    "text_capacity": {
+      "headline_max_characters": 65,
+      "headline_max_lines": 3,
+      "body_max_characters": 0,
+      "body_max_lines": 0,
+      "cta_max_characters": 25,
+      "bullet_count": 0,
+      "label_chip_max_characters": 0
+    },
+    "supports": {
+      "headline": true,
+      "body_copy": false,
+      "hero_image": false,
+      "logo": false,
+      "cta": true,
+      "price": false,
+      "bullets": false,
+      "grid_images": true
+    },
+    "brand_bindings": {
+      "background_color": "brand_primary",
+      "card_surface_color": "brand_surface_light",
+      "headline_color": "brand_dark_contrast",
+      "separator_color": "brand_primary",
+      "cta_text_color": "brand_accent"
+    },
+    "usage_hints": {
+      "strongest_use_cases": "Ecommerce store restocking, subscription reminders, multi-product seasonal sales.",
+      "weak_use_cases": "Long-form educational content or single highly detailed product feature spotlights.",
+      "story_type": "Direct response promotional offer embedded in brand aesthetic.",
+      "requires_visual_evidence": false,
+      "works_without_hero_image": true,
+      "works_with_long_text": false
+    },
+    "quality_score": 8.5,
+    "fallback_safe": true,
+    "notes": "Highly adaptable grid structure. Can function with full unique product images or repeat a smaller set of images to create a pattern."
+  },
+  "render_spec": {
+    "canvas": {
+      "width": 1080,
+      "height": 1080,
+      "background_colour": "#E33B32",
+      "aspect_ratio": "1:1",
+      "safe_area": {
+        "top": 40,
+        "right": 40,
+        "bottom": 40,
+        "left": 40
+      }
+    },
+    "layer_groups": [
+      {
+        "id": "background_grid_group",
+        "layer_ids": [
+          "grid_img_1",
+          "grid_img_2",
+          "grid_img_3",
+          "grid_img_4",
+          "grid_img_5",
+          "grid_img_6",
+          "grid_img_7"
+        ],
+        "required": true,
+        "hide_if_missing_slots": false
+      },
+      {
+        "id": "central_card_group",
+        "layer_ids": [
+          "card_base_shape",
+          "headline_text",
+          "card_separator_line",
+          "cta_text"
+        ],
+        "required": true,
+        "hide_if_missing_slots": false
+      }
+    ],
+    "layers": [
+      {
+        "id": "grid_img_1",
+        "type": "image",
+        "group_id": "background_grid_group",
+        "x": 0,
+        "y": 0,
+        "width": 590,
+        "height": 330,
+        "z_index": 1,
+        "required": true,
+        "slot_name": "grid_image_1",
+        "fit": "cover",
+        "object_position": "center center",
+        "border_radius": 0,
+        "border_width": 0,
+        "opacity": 1.0,
+        "can_be_safely_cropped": true,
+        "minimum_resolution": 600,
+        "preferred_aspect_ratio": "16:9"
+      },
+      {
+        "id": "grid_img_2",
+        "type": "image",
+        "group_id": "background_grid_group",
+        "x": 610,
+        "y": 0,
+        "width": 470,
+        "height": 330,
+        "z_index": 1,
+        "required": false,
+        "slot_name": "grid_image_2",
+        "fit": "cover",
+        "object_position": "center center",
+        "border_radius": 0,
+        "border_width": 0,
+        "opacity": 1.0,
+        "can_be_safely_cropped": true,
+        "minimum_resolution": 500,
+        "preferred_aspect_ratio": "4:3"
+      },
+      {
+        "id": "grid_img_3",
+        "type": "image",
+        "group_id": "background_grid_group",
+        "x": 0,
+        "y": 350,
+        "width": 200,
+        "height": 380,
+        "z_index": 1,
+        "required": false,
+        "slot_name": "grid_image_3",
+        "fit": "cover",
+        "object_position": "center center",
+        "border_radius": 0,
+        "border_width": 0,
+        "opacity": 1.0,
+        "can_be_safely_cropped": true,
+        "minimum_resolution": 400,
+        "preferred_aspect_ratio": "1:2"
+      },
+      {
+        "id": "grid_img_4",
+        "type": "image",
+        "group_id": "background_grid_group",
+        "x": 880,
+        "y": 350,
+        "width": 200,
+        "height": 380,
+        "z_index": 1,
+        "required": false,
+        "slot_name": "grid_image_4",
+        "fit": "cover",
+        "object_position": "center center",
+        "border_radius": 0,
+        "border_width": 0,
+        "opacity": 1.0,
+        "can_be_safely_cropped": true,
+        "minimum_resolution": 400,
+        "preferred_aspect_ratio": "1:2"
+      },
+      {
+        "id": "grid_img_5",
+        "type": "image",
+        "group_id": "background_grid_group",
+        "x": 0,
+        "y": 750,
+        "width": 420,
+        "height": 330,
+        "z_index": 1,
+        "required": false,
+        "slot_name": "grid_image_5",
+        "fit": "cover",
+        "object_position": "center center",
+        "border_radius": 0,
+        "border_width": 0,
+        "opacity": 1.0,
+        "can_be_safely_cropped": true,
+        "minimum_resolution": 500,
+        "preferred_aspect_ratio": "4:3"
+      },
+      {
+        "id": "grid_img_6",
+        "type": "image",
+        "group_id": "background_grid_group",
+        "x": 440,
+        "y": 750,
+        "width": 300,
+        "height": 330,
+        "z_index": 1,
+        "required": false,
+        "slot_name": "grid_image_6",
+        "fit": "cover",
+        "object_position": "center center",
+        "border_radius": 0,
+        "border_width": 0,
+        "opacity": 1.0,
+        "can_be_safely_cropped": true,
+        "minimum_resolution": 400,
+        "preferred_aspect_ratio": "1:1"
+      },
+      {
+        "id": "grid_img_7",
+        "type": "image",
+        "group_id": "background_grid_group",
+        "x": 760,
+        "y": 750,
+        "width": 320,
+        "height": 330,
+        "z_index": 1,
+        "required": false,
+        "slot_name": "grid_image_7",
+        "fit": "cover",
+        "object_position": "center center",
+        "border_radius": 0,
+        "border_width": 0,
+        "opacity": 1.0,
+        "can_be_safely_cropped": true,
+        "minimum_resolution": 400,
+        "preferred_aspect_ratio": "1:1"
+      },
+      {
+        "id": "card_base_shape",
+        "type": "shape",
+        "group_id": "central_card_group",
+        "x": 215,
+        "y": 340,
+        "width": 650,
+        "height": 400,
+        "z_index": 10,
+        "required": true,
+        "slot_name": "card_bg_color",
+        "fill": "#F5EBE1",
+        "border_radius": 24,
+        "opacity": 1.0
+      },
+      {
+        "id": "headline_text",
+        "type": "text",
+        "group_id": "central_card_group",
+        "x": 250,
+        "y": 390,
+        "width": 580,
+        "height": 180,
+        "z_index": 11,
+        "required": true,
+        "slot_name": "headline",
+        "font_family_style": "modern geometric sans-serif",
+        "font_role": "DISPLAY",
+        "font_size": 48,
+        "minimum_font_size": 36,
+        "font_weight": "500",
+        "line_height": 1.3,
+        "letter_spacing": 0.5,
+        "color": "#1A1A1A",
+        "text_align": "center",
+        "vertical_align": "middle",
+        "max_lines": 3,
+        "max_characters": 65,
+        "overflow_strategy": "scale_down"
+      },
+      {
+        "id": "card_separator_line",
+        "type": "line",
+        "group_id": "central_card_group",
+        "x": 215,
+        "y": 635,
+        "width": 650,
+        "height": 3,
+        "z_index": 11,
+        "required": true,
+        "slot_name": "separator_color",
+        "fill": "#E33B32",
+        "opacity": 1.0
+      },
+      {
+        "id": "cta_text",
+        "type": "text",
+        "group_id": "central_card_group",
+        "x": 250,
+        "y": 655,
+        "width": 580,
+        "height": 60,
+        "z_index": 12,
+        "required": true,
+        "slot_name": "cta",
+        "font_family_style": "modern geometric sans-serif",
+        "font_role": "CTA",
+        "font_size": 38,
+        "minimum_font_size": 28,
+        "font_weight": "500",
+        "line_height": 1.1,
+        "letter_spacing": 0.5,
+        "color": "#2176D3",
+        "text_align": "center",
+        "vertical_align": "middle",
+        "max_lines": 1,
+        "max_characters": 25,
+        "overflow_strategy": "scale_down"
+      }
+    ],
+    "dynamic_slots": [
+      {
+        "name": "headline",
+        "type": "text",
+        "required": true,
+        "max_characters": 65,
+        "default_role": "Primary Hook",
+        "semantic_role": "Main Value Proposition or Question",
+        "fallback_behavior": "reject_template",
+        "responsive_rules": "Scale font down to 36px. Wrap text. If it exceeds 3 lines at minimum size, reject."
+      },
+      {
+        "name": "cta",
+        "type": "text",
+        "required": true,
+        "max_characters": 25,
+        "default_role": "CTA",
+        "semantic_role": "Call to Action",
+        "fallback_behavior": "default_text_shop_now",
+        "responsive_rules": "Scale down to minimum 28px. If missing, hide layer group or use fallback."
+      },
+      {
+        "name": "grid_image_1",
+        "type": "image",
+        "required": true,
+        "default_role": "Hero Product",
+        "semantic_role": "Primary featured product or texture",
+        "fallback_behavior": "reject_template",
+        "responsive_rules": "Center crop to fill.",
+        "compatible_asset_types": ["product_image", "lifestyle_image"]
+      },
+      {
+        "name": "grid_image_2",
+        "type": "image",
+        "required": false,
+        "default_role": "Supporting Product",
+        "semantic_role": "Secondary product to build out grid collage",
+        "fallback_behavior": "repeat_primary_asset_or_hide",
+        "responsive_rules": "Center crop to fill. If omitted, hide layer and allow background color to show through.",
+        "compatible_asset_types": ["product_image", "lifestyle_image"]
+      },
+      {
+        "name": "grid_image_3",
+        "type": "image",
+        "required": false,
+        "default_role": "Supporting Product",
+        "semantic_role": "Secondary product to build out grid collage",
+        "fallback_behavior": "hide_layer",
+        "responsive_rules": "Center crop to fill.",
+        "compatible_asset_types": ["product_image", "lifestyle_image"]
+      },
+      {
+        "name": "grid_image_4",
+        "type": "image",
+        "required": false,
+        "default_role": "Supporting Product",
+        "semantic_role": "Secondary product to build out grid collage",
+        "fallback_behavior": "hide_layer",
+        "responsive_rules": "Center crop to fill.",
+        "compatible_asset_types": ["product_image", "lifestyle_image"]
+      },
+      {
+        "name": "grid_image_5",
+        "type": "image",
+        "required": false,
+        "default_role": "Supporting Product",
+        "semantic_role": "Secondary product to build out grid collage",
+        "fallback_behavior": "hide_layer",
+        "responsive_rules": "Center crop to fill.",
+        "compatible_asset_types": ["product_image", "lifestyle_image"]
+      },
+      {
+        "name": "grid_image_6",
+        "type": "image",
+        "required": false,
+        "default_role": "Supporting Product",
+        "semantic_role": "Secondary product to build out grid collage",
+        "fallback_behavior": "hide_layer",
+        "responsive_rules": "Center crop to fill.",
+        "compatible_asset_types": ["product_image", "lifestyle_image"]
+      },
+      {
+        "name": "grid_image_7",
+        "type": "image",
+        "required": false,
+        "default_role": "Supporting Product",
+        "semantic_role": "Secondary product to build out grid collage",
+        "fallback_behavior": "hide_layer",
+        "responsive_rules": "Center crop to fill.",
+        "compatible_asset_types": ["product_image", "lifestyle_image"]
+      },
+      {
+        "name": "card_bg_color",
+        "type": "color",
+        "required": false,
+        "default_role": "Brand Surface Color",
+        "semantic_role": "Provides contrast for the text box",
+        "fallback_behavior": "use_default_hex",
+        "responsive_rules": "Must maintain contrast ratio with headline text."
+      },
+      {
+        "name": "separator_color",
+        "type": "color",
+        "required": false,
+        "default_role": "Brand Primary Color",
+        "semantic_role": "Matches outer grid background for thematic unity",
+        "fallback_behavior": "use_default_hex",
+        "responsive_rules": "Apply fill to separator line."
+      }
+    ],
+    "qa_rules": [
+      "no_text_overflow",
+      "no_missing_glyphs",
+      "no_unresolved_slots",
+      "minimum_text_contrast_ratio_4_5",
+      "minimum_readable_font_size",
+      "no_distorted_images",
+      "required_slots_populated",
+      "important_content_inside_safe_area",
+      "image_crop_within_expected_bounds",
+      "headline_must_remain_visually_balanced",
+      "at_least_one_image_present",
+      "card_surface_must_contrast_with_background"
+    ]
+  }
+}

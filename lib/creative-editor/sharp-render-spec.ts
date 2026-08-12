@@ -118,7 +118,10 @@ function textSvg(
 
 function shapeSvg(
   spec: SharpCreativeRenderSpecV1,
-  layer: Extract<SharpCreativeRenderSpecV1["layers"][number], { type: "SHAPE" }>,
+  layer: Extract<
+    SharpCreativeRenderSpecV1["layers"][number],
+    { type: "SHAPE" }
+  >,
 ) {
   const { geometry, shape } = layer;
   if (shape.renderVariant === "PEDESTAL_DECORATION")
@@ -131,7 +134,10 @@ function shapeSvg(
 }
 
 async function imageOverlay(input: {
-  layer: Extract<SharpCreativeRenderSpecV1["layers"][number], { type: "IMAGE" }>;
+  layer: Extract<
+    SharpCreativeRenderSpecV1["layers"][number],
+    { type: "IMAGE" }
+  >;
   bytes: Uint8Array;
 }) {
   const source = sharp(input.bytes).rotate();
@@ -159,14 +165,26 @@ async function imageOverlay(input: {
   const image = await source
     .extract({ left, top, width, height })
     .resize(Math.round(geometry.width), Math.round(geometry.height), {
-      fit: input.layer.image.fit === "CONTAIN" ? "contain" : "fill",
+      // COVER must crop, never stretch. The previous `fill` mode made a
+      // technically-valid PNG while visibly distorting the supplied asset.
+      fit: input.layer.image.fit === "CONTAIN" ? "contain" : "cover",
       background: { r: 0, g: 0, b: 0, alpha: 0 },
     })
-    .ensureAlpha(input.layer.image.opacity)
-    .png()
-    .toBuffer();
+    .ensureAlpha(input.layer.image.opacity);
+  const clip = input.layer.image.clipShape;
+  const radius =
+    clip === "ROUNDED_RECTANGLE"
+      ? Math.min(40, geometry.width / 2, geometry.height / 2)
+      : 0;
+  if (clip !== "RECTANGLE") {
+    const mask = Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(geometry.width)}" height="${Math.round(geometry.height)}"><${clip === "ELLIPSE" ? "ellipse" : "rect"} ${clip === "ELLIPSE" ? `cx="${geometry.width / 2}" cy="${geometry.height / 2}" rx="${geometry.width / 2}" ry="${geometry.height / 2}"` : `x="0" y="0" width="${geometry.width}" height="${geometry.height}" rx="${radius}"`} fill="#fff"/></svg>`,
+    );
+    image.composite([{ input: mask, blend: "dest-in" }]);
+  }
+  const rendered = await image.png().toBuffer();
   return {
-    input: image,
+    input: rendered,
     left: Math.round(geometry.x),
     top: Math.round(geometry.y),
   } satisfies OverlayOptions;
@@ -182,7 +200,9 @@ export async function renderSharpCreativeSpec(input: {
     if (layer.type === "IMAGE") {
       const bytes = input.assets.get(layer.image.assetId);
       if (!bytes)
-        throw new Error(`Missing bytes for image asset ${layer.image.assetId}.`);
+        throw new Error(
+          `Missing bytes for image asset ${layer.image.assetId}.`,
+        );
       composites.push(await imageOverlay({ layer, bytes }));
       continue;
     }

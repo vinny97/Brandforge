@@ -86,6 +86,7 @@ import {
 import { isInternalTestWorkspace } from "@/lib/internal-testing/billing";
 import { AssetSelectionService } from "@/lib/assets/asset-selection-service";
 import { produceInitialTikTokSlideshow } from "@/lib/creatives/tiktok-slideshow/production";
+import { createCreativeProvenance } from "@/lib/creatives/provenance";
 
 type GenerateMode =
   | "INITIAL"
@@ -1293,12 +1294,18 @@ export async function runCreativeGeneration(input: {
       });
       if (!availableImage.assets.length) {
         const originalRequestedFormat = creativeStrategy.creativeFormat;
-        creativeStrategy = aiBackgroundFallbackStrategy(creativeStrategy);
+        // A missing customer asset is not permission to invent one. Move to a
+        // safe, evidence-free format first; AI remains reachable only when the
+        // resulting strategy explicitly permits an AI supporting visual.
+        creativeStrategy = evidenceFreeFallbackStrategy(
+          creativeStrategy,
+          "No relevant approved real asset was available; selected a photo-less educational/typography route before considering AI.",
+        );
         aiBackgroundFallbackApplied = true;
         earlyFallbackResolution = {
           selectedSources: [
             {
-              type: "ai_supporting_visual",
+              type: "typography",
               relevance: 1,
               quality: 1,
               formatFit: 1,
@@ -1308,6 +1315,7 @@ export async function runCreativeGeneration(input: {
               brandFit: 1,
               metadata: {
                 trigger: "no_eligible_relevant_approved_asset",
+                decision: "evidence_free_before_ai",
                 rejectedAssetReasonCodes: availableImage.reasonCodes,
                 excludedAssetCount: availableImage.excluded.length,
               },
@@ -2218,6 +2226,70 @@ export async function runCreativeGeneration(input: {
           mode: input.mode,
         },
       });
+    const sourceRecord = sourceAssetId
+      ? productionAssetData?.find((asset) => asset.id === sourceAssetId)
+      : null;
+    const source = sourceRecord
+      ? sourceRecord.source === "UPLOAD"
+        ? "CUSTOMER_UPLOAD"
+        : sourceRecord.source === "WEBSITE_IMPORT"
+          ? "WEBSITE"
+          : sourceRecord.source === "STOCK"
+            ? "STOCK"
+            : sourceRecord.source === "AI_GENERATED"
+              ? "AI"
+              : "WEBSITE"
+      : undefined;
+    const templateId = templateRenderMetadata?.templateId;
+    const evidenceFreeFallback = Boolean(
+      productionSourceResolution?.selectedSources[0]?.metadata?.decision ===
+      "evidence_free_before_ai",
+    );
+    const provenance = createCreativeProvenance({
+      presentationStrategy: evidenceFreeFallback
+        ? "TYPOGRAPHY_TEMPLATE"
+        : templateId
+          ? "ORGANIC_TEMPLATE"
+          : imageProvider === "structured-visual-v1"
+            ? "TYPOGRAPHY_TEMPLATE"
+            : sourceAssetId
+              ? "PHOTO_ONLY"
+              : "AI_FULL_VISUAL",
+      creativeContext: "ORGANIC_SOCIAL",
+      ...(source ? { assetSource: source } : {}),
+      ...(sourceAssetId ? { assetIds: [sourceAssetId] } : {}),
+      ...(templateId
+        ? {
+            templateProvider: "INTERNAL" as const,
+            templateId: String(templateId),
+          }
+        : {}),
+      ...(sourceAssetId && productionSourceResolution?.selectedSources[0]
+        ? {
+            resolverScore:
+              productionSourceResolution.selectedSources[0].relevance,
+          }
+        : {}),
+      aiUsed:
+        source === "AI" ||
+        imageProvider === "riverflow" ||
+        imageProvider === "gemini" ||
+        imageProvider === "openai",
+      ...(source === "AI" ||
+      imageProvider === "riverflow" ||
+      imageProvider === "gemini" ||
+      imageProvider === "openai"
+        ? { aiProvider: imageProvider }
+        : {}),
+      ...(evidenceFreeFallback
+        ? { fallbackReason: "evidence_free_before_ai" }
+        : {}),
+      cropMode: templateRenderMetadata?.focalPosition
+        ? "TEMPLATE"
+        : sourceAssetId
+          ? "COVER"
+          : undefined,
+    });
     const renderRecipe = {
       schemaVersion: "render-recipe-v1",
       creativeBrief: brief,
@@ -2260,6 +2332,7 @@ export async function runCreativeGeneration(input: {
         intent: input.editIntent ?? null,
         parentVersionId: previous?.id ?? null,
       },
+      provenance,
       ...renderRecipeContext,
     };
     const finalAssetId = randomUUID();
@@ -2290,6 +2363,7 @@ export async function runCreativeGeneration(input: {
         ...(templateRenderMetadata
           ? { templateRender: templateRenderMetadata }
           : {}),
+        provenance,
         renderRecipe,
       },
     });
@@ -2331,6 +2405,7 @@ export async function runCreativeGeneration(input: {
           ...(templateRenderMetadata
             ? { templateRender: templateRenderMetadata }
             : {}),
+          provenance,
           renderRecipe,
         },
         created_by_user_id: input.userId,

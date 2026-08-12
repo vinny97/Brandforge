@@ -2,9 +2,11 @@ import type { OutputFormat } from "@/lib/domain/types";
 import type { SocialProvider } from "@/lib/social/capability-types";
 
 import {
+  isTemplateAvailable,
   supportsFormat,
   supportsCreativeFormat,
   type CreativeTemplateDefinition,
+  type CreativeContext,
   type TemplateAssetType,
   type TemplateBusinessType,
   type TemplateCategory,
@@ -52,6 +54,8 @@ export type TemplateSelectionRequest = {
   marketingGoal?: TemplateMarketingGoal;
   visualStyleTags?: string[];
   availableAssetTypes?: TemplateAssetType[];
+  creativeContext?: CreativeContext;
+  hasPromotionEvidence?: boolean;
 };
 
 export type TemplateSelectionResult = {
@@ -110,13 +114,37 @@ function metadataScore(
   request: TemplateSelectionRequest,
 ) {
   let score = 0;
-  if (request.businessType && !template.metadata.businessTypes.includes(request.businessType)) score += 4;
-  if (request.purpose && !template.metadata.purposes.includes(request.purpose)) score += 3;
-  if (request.marketingGoal && !template.metadata.goals.includes(request.marketingGoal)) score += 2;
+  if (
+    request.businessType &&
+    !template.metadata.businessTypes.includes(request.businessType)
+  )
+    score += 4;
+  if (request.purpose && !template.metadata.purposes.includes(request.purpose))
+    score += 3;
+  if (
+    request.marketingGoal &&
+    !template.metadata.goals.includes(request.marketingGoal)
+  )
+    score += 2;
   if (
     request.visualStyleTags?.length &&
-    !request.visualStyleTags.some((tag) => template.metadata.visualStyleTags.includes(tag))
-  ) score += 1;
+    !request.visualStyleTags.some((tag) =>
+      template.metadata.visualStyleTags.includes(tag),
+    )
+  )
+    score += 1;
+  const context = request.creativeContext ?? "ORGANIC_SOCIAL";
+  const metadata = template.metadata;
+  if (metadata.creativeContext === "PAID_AD" && context === "ORGANIC_SOCIAL")
+    score += 100;
+  if (context === "PROMOTIONAL_SOCIAL" && !request.hasPromotionEvidence)
+    score += 100;
+  if (metadata.creativeContext && metadata.creativeContext !== context)
+    score += 8;
+  if (context === "ORGANIC_SOCIAL")
+    score +=
+      (1 - (metadata.organicSocialSuitabilityScore ?? 0.5)) * 10 +
+      (1 - (metadata.feedNaturalnessScore ?? 0.5)) * 4;
   return score;
 }
 
@@ -129,8 +157,20 @@ export function selectTemplate(
   request: TemplateSelectionRequest,
 ): TemplateSelectionResult {
   const reasonCodes: TemplateSelectionReasonCode[] = [];
+  const requestedContext = request.creativeContext ?? "ORGANIC_SOCIAL";
   const qualified = templates.filter(
-    (template) => template.status === "QUALIFIED",
+    (template) =>
+      isTemplateAvailable(template) &&
+      // Paid-ad designs are never normal organic-autopilot candidates, and
+      // promotional layouts require factual offer/launch evidence.
+      !(
+        requestedContext === "ORGANIC_SOCIAL" &&
+        template.metadata.creativeContext === "PAID_AD"
+      ) &&
+      !(
+        requestedContext === "PROMOTIONAL_SOCIAL" &&
+        !request.hasPromotionEvidence
+      ),
   );
   if (!qualified.length)
     return {
@@ -166,9 +206,10 @@ export function selectTemplate(
       reasonCodes: ["NO_TEMPLATE_FOR_TONE"],
       consideredTemplateIds: platformCompatible.map((template) => template.id),
     };
-  const assetCompatible = toneCompatible.filter((template) =>
-    supportsAssetCount(template, request.assetCount) &&
-    supportsAvailableAssets(template, request.availableAssetTypes),
+  const assetCompatible = toneCompatible.filter(
+    (template) =>
+      supportsAssetCount(template, request.assetCount) &&
+      supportsAvailableAssets(template, request.availableAssetTypes),
   );
   if (!assetCompatible.length)
     return {
@@ -259,7 +300,8 @@ export function selectTemplate(
     (template) => !recent.has(template.id),
   );
   const withoutRecentFamilies = withoutRecent.filter(
-    (template) => !request.recentTemplateFamilies?.includes(template.metadata.family),
+    (template) =>
+      !request.recentTemplateFamilies?.includes(template.metadata.family),
   );
   const candidates = withoutRecentFamilies.length
     ? withoutRecentFamilies
@@ -277,9 +319,14 @@ export function selectTemplate(
         categoryScore(right, request.category) ||
       left.id.localeCompare(right.id),
   )[0]!;
-  if (metadataScore(selected, request) === 0 && (
-    request.businessType || request.purpose || request.marketingGoal || request.visualStyleTags?.length
-  )) reasonCodes.push("METADATA_PREFERRED");
+  if (
+    metadataScore(selected, request) === 0 &&
+    (request.businessType ||
+      request.purpose ||
+      request.marketingGoal ||
+      request.visualStyleTags?.length)
+  )
+    reasonCodes.push("METADATA_PREFERRED");
   if (categoryScore(selected, request.category) > 0)
     reasonCodes.push("CATEGORY_FALLBACK");
   return {

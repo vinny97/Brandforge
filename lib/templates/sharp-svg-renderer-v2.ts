@@ -21,6 +21,7 @@ import {
   type TemplateCopyInput,
 } from "./copy-contract";
 import { supportsFormat, type CreativeTemplateDefinition } from "./contract";
+import { renderClinicalBeforeAfterGrid } from "./imported/clinical-before-after-grid";
 
 export type TemplateBrandTokens = {
   name: string;
@@ -295,7 +296,10 @@ function decoration(
 }
 
 function assertRenderable(input: TemplateRenderV2Input) {
-  if (input.template.status !== "QUALIFIED")
+  if (
+    input.template.status !== "APPROVED" &&
+    input.template.status !== "ONBOARDING_APPROVED"
+  )
     throw new Error(
       `Template ${input.template.id} has not passed qualification.`,
     );
@@ -330,6 +334,57 @@ function assertRenderable(input: TemplateRenderV2Input) {
 export class SharpSvgTemplateRendererV2 {
   async render(input: TemplateRenderV2Input): Promise<TemplateRenderV2Result> {
     const copy = assertRenderable(input);
+    if (input.template.layout.rendererKey === "before_after_proof_grid") {
+      if (input.format !== "INSTAGRAM_PORTRAIT")
+        throw new Error(
+          "Before / After Proof Grid is currently rendered at its validated 4:5 format only.",
+        );
+      const [hero, before, after] = input.approvedImages ?? [];
+      if (!hero || !before || !after)
+        throw new Error(
+          "Before / After Proof Grid requires hero, before, and after assets in that order.",
+        );
+      const rendered = await renderClinicalBeforeAfterGrid({
+        headline: copy.copy.headline,
+        body_text: copy.copy.supportingText || "",
+        product_image: hero,
+        before_image: before,
+        after_image: after,
+        before_label: "before",
+        after_label: "after",
+        graphic_overlay_color: input.brand.accentColour,
+      });
+      return {
+        bytes: rendered.bytes,
+        width: rendered.width,
+        height: rendered.height,
+        mimeType: "image/png",
+        metadata: {
+          rendererVersion: "sharp-svg-v2",
+          templateId: input.template.id,
+          templateVersion: input.template.version,
+          format: input.format,
+          platform: input.platform,
+          width: rendered.width,
+          height: rendered.height,
+          outputMimeType: "image/png",
+          copyHash: hash(JSON.stringify(copy.copy)),
+          imageHashes: [hash(hero), hash(before), hash(after)],
+          textLines: {
+            headline: {
+              lines: rendered.qaInput.headline.lines,
+              overflow: false,
+            },
+            supportingText: {
+              lines: rendered.qaInput.body.lines,
+              overflow: false,
+            },
+            cta: { lines: [], overflow: false },
+          },
+          focalPosition: { x: 0.5, y: 0.5 },
+        },
+      };
+    }
     if (input.template.layout.rendererKey === "benefit_checklist") {
       const layout = await resolveBenefitChecklistTemplateLayout({
         templateId: input.template.id,
