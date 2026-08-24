@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import { internalTemplateDefinitions } from "@/lib/templates/internal-template-definitions";
+import { productionTemplateDefinitions } from "@/lib/templates/production-template-definitions";
 import {
   qualifiedDefinitions,
   qualifyTemplateDefinitions,
 } from "@/lib/templates/qualification";
-import { selectTemplate } from "@/lib/templates/selection";
+import {
+  selectOnboardingTypographyFallback,
+  selectTemplate,
+} from "@/lib/templates/selection";
 
 const templates = qualifiedDefinitions(
   internalTemplateDefinitions,
@@ -96,5 +100,24 @@ describe("template selection", () => {
 
     expect(result.template).toBeNull();
     expect(result.reasonCodes).toEqual(["REQUESTED_TEMPLATE_INCOMPATIBLE"]);
+  });
+
+  it("has a deterministic no-image fallback for an onboarding preview", () => {
+    const productionTemplates = qualifiedDefinitions(
+      productionTemplateDefinitions,
+      qualifyTemplateDefinitions(productionTemplateDefinitions),
+    );
+    const result = selectOnboardingTypographyFallback(productionTemplates, {
+      category: "PRODUCT_SHOWCASE",
+      tone: "EDITORIAL",
+      format: "INSTAGRAM_PORTRAIT",
+      platform: "INSTAGRAM",
+    });
+
+    expect(result.template).not.toBeNull();
+    expect(result.template?.requirements.supportsNoImage).toBe(true);
+    expect(result.template?.capabilities.supportedCreativeFormats).toContain(
+      "typography",
+    );
   });
 });

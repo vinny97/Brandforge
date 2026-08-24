@@ -72,7 +72,10 @@ import {
   qualifiedDefinitions,
   qualifyTemplateDefinitions,
 } from "@/lib/templates/qualification";
-import { selectTemplate } from "@/lib/templates/selection";
+import {
+  selectOnboardingTypographyFallback,
+  selectTemplate,
+} from "@/lib/templates/selection";
 import {
   supportsFormat,
   type CreativeTemplateDefinition,
@@ -2069,7 +2072,14 @@ export async function runCreativeGeneration(input: {
           selectionReasonCodes: ["PRESERVED_FROM_PREVIOUS_VERSION"],
         };
       }
-      if (!selectedAssets.length && project.creative_type === "IMAGE_POST")
+      const isFreeOnboardingPreview = /free onboarding preview/i.test(
+        project.additional_instructions ?? "",
+      );
+      if (
+        !selectedAssets.length &&
+        project.creative_type === "IMAGE_POST" &&
+        !isFreeOnboardingPreview
+      )
         throw new Error(
           "BrandForge needs a real image or an enabled AI supporting visual for this post.",
         );
@@ -2095,7 +2105,7 @@ export async function runCreativeGeneration(input: {
               supportsTemplateAssetCount(template, selectedAssets.length),
           )
         : null;
-      const selectedTemplate =
+      let selectedTemplate =
         requestedTemplate ??
         selectTemplate(templates, {
           category: templateCategoryForObjective(project.objective),
@@ -2111,6 +2121,21 @@ export async function runCreativeGeneration(input: {
               ? [previousTemplateId]
               : undefined,
         }).template;
+      let onboardingTemplateFallback: string | null = null;
+      if (!selectedTemplate && isFreeOnboardingPreview) {
+        const fallback = selectOnboardingTypographyFallback(templates, {
+          category: templateCategoryForObjective(project.objective),
+          tone: "EDITORIAL",
+          format: project.output_format,
+          platform: "INSTAGRAM",
+        });
+        if (fallback.template) {
+          selectedTemplate = fallback.template;
+          selectedAssets = [];
+          sourceAssetId = null;
+          onboardingTemplateFallback = fallback.template.id;
+        }
+      }
       if (!selectedTemplate)
         throw new Error(
           "No qualified template supports this approved asset and output format.",
@@ -2131,6 +2156,15 @@ export async function runCreativeGeneration(input: {
           relevanceTags,
           requestedPostType: templateCategoryForObjective(project.objective),
         },
+        ...(onboardingTemplateFallback
+          ? {
+              onboardingFallback: {
+                type: "TYPOGRAPHY_TEMPLATE",
+                templateId: onboardingTemplateFallback,
+                reason: "NO_COMPATIBLE_ASSET_TEMPLATE",
+              },
+            }
+          : {}),
         template: {
           id: selectedTemplate.id,
           version: selectedTemplate.version,

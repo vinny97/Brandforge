@@ -337,3 +337,20 @@ export function selectTemplate(
       .sort(),
   };
 }
+
+/**
+ * A safe last resort for onboarding previews. It deliberately removes the
+ * image requirement and uses an approved typography layout, so an otherwise
+ * valid preview never fails simply because a scanned image has no compatible
+ * template.
+ */
+export function selectOnboardingTypographyFallback(
+  templates: readonly CreativeTemplateDefinition[],
+  request: Omit<TemplateSelectionRequest, "assetCount" | "creativeFormat">,
+): TemplateSelectionResult {
+  return selectTemplate(templates, {
+    ...request,
+    assetCount: 0,
+    creativeFormat: "typography",
+  });
+}
