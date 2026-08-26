@@ -22,6 +22,7 @@ next-env.d.ts
 coverage/
 test/gallery/onboarding-internal-qa/
 test/gallery/rendrkit-qualification/
+test/gallery/reference-ai/
 
 # Local tooling and operating-system files
 .vercel/
