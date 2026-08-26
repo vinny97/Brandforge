@@ -86,6 +86,15 @@ const serverEnvironmentSchema = z.object({
     },
     z.string().min(20).optional(),
   ),
+  /** Imejis template-rendering key; only used when its rollout flag is on. */
+  IMEJIS_API_KEY: z.preprocess(
+    (value) => {
+      if (typeof value !== "string") return value;
+      const trimmed = value.trim();
+      return trimmed.length ? trimmed : undefined;
+    },
+    z.string().min(10).optional(),
+  ),
   OPENROUTER_IMAGE_MODEL: z
     .string()
     .min(3)

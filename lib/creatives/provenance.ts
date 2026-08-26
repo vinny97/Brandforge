@@ -7,7 +7,7 @@ export type CreativeProvenance = {
   creativeContext?: CreativeContext;
   assetSource?: SemanticAssetSource;
   assetIds?: string[];
-  templateProvider?: "INTERNAL" | "RENDRKIT";
+  templateProvider?: "INTERNAL" | "RENDRKIT" | "IMEJIS";
   templateId?: string;
   resolverScore?: number;
   aiUsed: boolean;

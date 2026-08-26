@@ -113,6 +113,16 @@ export function isCreativeStrategyPipelineEnabled() {
   return process.env.CREATIVE_STRATEGY_PIPELINE_ENABLED === "true";
 }
 
+/** Imejis is opt-in while launch layouts are created and fixture-qualified. */
+export function isImejisRendererEnabled() {
+  return process.env.IMEJIS_RENDERER_ENABLED === "true";
+}
+
+/** Riverflow's V1 organic visual route, separately kill-switchable. */
+export function isAiCreativeEnabled() {
+  return process.env.AI_CREATIVE_ENABLED === "true";
+}
+
 /** Routes production source choice through the shared scored resolver. */
 export function isCreativeSourceResolverProductionEnabled() {
   return process.env.CREATIVE_SOURCE_RESOLVER_PRODUCTION_ENABLED === "true";

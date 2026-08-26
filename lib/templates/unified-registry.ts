@@ -6,7 +6,7 @@ export type UnifiedTemplateStatus =
   | "APPROVED"
   | "ONBOARDING_APPROVED"
   | "DISABLED";
-export type UnifiedTemplateProvider = "INTERNAL" | "RENDRKIT";
+export type UnifiedTemplateProvider = "INTERNAL" | "RENDRKIT" | "IMEJIS";
 
 export type UnifiedTemplate = {
   id: string;
