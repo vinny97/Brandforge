@@ -12,6 +12,12 @@ export type CreativeProvenance = {
   resolverScore?: number;
   aiUsed: boolean;
   aiProvider?: string;
+  aiModel?: string;
+  aiAttemptCount?: number;
+  aiEstimatedCost?: number;
+  aiQualityTier?: "FAST" | "STANDARD" | "PREMIUM";
+  referenceIds?: string[];
+  referenceSource?: string;
   fallbackReason?: string;
   brandingApplied?: boolean;
   cropMode?: string;
@@ -24,6 +30,9 @@ export function createCreativeProvenance(
     ...input,
     ...(input.assetIds?.length
       ? { assetIds: [...new Set(input.assetIds)] }
+      : {}),
+    ...(input.referenceIds?.length
+      ? { referenceIds: [...new Set(input.referenceIds)] }
       : {}),
   };
 }

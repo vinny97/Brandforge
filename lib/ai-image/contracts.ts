@@ -5,6 +5,8 @@ export const AI_IMAGE_REFERENCE_ROLES = [
   "LIFESTYLE_IMAGE",
   "BRAND_REFERENCE",
   "SUPPORTING_IMAGE",
+  "STYLE_AND_COMPOSITION_REFERENCE",
+  "CUSTOMER_ASSET",
 ] as const;
 
 export type AiImageReferenceRole = (typeof AI_IMAGE_REFERENCE_ROLES)[number];
