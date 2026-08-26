@@ -73,6 +73,7 @@ import {
   qualifyTemplateDefinitions,
 } from "@/lib/templates/qualification";
 import {
+  selectOnboardingAiVisualFallback,
   selectOnboardingTypographyFallback,
   selectTemplate,
 } from "@/lib/templates/selection";
@@ -1369,7 +1370,7 @@ export async function runCreativeGeneration(input: {
           ],
           candidates: [],
           rejectedCandidates: [],
-          selectedFormat: "ai_supporting_visual",
+          selectedFormat: creativeStrategy.creativeFormat,
           originalRequestedFormat,
           fallbackApplied: true,
           fallbackReason: "preferred_asset_unavailable",
@@ -1787,7 +1788,7 @@ export async function runCreativeGeneration(input: {
         productionTemplateDefinitions,
         qualifyTemplateDefinitions(productionTemplateDefinitions),
       );
-      const selectedTemplate = selectTemplate(templates, {
+      let selectedTemplate = selectTemplate(templates, {
         category: templateCategoryForObjective(project.objective),
         assetCount: 1,
         tone: "EDITORIAL",
@@ -1795,6 +1796,22 @@ export async function runCreativeGeneration(input: {
         platform: "INSTAGRAM",
         creativeFormat: creativeStrategy.creativeFormat,
       }).template;
+      let approvedImages = [generated.imageBuffer];
+      let onboardingAiTemplateFallback: string | null = null;
+      const isFreeOnboardingPreview = /free onboarding preview/i.test(
+        project.additional_instructions ?? "",
+      );
+      if (!selectedTemplate && isFreeOnboardingPreview) {
+        const fallback = selectOnboardingAiVisualFallback(templates, {
+          category: templateCategoryForObjective(project.objective),
+          tone: "EDITORIAL",
+          format: project.output_format,
+          platform: "INSTAGRAM",
+        });
+        selectedTemplate = fallback.template;
+        onboardingAiTemplateFallback = fallback.fallbackType;
+        if (!fallback.useGeneratedImage) approvedImages = [];
+      }
       if (!selectedTemplate)
         throw new Error(
           "No qualified template supports AI supporting visuals for this output format.",
@@ -1855,7 +1872,7 @@ export async function runCreativeGeneration(input: {
           backgroundColour: brand.dark_background_colour,
           foregroundColour: brand.light_background_colour,
         },
-        approvedImages: [generated.imageBuffer],
+        approvedImages,
         ...(logo ? { logo } : {}),
       });
       templateQa = await runTemplateRenderQa({
@@ -1901,7 +1918,15 @@ export async function runCreativeGeneration(input: {
       renderRecipeContext = {
         strategyId: persistedStrategy!.id,
         creativeFormat: creativeStrategy.creativeFormat,
-        sourceSelection: { type: "ai_supporting_visual" },
+        sourceSelection: {
+          type: "ai_supporting_visual",
+          ...(onboardingAiTemplateFallback
+            ? {
+                onboardingFallback: onboardingAiTemplateFallback,
+                reason: "NO_EXACT_AI_SUPPORTING_VISUAL_TEMPLATE",
+              }
+            : {}),
+        },
         sourceResolution: sourceResolutionRenderMetadata(
           productionSourceResolution,
         ),

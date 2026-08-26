@@ -123,6 +123,19 @@ describe("onboarding preview content", () => {
     );
   });
 
+  it.each(["Cafe", "Restaurant", "Bar", "Cocktail bar", "Coffee shop"])(
+    "classifies %s as hospitality for the local-business preview route",
+    (industry) => {
+      expect(
+        inferBusinessModelFromProfile({
+          name: `Example ${industry}`,
+          industry,
+          description: `A local ${industry.toLowerCase()} with a menu and venue.`,
+        }),
+      ).toBe("hospitality");
+    },
+  );
+
   it("keeps free previews useful when locked content is disabled", () => {
     const plan = buildPreviewContent({
       name: "Pulseboard",

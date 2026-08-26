@@ -1,6 +1,10 @@
 import type { CreativeFormat } from "@/lib/creatives/strategy/types";
 import { productionTemplateDefinitions } from "@/lib/templates/production-template-definitions";
 import type { CreativeTemplateDefinition } from "@/lib/templates/contract";
+import {
+  qualifiedDefinitions,
+  qualifyTemplateDefinitions,
+} from "@/lib/templates/qualification";
 
 export type OnboardingPresentationStrategy = Extract<
   CreativeFormat,
@@ -24,6 +28,7 @@ export type OnboardingRenderCoverage = {
   eligibleTemplateFamilies: string[];
   currentApprovedInternalTemplates: string[];
   currentlyQualifiedRendrKitTemplates: string[];
+  missingAssetFallbackPresentationStrategy: OnboardingPresentationStrategy;
   safeFallbackPresentationStrategy: OnboardingPresentationStrategy;
 };
 
@@ -69,6 +74,7 @@ const coverageDefinitions: Record<
     requiresRealAsset: false,
     aiAssetPolicy: "NEVER",
     eligibleTemplateFamilies: ["EDITORIAL_TEXT"],
+    missingAssetFallbackPresentationStrategy: "typography",
     safeFallbackPresentationStrategy: "typography",
   },
   checklist: {
@@ -77,6 +83,7 @@ const coverageDefinitions: Record<
     requiresRealAsset: false,
     aiAssetPolicy: "NEVER",
     eligibleTemplateFamilies: ["CHECKLIST_CLEAN"],
+    missingAssetFallbackPresentationStrategy: "checklist",
     safeFallbackPresentationStrategy: "typography",
   },
   process: {
@@ -85,6 +92,7 @@ const coverageDefinitions: Record<
     requiresRealAsset: false,
     aiAssetPolicy: "NEVER",
     eligibleTemplateFamilies: ["PROCESS_STEPS"],
+    missingAssetFallbackPresentationStrategy: "process",
     safeFallbackPresentationStrategy: "typography",
   },
   asset_led: {
@@ -93,6 +101,7 @@ const coverageDefinitions: Record<
     requiresRealAsset: true,
     aiAssetPolicy: "NEVER",
     eligibleTemplateFamilies: ["PHOTO_HEADLINE"],
+    missingAssetFallbackPresentationStrategy: "typography",
     safeFallbackPresentationStrategy: "asset_led",
   },
   product_screenshot: {
@@ -101,6 +110,7 @@ const coverageDefinitions: Record<
     requiresRealAsset: true,
     aiAssetPolicy: "NEVER",
     eligibleTemplateFamilies: ["SCREENSHOT_FEATURE"],
+    missingAssetFallbackPresentationStrategy: "process",
     safeFallbackPresentationStrategy: "asset_led",
   },
   comparison: {
@@ -109,6 +119,7 @@ const coverageDefinitions: Record<
     requiresRealAsset: false,
     aiAssetPolicy: "NEVER",
     eligibleTemplateFamilies: ["COMPARISON_SPLIT"],
+    missingAssetFallbackPresentationStrategy: "comparison",
     safeFallbackPresentationStrategy: "process",
   },
   before_after: {
@@ -117,6 +128,7 @@ const coverageDefinitions: Record<
     requiresRealAsset: true,
     aiAssetPolicy: "NEVER",
     eligibleTemplateFamilies: ["BEFORE_AFTER_PROOF"],
+    missingAssetFallbackPresentationStrategy: "process",
     safeFallbackPresentationStrategy: "process",
   },
 };
@@ -132,10 +144,9 @@ const onboardingStrategyOrder: OnboardingPresentationStrategy[] = [
 ];
 
 function approvedInternalTemplates() {
-  return productionTemplateDefinitions.filter(
-    (template) =>
-      template.status === "APPROVED" ||
-      template.status === "ONBOARDING_APPROVED",
+  return qualifiedDefinitions(
+    productionTemplateDefinitions,
+    qualifyTemplateDefinitions(productionTemplateDefinitions),
   );
 }
 
@@ -179,10 +190,10 @@ export function resolveOnboardingRenderPath(input: {
   templates?: readonly CreativeTemplateDefinition[];
 }): OnboardingRenderPath {
   const coverage = coverageDefinitions[input.strategy];
-  const templates = (input.templates ?? productionTemplateDefinitions).filter(
-    (template) =>
-      template.status === "APPROVED" ||
-      template.status === "ONBOARDING_APPROVED",
+  const definitions = input.templates ?? productionTemplateDefinitions;
+  const templates = qualifiedDefinitions(
+    definitions,
+    qualifyTemplateDefinitions(definitions),
   );
   const compatible = templates.find(
     (template) =>
@@ -190,7 +201,7 @@ export function resolveOnboardingRenderPath(input: {
       template.capabilities.supportedCreativeFormats.includes(input.strategy),
   );
   if (coverage.requiresRealAsset && !input.hasRequiredAssets) {
-    const fallback = coverage.safeFallbackPresentationStrategy;
+    const fallback = coverage.missingAssetFallbackPresentationStrategy;
     return {
       requestedStrategy: input.strategy,
       resolvedStrategy: fallback,

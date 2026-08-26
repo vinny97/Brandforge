@@ -354,3 +354,44 @@ export function selectOnboardingTypographyFallback(
     creativeFormat: "typography",
   });
 }
+
+/**
+ * Final template ladder for an onboarding AI supporting visual.
+ * The generated image remains usable in a normal asset-led layout when the
+ * catalogue has no dedicated AI layout. If image layouts are also unavailable,
+ * a no-image typography render still lets onboarding complete safely.
+ */
+export function selectOnboardingAiVisualFallback(
+  templates: readonly CreativeTemplateDefinition[],
+  request: Omit<
+    TemplateSelectionRequest,
+    "assetCount" | "creativeFormat" | "requestedTemplateId"
+  >,
+): {
+  template: CreativeTemplateDefinition | null;
+  fallbackType: "ASSET_LED_TEMPLATE" | "TYPOGRAPHY_TEMPLATE" | null;
+  useGeneratedImage: boolean;
+} {
+  const assetLed = selectTemplate(templates, {
+    ...request,
+    assetCount: 1,
+    creativeFormat: "asset_led",
+  }).template;
+  if (assetLed)
+    return {
+      template: assetLed,
+      fallbackType: "ASSET_LED_TEMPLATE",
+      useGeneratedImage: true,
+    };
+
+  const typography = selectOnboardingTypographyFallback(templates, request)
+    .template;
+  if (typography)
+    return {
+      template: typography,
+      fallbackType: "TYPOGRAPHY_TEMPLATE",
+      useGeneratedImage: false,
+    };
+
+  return { template: null, fallbackType: null, useGeneratedImage: false };
+}
