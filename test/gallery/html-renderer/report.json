@@ -1,0 +1,64 @@
+{
+  "generatedAt": "2026-08-28T15:34:01.826Z",
+  "renderer": "HTML_CSS_PLAYWRIGHT_MVP",
+  "productionEnabled": false,
+  "fixtures": [
+    {
+      "fixture": "local-service",
+      "template": "editorial-photo-headline-01",
+      "dimensions": "1080x1350",
+      "renderTimeMs": 3513,
+      "fileSizeBytes": 831776,
+      "success": true,
+      "headlineLength": 48,
+      "assetUsed": "/Users/Vinny/Documents/Brandforge/Brandforge/public/comparisons/local-service.webp",
+      "qa": {
+        "heroLoaded": true,
+        "logoOrBrandRendered": true,
+        "headlineRendered": true,
+        "criticalElementsWithinCanvas": true,
+        "contentOverflow": false,
+        "browserErrors": []
+      },
+      "error": null
+    },
+    {
+      "fixture": "saas",
+      "template": "editorial-photo-headline-01",
+      "dimensions": "1080x1350",
+      "renderTimeMs": 1873,
+      "fileSizeBytes": 646285,
+      "success": true,
+      "headlineLength": 42,
+      "assetUsed": "/Users/Vinny/Documents/Brandforge/Brandforge/public/staging/content-rail/saas-permissions.webp",
+      "qa": {
+        "heroLoaded": true,
+        "logoOrBrandRendered": true,
+        "headlineRendered": true,
+        "criticalElementsWithinCanvas": true,
+        "contentOverflow": false,
+        "browserErrors": []
+      },
+      "error": null
+    },
+    {
+      "fixture": "ecommerce",
+      "template": "editorial-photo-headline-01",
+      "dimensions": "1080x1350",
+      "renderTimeMs": 1904,
+      "fileSizeBytes": 178626,
+      "success": true,
+      "headlineLength": 39,
+      "assetUsed": "/Users/Vinny/Documents/Brandforge/Brandforge/public/demo/canal-street-coffee-product-demo.png",
+      "qa": {
+        "heroLoaded": true,
+        "logoOrBrandRendered": true,
+        "headlineRendered": true,
+        "criticalElementsWithinCanvas": true,
+        "contentOverflow": false,
+        "browserErrors": []
+      },
+      "error": null
+    }
+  ]
+}
