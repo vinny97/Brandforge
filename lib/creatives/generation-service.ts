@@ -2795,6 +2795,30 @@ export async function runCreativeGeneration(input: {
         provider: imageProvider,
         quantity: 1,
       });
+    const requiresOnboardingPreviewWriteBack = /free onboarding preview/i.test(
+      project.additional_instructions ?? "",
+    );
+    // A free onboarding preview is not finished until its final media and copy
+    // are written to the preview item. Do this before marking the project READY
+    // so a missing write-back cannot become a false-positive successful job.
+    if (requiresOnboardingPreviewWriteBack) {
+      const {
+        requireOnboardingPreviewWriteBack,
+        writeBackOnboardingPreviewItem,
+      } = await import("@/lib/onboarding/preview-writeback");
+      requireOnboardingPreviewWriteBack(
+        await writeBackOnboardingPreviewItem(admin, {
+          projectId: project.id,
+          versionId: createdVersion.id,
+          finalAssetId,
+          headline: brief.headline,
+          caption: brief.caption,
+          cta: brief.callToAction,
+          generationStatus: "MEDIA_READY",
+        }),
+        project.id,
+      );
+    }
     await admin
       .from("creative_projects")
       .update({ status: "READY" })
@@ -2804,26 +2828,6 @@ export async function runCreativeGeneration(input: {
         .from("campaign_items")
         .update({ status: "READY" })
         .eq("project_id", project.id);
-    // Free onboarding preview: seed copy is not the product — write final creative back.
-    try {
-      const { writeBackOnboardingPreviewItem } =
-        await import("@/lib/onboarding/preview-writeback");
-      await writeBackOnboardingPreviewItem(admin, {
-        projectId: project.id,
-        versionId: createdVersion.id,
-        finalAssetId,
-        headline: brief.headline,
-        caption: brief.caption,
-        cta: brief.callToAction,
-        generationStatus: "MEDIA_READY",
-      });
-    } catch (writeBackError) {
-      console.warn("Onboarding preview write-back failed", {
-        projectId: project.id,
-        reason:
-          writeBackError instanceof Error ? writeBackError.message : "UNKNOWN",
-      });
-    }
     if (input.mode !== "INITIAL")
       await admin.from("brand_learning_events").insert({
         brand_id: brand.id,

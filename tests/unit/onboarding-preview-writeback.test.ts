@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   buildPreviewWriteBackPatch,
+  OnboardingPreviewWriteBackError,
   preferFinalPreviewCopy,
   previewLoadingLabel,
+  requireOnboardingPreviewWriteBack,
 } from "@/lib/onboarding/preview-writeback";
 import {
   canShowUpgradeMoment,
@@ -13,6 +15,21 @@ import { isBrandReadyForContentPreview } from "@/lib/business-research/synthesis
 import { previewVisualVarietyForModel } from "@/lib/onboarding/preview-visual-variety";
 
 describe("preview write-back payload", () => {
+  it("rejects a successful render when its preview write-back did not persist", () => {
+    expect(() =>
+      requireOnboardingPreviewWriteBack({ updated: false }, "project-123"),
+    ).toThrow(OnboardingPreviewWriteBackError);
+  });
+
+  it("accepts a persisted preview write-back", () => {
+    expect(
+      requireOnboardingPreviewWriteBack(
+        { updated: true, previewItemId: "preview-123" },
+        "project-123",
+      ),
+    ).toEqual({ updated: true, previewItemId: "preview-123" });
+  });
+
   it("writes final copy, asset and MEDIA_READY on success", () => {
     expect(
       buildPreviewWriteBackPatch({

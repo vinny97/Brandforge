@@ -20,6 +20,27 @@ export type PreviewWriteBackResult = {
 };
 
 /**
+ * A free onboarding render is only complete once its final asset and copy are
+ * visible through the linked preview item. Treat a missing write-back as a
+ * terminal generation failure instead of reporting a misleading success.
+ */
+export class OnboardingPreviewWriteBackError extends Error {
+  override name = "ONBOARDING_PREVIEW_WRITEBACK_FAILED";
+}
+
+export function requireOnboardingPreviewWriteBack(
+  result: PreviewWriteBackResult,
+  projectId: string,
+) {
+  if (!result.updated) {
+    throw new OnboardingPreviewWriteBackError(
+      `The finished onboarding preview for project ${projectId} could not be saved.`,
+    );
+  }
+  return result;
+}
+
+/**
  * Pure payload builder for tests and callers that already have final creative data.
  */
 export function buildPreviewWriteBackPatch(input: PreviewWriteBackInput) {
