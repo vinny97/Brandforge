@@ -750,7 +750,10 @@ export class BusinessResearchService {
         )
         .select("id,candidate_url,candidate_type");
       if (assetError) throw assetError;
-      if (isAdaptiveVisualSelectionEnabled()) {
+      // A verified Firecrawl scan is the second visual source for onboarding.
+      // Keep imported files pending until the onboarding source-priority step
+      // decides they are needed, but always make those files available there.
+      if (isAdaptiveVisualSelectionEnabled() || discoverWebsiteAssets) {
         await importEligibleWebsiteAssets({
           database: this.database,
           workspaceId: String(run.workspace_id),

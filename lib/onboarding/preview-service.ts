@@ -730,9 +730,7 @@ export class OnboardingPreviewService {
           })
         : "";
       const aiPolicyLine = slot
-        ? slot.allowAiBackground
-          ? "AI may only create abstract supporting backgrounds when no real asset fits. Never invent product UIs, products, customers, staff, premises, testimonials or results."
-          : "AI supporting visuals are disabled for this preview slot. Prefer real approved assets; otherwise use typography or process layouts. Never invent product UIs, products, customers, staff, premises, testimonials or results."
+        ? "Use customer-uploaded photos first. If none are usable, use a suitable image discovered on the verified business website. Only when neither source is available may OpenRouter create a complete post image, which must pass visual quality review before it can be shown. Never invent product UIs, products, customers, staff, premises, testimonials or results."
         : "Do not invent pricing, outcomes, testimonials, features, product interfaces, staff or premises.";
 
       const projectId =
@@ -750,6 +748,7 @@ export class OnboardingPreviewService {
               additional_instructions: [
                 "This is a free onboarding preview.",
                 "Use only the verified business facts and source assets available to this workspace.",
+                `Onboarding visual tier: ${freeSlotIndex === 1 ? "PRIMARY" : "SECONDARY"}.`,
                 aiPolicyLine,
                 `Business model: ${businessModel}.`,
                 slot

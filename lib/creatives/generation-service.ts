@@ -93,6 +93,8 @@ import { AssetSelectionService } from "@/lib/assets/asset-selection-service";
 import { produceInitialTikTokSlideshow } from "@/lib/creatives/tiktok-slideshow/production";
 import { createCreativeProvenance } from "@/lib/creatives/provenance";
 import { resolveOnboardingRenderPath } from "@/lib/onboarding/render-coverage";
+import { prepareOnboardingVisualSources } from "@/lib/onboarding/source-priority";
+import { generateCompleteOnboardingAiPost } from "@/lib/onboarding/complete-ai-post";
 
 type GenerateMode =
   | "INITIAL"
@@ -1205,6 +1207,17 @@ export async function runCreativeGeneration(input: {
         ai_image_fallback_provider: "openai",
         legacy_creative_pipeline_enabled: true,
       };
+  const isFreeOnboardingPreview = /free onboarding preview/i.test(
+    project.additional_instructions ?? "",
+  );
+  const onboardingVisualSourcePlan = isFreeOnboardingPreview
+    ? await prepareOnboardingVisualSources({
+        database: admin,
+        workspaceId: project.workspace_id,
+        brandId: brand.id,
+      })
+    : null;
+
 
   const eventType =
     input.mode === "REGENERATE_COPY"
@@ -1576,6 +1589,51 @@ export async function runCreativeGeneration(input: {
     let renderRecipeContext: Record<string, unknown> = {};
     let templateQa: Awaited<ReturnType<typeof runTemplateRenderQa>> | undefined;
     let organicFallbackApplied = false;
+    if (
+      isFreeOnboardingPreview &&
+      onboardingVisualSourcePlan?.kind === "AI_FALLBACK"
+    ) {
+      await admin
+        .from("creative_projects")
+        .update({ status: "GENERATING_IMAGE" })
+        .eq("id", project.id);
+      const tier = /Onboarding visual tier:\s*PRIMARY/i.test(
+        project.additional_instructions ?? "",
+      )
+        ? "PRIMARY"
+        : "SECONDARY";
+      const generated = await generateCompleteOnboardingAiPost({
+        tier,
+        outputFormat: project.output_format,
+        brand: {
+          name: brand.name,
+          visualStyle: brand.visual_style,
+          primaryColour: brand.primary_colour,
+          accentColour: brand.accent_colour,
+        },
+        brief,
+      });
+      rendered = {
+        bytes: generated.bytes,
+        mimeType: "image/png",
+        width: generated.width,
+        height: generated.height,
+      };
+      imageProvider = "openrouter";
+      imageModel = generated.model;
+      templateRenderMetadata = {
+        rendererVersion: "onboarding-ai-complete-post-v1",
+        tier,
+        visualQualityReview: generated.review,
+      };
+      renderRecipeContext = {
+        onboardingVisualSource: "AI_FALLBACK",
+        onboardingVisualTier: tier,
+        visualQualityReview: generated.review,
+        aiUsage: generated.usage,
+      };
+      organicFallbackApplied = true;
+    }
     if (
       creativeStrategy &&
       /free onboarding preview/i.test(project.additional_instructions ?? "") &&

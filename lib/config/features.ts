@@ -152,7 +152,7 @@ export function isSlideshowPerPostVisualOverrideEnabled() {
 }
 
 export function isFirecrawlAssetDiscoveryEnabled() {
-  return process.env.FIRECRAWL_ASSET_DISCOVERY_ENABLED === "true";
+  return process.env.FIRECRAWL_ASSET_DISCOVERY_ENABLED !== "false";
 }
 
 /** Shared multi-concept generation foundation for Manual / Autopilot / Campaign. */

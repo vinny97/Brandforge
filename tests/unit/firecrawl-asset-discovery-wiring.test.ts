@@ -14,11 +14,11 @@ describe("Firecrawl asset discovery wiring", () => {
     expect(source).toContain('approval_state: "proposed"');
   });
 
-  it("declares the discovery flag disabled by default", () => {
+  it("declares the discovery flag enabled by default", () => {
     const environment = fs.readFileSync(
       path.join(process.cwd(), ".env.example"),
       "utf8",
     );
-    expect(environment).toContain("FIRECRAWL_ASSET_DISCOVERY_ENABLED=false");
+    expect(environment).toContain("FIRECRAWL_ASSET_DISCOVERY_ENABLED=true");
   });
 });

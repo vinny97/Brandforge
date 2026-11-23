@@ -99,6 +99,21 @@ const serverEnvironmentSchema = z.object({
     .string()
     .min(3)
     .default("google/gemini-3.1-flash-image"),
+  /** Higher quality first onboarding preview. */
+  ONBOARDING_PREVIEW_PRIMARY_IMAGE_MODEL: z
+    .string()
+    .min(3)
+    .default("sourceful/riverflow-v2.5-pro"),
+  /** Lower-cost second onboarding preview. */
+  ONBOARDING_PREVIEW_SECONDARY_IMAGE_MODEL: z
+    .string()
+    .min(3)
+    .default("sourceful/riverflow-v2.5-fast"),
+  /** Vision-capable model that rejects unusable complete AI posts. */
+  ONBOARDING_VISUAL_QA_MODEL: z
+    .string()
+    .min(3)
+    .default("google/gemini-3.1-flash"),
   /**
    * Primary structured text model on OpenRouter (free router by default).
    */
