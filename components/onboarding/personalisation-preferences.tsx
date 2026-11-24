@@ -1,7 +1,16 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, LoaderCircle, Sparkles } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Image,
+  type LucideIcon,
+  Search,
+  Sparkles,
+  WandSparkles,
+} from "lucide-react";
 
 import { saveOnboardingPreferences } from "@/app/actions/onboarding-preferences";
 import { Card } from "@/components/ui/card";
@@ -52,11 +61,13 @@ const frequencies = [
 const steps = [
   "intro",
   "goal",
-  "tip-control",
+  "processing-goal",
   "frequency",
+  "processing-frequency",
   "priorities",
-  "tip-assets",
+  "processing-priorities",
   "visuals",
+  "processing-visuals",
   "notes",
 ] as const;
 
@@ -69,6 +80,15 @@ const questionNumber: Partial<Record<Step, number>> = {
   visuals: 4,
   notes: 5,
 };
+
+type ProcessingStep = Extract<Step, `processing-${string}`>;
+
+const processingSteps = new Set<ProcessingStep>([
+  "processing-goal",
+  "processing-frequency",
+  "processing-priorities",
+  "processing-visuals",
+]);
 
 function ChoiceButton({
   label,
@@ -106,11 +126,14 @@ export function PersonalisationPreferences({
   brandId,
   returnTo,
   runId,
+  uploadedPhotoCount = 0,
   defaults,
 }: {
   brandId: string;
   returnTo?: string;
   runId?: string;
+  /** Real customer uploads already stored for this brand. */
+  uploadedPhotoCount?: number;
   defaults?: {
     mainGoal?: string | null;
     postingFrequency?: string | null;
@@ -139,6 +162,16 @@ export function PersonalisationPreferences({
   const next = () =>
     setStepIndex((current) => Math.min(current + 1, steps.length - 1));
   const back = () => setStepIndex((current) => Math.max(0, current - 1));
+
+  useEffect(() => {
+    if (!processingSteps.has(step as ProcessingStep)) return;
+    const timer = window.setTimeout(
+      () => setStepIndex((current) => Math.min(current + 1, steps.length - 1)),
+      1_550,
+    );
+    return () => window.clearTimeout(timer);
+  }, [step]);
+
   const selectAndContinue = (update: () => void) => {
     update();
     window.setTimeout(next, 180);
@@ -175,14 +208,8 @@ export function PersonalisationPreferences({
       ))}
       <input type="hidden" name="notes" value={notes} />
 
-      <div className="mb-3 flex items-center justify-between gap-3 px-1 text-xs text-[#8a8391]">
-        <span>
-          {number ? `Question ${number} of 5` : "Personalising your plan"}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <LoaderCircle size={13} className="animate-spin text-[#b66b27]" />
-          Preview building in the background
-        </span>
+      <div className="mb-3 px-1 text-xs text-[#8a8391]">
+        {number ? `Question ${number} of 5` : "Personalising your plan"}
       </div>
 
       <Card className="min-h-[25rem] p-5 shadow-[0_16px_46px_rgba(35,31,49,.07)] sm:p-7">
@@ -224,11 +251,17 @@ export function PersonalisationPreferences({
           </Question>
         ) : null}
 
-        {step === "tip-control" ? (
-          <Tip
-            title="You stay in control"
-            body="Nothing is published automatically. Your posts stay editable and require your approval before they go anywhere."
-            onContinue={next}
+        {step === "processing-goal" ? (
+          <ProcessingMoment
+            Icon={Search}
+            eyebrow="Building around your goal"
+            title="Matching the right content opportunities"
+            detail="We’re combining your goal with the verified details we found about your business."
+            checks={[
+              "Gathering your business details",
+              "Finding useful content angles",
+            ]}
+            onSkip={next}
           />
         ) : null}
 
@@ -276,11 +309,44 @@ export function PersonalisationPreferences({
           </Question>
         ) : null}
 
-        {step === "tip-assets" ? (
-          <Tip
-            title="Real business, recognisable content"
-            body="We prefer approved photos and website assets when they fit. AI is used as supporting material, never to invent products, people, premises or results."
-            onContinue={next}
+        {step === "processing-frequency" ? (
+          <ProcessingMoment
+            Icon={uploadedPhotoCount > 0 ? Image : Search}
+            eyebrow={
+              uploadedPhotoCount > 0
+                ? `Reviewing ${uploadedPhotoCount} uploaded photo${uploadedPhotoCount === 1 ? "" : "s"}`
+                : "Reviewing your available visuals"
+            }
+            title={
+              uploadedPhotoCount > 0
+                ? "Finding the strongest images for your posts"
+                : "Looking for visuals that feel like your business"
+            }
+            detail={
+              uploadedPhotoCount > 0
+                ? "We’ll prioritise your real photos, then use suitable website imagery where it helps."
+                : "We’ll favour suitable approved website imagery, and only use AI when a real visual is not available."
+            }
+            checks={
+              uploadedPhotoCount > 0
+                ? ["Reviewing image quality and crop", "Keeping your real business recognisable"]
+                : ["Checking approved website imagery", "Keeping the visual direction evidence-led"]
+            }
+            onSkip={next}
+          />
+        ) : null}
+
+        {step === "processing-priorities" ? (
+          <ProcessingMoment
+            Icon={WandSparkles}
+            eyebrow="Shaping your content mix"
+            title="Balancing the posts your audience needs"
+            detail="Your selected priorities help us decide what deserves the first spotlight and what should become useful follow-up content."
+            checks={[
+              "Mapping your content priorities",
+              "Avoiding one-note posts",
+            ]}
+            onSkip={next}
           />
         ) : null}
 
@@ -298,6 +364,20 @@ export function PersonalisationPreferences({
               />
             ))}
           </Question>
+        ) : null}
+
+        {step === "processing-visuals" ? (
+          <ProcessingMoment
+            Icon={Sparkles}
+            eyebrow="Preparing your creative direction"
+            title="Bringing your choices together"
+            detail="Your posts stay editable and nothing is published without your approval."
+            checks={[
+              "Applying your visual direction",
+              "Keeping copy clear and editable",
+            ]}
+            onSkip={next}
+          />
         ) : null}
 
         {step === "notes" ? (
@@ -320,7 +400,7 @@ export function PersonalisationPreferences({
           </Question>
         ) : null}
 
-        {stepIndex > 0 ? (
+        {stepIndex > 0 && !processingSteps.has(step as ProcessingStep) ? (
           <button
             type="button"
             onClick={back}
@@ -356,30 +436,59 @@ function Question({
   );
 }
 
-function Tip({
+function ProcessingMoment({
+  Icon,
+  eyebrow,
   title,
-  body,
-  onContinue,
+  detail,
+  checks,
+  onSkip,
 }: {
+  Icon: LucideIcon;
+  eyebrow: string;
   title: string;
-  body: string;
-  onContinue: () => void;
+  detail: string;
+  checks: string[];
+  onSkip: () => void;
 }) {
   return (
-    <div className="flex min-h-[20rem] flex-col items-center justify-center text-center animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none">
-      <span className="grid size-14 place-items-center rounded-2xl bg-[#fff2e8] text-[#c26b2b]">
-        <Sparkles size={24} />
+    <div
+      aria-live="polite"
+      className="flex min-h-[20rem] flex-col items-center justify-center text-center animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none"
+    >
+      <span className="grid size-14 place-items-center rounded-2xl bg-[#fff2e8] text-[#c26b2b] shadow-[0_10px_24px_rgba(194,107,43,.12)]">
+        <Icon size={24} className="animate-[pulse_1.8s_ease-in-out_infinite] motion-reduce:animate-none" />
       </span>
-      <h2 className="mt-5 text-2xl font-semibold tracking-[-.045em]">
+      <p className="mt-5 text-[11px] font-bold uppercase tracking-[.14em] text-[#a4602b]">
+        {eyebrow}
+      </p>
+      <h2 className="mt-2 text-2xl font-semibold tracking-[-.045em]">
         {title}
       </h2>
-      <p className="mt-3 max-w-md text-sm leading-6 text-[#6c6962]">{body}</p>
+      <p className="mt-3 max-w-md text-sm leading-6 text-[#6c6962]">{detail}</p>
+      <div className="mt-5 grid w-full max-w-sm gap-2 text-left">
+        {checks.map((check, index) => (
+          <div
+            key={check}
+            className="flex items-center gap-2 rounded-xl border border-[#eee8e3] bg-[#fbfaf8] px-3 py-2.5 text-xs font-medium text-[#5f5962] animate-[onboarding-fade-in_280ms_ease-out_both] motion-reduce:animate-none"
+            style={{ animationDelay: `${180 + index * 180}ms` }}
+          >
+            <span className="grid size-5 shrink-0 place-items-center rounded-full bg-[#e8f5ec] text-[#2f7046]">
+              <Check size={12} strokeWidth={3} />
+            </span>
+            {check}
+          </div>
+        ))}
+      </div>
+      <div className="mt-5 h-1 w-40 overflow-hidden rounded-full bg-[#f0e9e5]" aria-hidden="true">
+        <span className="block h-full w-2/3 origin-left rounded-full bg-gradient-to-r from-[#ff7656] via-[#d86ed5] to-[#b869f3] animate-[pulse_1.1s_ease-in-out_infinite] motion-reduce:animate-none" />
+      </div>
       <button
         type="button"
-        onClick={onContinue}
-        className="mt-7 inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-6 text-sm font-semibold text-white"
+        onClick={onSkip}
+        className="mt-5 text-xs font-semibold text-[#776f7d] underline decoration-[#cfc4d1] underline-offset-4"
       >
-        Continue <ArrowRight size={16} />
+        Continue now
       </button>
     </div>
   );

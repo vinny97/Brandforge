@@ -64,9 +64,11 @@ describe("background onboarding preview", () => {
       "components/onboarding/personalisation-preferences.tsx",
     );
     expect(preferences).toContain("Question ${number} of 5");
-    expect(preferences).toContain('"tip-control"');
-    expect(preferences).toContain('"tip-assets"');
-    expect(preferences).toContain("Preview building in the background");
+    expect(preferences).toContain('"processing-goal"');
+    expect(preferences).toContain('"processing-frequency"');
+    expect(preferences).toContain("Reviewing ${uploadedPhotoCount} uploaded photo");
+    expect(preferences).toContain("Continue now");
+    expect(preferences).not.toContain("Preview building in the background");
   });
 
   it("returns paid customers directly to the app", () => {

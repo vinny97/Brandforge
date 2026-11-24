@@ -268,6 +268,7 @@ export default async function OnboardingPage({
     visual_preference?: string | null;
     notes_preference?: string | null;
   } | null = null;
+  let uploadedPhotoCount = 0;
   let plannedIdeaCount = 0;
 
   if (params.brandId) {
@@ -654,14 +655,27 @@ export default async function OnboardingPage({
     }
 
     if (step === "preferences") {
-      const { data: onboardingRow } = await admin
-        .from("workspace_onboarding")
-        .select(
-          "main_goal_preference,posting_frequency_preference,content_priority_preferences,visual_preference,notes_preference",
-        )
-        .eq("workspace_id", result.data.workspace_id)
-        .maybeSingle();
+      const [onboardingResult, uploadedAssetsResult] = await Promise.all([
+        admin
+          .from("workspace_onboarding")
+          .select(
+            "main_goal_preference,posting_frequency_preference,content_priority_preferences,visual_preference,notes_preference",
+          )
+          .eq("workspace_id", result.data.workspace_id)
+          .maybeSingle(),
+        admin
+          .from("assets")
+          .select("id", { count: "exact", head: true })
+          .eq("workspace_id", result.data.workspace_id)
+          .eq("brand_id", result.data.id)
+          .eq("source", "UPLOAD")
+          .in("type", ["REFERENCE_IMAGE", "PRODUCT_IMAGE"]),
+      ]);
+      const { data: onboardingRow } = onboardingResult;
       onboardingPrefs = onboardingRow;
+      // The interstitial describes only images the customer actually uploaded;
+      // website imports and generated images must not be presented as theirs.
+      uploadedPhotoCount = uploadedAssetsResult.count ?? 0;
     }
 
     if (step === "channels") {
@@ -1051,6 +1065,7 @@ export default async function OnboardingPage({
           brandId={String(brand.id)}
           returnTo={params.returnTo}
           runId={params.runId}
+          uploadedPhotoCount={uploadedPhotoCount}
           defaults={{
             mainGoal: onboardingPrefs?.main_goal_preference,
             postingFrequency: onboardingPrefs?.posting_frequency_preference,
