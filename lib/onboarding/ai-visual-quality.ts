@@ -33,9 +33,11 @@ export async function reviewOnboardingAiVisual(input: {
   image: Uint8Array;
   mimeType: string;
   businessName: string;
-  headline: string;
+  /** Most onboarding imagery is a background; copy is layered by BrandForge. */
+  expectsEmbeddedCopy?: boolean;
+  headline?: string;
   supportingCopy?: string | null;
-  cta: string;
+  cta?: string;
 }) {
   const env = getServerEnvironment();
   if (!env.OPENROUTER_API_KEY)
@@ -47,6 +49,7 @@ export async function reviewOnboardingAiVisual(input: {
   const expectedText = [input.businessName, input.headline, input.supportingCopy, input.cta]
     .filter(Boolean)
     .join(" | ");
+  const expectsEmbeddedCopy = input.expectsEmbeddedCopy !== false;
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -70,7 +73,9 @@ export async function reviewOnboardingAiVisual(input: {
           content: [
             {
               type: "text",
-              text: `Review this onboarding post for ${input.businessName}. Expected visible copy (small stylistic omissions are okay): ${expectedText}. Return JSON with approved, score, textReadable, textMatchesBrief, hasVisualArtifact, hasUnsupportedClaim, reasons.`,
+              text: expectsEmbeddedCopy
+                ? `Review this onboarding post for ${input.businessName}. Expected visible copy (small stylistic omissions are okay): ${expectedText}. Return JSON with approved, score, textReadable, textMatchesBrief, hasVisualArtifact, hasUnsupportedClaim, reasons.`
+                : `Review this background visual for ${input.businessName}. It must contain no readable text, logos, watermarks, UI or invented business claims. Focus on composition, clean negative space, and malformed or implausible visual details. Return JSON with approved, score, textReadable, textMatchesBrief, hasVisualArtifact, hasUnsupportedClaim, reasons.`,
             },
             { type: "image_url", image_url: { url: imageDataUrl(input.image, input.mimeType) } },
           ],
@@ -87,8 +92,7 @@ export async function reviewOnboardingAiVisual(input: {
   if (
     !review.approved ||
     review.score < 0.8 ||
-    !review.textReadable ||
-    !review.textMatchesBrief ||
+    (expectsEmbeddedCopy && (!review.textReadable || !review.textMatchesBrief)) ||
     review.hasVisualArtifact ||
     review.hasUnsupportedClaim
   )

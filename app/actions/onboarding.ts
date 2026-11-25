@@ -994,17 +994,21 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     } catch {
       // ignore analytics
     }
+    let previewResearchRunId = confirmedResearchRunId;
     if (
       websiteUrl &&
       (isFastDeepBusinessScanEnabled() || isFirecrawlBusinessScanEnabled())
     ) {
       try {
-        await new BusinessResearchService(admin).startDeepScan({
-          workspaceId: brand.workspace_id,
-          brandId,
-          userId: user.id,
-          requestedUrl: websiteUrl,
-        });
+        const deepScan = await new BusinessResearchService(admin).startDeepScan(
+          {
+            workspaceId: brand.workspace_id,
+            brandId,
+            userId: user.id,
+            requestedUrl: websiteUrl,
+          },
+        );
+        previewResearchRunId = deepScan.runId ?? previewResearchRunId;
       } catch (error) {
         console.warn("Deep scan after core confirm failed", {
           brandId,
@@ -1019,7 +1023,7 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     // Photos come before dispatch so a quick worker cannot miss a customer
     // upload. The photo action starts generation before the question sequence.
     const params = new URLSearchParams({ brandId, step: "photos" });
-    if (confirmedResearchRunId) params.set("runId", confirmedResearchRunId);
+    if (previewResearchRunId) params.set("runId", previewResearchRunId);
     if (returnTo && returnTo !== "/app") params.set("returnTo", returnTo);
     redirect(`/app/onboarding?${params.toString()}`);
   }

@@ -17,8 +17,8 @@ const mainGoalSchema = z.enum([
   "GET_CUSTOMERS",
   "BUILD_AWARENESS",
   "PROMOTE_OFFERS",
-  "EDUCATE",
-  "STAY_CONSISTENT",
+  "FILL_QUIET_TIMES",
+  "LAUNCH_SOMETHING",
 ]);
 const visualSchema = z.enum([
   "REAL_PHOTOS",
@@ -26,14 +26,6 @@ const visualSchema = z.enum([
   "MIXED_TEMPLATES",
   "AI_WHEN_HELPFUL",
 ]);
-const postingFrequencySchema = z.enum([
-  "TWICE_WEEKLY",
-  "THREE_WEEKLY",
-  "FIVE_WEEKLY",
-  "DAILY",
-  "UNDECIDED",
-]);
-
 export async function saveOnboardingPreferences(formData: FormData) {
   const user = await requireUser();
   const brandId = String(formData.get("brandId") ?? "");
@@ -46,14 +38,12 @@ export async function saveOnboardingPreferences(formData: FormData) {
   const visualPreference = visualSchema
     .catch("MIXED_TEMPLATES")
     .parse(String(formData.get("visualPreference") ?? "MIXED_TEMPLATES"));
-  const postingFrequency = postingFrequencySchema
-    .catch("THREE_WEEKLY")
-    .parse(String(formData.get("postingFrequency") ?? "THREE_WEEKLY"));
-  const contentPriorities = formData
-    .getAll("contentPriorities")
-    .map(String)
-    .filter(Boolean)
-    .slice(0, 3);
+  const primaryOffer = String(formData.get("primaryOffer") ?? "")
+    .trim()
+    .slice(0, 180);
+  const audienceFocus = String(formData.get("audienceFocus") ?? "")
+    .trim()
+    .slice(0, 80);
   const notes = String(formData.get("notes") ?? "")
     .trim()
     .slice(0, 1000);
@@ -75,11 +65,13 @@ export async function saveOnboardingPreferences(formData: FormData) {
     .from("workspace_onboarding")
     .update({
       main_goal_preference: mainGoal,
-      content_priority_preferences: contentPriorities,
+      primary_offer_preference:
+        primaryOffer && primaryOffer !== "GENERAL_BRAND" ? primaryOffer : null,
+      audience_focus_preference: audienceFocus || null,
       visual_preference: visualPreference,
       notes_preference: notes || null,
-      // Keep legacy columns stable for older readers.
-      posting_frequency_preference: postingFrequency,
+      // Retained for older readers; cadence belongs after the free preview.
+      posting_frequency_preference: "UNDECIDED",
       approval_preference: "REVIEW_EVERYTHING",
       brand_id: brandId,
     })
@@ -93,9 +85,9 @@ export async function saveOnboardingPreferences(formData: FormData) {
     eventName: conversionFunnelEvents.PREFERENCES_SAVED,
     metadata: {
       main_goal: mainGoal,
-      posting_frequency: postingFrequency,
+      primary_offer: primaryOffer || null,
+      audience_focus: audienceFocus || null,
       visual: visualPreference,
-      priorities: contentPriorities,
       has_notes: Boolean(notes),
     },
   });
@@ -128,8 +120,8 @@ export async function saveOnboardingPreferences(formData: FormData) {
     }
   }
 
-  // Safety-net only: core confirmation normally starts this work before the
-  // customer gets here. Keep this retry for older/incomplete sessions.
+  // This is the first point at which the full commercial brief is known, so
+  // preview planning starts here rather than during photo upload.
   let previewQueued = false;
   try {
     const { data: latestRun } = await admin
@@ -140,7 +132,7 @@ export async function saveOnboardingPreferences(formData: FormData) {
       .limit(1)
       .maybeSingle();
     const preparation = await new OnboardingPreviewService(admin).prepare({
-      runId: confirmedResearchRunId || runId || latestRun?.id || brandId,
+      runId: runId || confirmedResearchRunId || latestRun?.id || brandId,
       workspaceId: brand.workspace_id,
       brandId,
     });

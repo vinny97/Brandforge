@@ -17,6 +17,7 @@ export type AutopilotSlotPlanInput = {
   objective: string;
   audience?: string | null;
   productOrService?: string | null;
+  preferredAssetIds?: string[];
   approvedAssetCount?: number;
   websiteAssetCount?: number;
   aiMediaAllowed?: boolean;
@@ -56,14 +57,13 @@ export function planAutopilotSlotConcepts(
     prompt: [
       input.objective,
       input.contentPillar ? `Weekly pillar: ${input.contentPillar}` : "",
-      input.productOrService
-        ? `Feature: ${input.productOrService}`
-        : "",
+      input.productOrService ? `Feature: ${input.productOrService}` : "",
     ]
       .filter(Boolean)
       .join(". "),
     audience: input.audience,
     productOrService: input.productOrService,
+    preferredAssetIds: input.preferredAssetIds,
     approvedAssetCount: input.approvedAssetCount,
     websiteAssetCount: input.websiteAssetCount,
     aiMediaAllowed: input.aiMediaAllowed ?? false,

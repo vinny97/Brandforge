@@ -113,6 +113,58 @@ const mockBrief = (
   templateFamily: "bold-headline",
 });
 
+function deterministicEvidenceBrief(
+  input: Parameters<CreativeIntelligenceProvider["generateCreativeBrief"]>[0],
+): GeneratedCreativeBrief {
+  const instructions = input.additionalInstructions ?? "";
+  const verifiedTopic = instructions
+    .match(
+      /(?:Verified topic|verified content opportunity):\s*([^\n.]{2,90})/i,
+    )?.[1]
+    ?.trim();
+  const evidence = input.offer.trim() || input.brand.short_description?.trim();
+  const headline = (verifiedTopic || input.brand.name || input.objective).slice(
+    0,
+    90,
+  );
+  const supportingCopy = evidence ? evidence.slice(0, 180) : null;
+  const caption =
+    evidence ||
+    `${input.brand.name}: ${input.objective}`.replace(/\s+/g, " ").trim();
+  return {
+    objective: input.objective.slice(0, 500),
+    intendedAudience:
+      input.audience?.trim() || "The business's intended customers",
+    headline,
+    supportingCopy,
+    callToAction: (input.brand.default_call_to_action || "Learn more").slice(
+      0,
+      40,
+    ),
+    caption: caption.slice(0, 2200),
+    hashtags: [],
+    visualConcept:
+      "Use a relevant approved real brand asset when available; otherwise use a clean deterministic brand layout.",
+    imageSubject: verifiedTopic || input.brand.name,
+    compositionDirection:
+      "Preserve the main subject and place exact copy only in a measured safe region.",
+    imagePrompt:
+      "Optional non-factual supporting visual only. Do not invent a product, person, place, interface, result, logo, price, statistic, testimonial or text.",
+    exclusions: [
+      "invented products",
+      "invented people",
+      "invented premises",
+      "logos",
+      "headline text",
+      "prices",
+      "statistics",
+      "testimonials",
+      "watermarks",
+    ],
+    templateFamily: "educational-tip",
+  };
+}
+
 export class MockCreativeIntelligenceProvider implements CreativeIntelligenceProvider {
   async generateBrandProfile() {
     return {};
@@ -216,8 +268,25 @@ export class OpenAICreativeIntelligenceProvider implements CreativeIntelligenceP
           },
         )}`,
       );
-      // Preserve full provider chain (Vertex → OpenRouter → …) on the job row.
-      throw new CreativePlanningError(detail);
+      const deterministicFallbackAllowed =
+        /free onboarding preview|Autopilot slot|Verified topic|verified content opportunity/i.test(
+          input.additionalInstructions ?? "",
+        );
+      if (!deterministicFallbackAllowed)
+        throw new CreativePlanningError(detail);
+      // Provider outages must not strand onboarding or Autopilot. The project
+      // already carries verified evidence, so finish with exact deterministic
+      // copy and let the normal render/QA policy decide publishability.
+      console.warn(
+        "[creative-planning] using deterministic evidence fallback",
+        {
+          brandId: input.brand.id,
+          reason: detail.slice(0, 400),
+        },
+      );
+      return generatedCreativeBriefSchema.parse(
+        normaliseCreativeBrief(deterministicEvidenceBrief(input)),
+      );
     }
   }
   async regenerateCopy(input: {

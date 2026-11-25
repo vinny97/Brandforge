@@ -124,7 +124,7 @@ async function main() {
         ? (await readFile(outputPath)).byteLength
         : 0,
       success: result.success,
-      headlineLength: input.content.headline.length,
+      headlineLength: input.content.headline?.length ?? 0,
       assetUsed: asset.absolutePath,
       qa: result.qa ?? null,
       error: result.error ?? null,

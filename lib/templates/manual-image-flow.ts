@@ -94,6 +94,15 @@ export function createManualImageDraft(input: {
     assetCount: input.selectedAssets.length,
     recentTemplateIds: input.recentTemplateIds,
   });
+  if (!selection.template)
+    return {
+      topic: input.topic.trim(),
+      copy: input.copy,
+      template: null,
+      assetProposal: input.selectedAssets,
+      fallback: "USER_INPUT_REQUIRED",
+      reasonCodes: selection.reasonCodes,
+    };
   return {
     topic: input.topic.trim(),
     copy: input.copy,

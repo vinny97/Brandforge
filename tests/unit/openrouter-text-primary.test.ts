@@ -117,9 +117,12 @@ describe("OpenRouter text primary routing", () => {
         allow_fallbacks: false,
       });
       expect(body.response_format).toBeUndefined();
-      expect(String((body as { messages?: Array<{ content?: string }> }).messages?.[0]?.content)).toContain(
-        "Use this JSON Schema exactly",
-      );
+      expect(
+        String(
+          (body as { messages?: Array<{ content?: string }> }).messages?.[0]
+            ?.content,
+        ),
+      ).toContain("Use this JSON Schema exactly");
       return Response.json({
         model: "openai/gpt-5.6-luna",
         choices: [{ message: { content: JSON.stringify(briefJson) } }],
@@ -220,7 +223,9 @@ describe("OpenRouter text primary routing", () => {
         messages?: Array<{ content?: string }>;
       };
       expect(body.response_format).toBeUndefined();
-      expect(String(body.messages?.[0]?.content)).toContain("creative_brief_scaffold");
+      expect(String(body.messages?.[0]?.content)).toContain(
+        "creative_brief_scaffold",
+      );
       return Response.json({
         model: "openrouter/free",
         choices: [{ message: { content: JSON.stringify(scaffoldJson) } }],
@@ -263,35 +268,88 @@ describe("OpenRouter text primary routing", () => {
 
     const { OpenAICreativeIntelligenceProvider } =
       await import("@/lib/ai/providers");
-    const brief = await new OpenAICreativeIntelligenceProvider().generateCreativeBrief({
-      brand: {
-        id: "brand-id",
-        workspace_id: "workspace-id",
-        name: "Test brand",
-        website_url: null,
-        industry: null,
-        short_description: null,
-        detailed_description: null,
-        target_audience: null,
-        brand_voice: null,
-        visual_style: null,
-        primary_colour: "#000000",
-        secondary_colour: "#111111",
-        accent_colour: "#222222",
-        light_background_colour: "#ffffff",
-        dark_background_colour: "#000000",
-        default_call_to_action: null,
-        brand_guidelines: null,
-        required_phrases: [],
-        prohibited_words: [],
-        logo_asset_id: null,
-        onboarding_status: "COMPLETE",
-        updated_at: "2026-08-12T00:00:00.000Z",
-      },
-      objective: "Test the image subject boundary",
-      offer: "Test offer",
-    });
+    const brief =
+      await new OpenAICreativeIntelligenceProvider().generateCreativeBrief({
+        brand: {
+          id: "brand-id",
+          workspace_id: "workspace-id",
+          name: "Test brand",
+          website_url: null,
+          industry: null,
+          short_description: null,
+          detailed_description: null,
+          target_audience: null,
+          brand_voice: null,
+          visual_style: null,
+          primary_colour: "#000000",
+          secondary_colour: "#111111",
+          accent_colour: "#222222",
+          light_background_colour: "#ffffff",
+          dark_background_colour: "#000000",
+          default_call_to_action: null,
+          brand_guidelines: null,
+          required_phrases: [],
+          prohibited_words: [],
+          logo_asset_id: null,
+          onboarding_status: "COMPLETE",
+          updated_at: "2026-08-12T00:00:00.000Z",
+        },
+        objective: "Test the image subject boundary",
+        offer: "Test offer",
+      });
 
     expect(brief.imageSubject).toHaveLength(300);
+  });
+
+  it("finishes an evidence-bound Autopilot brief deterministically when all text models fail", async () => {
+    globalThis.fetch = vi.fn(async () =>
+      Response.json(
+        { error: { message: "All configured text models are unavailable" } },
+        { status: 503 },
+      ),
+    ) as typeof fetch;
+
+    const { OpenAICreativeIntelligenceProvider } =
+      await import("@/lib/ai/providers");
+    const brief =
+      await new OpenAICreativeIntelligenceProvider().generateCreativeBrief({
+        brand: {
+          id: "brand-id",
+          workspace_id: "workspace-id",
+          name: "North & Needle",
+          website_url: null,
+          industry: "Hair salon",
+          short_description: "A neighbourhood colour and cutting salon.",
+          detailed_description: null,
+          target_audience: null,
+          brand_voice: null,
+          visual_style: null,
+          primary_colour: "#111111",
+          secondary_colour: "#eeeeee",
+          accent_colour: "#d06b8a",
+          light_background_colour: "#ffffff",
+          dark_background_colour: "#111111",
+          default_call_to_action: "Book online",
+          brand_guidelines: null,
+          required_phrases: [],
+          prohibited_words: [],
+          logo_asset_id: null,
+          onboarding_status: "COMPLETE",
+          updated_at: new Date().toISOString(),
+        },
+        objective: "Spotlight balayage appointments",
+        offer:
+          "Colour consultations are available before balayage appointments.",
+        audience: "People interested in balayage appointments",
+        additionalInstructions:
+          "Verified topic: Balayage appointments. AI supporting visuals are disabled for this Autopilot slot.",
+      });
+
+    expect(brief.headline).toBe("Balayage appointments");
+    expect(brief.caption).toBe(
+      "Colour consultations are available before balayage appointments.",
+    );
+    expect(brief.callToAction).toBe("Book online");
+    expect(brief.hashtags).toEqual([]);
   });
 });

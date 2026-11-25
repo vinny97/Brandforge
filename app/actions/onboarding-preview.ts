@@ -7,6 +7,7 @@ import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireInternalTestWorkspaceAccess } from "@/lib/internal-testing/access";
 import { OnboardingPreviewService } from "@/lib/onboarding/preview-service";
+import { BusinessResearchService } from "@/lib/business-research/service";
 
 const feedbackActions = new Set(["approved", "rejected", "dismissed"]);
 
@@ -147,7 +148,7 @@ export async function retryOnboardingPreview(formData: FormData) {
   const admin = createSupabaseAdminClient();
   const { data: brand, error } = await admin
     .from("brands")
-    .select("id,workspace_id")
+    .select("id,workspace_id,website_url")
     .eq("id", brandId)
     .single();
   if (error) throw error;
@@ -156,6 +157,24 @@ export async function retryOnboardingPreview(formData: FormData) {
     "ADMIN",
     "EDITOR",
   ]);
+
+  const { data: latestDeepRun } = await admin
+    .from("business_research_runs")
+    .select("id,status")
+    .eq("brand_id", brand.id)
+    .eq("scan_type", "DEEP_SCAN")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (latestDeepRun?.status === "FAILED" && brand.website_url) {
+    await new BusinessResearchService(admin).startDeepScan({
+      workspaceId: brand.workspace_id,
+      brandId: brand.id,
+      userId: user.id,
+      requestedUrl: brand.website_url,
+      forceVersion: `onboarding-user-recovery-${latestDeepRun.id}-${Date.now()}`,
+    });
+  }
 
   const result = await new OnboardingPreviewService(
     admin,

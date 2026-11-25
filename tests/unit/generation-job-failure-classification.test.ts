@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { CreativePlanningError } from "@/lib/domain/errors";
-import { serializeWorkerError } from "@/lib/jobs/process-generation-job";
+import {
+  classifyCreativeWorkerFailure,
+  serializeWorkerError,
+} from "@/lib/jobs/process-generation-job";
+import { LayeredHtmlRendererError } from "@/lib/creatives/html-renderer/production-adapter";
 
 describe("generation job failure classification", () => {
   it("makes exhausted provider credit terminal rather than retryable", () => {
@@ -41,4 +45,22 @@ describe("generation job failure classification", () => {
 
     expect(failure.code).toBe("AI_PROVIDER_CHAIN_EXHAUSTED");
   });
+
+  it("retains renderer error codes and reports the rendering stage", () => {
+    const failure = serializeWorkerError(
+      new LayeredHtmlRendererError("HTML_RENDERER_RUNTIME_UNAVAILABLE", [
+        { error: "browserType.launch: executable doesn't exist" },
+      ]),
+    );
+    const classification = classifyCreativeWorkerFailure({
+      jobType: "CREATIVE_PLANNING",
+      code: failure.code,
+    });
+
+    expect(failure.code).toBe("HTML_RENDERER_RUNTIME_UNAVAILABLE");
+    expect(failure.message).toContain("browserType.launch");
+    expect(classification.stageHint).toBe("creative_render");
+    expect(classification.userMessage).toContain("could not render");
+  });
+
 });

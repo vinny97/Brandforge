@@ -53,6 +53,7 @@ describe("onboarding preview content", () => {
     expect(free).toHaveLength(2);
     expect(new Set(free.map((item) => item.premiumRole)).size).toBe(2);
     expect(new Set(free.map((item) => item.creativeFormat)).size).toBe(2);
+    expect(free.every((item) => item.format === "IMAGE_POST")).toBe(true);
     // SaaS free pair: screenshot + educational carousel (no AI invent).
     expect(free.map((item) => item.creativeFormat)).toEqual([
       "product_screenshot",
@@ -109,6 +110,39 @@ describe("onboarding preview content", () => {
         "https://example.com/faq",
       ]),
     );
+  });
+
+  it("gives the customer's selected offer priority among equally safe evidence", () => {
+    const plan = buildPreviewContent({
+      name: "Treat Street",
+      industry: "Restaurant",
+      offerings: ["Waffles", "Crepes"],
+      primaryOffer: "Crepes",
+      contentOpportunities: [
+        {
+          title: "Waffle menu",
+          summary: "Choose waffles with toppings from the menu.",
+          opportunityType: "PRODUCT",
+          sourceUrls: ["https://example.com/menu"],
+          recommendedFormats: ["STATIC"],
+          relevanceScore: 0.9,
+          evidenceConfidence: 0.9,
+        },
+        {
+          title: "Crepe menu",
+          summary: "Choose sweet and savoury crepes from the menu.",
+          opportunityType: "PRODUCT",
+          sourceUrls: ["https://example.com/menu"],
+          recommendedFormats: ["STATIC"],
+          relevanceScore: 0.9,
+          evidenceConfidence: 0.9,
+        },
+      ],
+    });
+
+    const crepes = plan.items.find((item) => item.headline === "Crepe menu");
+    const waffles = plan.items.find((item) => item.headline === "Waffle menu");
+    expect(crepes?.previewScore).toBeGreaterThan(waffles?.previewScore ?? 0);
   });
 
   it("classifies local plumbing as local_service via shared model", () => {

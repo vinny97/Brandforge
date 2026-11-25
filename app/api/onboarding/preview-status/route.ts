@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/require-user";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { OnboardingPreviewService } from "@/lib/onboarding/preview-service";
+import { BusinessResearchService } from "@/lib/business-research/service";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest) {
   const admin = createSupabaseAdminClient();
   const { data: brand, error } = await admin
     .from("brands")
-    .select("id,workspace_id")
+    .select("id,workspace_id,website_url")
     .eq("id", brandId)
     .maybeSingle();
   if (error || !brand) {
@@ -45,7 +46,7 @@ export async function GET(request: NextRequest) {
       brandId: brand.id,
     });
     if (!initialStatus.batchId) {
-      const { data: latestResearchRun } = await admin
+      let { data: latestResearchRun } = await admin
         .from("business_research_runs")
         .select("id,status,pages_processed")
         .eq("brand_id", brand.id)
@@ -53,6 +54,32 @@ export async function GET(request: NextRequest) {
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
+      if (latestResearchRun?.status === "FAILED" && brand.website_url) {
+        const { count: failedDeepScanCount } = await admin
+          .from("business_research_runs")
+          .select("id", { count: "exact", head: true })
+          .eq("brand_id", brand.id)
+          .eq("scan_type", "DEEP_SCAN")
+          .eq("status", "FAILED");
+        // One automatic recovery is enough to cover transient provider or
+        // worker failures. More attempts require an explicit customer action.
+        if ((failedDeepScanCount ?? 0) < 2) {
+          const recovery = await new BusinessResearchService(
+            admin,
+          ).startDeepScan({
+            workspaceId: brand.workspace_id,
+            brandId: brand.id,
+            userId: user.id,
+            requestedUrl: brand.website_url,
+            forceVersion: `onboarding-auto-recovery-${latestResearchRun.id}`,
+          });
+          latestResearchRun = {
+            id: recovery.runId,
+            status: "QUEUED",
+            pages_processed: 0,
+          };
+        }
+      }
       researchStatus = latestResearchRun?.status ?? null;
       researchPagesProcessed = latestResearchRun?.pages_processed ?? 0;
       await service.prepare({

@@ -31,6 +31,11 @@ export function editorialPhotoHeadlineHtml(input: HtmlSocialRenderInput) {
           "--secondary": secondary,
           "--surface": background,
           "--ink": text,
+          "--headline-font":
+            input.brand.headingFontFamily ??
+            'Georgia, "Times New Roman", serif',
+          "--body-font":
+            input.brand.bodyFontFamily ?? "Arial, Helvetica, sans-serif",
           "--hero-position": input.assets.heroPosition ?? "center",
         } as React.CSSProperties
       }
@@ -65,21 +70,22 @@ export function editorialPhotoHeadlineHtml(input: HtmlSocialRenderInput) {
   );
   const markup = renderToStaticMarkup(content);
   return `<!doctype html><html><head><meta charset="utf-8" /><style>
+${input.brand.fontFacesCss ?? ""}
 * { box-sizing: border-box; }
 html, body { margin: 0; width: ${input.width}px; height: ${input.height}px; overflow: hidden; background: var(--surface); }
-body { font-family: Georgia, "Times New Roman", serif; }
+body { font-family: var(--headline-font); }
 .social-post { width: 100%; height: 100%; overflow: hidden; display: grid; grid-template-rows: minmax(0, .92fr) minmax(0, 1.08fr); color: var(--ink); background: var(--surface); }
 .copy-panel { min-height: 0; position: relative; display: grid; grid-template-rows: auto 1fr auto; gap: 30px; padding: 68px 72px 58px; }
 .copy-panel::after { content: ""; position: absolute; right: 72px; top: 74px; width: 76px; height: 10px; border-radius: 999px; background: linear-gradient(90deg, var(--primary), var(--secondary)); }
-.brand-row { display: flex; align-items: center; gap: 15px; min-height: 30px; font-family: Arial, Helvetica, sans-serif; font-size: 21px; font-weight: 700; letter-spacing: -.02em; }
+.brand-row { display: flex; align-items: center; gap: 15px; min-height: 30px; font-family: var(--body-font); font-size: 21px; font-weight: 700; letter-spacing: -.02em; }
 .brand-rule { width: 30px; height: 4px; border-radius: 99px; background: var(--primary); }
 .brand-logo { width: auto; max-width: 175px; height: 32px; object-fit: contain; object-position: left center; }
 .brand-name { max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .copy-body { align-self: end; max-width: 875px; }
-.eyebrow { margin: 0 0 20px; font-family: Arial, Helvetica, sans-serif; color: color-mix(in srgb, var(--primary) 76%, var(--ink)); font-size: 21px; font-weight: 700; letter-spacing: .075em; line-height: 1.25; text-transform: uppercase; }
+.eyebrow { margin: 0 0 20px; font-family: var(--body-font); color: color-mix(in srgb, var(--primary) 76%, var(--ink)); font-size: 21px; font-weight: 700; letter-spacing: .075em; line-height: 1.25; text-transform: uppercase; }
 h1 { margin: 0; font-size: clamp(58px, 6.65vw, 82px); line-height: .99; letter-spacing: -.055em; font-weight: 700; text-wrap: balance; overflow-wrap: anywhere; }
-.body { max-width: 705px; margin: 27px 0 0; font-family: Arial, Helvetica, sans-serif; font-size: 25px; line-height: 1.32; letter-spacing: -.02em; color: color-mix(in srgb, var(--ink) 74%, var(--surface)); overflow-wrap: anywhere; }
-.label { align-self: end; width: fit-content; max-width: 100%; font-family: Arial, Helvetica, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: .055em; line-height: 1.25; text-transform: uppercase; color: var(--ink); }
+.body { max-width: 705px; margin: 27px 0 0; font-family: var(--body-font); font-size: 25px; line-height: 1.32; letter-spacing: -.02em; color: color-mix(in srgb, var(--ink) 74%, var(--surface)); overflow-wrap: anywhere; }
+.label { align-self: end; width: fit-content; max-width: 100%; font-family: var(--body-font); font-size: 17px; font-weight: 700; letter-spacing: .055em; line-height: 1.25; text-transform: uppercase; color: var(--ink); }
 .image-panel { min-height: 0; position: relative; margin: 0 40px 40px; overflow: hidden; border-radius: 34px; background: ${fallbackHero}; box-shadow: 0 12px 40px rgba(37, 33, 38, .13); }
 .hero, .hero-fallback { width: 100%; height: 100%; display: block; object-fit: cover; object-position: var(--hero-position); }
 .image-wash { pointer-events: none; position: absolute; inset: auto 0 0; height: 34%; background: linear-gradient(0deg, rgba(0,0,0,.22), transparent); }

@@ -106,6 +106,16 @@ export function isTemplateImagePipelineV1Enabled() {
 }
 
 /**
+ * Browser-rendered compositions are the safe default for unattended posts.
+ * They carry their own web fonts and verify them in-browser, unlike the
+ * legacy server SVG renderer which depends on fonts installed on a worker.
+ * Set this explicitly to `false` only as an emergency rollback.
+ */
+export function isLayeredHtmlRendererEnabled() {
+  return process.env.FEATURE_LAYERED_HTML_RENDERER_V1 !== "false";
+}
+
+/**
  * Runs the persisted format-and-evidence strategy in shadow mode. Rendering is
  * intentionally unchanged until the production source resolver is enabled.
  */
@@ -199,8 +209,7 @@ export function isCampaignVisualKitEnabled() {
 /** Adsumo-inspired shared concept layer (not a fourth generation mode). */
 export function isCreativeBriefV1Enabled() {
   return (
-    isContentConceptScoringEnabled() ||
-    process.env.CREATIVE_BRIEF_V1 === "true"
+    isContentConceptScoringEnabled() || process.env.CREATIVE_BRIEF_V1 === "true"
   );
 }
 
@@ -257,7 +266,9 @@ export function isConversionOnboardingEnabledForWorkspace(
   workspaceId?: string | null,
 ) {
   if (!isConversionOnboardingV1Enabled()) return false;
-  const allowlist = (process.env.CONVERSION_ONBOARDING_WORKSPACE_ALLOWLIST ?? "")
+  const allowlist = (
+    process.env.CONVERSION_ONBOARDING_WORKSPACE_ALLOWLIST ?? ""
+  )
     .split(",")
     .map((value) => value.trim())
     .filter(Boolean);

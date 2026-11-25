@@ -84,7 +84,7 @@ describe("creative source resolver", () => {
     expect(resolution.originalRequestedFormat).toBe("asset_led");
   });
 
-  it("does not silently select typography for an asset-led request", () => {
+  it("uses the safe typography fallback when an asset-led request has no approved image", () => {
     const resolution = resolveCreativeSources({
       strategy: { ...strategy, creativeFormat: "asset_led" },
       candidates: [
@@ -101,7 +101,8 @@ describe("creative source resolver", () => {
       ],
     });
 
-    expect(resolution.selectedSources).toEqual([]);
-    expect(resolution.requiresUserInput).toBe(true);
+    expect(resolution.selectedSources[0]?.type).toBe("typography");
+    expect(resolution.requiresUserInput).toBe(false);
+    expect(resolution.fallbackApplied).toBe(true);
   });
 });

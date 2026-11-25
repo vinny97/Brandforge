@@ -215,9 +215,10 @@ export function ProgressiveDiscoveries({
     (previewStatus?.failedCount ?? 0) >= 1 &&
     (previewStatus?.readyCount ?? 0) < 2;
   const hungWithNone = softTimeout && (previewStatus?.readyCount ?? 0) === 0;
-  const showRecovery = hardTimeout || allFailed || someFailed || hungWithNone;
-  const showSupport = showRecovery && retryCount >= 2;
+  const showRecovery = allFailed || someFailed || hungWithNone;
   const ready = Boolean(previewStatus?.ready);
+  const takingLongerThanExpected = hardTimeout && !showRecovery && !ready;
+  const showSupport = showRecovery && retryCount >= 2;
 
   const runRecovery = (mode: "failed_only" | "all") => {
     const formData = new FormData();
@@ -244,7 +245,7 @@ export function ProgressiveDiscoveries({
           ? "Opening your preview…"
           : showRecovery
             ? "Retry failed posts first. You stay in onboarding — payment unlocks only after two valid posts."
-            : softTimeout
+            : takingLongerThanExpected || softTimeout
               ? "This is taking a little longer than usual. We’re still working."
               : "Using your website, brand and content goals."
       }

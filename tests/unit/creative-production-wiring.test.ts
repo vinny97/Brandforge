@@ -13,6 +13,10 @@ const migration = readFileSync(
   ),
   "utf8",
 );
+const triggerConfig = readFileSync(
+  resolve(process.cwd(), "trigger.config.ts"),
+  "utf8",
+);
 
 describe("creative strategy production wiring", () => {
   it("uses persisted workspace strategy settings in the main generation path", () => {
@@ -29,19 +33,22 @@ describe("creative strategy production wiring", () => {
     expect(generation).toContain("forceApproval:");
   });
 
-  it("uses an abstract AI background instead of a text-only fallback when no relevant asset is available", () => {
-    expect(generation).toContain("aiBackgroundFallbackStrategy");
+  it("keeps Autopilot deterministic when its slot disables AI visuals", () => {
+    expect(generation).toContain("aiBackgroundDisallowed");
     expect(generation).toContain("new AssetSelectionService().select");
-    expect(generation).toContain("aiSupportingBackgroundPrompt");
+    expect(generation).toContain("!aiBackgroundDisallowed &&");
     expect(generation).toContain(
-      "No relevant approved image is available, so a non-factual AI background was selected",
+      'sourceSelection: { type: "deterministic_html" }',
     );
   });
 
-  it("requires a real or generated background for every structured image post", () => {
+  it("allows a zero-cost structured fallback without requiring a generated background", () => {
     expect(generation).toContain('project.creative_type === "IMAGE_POST"');
     expect(generation).toContain("loadStructuredBackgroundAsset");
     expect(generation).toContain("generateAndStoreSupportingBackground");
+    expect(generation).toContain(
+      '["typography", "checklist", "process", "comparison"].includes',
+    );
     expect(generation).toContain("structured_visual_with_background");
   });
 
@@ -73,5 +80,23 @@ describe("creative strategy production wiring", () => {
     );
     expect(migration).toContain("update public.workspace_settings");
     expect(migration).toContain("ai_image_primary_provider = 'riverflow'");
+  });
+
+  it("packages Chromium for the opt-in internal HTML renderer", () => {
+    expect(triggerConfig).toContain(
+      'playwright({ browsers: ["chromium"], headless: true })',
+    );
+    expect(triggerConfig).toContain(
+      "@fontsource-variable/playfair-display@5.3.0",
+    );
+    expect(generation).toContain("isLayeredHtmlRendererEnabled()");
+    expect(generation).toContain("renderLayeredHtmlProductionCreative");
+    expect(generation).toContain(
+      'project.output_format === "INSTAGRAM_PORTRAIT"',
+    );
+    expect(generation).toContain('imageProvider = "brandforge-layered-html"');
+    expect(generation).toContain("detectedHeadingFont: brand.heading_font");
+    expect(generation).toContain('visualSource: "ai_supporting_visual"');
+    expect(generation).toContain('finishingLayer: "layered-html-v1"');
   });
 });

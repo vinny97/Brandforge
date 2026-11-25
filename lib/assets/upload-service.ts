@@ -11,6 +11,7 @@ import {
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import type { BrandAssetLibraryCategory } from "@/lib/assets/library-categories";
+import { analyzeCreativeImage } from "@/lib/creatives/html-renderer/image-analysis";
 
 const allowedMimeTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 const maximumFileSize = 12 * 1024 * 1024;
@@ -58,6 +59,7 @@ export async function uploadBrandAssetForUser(input: {
     throw new Error("The image dimensions could not be read.");
   if (metadata.width * metadata.height > maximumPixels)
     throw new Error("This image is too large to process safely.");
+  const visualAnalysis = await analyzeCreativeImage(bytes);
 
   const assetId = randomUUID();
   const storage = new SupabaseAssetStorage();
@@ -88,6 +90,9 @@ export async function uploadBrandAssetForUser(input: {
     metadata: {
       sourceProvenance: "CUSTOMER_UPLOAD",
       originalName: input.file.name.slice(0, 180),
+      visualAnalysisVersion: 1,
+      visualAnalysis,
+      protectedRegions: visualAnalysis.estimatedProtectedRegions,
       ...(input.category ? { libraryCategory: input.category } : {}),
     },
   });

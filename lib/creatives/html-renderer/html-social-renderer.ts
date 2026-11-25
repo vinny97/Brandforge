@@ -1,6 +1,21 @@
 import { chromium } from "playwright";
+import { existsSync } from "node:fs";
 
 import { editorialPhotoHeadlineHtml } from "./templates/editorial-photo-headline";
+import { photoFirstContextHtml } from "./templates/photo-first-context";
+import { fullBleedOverlayHtml } from "./templates/full-bleed-overlay";
+import {
+  editorialBrandHtml,
+  conversationMomentHtml,
+  foodSpotlightHtml,
+  minimalBrandedPhotoHtml,
+  photoOnlyHtml,
+  simpleEducationalHtml,
+} from "./templates/organic-feed";
+import {
+  processNotesHtml,
+  typographyEditorialHtml,
+} from "./templates/text-led";
 import type {
   HtmlSocialRasterizer,
   HtmlSocialRenderInput,
@@ -19,9 +34,14 @@ export class PlaywrightHtmlSocialRasterizer implements HtmlSocialRasterizer {
     outputPath: string;
   }): Promise<HtmlSocialRenderQa> {
     const browserErrors: string[] = [];
+    const executablePath =
+      process.env.HTML_RENDERER_CHROME_PATH ??
+      (process.platform === "darwin" && existsSync(localChrome)
+        ? localChrome
+        : undefined);
     const browser = await chromium.launch({
       headless: true,
-      executablePath: process.env.HTML_RENDERER_CHROME_PATH ?? localChrome,
+      ...(executablePath ? { executablePath } : {}),
     });
     try {
       const page = await browser.newPage({
@@ -51,7 +71,9 @@ export class PlaywrightHtmlSocialRasterizer implements HtmlSocialRasterizer {
         const logo = document.querySelector<HTMLImageElement>(".brand-logo");
         const hero =
           document.querySelector<HTMLImageElement>("[data-testid=hero]");
-        const critical = [canvas, headline, brand].filter(
+        const body = document.querySelector<HTMLElement>(".body");
+        const imageFrame = document.querySelector<HTMLElement>(".hero-frame");
+        const critical = [canvas, headline, brand, body, imageFrame].filter(
           Boolean,
         ) as HTMLElement[];
         const canvasRect = canvas?.getBoundingClientRect();
@@ -80,6 +102,15 @@ export class PlaywrightHtmlSocialRasterizer implements HtmlSocialRasterizer {
             headline.getBoundingClientRect().height > 0,
           ),
           criticalElementsWithinCanvas: withinCanvas,
+          textElementsWithinCanvas: withinCanvas,
+          readableTypography: [headline, body]
+            .filter(Boolean)
+            .every((element) => {
+              const fontSize = Number.parseFloat(
+                getComputedStyle(element!).fontSize,
+              );
+              return fontSize >= 18;
+            }),
           contentOverflow: Boolean(
             canvas &&
             (canvas.scrollHeight > canvas.clientHeight ||
@@ -100,8 +131,30 @@ export class PlaywrightHtmlSocialRasterizer implements HtmlSocialRasterizer {
 }
 
 function htmlFor(input: HtmlSocialRenderInput) {
+  if (
+    input.templateId === "full-bleed-bottom-left-01" ||
+    input.templateId === "full-bleed-top-left-01" ||
+    input.templateId === "full-bleed-centered-01" ||
+    input.templateId === "floating-glass-panel-01"
+  )
+    return fullBleedOverlayHtml(input);
   if (input.templateId === "editorial-photo-headline-01")
     return editorialPhotoHeadlineHtml(input);
+  if (input.templateId === "photo-first-context-01")
+    return photoFirstContextHtml(input);
+  if (input.templateId === "photo-only-01") return photoOnlyHtml(input);
+  if (input.templateId === "minimal-branded-photo-01")
+    return minimalBrandedPhotoHtml(input);
+  if (input.templateId === "editorial-brand-02")
+    return editorialBrandHtml(input);
+  if (input.templateId === "simple-educational-01")
+    return simpleEducationalHtml(input);
+  if (input.templateId === "food-spotlight-01") return foodSpotlightHtml(input);
+  if (input.templateId === "conversation-moment-01")
+    return conversationMomentHtml(input);
+  if (input.templateId === "typography-editorial-01")
+    return typographyEditorialHtml(input);
+  if (input.templateId === "process-notes-01") return processNotesHtml(input);
   throw new Error(`Unsupported HTML social template: ${input.templateId}`);
 }
 
@@ -124,9 +177,11 @@ export async function renderSocialCreative(
     });
     const valid =
       qa.heroLoaded &&
-      qa.logoOrBrandRendered &&
-      qa.headlineRendered &&
+      (input.brand.showMark === false || qa.logoOrBrandRendered) &&
+      (!input.content.headline || qa.headlineRendered) &&
       qa.criticalElementsWithinCanvas &&
+      qa.textElementsWithinCanvas &&
+      qa.readableTypography &&
       !qa.contentOverflow &&
       qa.browserErrors.length === 0;
     return {
@@ -153,4 +208,24 @@ export async function renderSocialCreative(
 }
 
 export { editorialPhotoHeadlineHtml } from "./templates/editorial-photo-headline";
+export { photoFirstContextHtml } from "./templates/photo-first-context";
+export { fullBleedOverlayHtml } from "./templates/full-bleed-overlay";
+export { analyzeCreativeImage } from "./image-analysis";
+export { selectOverlayComposition } from "./composition-selector";
+export { resolveSafeTextPlacement } from "./safe-placement";
+export { planOrganicFeedPresentations } from "./feed-presentation-planner";
+export { creativeImageAnalysisSchema } from "./analysis-schema";
+export { resolveBrandTypography } from "./brand-typography";
+export {
+  processNotesHtml,
+  typographyEditorialHtml,
+} from "./templates/text-led";
+export {
+  editorialBrandHtml,
+  conversationMomentHtml,
+  foodSpotlightHtml,
+  minimalBrandedPhotoHtml,
+  photoOnlyHtml,
+  simpleEducationalHtml,
+} from "./templates/organic-feed";
 export type * from "./types";

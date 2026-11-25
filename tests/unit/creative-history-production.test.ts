@@ -36,5 +36,10 @@ describe("creative history and plan-level variety production wiring", () => {
     );
     expect(generation).toContain("await persistCreativeHistory({");
     expect(generation).toContain("postId: socialPostId");
+    expect(generation).toContain(
+      '.select("source_image_asset_id,generation_metadata")',
+    );
+    expect(generation).toContain("productionRecentTemplateIds");
+    expect(generation).toContain(".concat(productionRecentTemplateIds)");
   });
 });

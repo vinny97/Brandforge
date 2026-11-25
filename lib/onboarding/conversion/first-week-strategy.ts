@@ -41,8 +41,9 @@ export function selectPremiumPreviewTrio(
   const ranked = [...items].sort((a, b) => b.previewScore - a.previewScore);
   const usedKeys = new Set<string>();
   const usedTemplates = new Set<string>();
-  const selected: Array<PreviewContentItem & { premiumRole: PremiumPreviewRole }> =
-    [];
+  const selected: Array<
+    PreviewContentItem & { premiumRole: PremiumPreviewRole }
+  > = [];
   const reasons: string[] = [];
   const visualSlots = previewVisualVarietyForModel(businessModel).slice(
     0,
@@ -67,7 +68,10 @@ export function selectPremiumPreviewTrio(
     selected.push({
       ...pick,
       premiumRole: role,
-      format: slot.postFormat,
+      // The onboarding renderer currently produces one finished image per
+      // project. Keep the free conversion pair to formats it can genuinely
+      // fulfil; full multi-slide carousels remain available after onboarding.
+      format: "IMAGE_POST",
       creativeFormat: slot.creativeFormat,
       allowAiBackground: slot.allowAiBackground,
       visualTreatmentLabel: slot.label,

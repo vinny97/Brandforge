@@ -229,7 +229,10 @@ function evidenceOpportunityItems(input: {
   opportunities: WebsiteContentOpportunity[];
   businessType: PreviewBusinessType;
   cta: string;
+  /** The customer-selected offer gets a small, explicit planning advantage. */
+  primaryOffer?: string | null;
 }): PreviewContentItem[] {
+  const primaryOffer = input.primaryOffer?.trim().toLocaleLowerCase() || null;
   const seen = new Set<string>();
   return input.opportunities
     .filter(
@@ -256,6 +259,11 @@ function evidenceOpportunityItems(input: {
           opportunity.opportunityType === "FEATURE" ||
           opportunity.opportunityType === "BENEFIT");
       const contentPillar = opportunityPillar(opportunity.opportunityType);
+      const mentionsPrimaryOffer =
+        primaryOffer &&
+        `${opportunity.title} ${opportunity.summary}`
+          .toLocaleLowerCase()
+          .includes(primaryOffer);
       return {
         itemKey: opportunityKey(opportunity, index),
         platform: platformFor(input.businessType, index),
@@ -275,7 +283,8 @@ function evidenceOpportunityItems(input: {
         previewScore:
           9.5 +
           opportunity.relevanceScore * 0.7 +
-          opportunity.evidenceConfidence * 0.8,
+          opportunity.evidenceConfidence * 0.8 +
+          (mentionsPrimaryOffer ? 2.5 : 0),
         accessState: "LOCKED",
         sourceUrls: [...new Set(opportunity.sourceUrls)].slice(0, 6),
       } satisfies PreviewContentItem;
@@ -299,6 +308,8 @@ export function buildPreviewContent(input: {
   includeLocked?: boolean;
   /** Concrete, source-linked opportunities extracted by the targeted scan. */
   contentOpportunities?: WebsiteContentOpportunity[];
+  /** A confirmed offer the customer wants these first posts to prioritise. */
+  primaryOffer?: string | null;
 }): {
   businessType: PreviewBusinessType;
   businessModel: BusinessModel;
@@ -480,6 +491,7 @@ export function buildPreviewContent(input: {
       opportunities: input.contentOpportunities ?? [],
       businessType,
       cta,
+      primaryOffer: input.primaryOffer,
     }),
     ...genericItems,
   ];

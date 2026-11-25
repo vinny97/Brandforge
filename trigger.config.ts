@@ -1,4 +1,6 @@
 import { defineConfig } from "@trigger.dev/sdk";
+import { playwright } from "@trigger.dev/build/extensions/playwright";
+import { additionalPackages } from "@trigger.dev/build/extensions/core";
 
 /**
  * Trigger.dev project config.
@@ -19,6 +21,19 @@ export default defineConfig({
       factor: 2,
       randomize: true,
     },
+  },
+  build: {
+    extensions: [
+      playwright({ browsers: ["chromium"], headless: true }),
+      additionalPackages({
+        packages: [
+          "@fontsource-variable/dm-sans@5.3.0",
+          "@fontsource-variable/manrope@5.3.0",
+          "@fontsource-variable/playfair-display@5.3.0",
+          "@fontsource-variable/fraunces@5.3.0",
+        ],
+      }),
+    ],
   },
   dirs: ["./trigger"],
 });

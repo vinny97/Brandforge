@@ -50,7 +50,10 @@ describe("campaign template image pipeline", () => {
     expect(result.slotId).toBe("slot-1");
     expect(result.projectId).toBe("project-1");
     expect(result.approvalRequired).toBe(true);
-    expect(result.draft.template?.status).toBe("QUALIFIED");
+    // The old internal definitions are deliberately unapproved. Campaigns
+    // must preserve linkage while failing closed instead of reviving them.
+    expect(result.draft.template).toBeNull();
+    expect(result.draft.fallback).toBe("USER_INPUT_REQUIRED");
   });
 
   it("keeps auto-publish explicit and maps topic categories without AI inference", () => {

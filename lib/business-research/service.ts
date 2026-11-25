@@ -202,9 +202,8 @@ export class BusinessResearchService {
       .single();
     if (jobError) throw jobError;
     if (job?.id) {
-      const { dispatchGenerationJobToTrigger } = await import(
-        "@/lib/jobs/dispatch-generation-job"
-      );
+      const { dispatchGenerationJobToTrigger } =
+        await import("@/lib/jobs/dispatch-generation-job");
       await dispatchGenerationJobToTrigger({
         jobId: job.id,
         jobType: "BUSINESS_FAST_SCAN",
@@ -298,9 +297,8 @@ export class BusinessResearchService {
           .single();
       if (synthesisJobError) throw synthesisJobError;
       if (synthesisJob?.id) {
-        const { dispatchGenerationJobToTrigger } = await import(
-          "@/lib/jobs/dispatch-generation-job"
-        );
+        const { dispatchGenerationJobToTrigger } =
+          await import("@/lib/jobs/dispatch-generation-job");
         await dispatchGenerationJobToTrigger({
           jobId: synthesisJob.id,
           jobType: "BUSINESS_PROFILE_SYNTHESIS",
@@ -344,7 +342,7 @@ export class BusinessResearchService {
     // Adaptive budget: default 10, expand toward 20 only when the brand has
     // multiple confirmed offerings or categories that justify broader coverage.
     const pageBudget = await this.resolveDeepScanPageBudget(input.brandId);
-    const key = idempotencyKey({
+    let key = idempotencyKey({
       ...input,
       canonicalUrl,
       scanType: "DEEP_SCAN",
@@ -354,11 +352,39 @@ export class BusinessResearchService {
     });
     const existing = await this.database
       .from("business_research_runs")
-      .select("id,status")
+      .select("id,status,created_at")
       .eq("idempotency_key", key)
       .maybeSingle();
     if (existing.error) throw existing.error;
-    if (existing.data) return { runId: existing.data.id, reused: true };
+    if (existing.data && existing.data.status !== "FAILED")
+      return { runId: existing.data.id, reused: true };
+    if (existing.data?.status === "FAILED") {
+      // A terminal failed run must not permanently poison this website's
+      // idempotency key. Reuse any newer recovery run already in flight;
+      // otherwise create one fresh attempt with its own durable job.
+      const recovery = await this.database
+        .from("business_research_runs")
+        .select("id,status")
+        .eq("brand_id", input.brandId)
+        .eq("scan_type", "DEEP_SCAN")
+        .in("status", ["QUEUED", "RUNNING", "COMPLETED"])
+        .gt("created_at", existing.data.created_at)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (recovery.error) throw recovery.error;
+      if (recovery.data)
+        return { runId: recovery.data.id, reused: true, recovered: true };
+      key = idempotencyKey({
+        ...input,
+        canonicalUrl,
+        scanType: "DEEP_SCAN",
+        pageBudget,
+        pageSelectionVersion,
+        forceVersion:
+          input.forceVersion ?? `recovery-${new Date().toISOString()}`,
+      });
+    }
     const provider = getBusinessResearchProvider();
     const { data: run, error } = await this.database
       .from("business_research_runs")
@@ -393,9 +419,8 @@ export class BusinessResearchService {
       .single();
     if (jobError) throw jobError;
     if (job?.id) {
-      const { dispatchGenerationJobToTrigger } = await import(
-        "@/lib/jobs/dispatch-generation-job"
-      );
+      const { dispatchGenerationJobToTrigger } =
+        await import("@/lib/jobs/dispatch-generation-job");
       await dispatchGenerationJobToTrigger({
         jobId: job.id,
         jobType: "BUSINESS_DEEP_SCAN",
@@ -526,13 +551,11 @@ export class BusinessResearchService {
 
       // Phase 5: register Firecrawl page monitor for high-value URLs (flag-gated).
       try {
-        const { isFirecrawlWebsiteMonitorEnabled } = await import(
-          "@/lib/config/features"
-        );
+        const { isFirecrawlWebsiteMonitorEnabled } =
+          await import("@/lib/config/features");
         if (isFirecrawlWebsiteMonitorEnabled() && result.canonicalUrl) {
-          const { setupWebsiteMonitor } = await import(
-            "@/lib/business-research/website-monitor"
-          );
+          const { setupWebsiteMonitor } =
+            await import("@/lib/business-research/website-monitor");
           const { getServerEnvironment } = await import("@/lib/config/env");
           const env = getServerEnvironment();
           const webhookBase =
@@ -548,7 +571,8 @@ export class BusinessResearchService {
             brandId: String(run.brand_id),
             homepageUrl: result.canonicalUrl,
             businessName: brandRow?.name ?? null,
-            candidateUrls: result.selectedPageUrls ?? result.pages.map((p) => p.finalUrl),
+            candidateUrls:
+              result.selectedPageUrls ?? result.pages.map((p) => p.finalUrl),
             webhookBaseUrl: webhookBase,
             scheduleText: "daily",
           });

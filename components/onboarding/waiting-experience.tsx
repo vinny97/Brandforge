@@ -27,7 +27,7 @@ export function WaitingExperience({
   statusDetail,
   progress = 45,
   tips = [],
-  tipIntervalMs = 5600,
+  tipIntervalMs = 7_000,
   done = false,
   failed = false,
   action,

@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 
 import { assignAssetsToConcept } from "./asset-slots";
-import { mediaStrategiesForConceptMix, buildModeCreativeBrief } from "./brief-builder";
+import {
+  mediaStrategiesForConceptMix,
+  buildModeCreativeBrief,
+} from "./brief-builder";
 import { costClassForMediaStrategy } from "./media-policy";
 import { scoreContentConcept, selectWinningConcept } from "./scoring";
 import { checkTemplateCompatibility } from "./template-compatibility";
@@ -36,16 +39,16 @@ function conceptSeeds(
   strategies: [MediaStrategy, MediaStrategy, MediaStrategy],
 ): ConceptSeed[] {
   const topic = brief.topic;
-  const product = brief.productOrService ?? "your offer";
+  const product = brief.productOrService ?? brief.topic;
   const cta = brief.callToAction ?? "Learn more";
   return [
     {
       conceptType: "CREATIVE",
       title: `Creative: ${topic}`.slice(0, 80),
-      hook: `A fresher way to think about ${topic}`.slice(0, 90),
+      hook: `A closer look at ${topic}`.slice(0, 90),
       angle: "creative_direction",
-      summary: `A more distinctive angle on ${product} with a stronger visual idea.`,
-      keyMessage: `See ${product} differently`.slice(0, 120),
+      summary: `An asset-led presentation of ${product}, grounded in the supplied business evidence.`,
+      keyMessage: `${product}, clearly presented`.slice(0, 120),
       supportingMessages: [
         brief.keyBenefit ?? brief.primaryBenefit ?? "Clear customer benefit",
         "Grounded in your real brand assets",
@@ -64,10 +67,10 @@ function conceptSeeds(
     {
       conceptType: "TEMPLATE_PRIMARY",
       title: `Template: ${topic}`.slice(0, 80),
-      hook: `What most people miss about ${topic}`.slice(0, 90),
+      hook: `What to know about ${topic}`.slice(0, 90),
       angle: "educational_template",
-      summary: `A reliable template layout that educates and points to ${product}.`,
-      keyMessage: `Learn how ${product} helps`.slice(0, 120),
+      summary: `A clear educational layout using the verified details about ${product}.`,
+      keyMessage: `A useful detail about ${product}`.slice(0, 120),
       supportingMessages: ["Clear education", "Low-cost reliable layout"],
       callToAction: cta.slice(0, 40),
       narrativeStructure: ["hook", "educate", "proof", "cta"],
@@ -79,10 +82,10 @@ function conceptSeeds(
     {
       conceptType: "TEMPLATE_ALTERNATIVE",
       title: `Alt template: ${topic}`.slice(0, 80),
-      hook: `See how ${product} helps today`.slice(0, 90),
+      hook: `${product}, up close`.slice(0, 90),
       angle: "product_or_asset_spotlight",
-      summary: `A different template family spotlighting ${product} with a new hook and CTA hierarchy.`,
-      keyMessage: `Spotlight ${product}`.slice(0, 120),
+      summary: `An asset-first spotlight using only verified information about ${product}.`,
+      keyMessage: `${product}`.slice(0, 120),
       supportingMessages: ["Product-led structure", "Different layout family"],
       callToAction: cta.toLowerCase().includes("learn")
         ? "Get started"
@@ -218,17 +221,23 @@ export function generateContentConcepts(
     const withRoles = assignAssetsToConcept({
       concept: {
         ...draft,
-        requiredAssetRoles: assignment.assignments.map((item) => item.assetRole),
+        requiredAssetRoles: assignment.assignments.map(
+          (item) => item.assetRole,
+        ),
       },
       availableAssets,
       preferredAssetIds: input.brief.preferredAssetIds,
     });
 
-    draft.requiredAssetRoles = withRoles.assignments.map((item) => item.assetRole);
+    draft.requiredAssetRoles = withRoles.assignments.map(
+      (item) => item.assetRole,
+    );
     draft.assetAssignments = withRoles.assignments;
     draft.assignedAssetIds = withRoles.assignedAssetIds;
     draft.mediaStrategy = withRoles.mediaStrategy;
-    draft.estimatedCostClass = costClassForMediaStrategy(withRoles.mediaStrategy);
+    draft.estimatedCostClass = costClassForMediaStrategy(
+      withRoles.mediaStrategy,
+    );
     draft.visualBrief = visualBriefFor(
       id,
       { ...seed, mediaStrategy: withRoles.mediaStrategy },

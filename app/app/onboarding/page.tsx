@@ -265,10 +265,13 @@ export default async function OnboardingPage({
     main_goal_preference?: string | null;
     posting_frequency_preference?: string | null;
     content_priority_preferences?: string[] | null;
+    primary_offer_preference?: string | null;
+    audience_focus_preference?: string | null;
     visual_preference?: string | null;
     notes_preference?: string | null;
   } | null = null;
   let uploadedPhotoCount = 0;
+  let confirmedOfferings: string[] = [];
   let plannedIdeaCount = 0;
 
   if (params.brandId) {
@@ -655,27 +658,38 @@ export default async function OnboardingPage({
     }
 
     if (step === "preferences") {
-      const [onboardingResult, uploadedAssetsResult] = await Promise.all([
-        admin
-          .from("workspace_onboarding")
-          .select(
-            "main_goal_preference,posting_frequency_preference,content_priority_preferences,visual_preference,notes_preference",
-          )
-          .eq("workspace_id", result.data.workspace_id)
-          .maybeSingle(),
-        admin
-          .from("assets")
-          .select("id", { count: "exact", head: true })
-          .eq("workspace_id", result.data.workspace_id)
-          .eq("brand_id", result.data.id)
-          .eq("source", "UPLOAD")
-          .in("type", ["REFERENCE_IMAGE", "PRODUCT_IMAGE"]),
-      ]);
+      const [onboardingResult, uploadedAssetsResult, offeringsResult] =
+        await Promise.all([
+          admin
+            .from("workspace_onboarding")
+            .select(
+              "main_goal_preference,posting_frequency_preference,content_priority_preferences,primary_offer_preference,audience_focus_preference,visual_preference,notes_preference",
+            )
+            .eq("workspace_id", result.data.workspace_id)
+            .maybeSingle(),
+          admin
+            .from("assets")
+            .select("id", { count: "exact", head: true })
+            .eq("workspace_id", result.data.workspace_id)
+            .eq("brand_id", result.data.id)
+            .eq("source", "UPLOAD")
+            .in("type", ["REFERENCE_IMAGE", "PRODUCT_IMAGE"]),
+          admin
+            .from("products_services")
+            .select("name")
+            .eq("brand_id", result.data.id)
+            .eq("is_active", true)
+            .order("created_at", { ascending: true })
+            .limit(8),
+        ]);
       const { data: onboardingRow } = onboardingResult;
       onboardingPrefs = onboardingRow;
       // The interstitial describes only images the customer actually uploaded;
       // website imports and generated images must not be presented as theirs.
       uploadedPhotoCount = uploadedAssetsResult.count ?? 0;
+      confirmedOfferings = (offeringsResult.data ?? [])
+        .map((offering) => offering.name?.trim())
+        .filter((name): name is string => Boolean(name));
     }
 
     if (step === "channels") {
@@ -1066,10 +1080,11 @@ export default async function OnboardingPage({
           returnTo={params.returnTo}
           runId={params.runId}
           uploadedPhotoCount={uploadedPhotoCount}
+          offerings={confirmedOfferings}
           defaults={{
             mainGoal: onboardingPrefs?.main_goal_preference,
-            postingFrequency: onboardingPrefs?.posting_frequency_preference,
-            contentPriorities: onboardingPrefs?.content_priority_preferences,
+            primaryOffer: onboardingPrefs?.primary_offer_preference,
+            audienceFocus: onboardingPrefs?.audience_focus_preference,
             visualPreference: onboardingPrefs?.visual_preference,
             notes: onboardingPrefs?.notes_preference,
           }}

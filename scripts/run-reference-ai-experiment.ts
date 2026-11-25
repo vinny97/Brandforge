@@ -19,9 +19,18 @@ const root = process.cwd();
 const outputRoot = path.join(root, "test/gallery/reference-ai");
 const predisRoot = path.resolve(root, "..", "predis-template-assets");
 const runAi = process.argv.includes("--run-ai");
-const customerAssetBaseUrl = process.env.EXPERIMENT_CUSTOMER_ASSET_BASE_URL?.replace(/\/$/, "");
+const experimentLimit = Math.min(
+  referenceExperimentFixtures.length,
+  Math.max(1, Number(process.env.EXPERIMENT_LIMIT ?? referenceExperimentFixtures.length)),
+);
+const experimentFixtures = referenceExperimentFixtures.slice(0, experimentLimit);
+const experimentVariantLimit = Math.min(
+  2,
+  Math.max(1, Number(process.env.EXPERIMENT_VARIANT_LIMIT ?? 2)),
+);
+const experimentVariants = (["A", "B"] as const).slice(0, experimentVariantLimit);
 
-class DirectHttpsReferencePreparer implements AiImageReferencePreparer {
+class DirectReferencePreparer implements AiImageReferencePreparer {
   constructor(private readonly urls: Map<string, string>) {}
   async prepare(references: readonly AiImageReferenceAsset[]) {
     const providerReferences: PreparedProviderReference[] = references.map(
@@ -139,21 +148,14 @@ async function overlayApprovedCopy(input: {
 async function main() {
   await mkdir(outputRoot, { recursive: true });
   const urls = new Map(
-    referenceExperimentFixtures.map((fixture) => [fixture.id, fixture.sourceUrl]),
+    experimentFixtures.map((fixture) => [fixture.id, fixture.sourceUrl]),
   );
-  if (runAi && referenceExperimentFixtures.some((item) => item.fixture.hasCustomerAsset) && !customerAssetBaseUrl)
-    throw new Error(
-      "EXPERIMENT_CUSTOMER_ASSET_BASE_URL is required for --run-ai so factual fixture assets can be passed to Riverflow as CUSTOMER_ASSET references.",
-    );
-  for (const fixture of referenceExperimentFixtures)
-    if (fixture.fixture.hasCustomerAsset && customerAssetBaseUrl)
-      urls.set(`customer:${fixture.id}`, `${customerAssetBaseUrl}/${fixture.id}.png`);
   const provider = createRiverflowOpenRouterProvider({
     environment: process.env,
-    referencePreparer: new DirectHttpsReferencePreparer(urls),
+    referencePreparer: new DirectReferencePreparer(urls),
   });
   const report: Record<string, unknown>[] = [];
-  for (const reference of referenceExperimentFixtures) {
+  for (const reference of experimentFixtures) {
     const directory = path.join(outputRoot, reference.id);
     await mkdir(directory, { recursive: true });
     const customerAssetPath = path.join(directory, "customer-asset.png");
@@ -165,6 +167,11 @@ async function main() {
       output: customerAssetPath,
     });
     const customerAsset = await readFile(customerAssetPath);
+    if (reference.fixture.hasCustomerAsset)
+      urls.set(
+        `customer:${reference.id}`,
+        `data:image/png;base64,${customerAsset.toString("base64")}`,
+      );
     const deterministic = await deterministicRender({
       fixture: reference,
       customerAsset,
@@ -182,7 +189,7 @@ async function main() {
       mode: "AI_REFERENCE_VISUAL_ONLY",
     });
     const variants: Record<string, unknown>[] = [];
-    for (const variant of ["A", "B"] as const) {
+    for (const variant of experimentVariants) {
       const output = path.join(directory, `ai-reference-${variant}.png`);
       const base = {
         referenceId: reference.id,
@@ -205,9 +212,11 @@ async function main() {
             model: "sourceful/riverflow-v2.5-fast",
             prompt: `${prompt}\nVariant direction: ${variant === "A" ? "editorial and restrained" : "warmer, more tactile and human"}.`,
             candidateCount: 1,
-            aspectRatio: "4:5",
-            outputFormat: "png",
-            quality: "high",
+            // Riverflow Fast supports 3:4 but not Instagram's 4:5. The
+            // deterministic overlay stage crops the visual base to 1080x1350.
+            aspectRatio: "3:4",
+            resolution: "1K",
+            outputFormat: "jpeg",
             referenceAssets: [
               { assetId: reference.id, role: "STYLE_AND_COMPOSITION_REFERENCE", order: 0 },
               ...(reference.fixture.hasCustomerAsset
@@ -239,6 +248,14 @@ async function main() {
         } catch (error) {
           base.status = "FAILED";
           base.error = error instanceof Error ? error.message : String(error);
+          base.errorCode =
+            error && typeof error === "object" && "code" in error
+              ? String(error.code)
+              : null;
+          base.errorStatus =
+            error && typeof error === "object" && "details" in error
+              ? (error as { details?: { status?: number } }).details?.status ?? null
+              : null;
           base.attempts = 1;
         }
       }
@@ -264,9 +281,9 @@ async function main() {
         generatedAt: new Date().toISOString(),
         productionEnabled: false,
         onboardingEnabled: false,
-        referenceCount: referenceExperimentFixtures.length,
-        requestedAiOutputs: referenceExperimentFixtures.length * 2,
-        deterministicComparisons: referenceExperimentFixtures.length,
+        referenceCount: experimentFixtures.length,
+        requestedAiOutputs: experimentFixtures.length * experimentVariants.length,
+        deterministicComparisons: experimentFixtures.length,
         totals: {
           generated: generations.filter((item) => item.status === "GENERATED").length,
           failed: generations.filter((item) => item.status === "FAILED").length,

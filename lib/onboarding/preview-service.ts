@@ -30,6 +30,7 @@ import {
   evaluateTargetedResearchReadiness,
 } from "@/lib/business-research/content-readiness";
 import type { WebsiteContentOpportunity } from "@/lib/business-research/structured-extraction";
+import { researchOpportunitiesFromSummaries } from "@/lib/content/autopilot-evidence";
 import { meaningfulOfferingCandidates } from "@/lib/business-research/synthesis";
 import {
   FREE_PREVIEW_RENDER_COUNT,
@@ -60,69 +61,39 @@ function researchSignals(run: ResearchRunForPreview | null) {
   const summary = objectValue(run?.result_summary);
   const creativeEvidence = objectValue(summary?.creativeEvidence);
   const structured = objectValue(summary?.structuredExtraction);
-  const rawOpportunities = Array.isArray(structured?.contentOpportunities)
-    ? structured.contentOpportunities
+  // Onboarding and Autopilot share the same safety parser. Inferred offers,
+  // testimonials and proof claims are excluded until explicitly confirmed.
+  const contentOpportunities: WebsiteContentOpportunity[] = run
+    ? researchOpportunitiesFromSummaries([run])
     : [];
-  const contentOpportunities = rawOpportunities
-    .map((raw): WebsiteContentOpportunity | null => {
-      const row = objectValue(raw);
-      if (!row) return null;
-      const opportunityType = String(row.opportunityType ?? "").toUpperCase();
-      const allowedTypes = new Set<
-        WebsiteContentOpportunity["opportunityType"]
-      >([
-        "PRODUCT",
-        "SERVICE",
-        "FEATURE",
-        "BENEFIT",
-        "FAQ",
-        "OBJECTION",
-        "TESTIMONIAL",
-        "PROOF",
-        "OFFER",
-        "USE_CASE",
-        "PROCESS",
-      ]);
-      if (
-        !allowedTypes.has(
-          opportunityType as WebsiteContentOpportunity["opportunityType"],
-        )
-      )
-        return null;
-      const sourceUrls = Array.isArray(row.sourceUrls)
-        ? row.sourceUrls.map(String).filter(Boolean)
-        : [];
-      const recommendedFormats = Array.isArray(row.recommendedFormats)
-        ? row.recommendedFormats
-            .map(String)
-            .filter(
-              (format): format is "STATIC" | "CAROUSEL" =>
-                format === "STATIC" || format === "CAROUSEL",
-            )
-        : [];
-      return {
-        title: String(row.title ?? "").trim(),
-        summary: String(row.summary ?? "").trim(),
-        opportunityType:
-          opportunityType as WebsiteContentOpportunity["opportunityType"],
-        sourceUrls,
-        recommendedFormats: recommendedFormats.length
-          ? recommendedFormats
-          : ["STATIC"],
-        relevanceScore: numberValue(row.relevanceScore) ?? 0,
-        evidenceConfidence:
-          numberValue(row.evidenceConfidence) ??
-          numberValue(row.relevanceScore) ??
-          0,
-      };
-    })
-    .filter((item): item is WebsiteContentOpportunity => Boolean(item));
   return {
     safeCreativeEvidenceCount:
       numberValue(creativeEvidence?.safeForContent) ?? 0,
     contentOpportunities,
     extractionConfidence: numberValue(summary?.extractionConfidence),
   };
+}
+
+const audienceFocusLabels: Record<string, string> = {
+  NEW_CUSTOMERS: "people discovering the business for the first time",
+  REGULARS: "existing customers who should return",
+  GROUPS_AND_OCCASIONS: "groups, celebrations and special occasions",
+  DECISION_MAKERS: "the person choosing or booking for others",
+};
+
+function prioritiseOffering(
+  offerings: string[],
+  primaryOffer: string | null | undefined,
+) {
+  const selected = primaryOffer?.trim();
+  if (!selected) return offerings;
+  const selectedLower = selected.toLocaleLowerCase();
+  const match = offerings.find(
+    (offering) => offering.toLocaleLowerCase() === selectedLower,
+  );
+  return match
+    ? [match, ...offerings.filter((offering) => offering !== match)]
+    : [selected, ...offerings];
 }
 
 export class OnboardingPreviewService {
@@ -141,6 +112,7 @@ export class OnboardingPreviewService {
       { data: onboarding, error: onboardingLookupError },
       { data: preferredRun, error: preferredRunError },
       { data: completedRuns, error: completedRunsError },
+      { data: latestDeepRun, error: latestDeepRunError },
     ] = await Promise.all([
       this.database
         .from("onboarding_preview_batches")
@@ -169,7 +141,9 @@ export class OnboardingPreviewService {
         .limit(12),
       this.database
         .from("workspace_onboarding")
-        .select("owner_user_id")
+        .select(
+          "owner_user_id,main_goal_preference,primary_offer_preference,audience_focus_preference,notes_preference",
+        )
         .eq("workspace_id", input.workspaceId)
         .maybeSingle(),
       this.database
@@ -190,6 +164,16 @@ export class OnboardingPreviewService {
         .in("scan_type", ["FAST_SCAN", "DEEP_SCAN"])
         .order("completed_at", { ascending: false })
         .limit(5),
+      this.database
+        .from("business_research_runs")
+        .select(
+          "id,status,scan_type,provider,pages_processed,result_summary,completed_at",
+        )
+        .eq("brand_id", input.brandId)
+        .eq("scan_type", "DEEP_SCAN")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
     ]);
     if (
       existingError ||
@@ -198,7 +182,8 @@ export class OnboardingPreviewService {
       sourcesError ||
       onboardingLookupError ||
       preferredRunError ||
-      completedRunsError
+      completedRunsError ||
+      latestDeepRunError
     )
       throw (
         existingError ??
@@ -207,14 +192,47 @@ export class OnboardingPreviewService {
         sourcesError ??
         onboardingLookupError ??
         preferredRunError ??
-        completedRunsError
+        completedRunsError ??
+        latestDeepRunError
       );
+
+    // If a deep scan has been queued for this website, do not create the
+    // conversion preview from an older fast scan while richer evidence is
+    // still arriving. The customer can continue through the question screens;
+    // prepare() is retried idempotently by the finishing step.
+    if (
+      brand?.website_url &&
+      latestDeepRun &&
+      latestDeepRun.status !== "COMPLETED"
+    ) {
+      return {
+        batchId: existing?.id ?? null,
+        reused: Boolean(existing),
+        brandReady: false,
+        deferred: true,
+        readinessReasons: ["DEEP_RESEARCH_PENDING"],
+        readinessMissing: ["completed deep website research"],
+        needsQuickCheck: false,
+        quickCheckFields: [],
+        readinessConfidence: 0,
+      };
+    }
 
     const cleanedOfferings = meaningfulOfferingCandidates(
       (offerings ?? []).map((offering) => offering.name),
     );
+    const primaryOffer = onboarding?.primary_offer_preference?.trim() || null;
+    const prioritisedOfferings = prioritiseOffering(
+      cleanedOfferings,
+      primaryOffer,
+    );
+    const audienceFocus = onboarding?.audience_focus_preference?.trim() || null;
+    const audienceLabel = audienceFocus
+      ? (audienceFocusLabels[audienceFocus] ?? audienceFocus)
+      : null;
     const runCandidates = [
       ...((completedRuns ?? []) as ResearchRunForPreview[]),
+      ...(latestDeepRun ? [latestDeepRun as ResearchRunForPreview] : []),
       ...(preferredRun ? [preferredRun as ResearchRunForPreview] : []),
     ]
       .filter(
@@ -273,14 +291,16 @@ export class OnboardingPreviewService {
     const readiness = evaluateBusinessContentReadiness({
       name: brand.name,
       shortDescription: brand.short_description,
-      targetAudience: brand.target_audience,
+      // Audience inference was removed from conversion onboarding because weak
+      // scan guesses produced visibly wrong customer segments.
+      targetAudience: null,
       industry: brand.industry,
       businessType: brand.business_type,
       businessModel:
         typeof classification?.business_model === "string"
           ? classification.business_model
           : resolvedModel,
-      offerings: cleanedOfferings,
+      offerings: prioritisedOfferings,
       evidencePageCount: researchRun?.pages_processed ?? 0,
       extractionConfidence: research.extractionConfidence,
       safeCreativeEvidenceCount: research.safeCreativeEvidenceCount,
@@ -334,14 +354,15 @@ export class OnboardingPreviewService {
     const builtPlan = buildPreviewContent({
       name: brand.name,
       shortDescription: brand.short_description,
-      targetAudience: brand.target_audience,
+      targetAudience: audienceLabel,
       businessType: brand.business_type,
       industry: brand.industry,
       businessModel: resolvedModel,
-      offerings: cleanedOfferings,
+      offerings: prioritisedOfferings,
       cta: brand.default_call_to_action,
       includeLocked: true,
       contentOpportunities: research.contentOpportunities,
+      primaryOffer,
     });
     const previewItems = builtPlan.items;
     const plan = isPreviewPostRankingEnabled()
@@ -595,6 +616,25 @@ export class OnboardingPreviewService {
       .order("preview_rank", { ascending: true });
     if (itemsError) throw itemsError;
 
+    // Materialisation can be retried from several entry points, so read the
+    // customer brief here instead of relying on a caller to carry it through.
+    const { data: onboardingBrief, error: onboardingBriefError } =
+      await this.database
+        .from("workspace_onboarding")
+        .select(
+          "main_goal_preference,primary_offer_preference,audience_focus_preference,notes_preference",
+        )
+        .eq("workspace_id", input.workspaceId)
+        .maybeSingle();
+    if (onboardingBriefError) throw onboardingBriefError;
+    const briefPrimaryOffer =
+      onboardingBrief?.primary_offer_preference?.trim() || null;
+    const briefAudienceFocus =
+      onboardingBrief?.audience_focus_preference?.trim() || null;
+    const briefAudienceLabel = briefAudienceFocus
+      ? (audienceFocusLabels[briefAudienceFocus] ?? briefAudienceFocus)
+      : null;
+
     const patternCues = await loadOnboardingPatternCues(
       this.database,
       input.brandId,
@@ -751,6 +791,18 @@ export class OnboardingPreviewService {
                 `Onboarding visual tier: ${freeSlotIndex === 1 ? "PRIMARY" : "SECONDARY"}.`,
                 aiPolicyLine,
                 `Business model: ${businessModel}.`,
+                onboardingBrief?.main_goal_preference
+                  ? `Customer's stated outcome: ${onboardingBrief.main_goal_preference}.`
+                  : "",
+                briefPrimaryOffer
+                  ? `Customer's priority offer: ${briefPrimaryOffer}. Make this the clearest focus unless the source evidence makes that unsafe.`
+                  : "",
+                briefAudienceLabel
+                  ? `Customer's priority audience: ${briefAudienceLabel}.`
+                  : "",
+                onboardingBrief?.notes_preference
+                  ? `Customer's guardrails or timely detail: ${onboardingBrief.notes_preference}.`
+                  : "",
                 slot
                   ? `Required visual treatment: ${slot.label} (${slot.creativeFormat}).`
                   : "",
@@ -765,9 +817,7 @@ export class OnboardingPreviewService {
                 .join(" "),
               output_format: "INSTAGRAM_PORTRAIT",
               creative_type:
-                (slot?.postFormat ?? item.format) === "CAROUSEL"
-                  ? "CAROUSEL"
-                  : "IMAGE_POST",
+                item.format === "CAROUSEL" ? "CAROUSEL" : "IMAGE_POST",
               platform: item.platform,
               status: "QUEUED",
               content_fingerprint: fingerprint,
@@ -994,13 +1044,16 @@ export class OnboardingPreviewService {
       return { ready: true as const, passed: passes.length };
     }
 
-    // Retry only terminal failures. A status poll happens while jobs are still
-    // queued/processing; treating a pending render as a failed one discards a
-    // perfectly good post and repeatedly burns through the free preview slots.
+    // Retry terminal failures, plus a completed result that cannot meet its
+    // declared format (for example, one image produced for a carousel). A
+    // queued/processing render is still left alone.
     const failed = freeHydrated.filter(
       (item, index) =>
         reports[index]?.result !== "PASS" &&
-        (item.generation_status === "FAILED" || item.project_status === "FAILED"),
+        (item.generation_status === "FAILED" ||
+          item.project_status === "FAILED" ||
+          (item.project_status === "READY" &&
+            reports[index]?.reasons.includes("incomplete_carousel"))),
     );
     if (!failed.length) return { ready: false as const, passed: passes.length };
 
@@ -1031,10 +1084,9 @@ export class OnboardingPreviewService {
               ? meta.item_key
               : `planned-${row.id}`,
           platform: "INSTAGRAM" as const,
-          format:
-            row.recommended_format === "CAROUSEL"
-              ? ("CAROUSEL" as const)
-              : ("IMAGE_POST" as const),
+          // A replacement must be renderable by the one-image onboarding
+          // renderer. Full carousels are generated only after onboarding.
+          format: "IMAGE_POST" as const,
           objective: row.objective,
           contentPillar: row.category,
           topic: row.title,
@@ -1385,7 +1437,8 @@ export class OnboardingPreviewService {
         batch_id: batch.id,
         item_key: `${item.item_key}-retry-${retryToken}`,
         platform: item.platform,
-        format: item.format,
+        // Never repeat an incomplete carousel in the free preview flow.
+        format: "IMAGE_POST",
         objective: item.objective,
         content_pillar: item.content_pillar,
         topic: item.topic,

@@ -7,9 +7,10 @@ function source(path: string) {
 }
 
 describe("background onboarding preview", () => {
-  it("starts the free preview after the optional photo decision", () => {
+  it("starts the free preview only after the commercial brief is saved", () => {
     const onboarding = source("app/actions/onboarding.ts");
     const photos = source("app/actions/onboarding-photos.ts");
+    const preferences = source("app/actions/onboarding-preferences.ts");
     const coreConfirmation = onboarding.slice(
       onboarding.indexOf("export async function confirmCoreBusinessProfile"),
       onboarding.indexOf("export async function uploadBrandLogo"),
@@ -18,8 +19,36 @@ describe("background onboarding preview", () => {
     expect(coreConfirmation).not.toContain(
       "new OnboardingPreviewService(admin).prepare",
     );
-    expect(photos).toContain("Preview prepare after onboarding photos");
-    expect(photos).toContain("new OnboardingPreviewService(admin).prepare");
+    expect(photos).not.toContain("new OnboardingPreviewService(admin).prepare");
+    expect(photos).toContain("goal, priority offer and audience");
+    expect(preferences).toContain(
+      "new OnboardingPreviewService(admin).prepare",
+    );
+    expect(preferences).toContain("primary_offer_preference");
+    expect(preferences).toContain("audience_focus_preference");
+  });
+
+  it("carries the deep-scan run into preview preparation and waits for it", () => {
+    const onboarding = source("app/actions/onboarding.ts");
+    const preferences = source("app/actions/onboarding-preferences.ts");
+    const preview = source("lib/onboarding/preview-service.ts");
+    expect(onboarding).toContain(
+      "previewResearchRunId = deepScan.runId ?? previewResearchRunId",
+    );
+    expect(preferences).toContain(
+      "runId || confirmedResearchRunId || latestRun?.id || brandId",
+    );
+    expect(preview).toContain('latestDeepRun.status !== "COMPLETED"');
+    expect(preview).toContain('"DEEP_RESEARCH_PENDING"');
+  });
+
+  it("recovers a failed deep scan without creating an unlimited retry loop", () => {
+    const statusRoute = source("app/api/onboarding/preview-status/route.ts");
+    const recoveryAction = source("app/actions/onboarding-preview.ts");
+    expect(statusRoute).toContain("(failedDeepScanCount ?? 0) < 2");
+    expect(statusRoute).toContain("onboarding-auto-recovery-");
+    expect(recoveryAction).toContain("onboarding-user-recovery-");
+    expect(recoveryAction).toContain("new BusinessResearchService(admin)");
   });
 
   it("holds before checkout until both creatives are ready", () => {
@@ -65,10 +94,25 @@ describe("background onboarding preview", () => {
     );
     expect(preferences).toContain("Question ${number} of 5");
     expect(preferences).toContain('"processing-goal"');
-    expect(preferences).toContain('"processing-frequency"');
-    expect(preferences).toContain("Reviewing ${uploadedPhotoCount} uploaded photo");
+    expect(preferences).toContain('"processing-offer"');
+    expect(preferences).toContain('"processing-audience"');
+    expect(preferences).toContain(
+      "Reviewing ${uploadedPhotoCount} uploaded photo",
+    );
     expect(preferences).toContain("Continue now");
     expect(preferences).not.toContain("Preview building in the background");
+  });
+
+  it("does not label a slow-but-pending render as a failed post", () => {
+    const discoveries = source(
+      "components/onboarding/progressive-discoveries.tsx",
+    );
+    expect(discoveries).toContain(
+      "const takingLongerThanExpected = hardTimeout && !showRecovery && !ready",
+    );
+    expect(discoveries).not.toContain(
+      "const showRecovery = hardTimeout || allFailed || someFailed || hungWithNone",
+    );
   });
 
   it("returns paid customers directly to the app", () => {

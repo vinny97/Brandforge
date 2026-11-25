@@ -25,6 +25,7 @@ import {
   isAdaptiveOutcomeFeedbackEnabled,
   isStrategyPackEngineEnabled,
   isTemplateImagePipelineV1Enabled,
+  isLayeredHtmlRendererEnabled,
 } from "@/lib/config/features";
 import { BusinessClassificationService } from "@/lib/content-intelligence/classification-service";
 import {
@@ -93,8 +94,19 @@ import { AssetSelectionService } from "@/lib/assets/asset-selection-service";
 import { produceInitialTikTokSlideshow } from "@/lib/creatives/tiktok-slideshow/production";
 import { createCreativeProvenance } from "@/lib/creatives/provenance";
 import { resolveOnboardingRenderPath } from "@/lib/onboarding/render-coverage";
+import { renderLayeredHtmlProductionCreative } from "@/lib/creatives/html-renderer/production-adapter";
+import { creativeImageAnalysisSchema } from "@/lib/creatives/html-renderer/analysis-schema";
+import {
+  HTML_SOCIAL_TEMPLATE_IDS,
+  type CreativeProtectedRegion,
+  type HtmlSocialTemplateId,
+} from "@/lib/creatives/html-renderer/types";
 import { prepareOnboardingVisualSources } from "@/lib/onboarding/source-priority";
 import { generateCompleteOnboardingAiPost } from "@/lib/onboarding/complete-ai-post";
+import {
+  createOnboardingEditorDocument,
+  onboardingEditorDocumentRow,
+} from "@/lib/creative-editor/onboarding-handoff";
 
 type GenerateMode =
   | "INITIAL"
@@ -383,6 +395,24 @@ function templateIdFromRecipe(metadata: unknown) {
   return typeof id === "string" ? id : null;
 }
 
+function previousTemplateIdFromGenerationMetadata(
+  metadata: unknown,
+): HtmlSocialTemplateId[] {
+  const id = templateIdFromRecipe(metadata);
+  return id && HTML_SOCIAL_TEMPLATE_IDS.includes(id as HtmlSocialTemplateId)
+    ? [id as HtmlSocialTemplateId]
+    : [];
+}
+
+function visualAnalysisFromAssetMetadata(
+  metadata: Record<string, unknown> | null | undefined,
+) {
+  const parsed = creativeImageAnalysisSchema.safeParse(
+    metadata?.visualAnalysis ?? metadata?.visual_analysis,
+  );
+  return parsed.success ? parsed.data : undefined;
+}
+
 function supportsTemplateAssetCount(
   template: CreativeTemplateDefinition,
   assetCount: number,
@@ -422,6 +452,45 @@ function assetsForCreativeStrategy(
 type GenerationAssetRecord = AssetPolicyRecord & {
   storage_path: string | null;
 };
+
+function protectedRegionsFromAsset(
+  asset: GenerationAssetRecord,
+): CreativeProtectedRegion[] {
+  const raw =
+    asset.metadata?.protectedRegions ?? asset.metadata?.protected_regions;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const candidate = item as Record<string, unknown>;
+    const kind = candidate.kind;
+    const values = [
+      candidate.x,
+      candidate.y,
+      candidate.width,
+      candidate.height,
+    ];
+    if (
+      !["face", "person", "product", "logo", "interface", "subject"].includes(
+        String(kind),
+      ) ||
+      !values.every(
+        (value) => typeof value === "number" && value >= 0 && value <= 1,
+      ) ||
+      Number(candidate.x) + Number(candidate.width) > 1 ||
+      Number(candidate.y) + Number(candidate.height) > 1
+    )
+      return [];
+    return [
+      {
+        x: Number(candidate.x),
+        y: Number(candidate.y),
+        width: Number(candidate.width),
+        height: Number(candidate.height),
+        kind: kind as CreativeProtectedRegion["kind"],
+      },
+    ];
+  });
+}
 
 function creativeSourceTypeForAsset(
   asset: AssetPolicyRecord,
@@ -1218,7 +1287,6 @@ export async function runCreativeGeneration(input: {
       })
     : null;
 
-
   const eventType =
     input.mode === "REGENERATE_COPY"
       ? "COPY_REGENERATION"
@@ -1413,6 +1481,7 @@ export async function runCreativeGeneration(input: {
       earlyFallbackResolution;
     let productionAssetData: GenerationAssetRecord[] | undefined;
     let productionRecentAssetIds: string[] = [];
+    let productionRecentTemplateIds: HtmlSocialTemplateId[] = [];
     if (
       creativeStrategy &&
       !aiBackgroundFallbackApplied &&
@@ -1442,9 +1511,8 @@ export async function runCreativeGeneration(input: {
       const recentVersionsResult = brandProjectIds.length
         ? await admin
             .from("creative_versions")
-            .select("source_image_asset_id")
+            .select("source_image_asset_id,generation_metadata")
             .in("project_id", brandProjectIds)
-            .not("source_image_asset_id", "is", null)
             .order("created_at", { ascending: false })
             .limit(12)
         : { data: [], error: null };
@@ -1452,6 +1520,11 @@ export async function runCreativeGeneration(input: {
       productionRecentAssetIds = (recentVersionsResult.data ?? [])
         .map((version) => version.source_image_asset_id)
         .filter((assetId): assetId is string => Boolean(assetId));
+      productionRecentTemplateIds = (recentVersionsResult.data ?? [])
+        .flatMap((version) =>
+          previousTemplateIdFromGenerationMetadata(version.generation_metadata),
+        )
+        .slice(0, 6);
       // Sibling free-preview projects in this batch must not reuse the same asset.
       const isFreePreview = /free onboarding preview/i.test(
         project.additional_instructions ?? "",
@@ -1589,6 +1662,9 @@ export async function runCreativeGeneration(input: {
     let renderRecipeContext: Record<string, unknown> = {};
     let templateQa: Awaited<ReturnType<typeof runTemplateRenderQa>> | undefined;
     let organicFallbackApplied = false;
+    let aiGeneratedSourceAsset:
+      | { id: string; width: number; height: number }
+      | undefined;
     if (
       isFreeOnboardingPreview &&
       onboardingVisualSourcePlan?.kind === "AI_FALLBACK"
@@ -1613,28 +1689,235 @@ export async function runCreativeGeneration(input: {
         },
         brief,
       });
-      rendered = {
+      const aiAssetId = randomUUID();
+      const storage = new SupabaseAssetStorage();
+      const stored = await storage.upload({
+        workspaceId: project.workspace_id,
+        projectId: project.id,
+        assetId: aiAssetId,
+        kind: "generated",
         bytes: generated.bytes,
         mimeType: "image/png",
+        fileName: ".png",
+      });
+      const { error: generatedAssetError } = await admin.from("assets").insert({
+        id: aiAssetId,
+        workspace_id: project.workspace_id,
+        brand_id: brand.id,
+        type: "GENERATED_IMAGE",
+        source: "AI_GENERATED",
+        storage_bucket: stored.bucket,
+        storage_path: stored.path,
+        mime_type: "image/png",
+        width: generated.width,
+        height: generated.height,
+        file_size_bytes: generated.bytes.byteLength,
+        approval_status: "APPROVED",
+        eligibility_status: "READY_TO_USE",
+        metadata: {
+          provider: "openrouter",
+          model: generated.model,
+          promptVersion: "onboarding-background-v2",
+          visualQualityReview: generated.review,
+        },
+      });
+      if (generatedAssetError) throw generatedAssetError;
+      sourceAssetId = aiAssetId;
+      aiGeneratedSourceAsset = {
+        id: aiAssetId,
         width: generated.width,
         height: generated.height,
       };
-      imageProvider = "openrouter";
+      const layered = await renderLayeredHtmlProductionCreative({
+        sourceImage: generated.bytes,
+        headline: brief.headline,
+        supportingCopy: brief.supportingCopy,
+        contentGoal: creativeStrategy?.contentGoal ?? "engage",
+        creativeFormat: "ai_supporting_visual",
+        brand: {
+          name: brand.name,
+          primaryColour: brand.primary_colour,
+          accentColour: brand.accent_colour,
+          backgroundColour: brand.dark_background_colour,
+          foregroundColour: brand.light_background_colour,
+          detectedHeadingFont: brand.heading_font,
+          detectedBodyFont: brand.body_font,
+          visualStyle: brand.visual_style,
+          industry: brand.industry,
+        },
+        recentTemplateIds: previousTemplateIdFromGenerationMetadata(
+          previous?.generation_metadata,
+        ).concat(productionRecentTemplateIds),
+      });
+      rendered = layered;
+      imageProvider = "brandforge-layered-html";
       imageModel = generated.model;
       templateRenderMetadata = {
-        rendererVersion: "onboarding-ai-complete-post-v1",
+        ...layered.metadata,
+        rendererVersion: "onboarding-ai-background-layered-html-v2",
         tier,
         visualQualityReview: generated.review,
       };
       renderRecipeContext = {
         onboardingVisualSource: "AI_FALLBACK",
         onboardingVisualTier: tier,
+        sourceSelection: {
+          type: "ai_background",
+          assetId: aiAssetId,
+          provider: "openrouter",
+          model: generated.model,
+        },
+        finishingLayer: "layered-html-v1",
         visualQualityReview: generated.review,
         aiUsage: generated.usage,
       };
       organicFallbackApplied = true;
     }
+    // Never let the legacy Sharp/SVG compositor create a free onboarding
+    // preview. It depends on worker-installed fonts, which can turn normal
+    // copy into missing-glyph boxes while still passing its metadata QA.
+    const useLayeredHtmlRenderer =
+      isLayeredHtmlRendererEnabled() ||
+      /free onboarding preview/i.test(project.additional_instructions ?? "");
     if (
+      useLayeredHtmlRenderer &&
+      creativeStrategy?.creativeFormat === "asset_led" &&
+      project.output_format === "INSTAGRAM_PORTRAIT" &&
+      productionSourceResolution?.selectedSources[0]?.id &&
+      productionAssetData?.length
+    ) {
+      const selectedRecord = productionAssetData.find(
+        (asset) =>
+          asset.id === productionSourceResolution?.selectedSources[0]?.id,
+      );
+      if (
+        selectedRecord?.storage_path &&
+        selectedRecord.type !== "SCREENSHOT" &&
+        selectedRecord.type !== "WEBSITE_CAPTURE"
+      ) {
+        sourceAssetId = selectedRecord.id;
+        const layered = await renderLayeredHtmlProductionCreative({
+          sourceImage: await fetchAsset(selectedRecord.storage_path),
+          headline: brief.headline,
+          supportingCopy: brief.supportingCopy,
+          contentGoal: creativeStrategy.contentGoal,
+          creativeFormat: creativeStrategy.creativeFormat,
+          brand: {
+            name: brand.name,
+            primaryColour: brand.primary_colour,
+            accentColour: brand.accent_colour,
+            backgroundColour: brand.dark_background_colour,
+            foregroundColour: brand.light_background_colour,
+            detectedHeadingFont: brand.heading_font,
+            detectedBodyFont: brand.body_font,
+            visualStyle: brand.visual_style,
+            industry: brand.industry,
+          },
+          protectedRegions: protectedRegionsFromAsset(selectedRecord),
+          analysis: visualAnalysisFromAssetMetadata(selectedRecord.metadata),
+          recentTemplateIds: previousTemplateIdFromGenerationMetadata(
+            previous?.generation_metadata,
+          ).concat(productionRecentTemplateIds),
+        });
+        const existingProtectedRegions =
+          protectedRegionsFromAsset(selectedRecord);
+        const analysedProtectedRegions =
+          layered.metadata.imageAnalysis?.estimatedProtectedRegions ?? [];
+        const { error: analysisPersistError } = await admin
+          .from("assets")
+          .update({
+            metadata: {
+              ...(selectedRecord.metadata ?? {}),
+              visualAnalysisVersion: 1,
+              visualAnalysis: layered.metadata.imageAnalysis,
+              protectedRegions: existingProtectedRegions.length
+                ? existingProtectedRegions
+                : analysedProtectedRegions,
+            },
+          })
+          .eq("id", selectedRecord.id)
+          .eq("workspace_id", project.workspace_id)
+          .eq("brand_id", brand.id);
+        if (analysisPersistError)
+          console.warn(
+            "Asset visual analysis metadata could not be persisted",
+            {
+              assetId: selectedRecord.id,
+              message: analysisPersistError.message,
+            },
+          );
+        rendered = layered;
+        imageProvider = "brandforge-layered-html";
+        imageModel = "layered-html-v1";
+        templateRenderMetadata = layered.metadata;
+        renderRecipeContext = {
+          strategyId: persistedStrategy?.id,
+          creativeFormat: creativeStrategy.creativeFormat,
+          sourceSelection: {
+            type: "brand_asset",
+            assetId: selectedRecord.id,
+          },
+          sourceResolution: sourceResolutionRenderMetadata(
+            productionSourceResolution,
+          ),
+          template: {
+            id: layered.metadata.templateId,
+            version: 1,
+          },
+        };
+        organicFallbackApplied = true;
+      }
+    }
+    if (
+      !organicFallbackApplied &&
+      useLayeredHtmlRenderer &&
+      project.output_format === "INSTAGRAM_PORTRAIT" &&
+      creativeStrategy &&
+      ["typography", "checklist", "process", "comparison"].includes(
+        creativeStrategy.creativeFormat,
+      )
+    ) {
+      sourceAssetId = null;
+      const layered = await renderLayeredHtmlProductionCreative({
+        headline: brief.headline,
+        supportingCopy: brief.supportingCopy ?? brief.caption,
+        contentGoal: creativeStrategy.contentGoal,
+        creativeFormat: creativeStrategy.creativeFormat,
+        brand: {
+          name: brand.name,
+          primaryColour: brand.primary_colour,
+          accentColour: brand.accent_colour,
+          backgroundColour: brand.dark_background_colour,
+          foregroundColour: brand.light_background_colour,
+          detectedHeadingFont: brand.heading_font,
+          detectedBodyFont: brand.body_font,
+          visualStyle: brand.visual_style,
+          industry: brand.industry,
+        },
+        recentTemplateIds: previousTemplateIdFromGenerationMetadata(
+          previous?.generation_metadata,
+        ).concat(productionRecentTemplateIds),
+      });
+      rendered = layered;
+      imageProvider = "brandforge-layered-html";
+      imageModel = "layered-html-v1";
+      templateRenderMetadata = layered.metadata;
+      renderRecipeContext = {
+        strategyId: persistedStrategy?.id,
+        creativeFormat: creativeStrategy.creativeFormat,
+        sourceSelection: { type: "deterministic_html" },
+        sourceResolution: sourceResolutionRenderMetadata(
+          productionSourceResolution,
+        ),
+        template: {
+          id: layered.metadata.templateId,
+          version: 1,
+        },
+      };
+      organicFallbackApplied = true;
+    }
+    if (
+      !organicFallbackApplied &&
       creativeStrategy &&
       /free onboarding preview/i.test(project.additional_instructions ?? "") &&
       ["asset_led", "product_screenshot"].includes(
@@ -1748,13 +2031,10 @@ export async function runCreativeGeneration(input: {
             project.additional_instructions ?? "",
           );
           if (
-            productionSettings.ai_visual_mode === "disabled" &&
-            !isOnboardingPreview
-          )
-            throw new Error(
-              "BrandForge needs an approved image because AI supporting visuals are disabled for this workspace.",
-            );
-          if (!isOnboardingPreview) {
+            !isOnboardingPreview &&
+            !aiBackgroundDisallowed &&
+            productionSettings.ai_visual_mode !== "disabled"
+          ) {
             const generatedBackground =
               await generateAndStoreSupportingBackground({
                 workspaceId: project.workspace_id,
@@ -1842,157 +2122,208 @@ export async function runCreativeGeneration(input: {
       imageProvider = generated.provider;
       imageModel = generated.providerModel;
       sourceAssetId = generatedBackground.assetId;
-      const templates = qualifiedDefinitions(
-        productionTemplateDefinitions,
-        qualifyTemplateDefinitions(productionTemplateDefinitions),
-      );
-      let selectedTemplate = selectTemplate(templates, {
-        category: templateCategoryForObjective(project.objective),
-        assetCount: 1,
-        tone: "EDITORIAL",
-        format: project.output_format,
-        platform: "INSTAGRAM",
-        creativeFormat: creativeStrategy.creativeFormat,
-      }).template;
-      let approvedImages = [generated.imageBuffer];
-      let onboardingAiTemplateFallback: string | null = null;
-      const isFreeOnboardingPreview = /free onboarding preview/i.test(
-        project.additional_instructions ?? "",
-      );
-      if (!selectedTemplate && isFreeOnboardingPreview) {
-        const fallback = selectOnboardingAiVisualFallback(templates, {
+      if (
+        useLayeredHtmlRenderer &&
+        project.output_format === "INSTAGRAM_PORTRAIT"
+      ) {
+        const layered = await renderLayeredHtmlProductionCreative({
+          sourceImage: generated.imageBuffer,
+          headline: brief.headline,
+          supportingCopy: brief.supportingCopy,
+          contentGoal: creativeStrategy.contentGoal,
+          creativeFormat: creativeStrategy.creativeFormat,
+          brand: {
+            name: brand.name,
+            primaryColour: brand.primary_colour,
+            accentColour: brand.accent_colour,
+            backgroundColour: brand.dark_background_colour,
+            foregroundColour: brand.light_background_colour,
+            detectedHeadingFont: brand.heading_font,
+            detectedBodyFont: brand.body_font,
+            visualStyle: brand.visual_style,
+            industry: brand.industry,
+          },
+          recentTemplateIds: previousTemplateIdFromGenerationMetadata(
+            previous?.generation_metadata,
+          ).concat(productionRecentTemplateIds),
+        });
+        rendered = layered;
+        templateRenderMetadata = {
+          ...layered.metadata,
+          visualSource: "ai_supporting_visual",
+          visualProvider: generated.provider,
+          visualModel: generated.providerModel,
+        };
+        renderRecipeContext = {
+          strategyId: persistedStrategy!.id,
+          creativeFormat: creativeStrategy.creativeFormat,
+          sourceSelection: {
+            type: "ai_supporting_visual",
+            assetId: generatedBackground.assetId,
+            provider: generated.provider,
+          },
+          sourceResolution: sourceResolutionRenderMetadata(
+            productionSourceResolution,
+          ),
+          finishingLayer: "layered-html-v1",
+          template: {
+            id: layered.metadata.templateId,
+            version: 1,
+          },
+        };
+      } else {
+        const templates = qualifiedDefinitions(
+          productionTemplateDefinitions,
+          qualifyTemplateDefinitions(productionTemplateDefinitions),
+        );
+        let selectedTemplate = selectTemplate(templates, {
           category: templateCategoryForObjective(project.objective),
+          assetCount: 1,
           tone: "EDITORIAL",
           format: project.output_format,
           platform: "INSTAGRAM",
-        });
-        selectedTemplate = fallback.template;
-        onboardingAiTemplateFallback = fallback.fallbackType;
-        if (!fallback.useGeneratedImage) approvedImages = [];
-      }
-      if (!selectedTemplate)
-        throw new Error(
-          "No qualified template supports AI supporting visuals for this output format.",
+          creativeFormat: creativeStrategy.creativeFormat,
+        }).template;
+        let approvedImages = [generated.imageBuffer];
+        let onboardingAiTemplateFallback: string | null = null;
+        const isFreeOnboardingPreview = /free onboarding preview/i.test(
+          project.additional_instructions ?? "",
         );
-      const fittedCopy = await fitCopyToTemplate({
-        template: selectedTemplate,
-        copy: {
-          headline: brief.headline,
-          supportingText: brief.supportingCopy ?? undefined,
-          cta: brief.callToAction,
-        },
-        rewrite: async (request) => ({
-          headline: boundedCopy(
-            brief.headline,
-            request.constraints.headline.maxCharacters,
-          ),
-          supportingText: brief.supportingCopy
-            ? boundedCopy(
-                brief.supportingCopy,
-                request.constraints.supportingText.maxCharacters,
-              )
-            : undefined,
-          cta: boundedCopy(
-            brief.callToAction,
-            request.constraints.cta.maxCharacters,
-          ),
-          factReferences: [],
-        }),
-      });
-      if (!fittedCopy.success)
-        throw new Error(
-          "The generated copy could not be fitted to the AI supporting visual template.",
-        );
-      let logo: Buffer | undefined;
-      if (brand.logo_asset_id) {
-        const { data: logoAsset } = await admin
-          .from("assets")
-          .select("storage_path")
-          .eq("id", brand.logo_asset_id)
-          .eq("workspace_id", project.workspace_id)
-          .maybeSingle();
-        if (logoAsset?.storage_path)
-          logo = await fetchAsset(logoAsset.storage_path);
-      }
-      await admin
-        .from("creative_projects")
-        .update({ status: "RENDERING" })
-        .eq("id", project.id);
-      const v2 = await new SharpSvgTemplateRendererV2().render({
-        template: selectedTemplate,
-        copy: fittedCopy.copy,
-        format: project.output_format,
-        platform: "INSTAGRAM",
-        brand: {
-          name: brand.name,
-          primaryColour: brand.primary_colour,
-          accentColour: brand.accent_colour,
-          backgroundColour: brand.dark_background_colour,
-          foregroundColour: brand.light_background_colour,
-        },
-        approvedImages,
-        ...(logo ? { logo } : {}),
-      });
-      templateQa = await runTemplateRenderQa({
-        rendered: v2,
-        template: selectedTemplate,
-        brand: {
-          name: brand.name,
-          primaryColour: brand.primary_colour,
-          accentColour: brand.accent_colour,
-          backgroundColour: brand.dark_background_colour,
-          foregroundColour: brand.light_background_colour,
-        },
-        workspaceId: project.workspace_id,
-        brandId: brand.id,
-      });
-      if (!templateQa.passed) {
-        try {
-          await persistTemplateRenderQaResult({
-            workspaceId: project.workspace_id,
-            brandId: brand.id,
-            projectId: project.id,
-            generationJobId: job.id,
-            result: templateQa,
+        if (!selectedTemplate && isFreeOnboardingPreview) {
+          const fallback = selectOnboardingAiVisualFallback(templates, {
+            category: templateCategoryForObjective(project.objective),
+            tone: "EDITORIAL",
+            format: project.output_format,
+            platform: "INSTAGRAM",
           });
-        } catch (qaPersistError) {
-          console.error(
-            "BrandForge could not persist failed AI visual render QA",
-            {
-              projectId: project.id,
-              jobId: job.id,
-              message:
-                qaPersistError instanceof Error
-                  ? qaPersistError.message
-                  : "Unknown persistence error",
-            },
-          );
+          selectedTemplate = fallback.template;
+          onboardingAiTemplateFallback = fallback.fallbackType;
+          if (!fallback.useGeneratedImage) approvedImages = [];
         }
-        const renderQaError = new TemplateRenderQaError(templateQa);
-        throw renderQaError;
+        if (!selectedTemplate)
+          throw new Error(
+            "No qualified template supports AI supporting visuals for this output format.",
+          );
+        const fittedCopy = await fitCopyToTemplate({
+          template: selectedTemplate,
+          copy: {
+            headline: brief.headline,
+            supportingText: brief.supportingCopy ?? undefined,
+            cta: brief.callToAction,
+          },
+          rewrite: async (request) => ({
+            headline: boundedCopy(
+              brief.headline,
+              request.constraints.headline.maxCharacters,
+            ),
+            supportingText: brief.supportingCopy
+              ? boundedCopy(
+                  brief.supportingCopy,
+                  request.constraints.supportingText.maxCharacters,
+                )
+              : undefined,
+            cta: boundedCopy(
+              brief.callToAction,
+              request.constraints.cta.maxCharacters,
+            ),
+            factReferences: [],
+          }),
+        });
+        if (!fittedCopy.success)
+          throw new Error(
+            "The generated copy could not be fitted to the AI supporting visual template.",
+          );
+        let logo: Buffer | undefined;
+        if (brand.logo_asset_id) {
+          const { data: logoAsset } = await admin
+            .from("assets")
+            .select("storage_path")
+            .eq("id", brand.logo_asset_id)
+            .eq("workspace_id", project.workspace_id)
+            .maybeSingle();
+          if (logoAsset?.storage_path)
+            logo = await fetchAsset(logoAsset.storage_path);
+        }
+        await admin
+          .from("creative_projects")
+          .update({ status: "RENDERING" })
+          .eq("id", project.id);
+        const v2 = await new SharpSvgTemplateRendererV2().render({
+          template: selectedTemplate,
+          copy: fittedCopy.copy,
+          format: project.output_format,
+          platform: "INSTAGRAM",
+          brand: {
+            name: brand.name,
+            primaryColour: brand.primary_colour,
+            accentColour: brand.accent_colour,
+            backgroundColour: brand.dark_background_colour,
+            foregroundColour: brand.light_background_colour,
+          },
+          approvedImages,
+          ...(logo ? { logo } : {}),
+        });
+        templateQa = await runTemplateRenderQa({
+          rendered: v2,
+          template: selectedTemplate,
+          brand: {
+            name: brand.name,
+            primaryColour: brand.primary_colour,
+            accentColour: brand.accent_colour,
+            backgroundColour: brand.dark_background_colour,
+            foregroundColour: brand.light_background_colour,
+          },
+          workspaceId: project.workspace_id,
+          brandId: brand.id,
+        });
+        if (!templateQa.passed) {
+          try {
+            await persistTemplateRenderQaResult({
+              workspaceId: project.workspace_id,
+              brandId: brand.id,
+              projectId: project.id,
+              generationJobId: job.id,
+              result: templateQa,
+            });
+          } catch (qaPersistError) {
+            console.error(
+              "BrandForge could not persist failed AI visual render QA",
+              {
+                projectId: project.id,
+                jobId: job.id,
+                message:
+                  qaPersistError instanceof Error
+                    ? qaPersistError.message
+                    : "Unknown persistence error",
+              },
+            );
+          }
+          const renderQaError = new TemplateRenderQaError(templateQa);
+          throw renderQaError;
+        }
+        rendered = v2;
+        templateRenderMetadata = v2.metadata;
+        renderRecipeContext = {
+          strategyId: persistedStrategy!.id,
+          creativeFormat: creativeStrategy.creativeFormat,
+          sourceSelection: {
+            type: "ai_supporting_visual",
+            ...(onboardingAiTemplateFallback
+              ? {
+                  onboardingFallback: onboardingAiTemplateFallback,
+                  reason: "NO_EXACT_AI_SUPPORTING_VISUAL_TEMPLATE",
+                }
+              : {}),
+          },
+          sourceResolution: sourceResolutionRenderMetadata(
+            productionSourceResolution,
+          ),
+          template: {
+            id: selectedTemplate.id,
+            version: selectedTemplate.version,
+          },
+        };
       }
-      rendered = v2;
-      templateRenderMetadata = v2.metadata;
-      renderRecipeContext = {
-        strategyId: persistedStrategy!.id,
-        creativeFormat: creativeStrategy.creativeFormat,
-        sourceSelection: {
-          type: "ai_supporting_visual",
-          ...(onboardingAiTemplateFallback
-            ? {
-                onboardingFallback: onboardingAiTemplateFallback,
-                reason: "NO_EXACT_AI_SUPPORTING_VISUAL_TEMPLATE",
-              }
-            : {}),
-        },
-        sourceResolution: sourceResolutionRenderMetadata(
-          productionSourceResolution,
-        ),
-        template: {
-          id: selectedTemplate.id,
-          version: selectedTemplate.version,
-        },
-      };
     } else if (templatePipelineEnabled) {
       let assetData: GenerationAssetRecord[] = productionAssetData ?? [];
       let recentAssetIds = productionRecentAssetIds;
@@ -2161,7 +2492,15 @@ export async function runCreativeGeneration(input: {
       if (
         !selectedAssets.length &&
         project.creative_type === "IMAGE_POST" &&
-        !isFreeOnboardingPreview
+        !isFreeOnboardingPreview &&
+        (!creativeStrategy ||
+          [
+            "asset_led",
+            "product_screenshot",
+            "website_capture",
+            "before_after",
+            "quote_proof",
+          ].includes(creativeStrategy.creativeFormat))
       )
         throw new Error(
           "BrandForge needs a real image or an enabled AI supporting visual for this post.",
@@ -2498,7 +2837,9 @@ export async function runCreativeGeneration(input: {
             : sourceRecord.source === "AI_GENERATED"
               ? "AI"
               : "WEBSITE"
-      : undefined;
+      : aiGeneratedSourceAsset
+        ? "AI"
+        : undefined;
     const templateId = templateRenderMetadata?.templateId;
     const evidenceFreeFallback = Boolean(
       productionSourceResolution?.selectedSources[0]?.metadata?.decision ===
@@ -2672,6 +3013,65 @@ export async function runCreativeGeneration(input: {
       .select("id")
       .single();
     if (versionError) throw versionError;
+
+    // Free onboarding should never end as an image-only experience. Preserve a
+    // source asset and separate editable copy layers alongside the preview so
+    // the Library's “Edit design” action opens a real BrandForge document.
+    if (
+      isFreeOnboardingPreview &&
+      project.creative_type === "IMAGE_POST" &&
+      ["INSTAGRAM_PORTRAIT", "INSTAGRAM_SQUARE"].includes(
+        project.output_format,
+      )
+    ) {
+      const editorSource = aiGeneratedSourceAsset ??
+        (sourceRecord &&
+        typeof sourceRecord.width === "number" &&
+        typeof sourceRecord.height === "number"
+          ? {
+              id: sourceRecord.id,
+              width: sourceRecord.width,
+              height: sourceRecord.height,
+            }
+          : undefined);
+      if (editorSource) {
+        try {
+          const document = await createOnboardingEditorDocument({
+            workspaceId: project.workspace_id,
+            brandId: brand.id,
+            projectId: project.id,
+            creativeVersionId: createdVersion.id,
+            createdBy: input.userId,
+            outputFormat: project.output_format as OutputFormat,
+            brief,
+            sourceAsset: editorSource,
+            brand: {
+              name: brand.name,
+              primaryColour: brand.primary_colour,
+              accentColour: brand.accent_colour,
+              backgroundColour: brand.dark_background_colour,
+              foregroundColour: brand.light_background_colour,
+            },
+          });
+          const row = onboardingEditorDocumentRow({ document });
+          if (row) {
+            const { error: editorDocumentError } = await admin
+              .from("editable_creative_documents")
+              .insert(row);
+            if (editorDocumentError) throw editorDocumentError;
+          }
+        } catch (error) {
+          // A preview should remain viewable even if the optional editor
+          // handoff is unavailable. The error is intentionally loud in logs
+          // so this never becomes a silent image-only regression.
+          console.error("onboarding_editor_document_handoff_failed", {
+            projectId: project.id,
+            creativeVersionId: createdVersion.id,
+            error,
+          });
+        }
+      }
+    }
     if (project.creative_type === "TIKTOK_SLIDESHOW")
       await produceInitialTikTokSlideshow({
         workspaceId: project.workspace_id,

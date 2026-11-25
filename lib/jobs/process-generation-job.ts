@@ -130,6 +130,38 @@ export function serializeWorkerError(error: unknown) {
   };
 }
 
+export function classifyCreativeWorkerFailure(input: {
+  jobType: string;
+  code: string;
+}) {
+  const htmlRenderFailed = input.code.startsWith("HTML_RENDERER_");
+  const imageGenerationFailed =
+    input.code === "IMAGE_GENERATION_FAILED" ||
+    input.code === "ImageGenerationError";
+  const planningFailed =
+    input.jobType === "CREATIVE_PLANNING" &&
+    !imageGenerationFailed &&
+    !htmlRenderFailed;
+
+  return {
+    stageHint:
+      input.jobType === "CREATIVE_PLANNING"
+        ? htmlRenderFailed
+          ? "creative_render"
+          : imageGenerationFailed
+            ? "image_generation"
+            : "creative_planning_text"
+        : input.jobType,
+    userMessage: htmlRenderFailed
+      ? "BrandForge could not render this creative. Please try again."
+      : input.jobType === "WEBSITE_ANALYSIS"
+        ? "BrandForge could not complete this website scan. Please try again."
+        : planningFailed
+          ? "BrandForge could not plan this creative. Please try again."
+          : "BrandForge could not complete this creative. Open it to try again.",
+  };
+}
+
 async function recordTerminalCreativeFailure(
   database: SupabaseClient,
   job: ClaimedGenerationJob,
@@ -393,36 +425,25 @@ export async function processClaimedGenerationJob(input: {
     }
 
     const failure = serializeWorkerError(error);
+    const classification = classifyCreativeWorkerFailure({
+      jobType: job.job_type,
+      code: failure.code,
+    });
     console.error("BrandForge job attempt failed", {
       jobId: job.id,
       jobType: job.job_type,
       code: failure.code,
       message: failure.message,
       // CREATIVE_PLANNING often fails at text planning before any image job.
-      stageHint:
-        job.job_type === "CREATIVE_PLANNING"
-          ? failure.code === "IMAGE_GENERATION_FAILED" ||
-            failure.code === "ImageGenerationError"
-            ? "image_generation"
-            : "creative_planning_text"
-          : job.job_type,
+      stageHint: classification.stageHint,
       error: failure.error,
     });
-    const planningFailed =
-      job.job_type === "CREATIVE_PLANNING" &&
-      failure.code !== "IMAGE_GENERATION_FAILED" &&
-      failure.code !== "ImageGenerationError";
     const { data: failureRecorded, error: failureRecordError } =
       await database.rpc("fail_generation_job", {
         job_id: job.id,
         worker: workerId,
         code: failure.code,
-        user_message:
-          job.job_type === "WEBSITE_ANALYSIS"
-            ? "BrandForge could not complete this website scan. Please try again."
-            : planningFailed
-              ? "BrandForge could not plan this creative. Please try again."
-              : "BrandForge could not complete this creative. Open it to try again.",
+        user_message: classification.userMessage,
         internal_message: failure.message.slice(0, 3_000),
       });
     if (failureRecordError || !failureRecorded)

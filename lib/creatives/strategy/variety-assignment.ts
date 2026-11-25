@@ -52,11 +52,11 @@ export function formatCreativeVarietyAssignment(
   ].join(" ");
 }
 
-/** True when onboarding variety forbids inventing product/UI imagery via AI. */
+/** True when a preview or Autopilot slot explicitly forbids AI imagery. */
 export function varietyDisallowsAiBackground(
   value: string | null | undefined,
 ): boolean {
-  return /AI supporting visuals are disabled for this preview slot/i.test(
+  return /AI supporting visuals are disabled for this (?:preview|Autopilot) slot/i.test(
     value ?? "",
   );
 }

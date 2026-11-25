@@ -22,6 +22,10 @@ const worker = readFileSync(
   new URL("../../workers/brandforge-worker.ts", import.meta.url),
   "utf8",
 );
+const sharedWorker = readFileSync(
+  new URL("../../lib/jobs/process-generation-job.ts", import.meta.url),
+  "utf8",
+);
 
 describe("Campaign generation integration", () => {
   it("uses one stable reservation key and queues credits before the worker job", () => {
@@ -46,7 +50,8 @@ describe("Campaign generation integration", () => {
   });
 
   it("links worker output to the slot and uses the correct review or publishing state", () => {
-    expect(worker).toContain("campaignExecutionSlotId");
+    expect(worker).toContain("processClaimedGenerationJob");
+    expect(sharedWorker).toContain("campaignExecutionSlotId");
     expect(generationService).toContain("ensureCampaignSocialPostForVersion");
     expect(postService).toContain("campaignExecutionSlotId");
     expect(postService).toContain('return "NEEDS_APPROVAL"');

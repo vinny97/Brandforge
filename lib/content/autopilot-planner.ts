@@ -8,6 +8,11 @@ import { scheduleDaysForFrequency } from "@/lib/content/post-service";
 import { isCreativePlanVarietyEnabled } from "@/lib/config/features";
 import { getRecentCreativeHistory } from "@/lib/creatives/history";
 import {
+  buildAutopilotEvidenceOpportunities,
+  selectAutopilotEvidenceOpportunity,
+  type AutopilotEvidenceOpportunity,
+} from "@/lib/content/autopilot-evidence";
+import {
   assignPlanVariety,
   validateCreativeMix,
   type PlanVarietyAssignment,
@@ -77,6 +82,28 @@ function providerLabel(provider: Provider) {
     : provider[0] + provider.slice(1).toLowerCase();
 }
 
+function callToActionForSlot(input: {
+  assignment?: PlanVarietyAssignment;
+  evidence: AutopilotEvidenceOpportunity;
+}) {
+  switch (input.assignment?.ctaType) {
+    case "save":
+      return "Save for later";
+    case "reply":
+      return "Tell us below";
+    case "book":
+      return /book|reserve|appointment/i.test(input.evidence.callToAction)
+        ? input.evidence.callToAction
+        : "Find out more";
+    case "visit":
+      return /visit|shop|view|see|browse/i.test(input.evidence.callToAction)
+        ? input.evidence.callToAction
+        : "See more";
+    default:
+      return "Learn more";
+  }
+}
+
 async function createContentSet(input: {
   plan: AutopilotPlan;
   brand: {
@@ -84,22 +111,34 @@ async function createContentSet(input: {
     workspace_id: string;
     name: string;
     short_description: string | null;
-    target_audience: string | null;
     default_call_to_action: string | null;
   };
   userId: string;
   slot: Date;
   connections: Array<{ provider: Provider; id: string }>;
   varietyAssignment?: PlanVarietyAssignment;
+  evidenceOpportunity: AutopilotEvidenceOpportunity;
+  approvedAssetCount: number;
 }) {
   const admin = createSupabaseAdminClient();
   const slotKey = input.slot.toISOString().slice(0, 10);
   const idempotencyKey = `autopilot-plan:${input.plan.id}:${slotKey}`;
-  const objective =
-    input.varietyAssignment?.contentPillar ??
-    input.plan.goals[0] ??
-    "Build trust";
-  const audience = input.brand.target_audience ?? "the right customers";
+  const objective = input.evidenceOpportunity.objective;
+  // Scan-derived audience guesses caused incorrect customer segments to leak
+  // into posts. Until the user explicitly confirms one, use a neutral routing
+  // description derived only from the selected verified subject.
+  const audience =
+    `People interested in ${input.evidenceOpportunity.subject}`.slice(0, 600);
+  const varietyAssignment = input.varietyAssignment
+    ? {
+        ...input.varietyAssignment,
+        contentPillar: input.evidenceOpportunity.contentPillar,
+      }
+    : undefined;
+  const callToAction = callToActionForSlot({
+    assignment: varietyAssignment,
+    evidence: input.evidenceOpportunity,
+  });
   const title = `${objective}: ${input.brand.name}`.slice(0, 160);
   const strategy = {
     businessType: input.plan.business_type,
@@ -107,9 +146,17 @@ async function createContentSet(input: {
     voice: input.plan.brand_voice_override,
     objective,
     audience,
+    evidence: {
+      opportunityId: input.evidenceOpportunity.id,
+      source: input.evidenceOpportunity.source,
+      type: input.evidenceOpportunity.evidenceType,
+      topic: input.evidenceOpportunity.topic,
+      confidence: input.evidenceOpportunity.confidence,
+      sourceUrls: input.evidenceOpportunity.sourceUrls,
+    },
     masterContent:
       "One original content opportunity adapted for every selected channel.",
-    varietyAssignment: input.varietyAssignment ?? null,
+    varietyAssignment: varietyAssignment ?? null,
   };
   const { data: masterProject, error: masterError } = await admin
     .from("creative_projects")
@@ -118,14 +165,18 @@ async function createContentSet(input: {
       brand_id: input.brand.id,
       title,
       objective,
-      offer:
-        input.brand.short_description ??
-        `An on-brand idea for ${input.brand.name}.`,
+      offer: input.evidenceOpportunity.captionSeed,
       audience_override: audience,
       additional_instructions: [
-        `Master Autopilot strategy. Business type: ${input.plan.business_type ?? "business"}. Goals: ${input.plan.goals.join(", ") || "build trust"}.`,
-        input.varietyAssignment
-          ? `Creative variety assignment: format=${input.varietyAssignment.creativeFormat}; pillar=${input.varietyAssignment.contentPillar}; hook=${input.varietyAssignment.hookStyle}; cta=${input.varietyAssignment.ctaType}; narrative=${input.varietyAssignment.narrativeType}; output=${input.varietyAssignment.platformOutputFormat}.`
+        `Use this verified content opportunity: ${input.evidenceOpportunity.topic}. Evidence text: ${input.evidenceOpportunity.captionSeed}`,
+        input.evidenceOpportunity.sourceUrls.length
+          ? `First-party sources: ${input.evidenceOpportunity.sourceUrls.join(", ")}.`
+          : "The source is the approved BrandForge business profile. Do not add unsupported details.",
+        "Use only the supplied evidence. Never invent prices, offers, statistics, testimonials, customer results, products, people, premises or UI states.",
+        "AI supporting visuals are disabled for this Autopilot slot. Prefer approved real assets; otherwise use a deterministic typography, checklist or process layout.",
+        "Do not use unconfirmed audience guesses stored on the brand profile.",
+        varietyAssignment
+          ? `Creative variety assignment: format=${varietyAssignment.creativeFormat}; pillar=${varietyAssignment.contentPillar}; hook=${varietyAssignment.hookStyle}; cta=${varietyAssignment.ctaType}; narrative=${varietyAssignment.narrativeType}; output=${varietyAssignment.platformOutputFormat}.`
           : "",
       ]
         .filter(Boolean)
@@ -165,26 +216,26 @@ async function createContentSet(input: {
         platform: input.connections[0]?.provider ?? "INSTAGRAM",
         objective,
         audience,
+        productOrService: input.evidenceOpportunity.subject,
+        preferredAssetIds: input.evidenceOpportunity.preferredAssetIds,
+        approvedAssetCount: input.approvedAssetCount,
+        websiteAssetCount: input.approvedAssetCount,
         aiMediaAllowed: false,
         approvalMode: input.plan.approval_required
           ? "ALWAYS_REQUIRE_APPROVAL"
           : "FULL_AUTOPILOT",
-        contentPillar: input.varietyAssignment?.contentPillar,
+        contentPillar: input.evidenceOpportunity.contentPillar,
       })
     : null;
 
   for (const connection of input.connections) {
     const provider = connection.provider;
     const label = providerLabel(provider);
-    const headline = `${objective} for ${label}`.slice(0, 90);
-    const caption =
-      `${input.brand.name} is preparing a ${label}-ready post focused on ${objective.toLowerCase()}.`.slice(
-        0,
-        2200,
-      );
+    const headline = input.evidenceOpportunity.headline.slice(0, 90);
+    const caption = input.evidenceOpportunity.captionSeed.slice(0, 2200);
     const platformOutputFormat =
       provider === "INSTAGRAM" &&
-      input.varietyAssignment?.platformOutputFormat === "instagram_carousel"
+      varietyAssignment?.platformOutputFormat === "instagram_carousel"
         ? "instagram_carousel"
         : "single_image";
     const creativeType =
@@ -200,8 +251,15 @@ async function createContentSet(input: {
         audience_override: audience,
         additional_instructions: [
           `Adapt the master Autopilot content for ${label}. Keep the strategy consistent, but use ${label}-appropriate copy and composition.`,
-          input.varietyAssignment
-            ? `Creative variety assignment: format=${input.varietyAssignment.creativeFormat}; pillar=${input.varietyAssignment.contentPillar}; hook=${input.varietyAssignment.hookStyle}; cta=${input.varietyAssignment.ctaType}; narrative=${input.varietyAssignment.narrativeType}; output=${platformOutputFormat}.`
+          `Verified topic: ${input.evidenceOpportunity.topic}. Verified evidence: ${input.evidenceOpportunity.captionSeed}`,
+          input.evidenceOpportunity.sourceUrls.length
+            ? `First-party sources: ${input.evidenceOpportunity.sourceUrls.join(", ")}.`
+            : "Use only the approved business profile; do not infer missing facts.",
+          "Write naturally for the platform, but do not introduce facts beyond the supplied evidence.",
+          "AI supporting visuals are disabled for this Autopilot slot. Prefer approved real assets; otherwise use a deterministic typography, checklist or process layout.",
+          "Do not use unconfirmed audience guesses stored on the brand profile.",
+          varietyAssignment
+            ? `Creative variety assignment: format=${varietyAssignment.creativeFormat}; pillar=${varietyAssignment.contentPillar}; hook=${varietyAssignment.hookStyle}; cta=${varietyAssignment.ctaType}; narrative=${varietyAssignment.narrativeType}; output=${platformOutputFormat}.`
             : "",
         ]
           .filter(Boolean)
@@ -223,13 +281,21 @@ async function createContentSet(input: {
         change_type: "AUTOPILOT_VARIANT",
         headline,
         supporting_copy: null,
-        call_to_action: (
-          input.brand.default_call_to_action ?? "Learn more"
-        ).slice(0, 40),
+        call_to_action: callToAction.slice(0, 40),
         caption,
         hashtags: [],
-        creative_brief: { ...strategy, provider, headline, caption },
-        template_key: "educational-tip",
+        creative_brief: {
+          ...strategy,
+          provider,
+          headline,
+          caption,
+          sourceUrls: input.evidenceOpportunity.sourceUrls,
+        },
+        template_key:
+          input.evidenceOpportunity.evidenceType === "PRODUCT" ||
+          input.evidenceOpportunity.evidenceType === "SERVICE"
+            ? "product-spotlight"
+            : "educational-tip",
         render_options: {
           platform: provider,
           masterProjectId: masterProject.id,
@@ -238,7 +304,8 @@ async function createContentSet(input: {
           autopilotPlanId: input.plan.id,
           contentSetId: contentSet.id,
           provider,
-          varietyAssignment: input.varietyAssignment ?? null,
+          varietyAssignment: varietyAssignment ?? null,
+          evidenceOpportunity: strategy.evidence,
           platformOutputFormat,
           ...(slotConceptPlan
             ? {
@@ -249,8 +316,7 @@ async function createContentSet(input: {
                   whyThisPost: slotConceptPlan.whyThisPost,
                   fitReasons: slotConceptPlan.selected.fitReasons ?? [],
                   mediaStrategy: slotConceptPlan.selected.mediaStrategy,
-                  contentPillar:
-                    input.varietyAssignment?.contentPillar ?? null,
+                  contentPillar: input.evidenceOpportunity.contentPillar,
                   considered: slotConceptPlan.considered.map((concept) => ({
                     id: concept.id,
                     title: concept.title,
@@ -287,7 +353,8 @@ async function createContentSet(input: {
           contentSetId: contentSet.id,
           provider,
           publisherReady: provider === "INSTAGRAM",
-          varietyAssignment: input.varietyAssignment ?? null,
+          varietyAssignment: varietyAssignment ?? null,
+          evidenceOpportunity: strategy.evidence,
           platformOutputFormat,
         },
         created_by_user_id: input.userId,
@@ -367,12 +434,14 @@ export async function planAutopilotPlan(
     { data: selected, error: selectedError },
     { data: existing, error: existingError },
     { data: workspace, error: workspaceError },
+    { data: productsServices, error: productsServicesError },
+    { data: facts, error: factsError },
+    { data: researchRuns, error: researchRunsError },
+    { count: approvedAssetCount, error: approvedAssetsError },
   ] = await Promise.all([
     admin
       .from("brands")
-      .select(
-        "id,workspace_id,name,short_description,target_audience,default_call_to_action",
-      )
+      .select("id,workspace_id,name,short_description,default_call_to_action")
       .eq("id", plan.brand_id)
       .single(),
     admin
@@ -389,11 +458,68 @@ export async function planAutopilotPlan(
       .select("created_by_user_id")
       .eq("id", plan.workspace_id)
       .single(),
+    admin
+      .from("products_services")
+      .select("id,type,name,description,url,image_asset_id")
+      .eq("brand_id", plan.brand_id)
+      .eq("is_active", true)
+      .limit(80),
+    admin
+      .from("brand_facts")
+      .select(
+        "fact_type,key,value_text,value_json,confidence,approval_status,origin",
+      )
+      .eq("brand_id", plan.brand_id)
+      .in("approval_status", ["CONFIRMED", "INFERRED"])
+      .order("updated_at", { ascending: false })
+      .limit(120),
+    admin
+      .from("business_research_runs")
+      .select("result_summary")
+      .eq("brand_id", plan.brand_id)
+      .eq("status", "COMPLETED")
+      .order("completed_at", { ascending: false })
+      .limit(3),
+    admin
+      .from("assets")
+      .select("id", { count: "exact", head: true })
+      .eq("workspace_id", plan.workspace_id)
+      .eq("brand_id", plan.brand_id)
+      .eq("approval_status", "APPROVED")
+      .eq("eligibility_status", "READY_TO_USE")
+      .eq("do_not_use", false),
   ]);
   if (brandError) throw brandError;
   if (selectedError) throw selectedError;
   if (existingError) throw existingError;
   if (workspaceError) throw workspaceError;
+  if (productsServicesError) throw productsServicesError;
+  if (factsError) throw factsError;
+  if (researchRunsError) throw researchRunsError;
+  if (approvedAssetsError) throw approvedAssetsError;
+  const evidenceOpportunities = buildAutopilotEvidenceOpportunities({
+    brand: {
+      name: brand!.name,
+      shortDescription: brand!.short_description,
+      defaultCallToAction: brand!.default_call_to_action,
+    },
+    productsServices: productsServices ?? [],
+    facts: facts ?? [],
+    researchRuns: researchRuns ?? [],
+  });
+  if (!evidenceOpportunities.length) {
+    await recordActivity(
+      plan,
+      "RESEARCH_REQUIRED",
+      "Autopilot needs an approved business description or verified offering before it can plan safe content.",
+    );
+    return {
+      planId,
+      created: 0,
+      skipped: plan.posts_per_week,
+      reason: "No verified content evidence",
+    };
+  }
   const connections = (selected ?? [])
     .filter(
       (item) =>
@@ -470,6 +596,7 @@ export async function planAutopilotPlan(
       );
   }
   let created = 0;
+  const selectedTopics: string[] = [];
   for (let index = 0; index < missing; index += 1) {
     const slot = nextScheduleSlot({
       scheduleDays: plan.schedule_days?.length
@@ -481,6 +608,14 @@ export async function planAutopilotPlan(
       after: now,
     });
     occupied.push(slot.toISOString());
+    const evidenceOpportunity = selectAutopilotEvidenceOpportunity({
+      opportunities: evidenceOpportunities,
+      index,
+      preferredPillar: varietyAssignments[index]?.contentPillar,
+      recentTopics: selectedTopics,
+    });
+    if (!evidenceOpportunity) continue;
+    selectedTopics.push(evidenceOpportunity.topic);
     if (
       await createContentSet({
         plan,
@@ -489,6 +624,8 @@ export async function planAutopilotPlan(
         slot,
         connections,
         varietyAssignment: varietyAssignments[index],
+        evidenceOpportunity,
+        approvedAssetCount: approvedAssetCount ?? 0,
       })
     )
       created += 1;

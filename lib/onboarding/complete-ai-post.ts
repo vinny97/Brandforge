@@ -14,13 +14,6 @@ type OpenRouterImagePayload = {
   usage?: Record<string, unknown>;
 };
 
-function copyForImage(brief: GeneratedCreativeBrief, businessName: string) {
-  return [businessName, brief.headline, brief.supportingCopy, brief.callToAction]
-    .filter((value): value is string => Boolean(value?.trim()))
-    .map((value) => value.replace(/\s+/g, " ").trim())
-    .slice(0, 4);
-}
-
 function completePostPrompt(input: {
   businessName: string;
   visualStyle?: string | null;
@@ -28,18 +21,14 @@ function completePostPrompt(input: {
   accentColour: string;
   brief: GeneratedCreativeBrief;
 }) {
-  const visibleCopy = copyForImage(input.brief, input.businessName)
-    .map((value) => `“${value}”`)
-    .join("; ");
   return [
-    `Create one premium 4:5 Instagram post for ${input.businessName}.`,
+    `Create one premium 4:5 editorial photograph or art-directed visual for ${input.businessName}.`,
     `Topic: ${input.brief.objective}. Visual concept: ${input.brief.visualConcept}.`,
     input.visualStyle ? `Brand mood: ${input.visualStyle}.` : "",
     `Use a refined palette inspired by ${input.primaryColour} and ${input.accentColour}.`,
-    `Render only this exact visible copy, with clear readable lettering: ${visibleCopy}.`,
-    "Create a complete polished social post, with intentional hierarchy and generous spacing.",
-    "Do not invent offers, prices, awards, reviews, testimonials, statistics, customers, staff, products, venue details, logos, watermarks, UI, or extra text.",
-    "Avoid malformed hands, faces, body parts, warped letters, placeholder glyphs, and illegible text.",
+    "This is a background image only. Leave intentional calm negative space for a headline overlay.",
+    "Do not render any words, letters, numbers, logos, watermarks, UI, offers, prices, awards, reviews, testimonials, statistics, or calls to action.",
+    "Do not invent customers, staff, products, venue details, or business evidence. Avoid malformed hands, faces, body parts and obvious generated-image defects.",
   ]
     .filter(Boolean)
     .join(" ");
@@ -98,9 +87,7 @@ export async function generateCompleteOnboardingAiPost(input: {
     image: bytes,
     mimeType: "image/png",
     businessName: input.brand.name,
-    headline: input.brief.headline,
-    supportingCopy: input.brief.supportingCopy,
-    cta: input.brief.callToAction,
+    expectsEmbeddedCopy: false,
   });
   return {
     bytes,

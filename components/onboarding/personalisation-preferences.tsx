@@ -19,22 +19,26 @@ import { OnboardingSubmitButton } from "./onboarding-submit-button";
 const mainGoals = [
   {
     value: "GET_CUSTOMERS",
-    label: "Get more customers or enquiries",
+    label: "Bring in more bookings or enquiries",
     recommended: true,
   },
-  { value: "BUILD_AWARENESS", label: "Build brand awareness" },
-  { value: "PROMOTE_OFFERS", label: "Promote products, services or offers" },
-  { value: "EDUCATE", label: "Educate my audience" },
-  { value: "STAY_CONSISTENT", label: "Stay consistent online" },
+  { value: "PROMOTE_OFFERS", label: "Put a specific offer or service first" },
+  { value: "FILL_QUIET_TIMES", label: "Fill quieter times or dates" },
+  { value: "LAUNCH_SOMETHING", label: "Launch something new" },
+  { value: "BUILD_AWARENESS", label: "Make the brand more recognisable" },
 ] as const;
 
-const priorities = [
-  "Educational content",
-  "Products or services",
-  "Offers and promotions",
-  "Customer proof",
-  "Founder or behind-the-scenes",
-  "Industry insights",
+const audiences = [
+  { value: "NEW_CUSTOMERS", label: "People discovering us for the first time" },
+  { value: "REGULARS", label: "Existing customers who should come back" },
+  {
+    value: "GROUPS_AND_OCCASIONS",
+    label: "Groups, celebrations or special occasions",
+  },
+  {
+    value: "DECISION_MAKERS",
+    label: "The person choosing or booking for others",
+  },
 ] as const;
 
 const visuals = [
@@ -51,21 +55,14 @@ const visuals = [
   },
 ] as const;
 
-const frequencies = [
-  { value: "TWICE_WEEKLY", label: "Twice a week" },
-  { value: "THREE_WEEKLY", label: "A few times a week", recommended: true },
-  { value: "FIVE_WEEKLY", label: "Weekdays" },
-  { value: "DAILY", label: "Every day" },
-] as const;
-
 const steps = [
   "intro",
   "goal",
   "processing-goal",
-  "frequency",
-  "processing-frequency",
-  "priorities",
-  "processing-priorities",
+  "offer",
+  "processing-offer",
+  "audience",
+  "processing-audience",
   "visuals",
   "processing-visuals",
   "notes",
@@ -75,8 +72,8 @@ type Step = (typeof steps)[number];
 
 const questionNumber: Partial<Record<Step, number>> = {
   goal: 1,
-  frequency: 2,
-  priorities: 3,
+  offer: 2,
+  audience: 3,
   visuals: 4,
   notes: 5,
 };
@@ -85,10 +82,14 @@ type ProcessingStep = Extract<Step, `processing-${string}`>;
 
 const processingSteps = new Set<ProcessingStep>([
   "processing-goal",
-  "processing-frequency",
-  "processing-priorities",
+  "processing-offer",
+  "processing-audience",
   "processing-visuals",
 ]);
+
+// These are intentional reassurance moments, not artificial loading screens.
+// Keep them long enough to be read, but always offer “Continue now”.
+const PROCESSING_MOMENT_DURATION_MS = 3_200;
 
 function ChoiceButton({
   label,
@@ -127,6 +128,7 @@ export function PersonalisationPreferences({
   returnTo,
   runId,
   uploadedPhotoCount = 0,
+  offerings = [],
   defaults,
 }: {
   brandId: string;
@@ -134,10 +136,12 @@ export function PersonalisationPreferences({
   runId?: string;
   /** Real customer uploads already stored for this brand. */
   uploadedPhotoCount?: number;
+  /** Confirmed products/services from the business review step. */
+  offerings?: string[];
   defaults?: {
     mainGoal?: string | null;
-    postingFrequency?: string | null;
-    contentPriorities?: string[] | null;
+    primaryOffer?: string | null;
+    audienceFocus?: string | null;
     visualPreference?: string | null;
     notes?: string | null;
   };
@@ -146,11 +150,12 @@ export function PersonalisationPreferences({
   const [mainGoal, setMainGoal] = useState(
     defaults?.mainGoal || "GET_CUSTOMERS",
   );
-  const [postingFrequency, setPostingFrequency] = useState(
-    defaults?.postingFrequency || "THREE_WEEKLY",
+  const offerChoices = offerings.slice(0, 5);
+  const [primaryOffer, setPrimaryOffer] = useState(
+    defaults?.primaryOffer || offerChoices[0] || "GENERAL_BRAND",
   );
-  const [contentPriorities, setContentPriorities] = useState<string[]>(
-    defaults?.contentPriorities?.slice(0, 3) ?? [],
+  const [audienceFocus, setAudienceFocus] = useState(
+    defaults?.audienceFocus || "NEW_CUSTOMERS",
   );
   const [visualPreference, setVisualPreference] = useState(
     defaults?.visualPreference || "MIXED_TEMPLATES",
@@ -167,7 +172,7 @@ export function PersonalisationPreferences({
     if (!processingSteps.has(step as ProcessingStep)) return;
     const timer = window.setTimeout(
       () => setStepIndex((current) => Math.min(current + 1, steps.length - 1)),
-      1_550,
+      PROCESSING_MOMENT_DURATION_MS,
     );
     return () => window.clearTimeout(timer);
   }, [step]);
@@ -176,15 +181,6 @@ export function PersonalisationPreferences({
     update();
     window.setTimeout(next, 180);
   };
-  const togglePriority = (priority: string) => {
-    setContentPriorities((current) => {
-      if (current.includes(priority))
-        return current.filter((item) => item !== priority);
-      if (current.length >= 3) return current;
-      return [...current, priority];
-    });
-  };
-
   return (
     <form
       action={saveOnboardingPreferences}
@@ -196,16 +192,9 @@ export function PersonalisationPreferences({
         <input type="hidden" name="returnTo" value={returnTo} />
       ) : null}
       <input type="hidden" name="mainGoal" value={mainGoal} />
-      <input type="hidden" name="postingFrequency" value={postingFrequency} />
+      <input type="hidden" name="primaryOffer" value={primaryOffer} />
+      <input type="hidden" name="audienceFocus" value={audienceFocus} />
       <input type="hidden" name="visualPreference" value={visualPreference} />
-      {contentPriorities.map((priority) => (
-        <input
-          key={priority}
-          type="hidden"
-          name="contentPriorities"
-          value={priority}
-        />
-      ))}
       <input type="hidden" name="notes" value={notes} />
 
       <div className="mb-3 px-1 text-xs text-[#8a8391]">
@@ -222,8 +211,8 @@ export function PersonalisationPreferences({
               Let&apos;s shape your first week
             </h2>
             <p className="mt-3 max-w-md text-sm leading-6 text-[#6c6962]">
-              While BrandForge analyses your website and creates your preview,
-              answer five quick questions—one at a time.
+              Answer five quick questions so your first two posts are built
+              around what you actually need right now.
             </p>
             <button
               type="button"
@@ -265,51 +254,57 @@ export function PersonalisationPreferences({
           />
         ) : null}
 
-        {step === "frequency" ? (
+        {step === "offer" ? (
           <Question
-            title="How often would you like to post?"
-            detail="We’ll turn this into a realistic first-week calendar."
+            title="What should we put in front of people first?"
+            detail="Choose the offer, product or service that matters most right now."
           >
-            {frequencies.map((option) => (
+            {(offerChoices.length
+              ? offerChoices.map((offer, index) => ({
+                  value: offer,
+                  label: offer,
+                  recommended: index === 0,
+                }))
+              : [
+                  {
+                    value: "GENERAL_BRAND",
+                    label: "Our main business or experience",
+                    recommended: true,
+                  },
+                ]
+            ).map((option) => (
               <ChoiceButton
                 key={option.value}
                 label={option.label}
-                recommended={"recommended" in option && option.recommended}
-                selected={postingFrequency === option.value}
+                recommended={option.recommended}
+                selected={primaryOffer === option.value}
                 onClick={() =>
-                  selectAndContinue(() => setPostingFrequency(option.value))
+                  selectAndContinue(() => setPrimaryOffer(option.value))
                 }
               />
             ))}
           </Question>
         ) : null}
 
-        {step === "priorities" ? (
+        {step === "audience" ? (
           <Question
-            title="What should we post more often?"
-            detail={`Choose up to three · ${contentPriorities.length}/3 selected`}
+            title="Who should these first posts speak to?"
+            detail="This helps us choose the right reason to care, not just a pretty image."
           >
-            <div className="grid gap-2 sm:grid-cols-2">
-              {priorities.map((priority) => (
-                <ChoiceButton
-                  key={priority}
-                  label={priority}
-                  selected={contentPriorities.includes(priority)}
-                  onClick={() => togglePriority(priority)}
-                />
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={next}
-              className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
-            >
-              Continue <ArrowRight size={16} />
-            </button>
+            {audiences.map((option) => (
+              <ChoiceButton
+                key={option.value}
+                label={option.label}
+                selected={audienceFocus === option.value}
+                onClick={() =>
+                  selectAndContinue(() => setAudienceFocus(option.value))
+                }
+              />
+            ))}
           </Question>
         ) : null}
 
-        {step === "processing-frequency" ? (
+        {step === "processing-offer" ? (
           <ProcessingMoment
             Icon={uploadedPhotoCount > 0 ? Image : Search}
             eyebrow={
@@ -329,22 +324,28 @@ export function PersonalisationPreferences({
             }
             checks={
               uploadedPhotoCount > 0
-                ? ["Reviewing image quality and crop", "Keeping your real business recognisable"]
-                : ["Checking approved website imagery", "Keeping the visual direction evidence-led"]
+                ? [
+                    "Reviewing image quality and crop",
+                    "Keeping your real business recognisable",
+                  ]
+                : [
+                    "Checking approved website imagery",
+                    "Keeping the visual direction evidence-led",
+                  ]
             }
             onSkip={next}
           />
         ) : null}
 
-        {step === "processing-priorities" ? (
+        {step === "processing-audience" ? (
           <ProcessingMoment
             Icon={WandSparkles}
-            eyebrow="Shaping your content mix"
-            title="Balancing the posts your audience needs"
-            detail="Your selected priorities help us decide what deserves the first spotlight and what should become useful follow-up content."
+            eyebrow="Focusing on the right people"
+            title="Shaping the reason they should care"
+            detail="We’ll use this to turn your offer into a post with a clear customer reason, not generic brand copy."
             checks={[
-              "Mapping your content priorities",
-              "Avoiding one-note posts",
+              "Matching the offer to the audience",
+              "Choosing a useful content angle",
             ]}
             onSkip={next}
           />
@@ -457,7 +458,10 @@ function ProcessingMoment({
       className="flex min-h-[20rem] flex-col items-center justify-center text-center animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none"
     >
       <span className="grid size-14 place-items-center rounded-2xl bg-[#fff2e8] text-[#c26b2b] shadow-[0_10px_24px_rgba(194,107,43,.12)]">
-        <Icon size={24} className="animate-[pulse_1.8s_ease-in-out_infinite] motion-reduce:animate-none" />
+        <Icon
+          size={24}
+          className="animate-[pulse_1.8s_ease-in-out_infinite] motion-reduce:animate-none"
+        />
       </span>
       <p className="mt-5 text-[11px] font-bold uppercase tracking-[.14em] text-[#a4602b]">
         {eyebrow}
@@ -480,7 +484,10 @@ function ProcessingMoment({
           </div>
         ))}
       </div>
-      <div className="mt-5 h-1 w-40 overflow-hidden rounded-full bg-[#f0e9e5]" aria-hidden="true">
+      <div
+        className="mt-5 h-1 w-40 overflow-hidden rounded-full bg-[#f0e9e5]"
+        aria-hidden="true"
+      >
         <span className="block h-full w-2/3 origin-left rounded-full bg-gradient-to-r from-[#ff7656] via-[#d86ed5] to-[#b869f3] animate-[pulse_1.1s_ease-in-out_infinite] motion-reduce:animate-none" />
       </div>
       <button

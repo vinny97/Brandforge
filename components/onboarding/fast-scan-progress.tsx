@@ -46,7 +46,8 @@ type Scan = {
 /** Realistic expectation — fast scan + synthesis often lands here. */
 const EXPECTED_SCAN_SECONDS = 90;
 /** Keep the discovery card calm even when the scan returns several facts at once. */
-const DISCOVERY_REVEAL_DELAY_MS = 1_100;
+// Give each confirmed finding enough time to register before revealing the next.
+const DISCOVERY_REVEAL_DELAY_MS = 2_400;
 const DISCOVERY_REVEAL_ORDER = [
   "business",
   "style",

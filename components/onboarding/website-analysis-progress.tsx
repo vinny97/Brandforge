@@ -37,6 +37,8 @@ const analysisStages = [
   },
 ] as const;
 
+const ANALYSIS_STAGE_DURATION_MS = 3_000;
+
 const tips: WaitingTip[] = [
   {
     title: "photos",
@@ -74,7 +76,7 @@ function AnalysisChecklist({
       setActiveIndex((current) =>
         Math.min(current + 1, analysisStages.length - 1),
       );
-    }, 1_650);
+    }, ANALYSIS_STAGE_DURATION_MS);
     return () => window.clearInterval(interval);
   }, [pending]);
 

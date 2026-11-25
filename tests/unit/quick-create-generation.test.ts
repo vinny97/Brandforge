@@ -6,7 +6,14 @@ const quickGeneration = readFileSync(
   "utf8",
 );
 const queue = readFileSync("lib/creatives/generation-queue.ts", "utf8");
-const worker = readFileSync("workers/brandforge-worker.ts", "utf8");
+const sharedWorker = readFileSync(
+  "lib/jobs/process-generation-job.ts",
+  "utf8",
+);
+const execution = readFileSync(
+  "lib/content-generation/execution.ts",
+  "utf8",
+);
 const generation = readFileSync("lib/creatives/generation-service.ts", "utf8");
 const quickActions = readFileSync("app/actions/quick-create.ts", "utf8");
 const postActions = readFileSync("app/actions/posts.ts", "utf8");
@@ -21,7 +28,8 @@ const composio = readFileSync("lib/social/composio.ts", "utf8");
 
 describe("Quick Create Q4 generation and results", () => {
   it("reserves credits only when a confirmed proposal enters the real queue", () => {
-    expect(quickGeneration).toContain("enqueueCreativeGeneration");
+    expect(quickGeneration).toContain("createGenerationExecution");
+    expect(execution).toContain("enqueueCreativeGeneration");
     expect(quickGeneration).toContain('mode: "INITIAL"');
     expect(quickGeneration).toContain("editedBrief: brief");
     expect(quickGeneration).toContain("requestedTemplateId");
@@ -32,10 +40,10 @@ describe("Quick Create Q4 generation and results", () => {
   });
 
   it("propagates approved plan inputs through the worker", () => {
-    expect(worker).toContain("editIntent: input.editIntent");
-    expect(worker).toContain("requestedTemplateId: input.requestedTemplateId");
-    expect(worker).toContain(
-      "requestedSourceAssetId: input.requestedSourceAssetId",
+    expect(sharedWorker).toContain("editIntent: payload.editIntent");
+    expect(sharedWorker).toContain("requestedTemplateId: payload.requestedTemplateId");
+    expect(sharedWorker).toContain(
+      "requestedSourceAssetId: payload.requestedSourceAssetId",
     );
     expect(generation).toContain(
       '(input.mode === "EDIT" || input.mode === "INITIAL")',
@@ -56,15 +64,15 @@ describe("Quick Create Q4 generation and results", () => {
     expect(quickGeneration).not.toContain(
       'job.status === "FAILED" || project.status === "FAILED"',
     );
-    expect(worker).toContain("recordTerminalCreativeFailure");
-    expect(worker).toContain('notification_type: "CREATIVE_FAILED"');
-    expect(worker).toContain('title: "Your post needs attention"');
+    expect(sharedWorker).toContain("recordTerminalCreativeFailure");
+    expect(sharedWorker).toContain('notification_type: "CREATIVE_FAILED"');
+    expect(sharedWorker).toContain('title: "Your post needs attention"');
   });
 
   it("finalizes credits only after the job transition is confirmed", () => {
-    expect(worker).toContain("completionRecorded");
-    expect(worker.indexOf("if (!completionRecorded)")).toBeLessThan(
-      worker.indexOf("await finalizeCredits(job.idempotency_key)"),
+    expect(sharedWorker).toContain("completionRecorded");
+    expect(sharedWorker.indexOf("if (!completionRecorded)")).toBeLessThan(
+      sharedWorker.indexOf("await finalizeCredits(job.idempotency_key)"),
     );
   });
 
@@ -102,7 +110,7 @@ describe("Quick Create Q4 generation and results", () => {
   });
 
   it("creates real carousel slides and returns them to the master creator", () => {
-    expect(planning).toContain('input.format === "CAROUSEL"');
+    expect(planning).toContain('effectiveFormat === "CAROUSEL"');
     expect(planning).toContain('creditCost("CAROUSEL_GENERATION")');
     expect(generation).toContain("persistCarouselSlides");
     expect(generation).toContain('.from("carousel_slides")');
