@@ -1,6 +1,8 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isLicensedStockImagesEnabled } from "@/lib/config/features";
+import { LicensedStockService } from "@/lib/stock/service";
 
 type AssetRow = {
   id: string;
@@ -17,6 +19,7 @@ type AssetRow = {
 export type OnboardingVisualSourcePlan =
   | { kind: "CUSTOMER_UPLOAD" }
   | { kind: "VERIFIED_WEBSITE"; promotedAssetIds: string[] }
+  | { kind: "LICENSED_STOCK"; assetIds: string[] }
   | { kind: "AI_FALLBACK" };
 
 function usablePhoto(asset: AssetRow) {
@@ -39,6 +42,8 @@ export async function prepareOnboardingVisualSources(input: {
   database: SupabaseClient;
   workspaceId: string;
   brandId: string;
+  /** A factual, generic query — never a claim that stock depicts this business. */
+  stockQuery?: string;
 }): Promise<OnboardingVisualSourcePlan> {
   const { data, error } = await input.database
     .from("assets")
@@ -80,7 +85,53 @@ export async function prepareOnboardingVisualSources(input: {
       asset.metadata?.sourceProvenance === "FIRECRAWL_CONFIRMED_DOMAIN" &&
       usablePhoto(asset),
   );
-  if (!websiteAssets.length) return { kind: "AI_FALLBACK" };
+  if (!websiteAssets.length) {
+    const existingStockAssets = assets.filter(
+      (asset) =>
+        asset.source === "STOCK" &&
+        asset.approval_status === "APPROVED" &&
+        asset.eligibility_status === "READY_TO_USE" &&
+        usablePhoto(asset),
+    );
+    if (existingStockAssets.length)
+      return {
+        kind: "LICENSED_STOCK",
+        assetIds: existingStockAssets.map((asset) => asset.id),
+      };
+    // External images are an opt-in supporting route, never presented as the
+    // customer's premises, products, staff or proof. A failed provider must
+    // be invisible to the customer and fall through to the AI route.
+    if (isLicensedStockImagesEnabled() && input.stockQuery?.trim()) {
+      try {
+        const service = new LicensedStockService(input.database);
+        const results = await service.searchPhotos({
+          query: input.stockQuery.trim().slice(0, 160),
+          orientation: "portrait",
+          minimumWidth: 1080,
+          minimumHeight: 1350,
+          pageSize: 8,
+          safeSearch: true,
+        });
+        const candidate = results.find(
+          (result) => result.width >= 1080 && result.height >= 1350,
+        );
+        if (candidate) {
+          const imported = await service.importForUse(candidate, {
+            workspaceId: input.workspaceId,
+            brandId: input.brandId,
+            intendedUsage: "lifestyle_context",
+          });
+          return { kind: "LICENSED_STOCK", assetIds: [imported.assetId] };
+        }
+      } catch (error) {
+        console.warn("Onboarding licensed stock fallback was unavailable", {
+          brandId: input.brandId,
+          reason: error instanceof Error ? error.message : "UNKNOWN",
+        });
+      }
+    }
+    return { kind: "AI_FALLBACK" };
+  }
 
   const promotedAssetIds = websiteAssets.map((asset) => asset.id);
   for (const asset of websiteAssets) {

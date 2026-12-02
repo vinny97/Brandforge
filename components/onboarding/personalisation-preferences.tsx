@@ -66,6 +66,7 @@ const steps = [
   "visuals",
   "processing-visuals",
   "notes",
+  "brief",
 ] as const;
 
 type Step = (typeof steps)[number];
@@ -393,12 +394,73 @@ export function PersonalisationPreferences({
               placeholder="e.g. We’re launching a summer menu next week…"
               className="w-full rounded-2xl border border-[#ebe6ea] bg-white px-4 py-3 text-sm leading-6 text-[#302b34] outline-none focus:border-[#c9a4df]"
             />
-            <OnboardingSubmitButton
-              label="Finish my preview"
-              pendingLabel="Checking your creatives…"
-              className="mt-4 w-full"
-            />
+            <button
+              type="button"
+              onClick={next}
+              className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#171716] px-6 text-sm font-semibold text-white"
+            >
+              Review my BrandForge brief <ArrowRight size={16} />
+            </button>
           </Question>
+        ) : null}
+
+        {step === "brief" ? (
+          <div className="animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none">
+            <p className="text-[11px] font-bold uppercase tracking-[.14em] text-[#8255a5]">
+              Your BrandForge brief
+            </p>
+            <h2 className="mt-2 text-2xl font-semibold tracking-[-.045em]">
+              A deliberate first week, not random posts
+            </h2>
+            <p className="mt-3 text-sm leading-6 text-[#6c6962]">
+              This is the strategy we will use for your two ready-to-edit
+              previews and the wider first-week plan.
+            </p>
+            <div className="mt-5 grid gap-3">
+              <BriefLine
+                label="Commercial focus"
+                value={
+                  mainGoals.find((goal) => goal.value === mainGoal)?.label ??
+                  mainGoal
+                }
+              />
+              <BriefLine
+                label="Priority offer"
+                value={
+                  primaryOffer === "GENERAL_BRAND"
+                    ? "Your main business experience"
+                    : primaryOffer
+                }
+              />
+              <BriefLine
+                label="Audience"
+                value={
+                  audiences.find((audience) => audience.value === audienceFocus)
+                    ?.label ?? audienceFocus
+                }
+              />
+              <BriefLine
+                label="Visual direction"
+                value={
+                  visuals.find((visual) => visual.value === visualPreference)
+                    ?.label ?? visualPreference
+                }
+              />
+              <BriefLine
+                label="First-week mix"
+                value="One booking-driving post, one authority-building post, then three locked ideas ready to unlock."
+              />
+            </div>
+            <p className="mt-5 text-xs leading-5 text-[#777382]">
+              Every preview uses a real business fact and a distinct commercial
+              reason to exist. Nothing is published without your approval.
+            </p>
+            <OnboardingSubmitButton
+              label="Create my two tailored posts"
+              pendingLabel="Building your strategy and creatives…"
+              className="mt-5 w-full"
+            />
+          </div>
         ) : null}
 
         {stepIndex > 0 && !processingSteps.has(step as ProcessingStep) ? (
@@ -412,6 +474,19 @@ export function PersonalisationPreferences({
         ) : null}
       </Card>
     </form>
+  );
+}
+
+function BriefLine({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl border border-[#e9e3ea] bg-[#fdfcff] px-3.5 py-3">
+      <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#8255a5]">
+        {label}
+      </p>
+      <p className="mt-1 text-sm font-semibold leading-5 text-[#332d38]">
+        {value}
+      </p>
+    </div>
   );
 }
 

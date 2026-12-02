@@ -167,7 +167,15 @@ services:
         value: "true"
       - key: FEATURE_CREATIVE_INTELLIGENCE
         value: "false"
+      - key: FEATURE_ONBOARDING_INSTAGRAM_ANALYSIS
+        value: "false"
+      - key: LICENSED_STOCK_IMAGES_ENABLED
+        value: "false"
+      - key: PEXELS_API_KEY
+        sync: false
       - key: APIFY_TOKEN
+        sync: false
+      - key: APIFY_INSTAGRAM_PROFILE_ACTOR_ID
         sync: false
       - key: APIFY_META_ADS_ACTOR_ID
         value: curious_coder/facebook-ads-library-scraper

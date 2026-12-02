@@ -74,6 +74,20 @@ export async function saveOnboardingPreferences(formData: FormData) {
       posting_frequency_preference: "UNDECIDED",
       approval_preference: "REVIEW_EVERYTHING",
       brand_id: brandId,
+      onboarding_brand_brief: {
+        version: 1,
+        commercialGoal: mainGoal,
+        primaryOffer:
+          primaryOffer && primaryOffer !== "GENERAL_BRAND"
+            ? primaryOffer
+            : "GENERAL_BRAND",
+        audienceFocus: audienceFocus || "NEW_CUSTOMERS",
+        visualDirection: visualPreference,
+        timelyContext: notes || null,
+        firstWeekMix: ["conversion", "authority", "proof_or_offer"],
+        savedAt: new Date().toISOString(),
+      },
+      onboarding_brand_brief_updated_at: new Date().toISOString(),
     })
     .eq("workspace_id", brand.workspace_id);
 

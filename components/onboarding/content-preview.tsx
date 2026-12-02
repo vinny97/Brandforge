@@ -44,6 +44,25 @@ function teaserText(item: PreviewItem) {
   return `${raw.slice(0, 42).trim()}…`;
 }
 
+function whyThisPostExists(item: PreviewItem) {
+  const purpose = freePreviewPurposeLabel(
+    item.visual_treatment_label,
+    item.content_pillar,
+  );
+  return `${purpose}. ${item.rationale || "Built around your chosen offer and audience."}`;
+}
+
+function sourceSummary(item: PreviewItem) {
+  const label = item.visual_treatment_label?.toLowerCase() ?? "";
+  if (/upload|real|photo|asset|venue|product/.test(label)) {
+    return "Uses your selected visual direction and verified business details";
+  }
+  if (/ai/.test(label)) {
+    return "Uses verified business details with an AI-assisted visual treatment";
+  }
+  return "Uses your business facts, content goal and brand direction";
+}
+
 /** Compact locked card — proves plan value without exposing full creative. */
 function LockedPlanCard({ item }: { item: PreviewItem }) {
   const teaser = teaserText(item);
@@ -146,9 +165,17 @@ function FreePreviewCard({
             />
           </form>
         ) : (
-          <p className="text-center text-[11px] text-[#8a8391]">
-            Created from what we learned about your brand
-          </p>
+          <div className="w-full max-w-[340px] rounded-xl border border-[#ebe6ea] bg-[#fdfcff] px-3 py-2.5 text-left">
+            <p className="text-[11px] font-semibold text-[#51485a]">
+              Why this exists
+            </p>
+            <p className="mt-1 text-[11px] leading-4 text-[#77707d]">
+              {whyThisPostExists(item)}
+            </p>
+            <p className="mt-1.5 text-[10px] font-medium text-[#8a8391]">
+              {sourceSummary(item)}
+            </p>
+          </div>
         )}
       </div>
     );
@@ -182,8 +209,20 @@ function FreePreviewCard({
             {item.caption}
           </p>
         ) : null}
-        <p className="mt-3 text-xs leading-5 text-[#8a8391]">
-          Created from what we learned about your brand
+        <div className="mt-3 rounded-xl border border-[#ebe6ea] bg-[#fdfcff] p-3">
+          <p className="text-xs font-semibold text-[#51485a]">
+            Why this exists
+          </p>
+          <p className="mt-1 text-xs leading-5 text-[#77707d]">
+            {whyThisPostExists(item)}
+          </p>
+          <p className="mt-2 text-[11px] font-medium text-[#8a8391]">
+            {sourceSummary(item)}
+          </p>
+        </div>
+        <p className="mt-3 text-xs font-medium text-[#6c596f]">
+          You&apos;ll be able to change the headline, CTA, image and tone in the
+          BrandForge editor after unlocking.
         </p>
       </article>
     );
@@ -344,7 +383,9 @@ export function ContentPreview({
     )
     .slice(0, FREE_PREVIEW_RENDER_COUNT);
   const locked = preview.items.filter((item) => item.access_state === "LOCKED");
-  const lockedVisible = locked.slice(0, LOCKED_PLAN_VISIBLE_COUNT);
+  // Tease the immediate next three posts. Showing a smaller, believable
+  // first-week sequence is more persuasive than a wall of generic locks.
+  const lockedVisible = locked.slice(0, Math.min(3, LOCKED_PLAN_VISIBLE_COUNT));
   const unlocked = locked.length === 0 && free.length > 0;
   const upgradeGate = canShowUpgradeMoment(free);
   const renderedCount = upgradeGate.renderedCount;
@@ -415,7 +456,7 @@ export function ContentPreview({
               <LockKeyhole size={12} /> Locked
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {lockedVisible.map((item) => (
               <LockedPlanCard key={item.id} item={item} />
             ))}

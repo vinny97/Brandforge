@@ -19,22 +19,16 @@ const serverEnvironmentSchema = z.object({
    * Google Cloud Vertex AI (preferred text path).
    * Uses GOOGLE_API_KEY + project/location — not the AI Studio GEMINI_API_KEY.
    */
-  GOOGLE_API_KEY: z.preprocess(
-    (value) => {
-      if (typeof value !== "string") return value;
-      const trimmed = value.trim();
-      return trimmed.length ? trimmed : undefined;
-    },
-    z.string().min(20).optional(),
-  ),
-  GOOGLE_CLOUD_PROJECT: z.preprocess(
-    (value) => {
-      if (typeof value !== "string") return value;
-      const trimmed = value.trim();
-      return trimmed.length ? trimmed : undefined;
-    },
-    z.string().min(2).optional(),
-  ),
+  GOOGLE_API_KEY: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed.length ? trimmed : undefined;
+  }, z.string().min(20).optional()),
+  GOOGLE_CLOUD_PROJECT: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed.length ? trimmed : undefined;
+  }, z.string().min(2).optional()),
   GOOGLE_CLOUD_LOCATION: z.string().min(2).default("global"),
   /** Model for business-profile / evidence synthesis on Vertex. */
   GEMINI_BUSINESS_PROFILE_MODEL: z
@@ -45,14 +39,11 @@ const serverEnvironmentSchema = z.object({
    * Legacy Google AI Studio key (optional). Prefer GOOGLE_API_KEY + Vertex.
    * Empty string is treated as unset so Trigger can omit Studio without failing parse.
    */
-  GEMINI_API_KEY: z.preprocess(
-    (value) => {
-      if (typeof value !== "string") return value;
-      const trimmed = value.trim();
-      return trimmed.length ? trimmed : undefined;
-    },
-    z.string().min(20).optional(),
-  ),
+  GEMINI_API_KEY: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed.length ? trimmed : undefined;
+  }, z.string().min(20).optional()),
   /** General Vertex text fallback after flash-lite for business / structured tasks. */
   GEMINI_TEXT_MODEL: z.string().min(3).default("gemini-3.5-flash"),
   /** Vertex / Google image model for free-preview and creative visuals. */
@@ -78,23 +69,17 @@ const serverEnvironmentSchema = z.object({
     .max(300_000)
     .default(120_000),
   IMAGE_PROVIDER: z.enum(["auto", "openai", "openrouter"]).default("auto"),
-  OPENROUTER_API_KEY: z.preprocess(
-    (value) => {
-      if (typeof value !== "string") return value;
-      const trimmed = value.trim();
-      return trimmed.length ? trimmed : undefined;
-    },
-    z.string().min(20).optional(),
-  ),
+  OPENROUTER_API_KEY: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed.length ? trimmed : undefined;
+  }, z.string().min(20).optional()),
   /** Imejis template-rendering key; only used when its rollout flag is on. */
-  IMEJIS_API_KEY: z.preprocess(
-    (value) => {
-      if (typeof value !== "string") return value;
-      const trimmed = value.trim();
-      return trimmed.length ? trimmed : undefined;
-    },
-    z.string().min(10).optional(),
-  ),
+  IMEJIS_API_KEY: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed.length ? trimmed : undefined;
+  }, z.string().min(10).optional()),
   OPENROUTER_IMAGE_MODEL: z
     .string()
     .min(3)
@@ -214,12 +199,12 @@ const serverEnvironmentSchema = z.object({
    */
   FIRECRAWL_API_KEY_2: z.string().min(10).optional(),
   /** When true, competitor discovery uses Firecrawl search before AI ranking. */
-  FIRECRAWL_COMPETITOR_DISCOVERY_ENABLED: z
-    .enum(["true", "false"])
-    .optional(),
+  FIRECRAWL_COMPETITOR_DISCOVERY_ENABLED: z.enum(["true", "false"]).optional(),
   PEXELS_API_KEY: z.string().min(10).optional(),
   APIFY_TOKEN: z.string().min(10).optional(),
   APIFY_META_ADS_ACTOR_ID: z.string().min(3).optional(),
+  /** Opt-in actor for public-profile onboarding analysis (never publishing). */
+  APIFY_INSTAGRAM_PROFILE_ACTOR_ID: z.string().min(3).optional(),
   /** TikTok connect + publish via Zernio when BrandForge has no TikTok app. */
   ZERNIO_API_KEY: z.string().min(10).optional(),
   BUSINESS_RESEARCH_PROVIDER: z
@@ -249,9 +234,7 @@ const serverEnvironmentSchema = z.object({
     .default("false"),
   FEATURE_FIRECRAWL_BUSINESS_SCAN: z.enum(["true", "false"]).default("false"),
   /** Post-payment Firecrawl /monitor for high-value customer pages. */
-  FEATURE_FIRECRAWL_WEBSITE_MONITOR: z
-    .enum(["true", "false"])
-    .default("false"),
+  FEATURE_FIRECRAWL_WEBSITE_MONITOR: z.enum(["true", "false"]).default("false"),
   /** External web-scale search monitors for market opportunities. */
   FEATURE_FIRECRAWL_EXTERNAL_MONITOR: z
     .enum(["true", "false"])

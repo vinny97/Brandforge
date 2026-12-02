@@ -1022,7 +1022,7 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     revalidatePath("/app");
     // Photos come before dispatch so a quick worker cannot miss a customer
     // upload. The photo action starts generation before the question sequence.
-    const params = new URLSearchParams({ brandId, step: "photos" });
+    const params = new URLSearchParams({ brandId, step: "intelligence" });
     if (previewResearchRunId) params.set("runId", previewResearchRunId);
     if (returnTo && returnTo !== "/app") params.set("returnTo", returnTo);
     redirect(`/app/onboarding?${params.toString()}`);
@@ -1065,7 +1065,7 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
   }
   revalidatePath("/app");
   // Collect real business photos before competitors / subscribe.
-  const photosParams = new URLSearchParams({ brandId, step: "photos" });
+  const photosParams = new URLSearchParams({ brandId, step: "intelligence" });
   if (returnTo && returnTo !== "/app") photosParams.set("returnTo", returnTo);
   redirect(`/app/onboarding?${photosParams.toString()}`);
 }

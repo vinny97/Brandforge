@@ -65,6 +65,7 @@ import { PersonalisationPreferences } from "@/components/onboarding/personalisat
 import { ProgressiveDiscoveries } from "@/components/onboarding/progressive-discoveries";
 import { OnboardingPhotosStep } from "@/components/onboarding/onboarding-photos-step";
 import { OnboardingShell } from "@/components/onboarding/onboarding-shell";
+import { BrandIntelligenceReveal } from "@/components/onboarding/brand-intelligence-reveal";
 import { listOnboardingPreview } from "@/lib/onboarding/preview-service";
 import { countPlannedOnboardingIdeas } from "@/lib/onboarding/conversion/activation";
 
@@ -273,6 +274,11 @@ export default async function OnboardingPage({
   let uploadedPhotoCount = 0;
   let confirmedOfferings: string[] = [];
   let plannedIdeaCount = 0;
+  let intelligence: {
+    offerings: string[];
+    websiteAssetCount: number;
+    hasInstagram: boolean;
+  } | null = null;
 
   if (params.brandId) {
     const result = await admin
@@ -650,11 +656,40 @@ export default async function OnboardingPage({
             if (params.returnTo) waiting.set("returnTo", params.returnTo);
             redirect(`/app/onboarding?${waiting.toString()}`);
           }
-          redirect(
-            `/app/subscribe?returnTo=${encodeURIComponent(params.returnTo || "/app")}`,
-          );
         }
       }
+    }
+
+    if (step === "intelligence") {
+      const [offeringsResult, websiteAssetsResult, socialResult] =
+        await Promise.all([
+          admin
+            .from("products_services")
+            .select("name")
+            .eq("brand_id", result.data.id)
+            .eq("is_active", true)
+            .order("created_at", { ascending: true })
+            .limit(6),
+          admin
+            .from("assets")
+            .select("id", { count: "exact", head: true })
+            .eq("workspace_id", result.data.workspace_id)
+            .eq("brand_id", result.data.id)
+            .eq("source", "WEBSITE_IMPORT"),
+          admin
+            .from("brand_sources")
+            .select("id", { count: "exact", head: true })
+            .eq("brand_id", result.data.id)
+            .eq("source_type", "SOCIAL_PROFILE")
+            .ilike("source_url", "%instagram.com%"),
+        ]);
+      intelligence = {
+        offerings: (offeringsResult.data ?? [])
+          .map((offering) => offering.name?.trim())
+          .filter((name): name is string => Boolean(name)),
+        websiteAssetCount: websiteAssetsResult.count ?? 0,
+        hasInstagram: (socialResult.count ?? 0) > 0,
+      };
     }
 
     if (step === "preferences") {
@@ -730,15 +765,17 @@ export default async function OnboardingPage({
   const brandDisplayName =
     brand && typeof brand.name === "string" ? brand.name : null;
   const shellBack =
-    step === "photos" && brand
+    step === "intelligence" && brand
       ? `/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=review`
-      : step === "preferences" && brand
-        ? `/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=photos`
-        : step === "preview" && brand
-          ? null
-          : step === "mode" && brand
-            ? `/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=channels`
-            : null;
+      : step === "photos" && brand
+        ? `/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=intelligence`
+        : step === "preferences" && brand
+          ? `/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=photos`
+          : step === "preview" && brand
+            ? null
+            : step === "mode" && brand
+              ? `/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=channels`
+              : null;
 
   return (
     <OnboardingShell
@@ -1074,6 +1111,21 @@ export default async function OnboardingPage({
         />
       )}
 
+      {step === "intelligence" && brand && intelligence && (
+        <BrandIntelligenceReveal
+          brandId={String(brand.id)}
+          runId={params.runId}
+          returnTo={params.returnTo}
+          businessName={String(brand.name ?? "your business")}
+          offerings={intelligence.offerings}
+          websiteAssetCount={intelligence.websiteAssetCount}
+          hasInstagram={intelligence.hasInstagram}
+          visualStyle={
+            typeof brand.visual_style === "string" ? brand.visual_style : null
+          }
+        />
+      )}
+
       {step === "preferences" && brand && (
         <PersonalisationPreferences
           brandId={String(brand.id)}
@@ -1096,7 +1148,7 @@ export default async function OnboardingPage({
           brandId={String(brand.id)}
           runId={params.runId}
           returnTo={params.returnTo}
-          continueHref={`/app/subscribe?returnTo=${encodeURIComponent(params.returnTo || "/app")}`}
+          continueHref={`/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=preview${params.returnTo ? `&returnTo=${encodeURIComponent(params.returnTo)}` : ""}`}
         />
       )}
 

@@ -495,6 +495,7 @@ function protectedRegionsFromAsset(
 function creativeSourceTypeForAsset(
   asset: AssetPolicyRecord,
 ): CreativeSourceType {
+  if (asset.source === "STOCK") return "licensed_stock";
   if (
     asset.type === "SCREENSHOT" ||
     String(asset.metadata?.assetType ?? "").toLowerCase() === "app_screenshot"
@@ -562,6 +563,7 @@ function buildProductionSourceCandidates(input: {
             "BRAND_LIBRARY",
             "PRODUCT",
             "SCREENSHOT",
+            "STOCK",
           ],
         });
     const relevanceMatches = relevanceScoreForAsset(asset, {
@@ -1284,6 +1286,9 @@ export async function runCreativeGeneration(input: {
         database: admin,
         workspaceId: project.workspace_id,
         brandId: brand.id,
+        stockQuery: [brand.industry, brand.business_type, project.title]
+          .filter(Boolean)
+          .join(" "),
       })
     : null;
 
@@ -2405,6 +2410,7 @@ export async function runCreativeGeneration(input: {
               "BRAND_LIBRARY",
               "PRODUCT",
               "SCREENSHOT",
+              "STOCK",
             ],
             requiredImageCount: 1,
             relevanceTags,
@@ -2441,6 +2447,7 @@ export async function runCreativeGeneration(input: {
               "BRAND_LIBRARY",
               "PRODUCT",
               "SCREENSHOT",
+              "STOCK",
             ],
             requiredImageCount: 1,
           },
@@ -3020,11 +3027,10 @@ export async function runCreativeGeneration(input: {
     if (
       isFreeOnboardingPreview &&
       project.creative_type === "IMAGE_POST" &&
-      ["INSTAGRAM_PORTRAIT", "INSTAGRAM_SQUARE"].includes(
-        project.output_format,
-      )
+      ["INSTAGRAM_PORTRAIT", "INSTAGRAM_SQUARE"].includes(project.output_format)
     ) {
-      const editorSource = aiGeneratedSourceAsset ??
+      const editorSource =
+        aiGeneratedSourceAsset ??
         (sourceRecord &&
         typeof sourceRecord.width === "number" &&
         typeof sourceRecord.height === "number"

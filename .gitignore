@@ -23,6 +23,12 @@ coverage/
 test/gallery/onboarding-internal-qa/
 test/gallery/rendrkit-qualification/
 test/gallery/reference-ai/
+# Local visual QA reports and render smoke outputs (regenerated on demand).
+test/gallery/autonomous-content-system/
+test/gallery/html-renderer/
+test/gallery/real-industry-onboarding/
+test/gallery/shared-flow-smoke/
+trigger/html-renderer-runtime-smoke-test.ts
 
 # Local tooling and operating-system files
 .vercel/

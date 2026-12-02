@@ -36,6 +36,10 @@ import {
   FREE_PREVIEW_RENDER_COUNT,
   freePreviewReady,
 } from "@/lib/onboarding/conversion/free-preview-policy";
+import {
+  analyseOnboardingInstagramVisuals,
+  instagramVisualCueInstruction,
+} from "@/lib/onboarding/instagram-visual-analysis";
 
 type ResearchRunForPreview = {
   id: string;
@@ -527,6 +531,20 @@ export class OnboardingPreviewService {
         },
       );
     }
+
+    // This is opt-in and fail-open: public Instagram can improve aesthetic
+    // fit, but it must never delay or block a customer's first previews.
+    try {
+      await analyseOnboardingInstagramVisuals({
+        database: this.database,
+        brandId: input.brandId,
+      });
+    } catch (error) {
+      console.warn("Onboarding Instagram visual analysis was unavailable", {
+        brandId: input.brandId,
+        reason: error instanceof Error ? error.message : "UNKNOWN",
+      });
+    }
     const { error: batchError } = await this.database
       .from("onboarding_preview_batches")
       .update({ status: "READY" })
@@ -641,6 +659,19 @@ export class OnboardingPreviewService {
       3,
     );
     const patternInstructions = patternCuesToInstructions(patternCues);
+    const { data: instagramSource } = await this.database
+      .from("brand_sources")
+      .select("metadata")
+      .eq("brand_id", input.brandId)
+      .eq("source_type", "SOCIAL_PROFILE")
+      .ilike("source_url", "%instagram.com%")
+      .order("fetched_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const instagramInstruction = instagramVisualCueInstruction(
+      (instagramSource?.metadata as Record<string, unknown> | null)
+        ?.onboardingVisualAnalysis,
+    );
     if (patternCues.length) {
       await this.recordEvent(
         input.workspaceId,
@@ -811,6 +842,7 @@ export class OnboardingPreviewService {
                 varietyLine,
                 patternLine,
                 patternInstructions,
+                instagramInstruction,
                 "Adapt caption length and CTA for the target platform. Do not reuse one identical caption across networks.",
               ]
                 .filter(Boolean)
