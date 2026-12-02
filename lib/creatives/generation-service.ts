@@ -1670,10 +1670,7 @@ export async function runCreativeGeneration(input: {
     let aiGeneratedSourceAsset:
       | { id: string; width: number; height: number }
       | undefined;
-    if (
-      isFreeOnboardingPreview &&
-      onboardingVisualSourcePlan?.kind === "AI_FALLBACK"
-    ) {
+    if (isFreeOnboardingPreview) {
       await admin
         .from("creative_projects")
         .update({ status: "GENERATING_IMAGE" })
@@ -1683,6 +1680,33 @@ export async function runCreativeGeneration(input: {
       )
         ? "PRIMARY"
         : "SECONDARY";
+      const referenceAssetIds =
+        onboardingVisualSourcePlan?.kind === "AI_FALLBACK"
+          ? []
+          : onboardingVisualSourcePlan?.kind === "VERIFIED_WEBSITE"
+            ? onboardingVisualSourcePlan.promotedAssetIds
+            : (onboardingVisualSourcePlan?.assetIds ?? []);
+      const referenceAssetId = referenceAssetIds[0] ?? null;
+      const referenceAsset = referenceAssetId
+        ? (productionAssetData?.find(
+            (asset) => asset.id === referenceAssetId,
+          ) ??
+          (
+            await admin
+              .from("assets")
+              .select("id,storage_path,mime_type")
+              .eq("id", referenceAssetId)
+              .eq("workspace_id", project.workspace_id)
+              .eq("brand_id", brand.id)
+              .maybeSingle()
+          ).data)
+        : null;
+      const referenceImage = referenceAsset?.storage_path
+        ? {
+            bytes: await fetchAsset(referenceAsset.storage_path),
+            mimeType: referenceAsset.mime_type,
+          }
+        : undefined;
       const generated = await generateCompleteOnboardingAiPost({
         tier,
         outputFormat: project.output_format,
@@ -1693,6 +1717,7 @@ export async function runCreativeGeneration(input: {
           accentColour: brand.accent_colour,
         },
         brief,
+        referenceImage,
       });
       const aiAssetId = randomUUID();
       const storage = new SupabaseAssetStorage();
@@ -1722,8 +1747,10 @@ export async function runCreativeGeneration(input: {
         metadata: {
           provider: "openrouter",
           model: generated.model,
-          promptVersion: "onboarding-background-v2",
+          promptVersion: "onboarding-complete-post-v3",
           visualQualityReview: generated.review,
+          referenceAssetId,
+          referenceSource: onboardingVisualSourcePlan?.kind ?? "NONE",
         },
       });
       if (generatedAssetError) throw generatedAssetError;
@@ -1733,46 +1760,30 @@ export async function runCreativeGeneration(input: {
         width: generated.width,
         height: generated.height,
       };
-      const layered = await renderLayeredHtmlProductionCreative({
-        sourceImage: generated.bytes,
-        headline: brief.headline,
-        supportingCopy: brief.supportingCopy,
-        contentGoal: creativeStrategy?.contentGoal ?? "engage",
-        creativeFormat: "ai_supporting_visual",
-        brand: {
-          name: brand.name,
-          primaryColour: brand.primary_colour,
-          accentColour: brand.accent_colour,
-          backgroundColour: brand.dark_background_colour,
-          foregroundColour: brand.light_background_colour,
-          detectedHeadingFont: brand.heading_font,
-          detectedBodyFont: brand.body_font,
-          visualStyle: brand.visual_style,
-          industry: brand.industry,
-        },
-        recentTemplateIds: previousTemplateIdFromGenerationMetadata(
-          previous?.generation_metadata,
-        ).concat(productionRecentTemplateIds),
-      });
-      rendered = layered;
-      imageProvider = "brandforge-layered-html";
+      rendered = {
+        bytes: generated.bytes,
+        mimeType: "image/png",
+        width: generated.width,
+        height: generated.height,
+      };
+      imageProvider = "openrouter";
       imageModel = generated.model;
       templateRenderMetadata = {
-        ...layered.metadata,
-        rendererVersion: "onboarding-ai-background-layered-html-v2",
+        rendererVersion: "onboarding-complete-ai-post-v3",
         tier,
         visualQualityReview: generated.review,
       };
       renderRecipeContext = {
-        onboardingVisualSource: "AI_FALLBACK",
+        onboardingVisualSource: onboardingVisualSourcePlan?.kind ?? "NONE",
         onboardingVisualTier: tier,
         sourceSelection: {
-          type: "ai_background",
+          type: "ai_complete_post",
           assetId: aiAssetId,
+          referenceAssetId,
           provider: "openrouter",
           model: generated.model,
         },
-        finishingLayer: "layered-html-v1",
+        finishingLayer: "ai-complete-post",
         visualQualityReview: generated.review,
         aiUsage: generated.usage,
       };

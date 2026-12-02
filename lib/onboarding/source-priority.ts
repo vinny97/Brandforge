@@ -17,7 +17,7 @@ type AssetRow = {
 };
 
 export type OnboardingVisualSourcePlan =
-  | { kind: "CUSTOMER_UPLOAD" }
+  | { kind: "CUSTOMER_UPLOAD"; assetIds: string[] }
   | { kind: "VERIFIED_WEBSITE"; promotedAssetIds: string[] }
   | { kind: "LICENSED_STOCK"; assetIds: string[] }
   | { kind: "AI_FALLBACK" };
@@ -61,7 +61,11 @@ export async function prepareOnboardingVisualSources(input: {
       asset.eligibility_status === "READY_TO_USE" &&
       usablePhoto(asset),
   );
-  if (customerUploads.length) return { kind: "CUSTOMER_UPLOAD" };
+  if (customerUploads.length)
+    return {
+      kind: "CUSTOMER_UPLOAD",
+      assetIds: customerUploads.map((asset) => asset.id),
+    };
 
   const alreadyPromotedWebsiteAssets = assets.filter(
     (asset) =>
