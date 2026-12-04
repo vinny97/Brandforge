@@ -17,6 +17,7 @@ export const featureLinks = [
 /** Primary top-level nav item (not nested under Features). */
 export const primaryNavLinks = [
   { href: "/how-it-works", label: "How it works" },
+  { href: "/docs", label: "Docs" },
 ] as const;
 
 export const solutionLinks = [
@@ -26,6 +27,7 @@ export const solutionLinks = [
 ] as const;
 
 export const resourceLinks = [
+  { href: "/docs", label: "Help centre" },
   { href: "/blog", label: "Blog" },
   { href: "/how-it-works", label: "How it works" },
   { href: "/pricing", label: "Pricing" },

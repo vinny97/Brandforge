@@ -1,120 +1,97 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PublicShell } from "@/components/marketing/public/public-shell";
-import { FadeInSection } from "@/components/marketing/public/fade-in-section";
-import { CtaSection } from "@/components/marketing/public/cta-section";
+import { ArrowUpRight } from "lucide-react";
+
+import { DocsHeader } from "@/components/docs/docs-header";
+import { blogPosts } from "@/lib/marketing/content/blog";
 
 export const metadata: Metadata = {
   title: "Blog",
   description:
     "Practical social content advice for busy independent businesses.",
+  alternates: { canonical: "/blog" },
 };
 
-const articles = [
-  {
-    category: "Content strategy",
-    title: "What to post when your business feels too ordinary",
-    summary:
-      "The everyday details customers care about, and how to turn them into useful social posts without forcing a trend.",
-    readTime: "5 minute read",
-    status: "Coming soon",
-  },
-  {
-    category: "Brand voice",
-    title: "How to make AI captions sound like your business",
-    summary:
-      "A practical guide to giving AI the context, constraints and examples it needs to write in a voice customers recognise.",
-    readTime: "7 minute read",
-    status: "Coming soon",
-  },
-  {
-    category: "Consistency",
-    title: "A realistic weekly content rhythm for a small team",
-    summary:
-      "How to stay visible on Instagram and TikTok without turning content into another full-time role.",
-    readTime: "6 minute read",
-    status: "Coming soon",
-  },
-  {
-    category: "Creative",
-    title: "Why quieter social posts often feel more premium",
-    summary:
-      "What visual restraint communicates, why generic AI posts feel crowded, and how to build a more confident feed.",
-    readTime: "4 minute read",
-    status: "Coming soon",
-  },
-  {
-    category: "Instagram",
-    title: "The difference between likes, saves and clicks",
-    summary:
-      "A simple way to read post performance and decide what kind of content your business should make next.",
-    readTime: "5 minute read",
-    status: "Coming soon",
-  },
-  {
-    category: "TikTok",
-    title: "Seven simple TikTok formats for local businesses",
-    summary:
-      "Repeatable short-form formats that do not require dancing, expensive equipment or a full-time creator.",
-    readTime: "8 minute read",
-    status: "Coming soon",
-  },
-] as const;
-
 export default function BlogPage() {
+  const [featured, ...rest] = blogPosts;
   return (
-    <PublicShell>
-      <section className="relative overflow-hidden bg-gradient-to-b from-[#FFF1E8] via-[#FCE7DA] to-[#FFF8F3] pb-12 pt-14 sm:pt-20">
-        <div className="pub-shell relative z-10 max-w-3xl">
-          <span className="pub-badge">The BrandForge blog</span>
-          <h1 className="pub-serif mt-5 text-[clamp(2.4rem,5.2vw,3.8rem)] text-[#392A34]">
+    <div className="min-h-screen bg-[#0b1220] text-[#f8f5ee]">
+      <DocsHeader active="blog" />
+      <main className="mx-auto max-w-[1180px] px-5 py-14 sm:px-8 sm:py-20">
+        <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#f3ba30]">
+          The BrandForge blog
+        </p>
+        <div className="mt-5 grid gap-12 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-end">
+          <h1 className="max-w-3xl font-serif text-5xl leading-[0.98] tracking-[-0.055em] sm:text-6xl">
             Better content without the content team.
           </h1>
-          <p className="mt-5 max-w-2xl text-lg leading-8 text-[#74606A]">
-            Practical ideas for independent businesses that want to look
-            consistent, sound human and spend less time planning social media.
+          <p className="max-w-md text-lg leading-8 text-white/65">
+            Practical ideas for independent businesses that want to show up
+            consistently, sound human and turn attention into action.
           </p>
         </div>
-      </section>
 
-      <section className="pub-band pub-band-cream">
-        <div className="pub-shell grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {articles.map((article) => (
-            <FadeInSection key={article.title} className="pub-card p-6">
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#F36A4A]">
-                {article.category}
-              </p>
-              <h2 className="mt-3 text-xl font-semibold tracking-[-0.03em] text-[#392A34]">
-                {article.title}
-              </h2>
-              <p className="mt-2 text-sm leading-6 text-[#74606A]">
-                {article.summary}
-              </p>
-              <div className="mt-5 flex items-center justify-between text-xs font-medium text-[#9a8790]">
-                <span>{article.readTime}</span>
-                <span>{article.status}</span>
-              </div>
-            </FadeInSection>
-          ))}
-        </div>
-        <p className="pub-shell mt-8 text-center text-sm text-[#74606A]">
-          Full articles are being published next. Meanwhile,{" "}
-          <Link href="/how-it-works" className="font-semibold text-[#F36A4A]">
-            see how BrandForge works
-          </Link>{" "}
-          or{" "}
-          <Link href="/signup" className="font-semibold text-[#F36A4A]">
-            generate your first posts
+        <section className="mt-16 grid gap-8 border-y border-white/10 py-10 lg:grid-cols-[1.35fr_0.65fr]">
+          <Link
+            href={`/blog/${featured.slug}`}
+            className="group rounded-2xl border border-white/10 bg-white/[0.045] p-7 transition hover:border-[#f3ba30]/60 hover:bg-white/[0.07] sm:p-9"
+          >
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#f3ba30]">
+              {featured.category}
+            </p>
+            <h2 className="mt-5 max-w-2xl font-serif text-4xl leading-[1.02] tracking-[-0.045em] text-white transition group-hover:text-[#f7dea0]">
+              {featured.title}
+            </h2>
+            <p className="mt-5 max-w-2xl text-base leading-7 text-white/65">
+              {featured.summary}
+            </p>
+            <div className="mt-8 flex items-center gap-3 text-sm text-white/50">
+              <span>{featured.dateLabel}</span>
+              <span className="size-1 rounded-full bg-white/30" />
+              <span>{featured.readTime}</span>
+              <ArrowUpRight className="ml-auto text-[#f3ba30]" size={18} />
+            </div>
           </Link>
-          .
-        </p>
-      </section>
+          <div className="rounded-2xl border border-[#f3ba30]/30 bg-[#f3ba30]/[0.08] p-7 sm:p-9">
+            <p className="text-sm font-semibold text-[#f7dea0]">
+              Made for busy business owners
+            </p>
+            <p className="mt-3 text-sm leading-7 text-white/70">
+              No trends for the sake of it. Just useful thinking on planning,
+              creative quality and making social content pull its weight.
+            </p>
+            <Link
+              href="/signup"
+              className="mt-8 inline-flex items-center gap-2 text-sm font-semibold text-white hover:text-[#f7dea0]"
+            >
+              Try a free BrandForge preview <ArrowUpRight size={16} />
+            </Link>
+          </div>
+        </section>
 
-      <CtaSection
-        title="Turn the advice into a week of posts."
-        body="Enter your website for a free preview. Choose a plan when you want scheduling and publishing."
-        source="blog_final"
-      />
-    </PublicShell>
+        <section className="grid gap-5 pt-10 md:grid-cols-2">
+          {rest.map((post) => (
+            <Link
+              key={post.slug}
+              href={`/blog/${post.slug}`}
+              className="group rounded-xl border border-white/10 p-6 transition hover:border-white/30 hover:bg-white/[0.035]"
+            >
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#f3ba30]">
+                {post.category}
+              </p>
+              <h2 className="mt-4 font-serif text-2xl leading-tight tracking-[-0.035em] text-white group-hover:text-[#f7dea0]">
+                {post.title}
+              </h2>
+              <p className="mt-3 text-sm leading-6 text-white/60">
+                {post.summary}
+              </p>
+              <p className="mt-6 text-xs text-white/45">
+                {post.dateLabel} · {post.readTime}
+              </p>
+            </Link>
+          ))}
+        </section>
+      </main>
+    </div>
   );
 }
