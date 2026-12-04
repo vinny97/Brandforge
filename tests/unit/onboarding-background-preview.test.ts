@@ -15,7 +15,7 @@ describe("background onboarding preview", () => {
       onboarding.indexOf("export async function confirmCoreBusinessProfile"),
       onboarding.indexOf("export async function uploadBrandLogo"),
     );
-    expect(coreConfirmation).toContain('step: "photos"');
+    expect(coreConfirmation).toContain('step: "intelligence"');
     expect(coreConfirmation).not.toContain(
       "new OnboardingPreviewService(admin).prepare",
     );
@@ -28,15 +28,30 @@ describe("background onboarding preview", () => {
     expect(preferences).toContain("audience_focus_preference");
   });
 
-  it("carries the deep-scan run into preview preparation and waits for it", () => {
+  it("queues deep research after preferences, not while confirming the business", () => {
     const onboarding = source("app/actions/onboarding.ts");
     const preferences = source("app/actions/onboarding-preferences.ts");
     const preview = source("lib/onboarding/preview-service.ts");
-    expect(onboarding).toContain(
-      "previewResearchRunId = deepScan.runId ?? previewResearchRunId",
+    const coreConfirmation = onboarding.slice(
+      onboarding.indexOf("export async function confirmCoreBusinessProfile"),
+      onboarding.indexOf("export async function uploadBrandLogo"),
     );
+    const conversionConfirmation = coreConfirmation.slice(
+      coreConfirmation.indexOf(
+        "if (isConversionOnboardingEnabledForWorkspace(brand.workspace_id))",
+      ),
+      coreConfirmation.indexOf(
+        '\n  const { error: onboardingError } = await admin',
+        coreConfirmation.indexOf(
+          "if (isConversionOnboardingEnabledForWorkspace(brand.workspace_id))",
+        ),
+      ),
+    );
+    expect(conversionConfirmation).not.toContain("startDeepScan(");
+    expect(conversionConfirmation).toContain('step: "intelligence"');
+    expect(preferences).toContain("startDeepScan(");
     expect(preferences).toContain(
-      "runId || confirmedResearchRunId || latestRun?.id || brandId",
+      "confirmedResearchRunId || latestCompletedRun?.id || brandId",
     );
     expect(preview).toContain('latestDeepRun.status !== "COMPLETED"');
     expect(preview).toContain('"DEEP_RESEARCH_PENDING"');

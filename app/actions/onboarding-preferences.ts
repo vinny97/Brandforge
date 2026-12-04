@@ -107,7 +107,7 @@ export async function saveOnboardingPreferences(formData: FormData) {
   });
 
   // Queue deep scan if not already running (conversion path).
-  let runId: string | null = null;
+  let deepScanRunId: string | null = null;
   if (
     brand.website_url &&
     (isFastDeepBusinessScanEnabled() || isFirecrawlBusinessScanEnabled())
@@ -119,12 +119,12 @@ export async function saveOnboardingPreferences(formData: FormData) {
         userId: user.id,
         requestedUrl: brand.website_url,
       });
-      runId = scan.runId ?? null;
+      deepScanRunId = scan.runId ?? null;
       await recordConversionFunnelEvent(admin, {
         workspaceId: brand.workspace_id,
         brandId,
         eventName: conversionFunnelEvents.DEEP_SCAN_QUEUED,
-        metadata: { run_id: runId },
+        metadata: { run_id: deepScanRunId },
       });
     } catch (error) {
       console.warn("Deep scan after preferences failed", {
@@ -138,15 +138,20 @@ export async function saveOnboardingPreferences(formData: FormData) {
   // preview planning starts here rather than during photo upload.
   let previewQueued = false;
   try {
-    const { data: latestRun } = await admin
+    // A queued deep scan enriches the brand in the background. It must not
+    // hold the first two previews hostage: a provider/queue outage should
+    // never strand a customer on the confirmation path. Use the completed
+    // fast scan (or supplied confirmed run) as the preview evidence baseline.
+    const { data: latestCompletedRun } = await admin
       .from("business_research_runs")
       .select("id")
       .eq("brand_id", brandId)
+      .eq("status", "COMPLETED")
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
     const preparation = await new OnboardingPreviewService(admin).prepare({
-      runId: runId || confirmedResearchRunId || latestRun?.id || brandId,
+      runId: confirmedResearchRunId || latestCompletedRun?.id || brandId,
       workspaceId: brand.workspace_id,
       brandId,
     });

@@ -994,31 +994,12 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     } catch {
       // ignore analytics
     }
-    let previewResearchRunId = confirmedResearchRunId;
-    if (
-      websiteUrl &&
-      (isFastDeepBusinessScanEnabled() || isFirecrawlBusinessScanEnabled())
-    ) {
-      try {
-        const deepScan = await new BusinessResearchService(admin).startDeepScan(
-          {
-            workspaceId: brand.workspace_id,
-            brandId,
-            userId: user.id,
-            requestedUrl: websiteUrl,
-          },
-        );
-        previewResearchRunId = deepScan.runId ?? previewResearchRunId;
-      } catch (error) {
-        console.warn("Deep scan after core confirm failed", {
-          brandId,
-          code:
-            error instanceof Error
-              ? error.name
-              : "BUSINESS_DEEP_SCAN_QUEUE_FAILED",
-        });
-      }
-    }
+    // This action is the boundary between reviewing facts and progressing in
+    // the wizard. It must redirect promptly. Queue the optional deep scan only
+    // after the customer has supplied their commercial brief on Preferences;
+    // that is both more useful evidence and avoids a queue/provider outage
+    // trapping someone on the confirmation button.
+    const previewResearchRunId = confirmedResearchRunId;
     revalidatePath("/app");
     // Photos come before dispatch so a quick worker cannot miss a customer
     // upload. The photo action starts generation before the question sequence.
