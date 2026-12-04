@@ -113,7 +113,7 @@ export function CoreBusinessReview({
                 name="industry"
                 required
                 defaultValue={String(
-                  brand.industry ?? understanding?.category ?? "",
+                  understanding?.category ?? brand.industry ?? "",
                 )}
                 placeholder="Restaurant, SaaS, local service…"
               />

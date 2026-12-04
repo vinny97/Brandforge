@@ -10,6 +10,7 @@ import { isDeepScanAfterPreviewEnabled } from "@/lib/config/features";
 import { shouldReplaceBusinessFact } from "./source-priority";
 import { BusinessResearchService } from "./service";
 import { validateBusinessDescription } from "./synthesis";
+import { isLikelyBusinessCategory } from "@/lib/websites/profile-heuristics";
 
 export class BusinessProfileSynthesisService {
   constructor(private readonly database: SupabaseClient) {}
@@ -238,11 +239,12 @@ export class BusinessProfileSynthesisService {
       brandPatch.detailed_description =
         brand.detailed_description || finalDescription;
     }
-    // Always store category/location hints when empty and evidence exists.
+    // A multi-page synthesis is allowed to replace an unconfirmed homepage
+    // slogan, but never a category the customer has already confirmed.
     if (
       !onboarding?.core_completed_at &&
       profile.category &&
-      !String(brand.industry ?? "").trim()
+      !isLikelyBusinessCategory(String(brand.industry ?? ""))
     ) {
       brandPatch.industry = profile.category;
     }

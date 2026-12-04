@@ -8,6 +8,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SupabaseAssetStorage } from "@/lib/brandforge/storage";
 import { meaningfulOfferingCandidates } from "@/lib/business-research/synthesis";
 import { evaluateTargetedResearchReadiness } from "@/lib/business-research/content-readiness";
+import { isLikelyBusinessCategory } from "@/lib/websites/profile-heuristics";
 
 export async function GET(
   _request: Request,
@@ -104,6 +105,21 @@ export async function GET(
   );
 
   const summary = (run.result_summary ?? {}) as Record<string, unknown>;
+  const profileSynthesis =
+    summary.profileSynthesis && typeof summary.profileSynthesis === "object"
+      ? (summary.profileSynthesis as Record<string, unknown>)
+      : null;
+  const synthesizedCategory =
+    typeof profileSynthesis?.category === "string"
+      ? profileSynthesis.category.trim()
+      : "";
+  // Until the customer confirms their core profile, the multi-page synthesis
+  // is more reliable than an early homepage headline stored on `brands`.
+  const category =
+    (onboarding?.status === "REVIEW_REQUIRED" &&
+    isLikelyBusinessCategory(synthesizedCategory)
+      ? synthesizedCategory
+      : "") || brand?.industry?.trim() || null;
   const summaryOfferings = Array.isArray(summary.offerings)
     ? (summary.offerings as Array<{ name?: unknown }>)
         .map((item) => String(item.name ?? "").trim())
@@ -180,7 +196,7 @@ export async function GET(
     // Real discovery payload for the progressive scan UI (never invent).
     discoveries: {
       business_name: brand?.name?.trim() || null,
-      category: brand?.industry?.trim() || null,
+      category,
       offerings: cleanedOfferings,
       image_count: imageCount,
       has_brand_style: hasBrandStyle,

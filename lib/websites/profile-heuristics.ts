@@ -1,5 +1,26 @@
 const HEX_COLOUR = /#[0-9a-f]{6}\b/gi;
 
+/**
+ * Short homepage headlines are often picked up as an "industry" by early
+ * extraction. Keep that field categorical: a category describes what the
+ * business is, rather than selling its mood or location.
+ */
+const categoryMarketingCopy =
+  /\b(?:in the heart of|your perfect|winter escape|never looked so good|dine in style|stay in luxury|indulgent dining|opulence)\b/i;
+
+export function isLikelyBusinessCategory(
+  value: string | null | undefined,
+) {
+  const candidate = value?.replace(/\s+/g, " ").trim() ?? "";
+  return Boolean(
+    candidate &&
+      candidate.length <= 60 &&
+      candidate.split(/\s+/).length <= 7 &&
+      !/[.!?]$/.test(candidate) &&
+      !categoryMarketingCopy.test(candidate),
+  );
+}
+
 function atWordBoundary(value: string, max: number) {
   const compact = value.replace(/\s+/g, " ").trim();
   if (compact.length <= max) return compact;
@@ -20,13 +41,7 @@ export function conciseIndustry(
   evidence: string,
 ) {
   const candidate = value?.replace(/\s+/g, " ").trim() ?? "";
-  if (
-    candidate &&
-    candidate.length <= 60 &&
-    candidate.split(/\s+/).length <= 7 &&
-    !/[.!?]$/.test(candidate)
-  )
-    return candidate;
+  if (isLikelyBusinessCategory(candidate)) return candidate;
 
   const text = evidence.toLowerCase();
   const rules: Array<[RegExp, string]> = [

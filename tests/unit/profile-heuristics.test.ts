@@ -18,6 +18,15 @@ describe("website profile heuristics", () => {
     ).toBe("Influencer marketing software");
   });
 
+  it("rejects a short marketing slogan as a category", () => {
+    expect(
+      conciseIndustry(
+        "Opulence in the heart of Milton Keynes",
+        "Fourteen is a destination skyline bar and restaurant.",
+      ),
+    ).toBe("Hospitality");
+  });
+
   it("turns a long meta description into a one-line summary", () => {
     const summary = oneLineSummary(
       "Influocial helps ecommerce brands launch creator campaigns, find creators, review proposals, and organise approved content without spreadsheets or agency overhead.",

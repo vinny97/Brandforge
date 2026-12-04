@@ -616,6 +616,14 @@ export function proposeContentOpportunities(
   }
   return opportunities
     .filter((item) => item.relevanceScore >= 0.45)
+    // Cookie banners and privacy tooling are frequently rendered alongside
+    // otherwise useful page copy. They are never content topics.
+    .filter(
+      (item) =>
+        !/\b(?:cookie|cookies|privacy|gdpr|tracking)\b/i.test(
+          `${item.title} ${item.summary}`,
+        ),
+    )
     .slice(0, 20);
 }
 

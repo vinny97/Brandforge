@@ -69,6 +69,27 @@ Most clinics are live in under a week.
     );
   });
 
+  it("never turns cookie or privacy chrome into a content idea", () => {
+    const extraction = extractStructuredFromPage({
+      url: "https://example.com/about",
+      title: "About",
+      markdown: `
+## Features
+- Privacy Overview
+- Essential Cookies
+- Private dining
+`,
+    });
+
+    const opportunities = proposeContentOpportunities(extraction);
+    expect(opportunities.some((item) => /privacy|cookie/i.test(item.title))).toBe(
+      false,
+    );
+    expect(opportunities.some((item) => /private dining/i.test(item.title))).toBe(
+      true,
+    );
+  });
+
   it("filters low-quality website assets", () => {
     expect(
       scoreWebsiteAssetQuality({
