@@ -25,6 +25,10 @@ services:
         sync: false
       - key: APP_URL
         sync: false
+      # Internal operations access. Keep this to named, company-controlled
+      # addresses; the app checks it server-side on every /internal request.
+      - key: INTERNAL_ADMIN_EMAILS
+        value: info@brand-forge.co.uk
       - key: OPENAI_API_KEY
         sync: false
       - key: OPENAI_TEXT_MODEL
