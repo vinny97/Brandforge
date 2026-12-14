@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ImagePlus, Upload, X } from "lucide-react";
 import { uploadOnboardingPhotos } from "@/app/actions/onboarding-photos";
 import { Card } from "@/components/ui/card";
@@ -13,9 +13,21 @@ type SelectedPhoto = {
 };
 
 const MAX_PHOTOS = 8;
+const MAX_FILE_BYTES = 12 * 1024 * 1024;
+const ALLOWED_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 function photoId(file: File) {
   return `${file.name}-${file.size}-${file.lastModified}`;
+}
+
+function isNextRedirectError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "digest" in error &&
+    typeof (error as { digest?: unknown }).digest === "string" &&
+    (error as { digest: string }).digest.startsWith("NEXT_REDIRECT")
+  );
 }
 
 /**
@@ -37,17 +49,39 @@ export function OnboardingPhotosStep({
 }) {
   const [photos, setPhotos] = useState<SelectedPhoto[]>([]);
   const [dragActive, setDragActive] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const photosRef = useRef<SelectedPhoto[]>([]);
+
+  useEffect(() => {
+    photosRef.current = photos;
+  }, [photos]);
+
+  useEffect(() => {
+    return () => {
+      for (const photo of photosRef.current) {
+        URL.revokeObjectURL(photo.url);
+      }
+    };
+  }, []);
 
   const addFiles = useCallback((fileList: FileList | File[] | null) => {
     if (!fileList || (fileList as FileList).length === 0) return;
     const incoming = Array.from(fileList as ArrayLike<File>);
+    const rejected: string[] = [];
     setPhotos((current) => {
       const next = [...current];
       const seen = new Set(next.map((item) => item.id));
       for (const file of incoming) {
         if (next.length >= MAX_PHOTOS) break;
-        if (!file.type.startsWith("image/")) continue;
+        if (!ALLOWED_MIME_TYPES.has(file.type)) {
+          rejected.push(`${file.name} (use PNG, JPEG or WebP)`);
+          continue;
+        }
+        if (file.size <= 0 || file.size > MAX_FILE_BYTES) {
+          rejected.push(`${file.name} (must be under 12 MB)`);
+          continue;
+        }
         const id = photoId(file);
         if (seen.has(id)) continue;
         seen.add(id);
@@ -59,6 +93,13 @@ export function OnboardingPhotosStep({
       }
       return next;
     });
+    if (rejected.length) {
+      setErrorMessage(
+        `Skipped unsupported file${rejected.length === 1 ? "" : "s"}: ${rejected.slice(0, 3).join(", ")}.`,
+      );
+    } else {
+      setErrorMessage(null);
+    }
   }, []);
 
   function onFilesSelected(fileList: FileList | null) {
@@ -77,13 +118,24 @@ export function OnboardingPhotosStep({
   }
 
   async function submitPhotos(formData: FormData) {
+    setErrorMessage(null);
     // Native <input type="file"> only holds the last picker selection.
     // Rebuild from accumulated File objects so multi-add uploads work.
     formData.delete("files");
     for (const photo of photos) {
       formData.append("files", photo.file);
     }
-    await uploadOnboardingPhotos(formData);
+    try {
+      await uploadOnboardingPhotos(formData);
+    } catch (error) {
+      if (isNextRedirectError(error)) throw error;
+      setErrorMessage(
+        error instanceof Error &&
+          !/supabase|database|storage|row|column/i.test(error.message)
+          ? error.message
+          : "We could not upload those photos. Please check the file format and size, or continue without photos.",
+      );
+    }
   }
 
   const remaining = Math.max(0, MAX_PHOTOS - photos.length);
@@ -99,6 +151,14 @@ export function OnboardingPhotosStep({
 
       <Card className="p-4 shadow-[0_12px_40px_rgba(35,31,49,.05)] sm:p-5">
         <form action={submitPhotos} className="grid gap-4">
+          {errorMessage ? (
+            <p
+              role="alert"
+              className="rounded-2xl border border-[#f4c5b8] bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
+            >
+              {errorMessage}
+            </p>
+          ) : null}
           <input type="hidden" name="brandId" value={brandId} />
           <input type="hidden" name="nextStep" value={nextStep} />
           {runId ? <input type="hidden" name="runId" value={runId} /> : null}

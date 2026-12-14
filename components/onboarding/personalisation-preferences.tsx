@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -131,6 +131,7 @@ export function PersonalisationPreferences({
   uploadedPhotoCount = 0,
   offerings = [],
   defaults,
+  errorMessage,
 }: {
   brandId: string;
   returnTo?: string;
@@ -146,6 +147,7 @@ export function PersonalisationPreferences({
     visualPreference?: string | null;
     notes?: string | null;
   };
+  errorMessage?: string | null;
 }) {
   const [stepIndex, setStepIndex] = useState(0);
   const [mainGoal, setMainGoal] = useState(
@@ -162,12 +164,38 @@ export function PersonalisationPreferences({
     defaults?.visualPreference || "MIXED_TEMPLATES",
   );
   const [notes, setNotes] = useState(defaults?.notes ?? "");
+  const advanceTimerRef = useRef<number | null>(null);
   const step = steps[stepIndex]!;
   const number = questionNumber[step];
 
-  const next = () =>
+  const clearAdvanceTimer = () => {
+    if (advanceTimerRef.current !== null) {
+      window.clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+  };
+
+  const next = () => {
+    clearAdvanceTimer();
     setStepIndex((current) => Math.min(current + 1, steps.length - 1));
-  const back = () => setStepIndex((current) => Math.max(0, current - 1));
+  };
+  const back = () => {
+    clearAdvanceTimer();
+    setStepIndex((current) => {
+      let target = Math.max(0, current - 1);
+      while (
+        target > 0 &&
+        processingSteps.has(steps[target] as ProcessingStep)
+      ) {
+        target -= 1;
+      }
+      return target;
+    });
+  };
+
+  useEffect(() => {
+    return () => clearAdvanceTimer();
+  }, []);
 
   useEffect(() => {
     if (!processingSteps.has(step as ProcessingStep)) return;
@@ -180,13 +208,25 @@ export function PersonalisationPreferences({
 
   const selectAndContinue = (update: () => void) => {
     update();
-    window.setTimeout(next, 180);
+    clearAdvanceTimer();
+    advanceTimerRef.current = window.setTimeout(() => {
+      advanceTimerRef.current = null;
+      setStepIndex((current) => Math.min(current + 1, steps.length - 1));
+    }, 180);
   };
   return (
     <form
       action={saveOnboardingPreferences}
       className="mx-auto w-full max-w-xl"
     >
+      {errorMessage ? (
+        <p
+          role="alert"
+          className="mb-3 rounded-2xl border border-[#f4c5b8] bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
+        >
+          {errorMessage}
+        </p>
+      ) : null}
       <input type="hidden" name="brandId" value={brandId} />
       {runId ? <input type="hidden" name="runId" value={runId} /> : null}
       {returnTo ? (

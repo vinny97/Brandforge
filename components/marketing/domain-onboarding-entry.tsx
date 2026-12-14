@@ -180,7 +180,10 @@ export function DomainOnboardingEntry() {
           <p className="mt-3 text-xs text-[#8a8490]">
             Create a free account to save this scan and generate your first
             posts.{" "}
-            <a href={loginHref} className="font-semibold text-white underline">
+            <a
+              href={loginHref}
+              className="font-semibold text-[#201f29] underline"
+            >
               Already have an account? Sign in
             </a>
           </p>

@@ -62,6 +62,7 @@ export const prePaymentOnboardingSteps = new Set([
   "analyse",
   "scan",
   "review",
+  "intelligence",
   "photos",
   "preferences",
   "creating",
@@ -261,6 +262,15 @@ export function onboardingRouteFor(input: {
 
   // Incomplete users always forced back to onboarding (never bare /app).
   if (!onboardingAllowsDashboard(input.onboarding.status, coreCompletedAt)) {
+    // Checkout paywall is part of the upgrade flow once previews are ready.
+    // SubscribePage itself redirects back to step=creating if previews fail the quality gate.
+    if (
+      url.pathname === "/app/subscribe" &&
+      (input.onboarding.status === "PREVIEW_READY" ||
+        input.onboarding.status === "AWAITING_UPGRADE")
+    ) {
+      return null;
+    }
     if (url.pathname === "/app/onboarding") {
       // Bare onboarding URL (no step) → canonical step for status.
       if (!url.searchParams.get("step")) {

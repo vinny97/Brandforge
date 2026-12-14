@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 
 /**
  * OAuth connect form button with immediate pending feedback.
- * Uses local pending because navigation leaves the page after POST.
+ * Defers disabling until after the native form POST starts so browsers do not cancel submission.
  */
 export function ConnectChannelButton({
   label = "Connect",
@@ -15,12 +15,34 @@ export function ConnectChannelButton({
   loadingLabel?: string;
 }) {
   const [pending, setPending] = useState(false);
+  const submittingRef = useRef(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const onPageShow = () => {
+      submittingRef.current = false;
+      setPending(false);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.removeEventListener("pageshow", onPageShow);
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
   return (
     <button
       type="submit"
       disabled={pending}
       aria-busy={pending || undefined}
-      onClick={() => setPending(true)}
+      onClick={(event) => {
+        if (submittingRef.current) {
+          event.preventDefault();
+          return;
+        }
+        submittingRef.current = true;
+        timerRef.current = window.setTimeout(() => setPending(true), 0);
+      }}
       className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-[#d9d4df] bg-white px-4 text-sm font-semibold transition hover:border-[#a97ac9] disabled:cursor-wait disabled:opacity-70"
     >
       {pending ? (

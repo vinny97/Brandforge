@@ -61,7 +61,7 @@ export async function saveOnboardingPreferences(formData: FormData) {
     "EDITOR",
   ]);
 
-  await admin
+  const { error: prefsUpdateError } = await admin
     .from("workspace_onboarding")
     .update({
       main_goal_preference: mainGoal,
@@ -90,6 +90,15 @@ export async function saveOnboardingPreferences(formData: FormData) {
       onboarding_brand_brief_updated_at: new Date().toISOString(),
     })
     .eq("workspace_id", brand.workspace_id);
+  if (prefsUpdateError) {
+    const retryParams = new URLSearchParams({
+      brandId,
+      step: "preferences",
+      reason: "We could not save your preferences. Please try again.",
+    });
+    if (confirmedResearchRunId) retryParams.set("runId", confirmedResearchRunId);
+    redirect(`/app/onboarding?${retryParams.toString()}`);
+  }
 
   const { conversionFunnelEvents, recordConversionFunnelEvent } =
     await import("@/lib/onboarding/conversion/analytics");
@@ -166,7 +175,7 @@ export async function saveOnboardingPreferences(formData: FormData) {
   // The payment reveal is only useful once both free creatives are finished.
   // Keep generation in the background throughout photos/preferences, then use
   // the short finishing step as the final quality gate before checkout.
-  await admin
+  const { error: statusUpdateError } = await admin
     .from("workspace_onboarding")
     .update({
       status: previewQueued
@@ -175,6 +184,12 @@ export async function saveOnboardingPreferences(formData: FormData) {
       brand_id: brandId,
     })
     .eq("workspace_id", brand.workspace_id);
+  if (statusUpdateError) {
+    console.warn("Workspace onboarding status update after preferences failed", {
+      brandId,
+      code: statusUpdateError.code,
+    });
+  }
   const next = new URLSearchParams({ brandId, step: "creating" });
   next.set("returnTo", "/app");
   redirect(`/app/onboarding?${next.toString()}`);

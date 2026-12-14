@@ -64,7 +64,6 @@ function numberValue(value: unknown) {
 function researchSignals(run: ResearchRunForPreview | null) {
   const summary = objectValue(run?.result_summary);
   const creativeEvidence = objectValue(summary?.creativeEvidence);
-  const structured = objectValue(summary?.structuredExtraction);
   // Onboarding and Autopilot share the same safety parser. Inferred offers,
   // testimonials and proof claims are excluded until explicitly confirmed.
   const contentOpportunities: WebsiteContentOpportunity[] = run
@@ -200,14 +199,14 @@ export class OnboardingPreviewService {
         latestDeepRunError
       );
 
-    // If a deep scan has been queued for this website, do not create the
-    // conversion preview from an older fast scan while richer evidence is
-    // still arriving. The customer can continue through the question screens;
-    // prepare() is retried idempotently by the finishing step.
+    // If a deep scan is actively queued or running for this website, wait for
+    // richer evidence instead of building from an older fast scan. If the deep
+    // scan FAILED (after auto-recovery), fall through to completed fast-scan
+    // evidence so the customer is never permanently deadlocked.
     if (
       brand?.website_url &&
       latestDeepRun &&
-      latestDeepRun.status !== "COMPLETED"
+      (latestDeepRun.status === "QUEUED" || latestDeepRun.status === "RUNNING")
     ) {
       return {
         batchId: existing?.id ?? null,
@@ -1586,7 +1585,11 @@ export class OnboardingPreviewService {
         core_completed_at: new Date().toISOString(),
       })
       .eq("workspace_id", workspaceId)
-      .eq("status", "AWAITING_UPGRADE");
+      .in("status", [
+        "AWAITING_UPGRADE",
+        "PREVIEW_READY",
+        "SUBSCRIPTION_ACTIVE",
+      ]);
     if (onboarding?.owner_user_id) {
       for (const batch of batches ?? []) {
         try {

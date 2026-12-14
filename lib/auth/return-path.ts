@@ -6,15 +6,20 @@ const LOCAL_ORIGIN = "https://brandforge.local";
  * from drifting into different open-redirect policies.
  */
 export function safeAppReturnPath(value: string | null | undefined) {
-  if (
-    !value ||
-    (value !== "/app" && !value.startsWith("/app/")) ||
-    value.startsWith("//")
-  )
+  if (!value || !value.startsWith("/") || value.startsWith("//"))
     return "/app";
 
-  const url = new URL(value, LOCAL_ORIGIN);
-  if (url.origin !== LOCAL_ORIGIN) return "/app";
+  let url: URL;
+  try {
+    url = new URL(value, LOCAL_ORIGIN);
+  } catch {
+    return "/app";
+  }
+  if (
+    url.origin !== LOCAL_ORIGIN ||
+    (url.pathname !== "/app" && !url.pathname.startsWith("/app/"))
+  )
+    return "/app";
 
   return `${url.pathname}${url.search}${url.hash}`;
 }

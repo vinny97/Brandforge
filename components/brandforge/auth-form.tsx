@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useState, useSyncExternalStore } from "react";
 import {
   requestPasswordReset,
   resetPassword,
@@ -19,6 +19,16 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const initialState: AuthActionState = {};
 type AuthMode = "login" | "signup" | "forgot-password" | "reset-password";
+const noopSubscribe = () => () => {};
+
+function getStoredOnboardingClaim() {
+  try {
+    const stored = window.sessionStorage.getItem("brandforge_onboarding_claim");
+    return stored && /^[a-zA-Z0-9_-]+$/.test(stored) ? stored : "";
+  } catch {
+    return "";
+  }
+}
 
 export function AuthForm({
   mode,
@@ -48,23 +58,16 @@ export function AuthForm({
   }, [oauthError]);
 
   // Persist anonymous website-scan claim across auth for conversion onboarding.
-  const [resolvedNextPath, setResolvedNextPath] = useState(nextPath);
-  useEffect(() => {
-    if (nextPath?.includes("onboardingClaim=")) {
-      setResolvedNextPath(nextPath);
-      return;
-    }
-    try {
-      const stored = window.sessionStorage.getItem("brandforge_onboarding_claim");
-      if (stored && /^[a-zA-Z0-9_-]+$/.test(stored)) {
-        setResolvedNextPath(
-          `/app/onboarding?onboardingClaim=${encodeURIComponent(stored)}`,
-        );
-      }
-    } catch {
-      // ignore storage
-    }
-  }, [nextPath]);
+  const storedClaim = useSyncExternalStore(
+    noopSubscribe,
+    getStoredOnboardingClaim,
+    () => "",
+  );
+  const resolvedNextPath = nextPath?.includes("onboardingClaim=")
+    ? nextPath
+    : storedClaim
+      ? `/app/onboarding?onboardingClaim=${encodeURIComponent(storedClaim)}`
+      : nextPath;
 
   async function continueWithGoogle() {
     setGooglePending(true);

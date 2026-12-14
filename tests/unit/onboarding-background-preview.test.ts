@@ -53,7 +53,9 @@ describe("background onboarding preview", () => {
     expect(preferences).toContain(
       "confirmedResearchRunId || latestCompletedRun?.id || brandId",
     );
-    expect(preview).toContain('latestDeepRun.status !== "COMPLETED"');
+    expect(preview).toContain(
+      'latestDeepRun.status === "QUEUED" || latestDeepRun.status === "RUNNING"',
+    );
     expect(preview).toContain('"DEEP_RESEARCH_PENDING"');
   });
 
@@ -133,7 +135,18 @@ describe("background onboarding preview", () => {
   it("returns paid customers directly to the app", () => {
     const upgrade = source("app/actions/onboarding-preview.ts");
     const success = source("app/api/stripe/checkout/success/route.ts");
+    const freeTest = source("app/actions/free-test-account.ts");
     expect(upgrade).toContain('const returnTo = "/app"');
     expect(success).not.toContain("step=channels");
+    expect(success).toContain('status: "CORE_COMPLETE"');
+    expect(success).toContain("core_completed_at");
+    expect(freeTest).toContain('status: "CORE_COMPLETE"');
+  });
+
+  it("supports multi-photo onboarding uploads and non-blocking post-payment jobs", () => {
+    const nextConfig = source("next.config.ts");
+    const onboardingActions = source("app/actions/onboarding.ts");
+    expect(nextConfig).toContain("bodySizeLimit:");
+    expect(onboardingActions).toContain("after(async () =>");
   });
 });

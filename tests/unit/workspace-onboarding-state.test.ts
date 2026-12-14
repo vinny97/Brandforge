@@ -332,6 +332,79 @@ describe("workspace onboarding state", () => {
     ).toBe("/app/create?from=invite");
   });
 
+  it("allows the intelligence step after confirming business review", () => {
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: { ...onboarding, status: "REVIEW_REQUIRED" },
+        requestedPath: "/app/onboarding?brandId=brand-1&step=intelligence&runId=run-1",
+        hasActiveSubscription: false,
+      }),
+    ).toBe("/app/onboarding?brandId=brand-1&step=intelligence&runId=run-1");
+  });
+
+  it("allows /app/subscribe once previews are ready or awaiting upgrade, but blocks it earlier", () => {
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: { ...onboarding, status: "AWAITING_UPGRADE" },
+        requestedPath: "/app/subscribe?returnTo=%2Fapp",
+        hasActiveSubscription: false,
+      }),
+    ).toBe("/app/subscribe?returnTo=%2Fapp");
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: { ...onboarding, status: "PREVIEW_READY" },
+        requestedPath: "/app/subscribe?returnTo=%2Fapp",
+        hasActiveSubscription: false,
+      }),
+    ).toBe("/app/subscribe?returnTo=%2Fapp");
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: { ...onboarding, status: "REVIEW_REQUIRED" },
+        requestedPath: "/app/subscribe?returnTo=%2Fapp",
+        hasActiveSubscription: false,
+      }),
+    ).toBe(
+      "/app/onboarding?brandId=brand-1&step=review&returnTo=%2Fapp%2Fsubscribe%3FreturnTo%3D%252Fapp",
+    );
+  });
+
+  it("preserves query parameters on /app while rejecting non-app paths", () => {
+    expect(
+      safeOnboardingReturnPath("/app?setup=autopilot&welcome=ready"),
+    ).toBe("/app?setup=autopilot&welcome=ready");
+    expect(
+      safeOnboardingReturnPath("/app?checkout=subscription_success"),
+    ).toBe("/app?checkout=subscription_success");
+    expect(safeOnboardingReturnPath("/application")).toBe("/app");
+    expect(safeOnboardingReturnPath("/app/../login")).toBe("/app");
+    expect(
+      resolvePostAuthDestination({
+        featureEnabled: true,
+        membershipRole: "OWNER",
+        userId: "owner-1",
+        onboarding: {
+          ...onboarding,
+          status: "CORE_COMPLETE",
+          core_completed_at: "2026-08-07T12:00:00Z",
+        },
+        requestedPath: "/app?checkout=subscription_success",
+        hasActiveSubscription: true,
+      }),
+    ).toBe("/app?checkout=subscription_success");
+  });
+
   it("preserves legacy behaviour while the rollout flag is off", () => {
     expect(
       onboardingRouteFor({

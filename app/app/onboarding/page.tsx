@@ -692,6 +692,17 @@ export default async function OnboardingPage({
       };
     }
 
+    if (step === "photos") {
+      const { count } = await admin
+        .from("assets")
+        .select("id", { count: "exact", head: true })
+        .eq("workspace_id", result.data.workspace_id)
+        .eq("brand_id", result.data.id)
+        .eq("source", "UPLOAD")
+        .in("type", ["REFERENCE_IMAGE", "PRODUCT_IMAGE"]);
+      uploadedPhotoCount = count ?? 0;
+    }
+
     if (step === "preferences") {
       const [onboardingResult, uploadedAssetsResult, offeringsResult] =
         await Promise.all([
@@ -1107,7 +1118,7 @@ export default async function OnboardingPage({
           returnTo={params.returnTo}
           runId={params.runId}
           nextStep="preferences"
-          existingCount={0}
+          existingCount={uploadedPhotoCount}
         />
       )}
 
@@ -1133,6 +1144,7 @@ export default async function OnboardingPage({
           runId={params.runId}
           uploadedPhotoCount={uploadedPhotoCount}
           offerings={confirmedOfferings}
+          errorMessage={params.reason ?? null}
           defaults={{
             mainGoal: onboardingPrefs?.main_goal_preference,
             primaryOffer: onboardingPrefs?.primary_offer_preference,
@@ -1256,6 +1268,14 @@ export default async function OnboardingPage({
       {step === "mode" && brand && (
         <div>
           <Card className="p-6 shadow-[0_12px_40px_rgba(35,31,49,.06)] sm:p-8">
+            {params.reason ? (
+              <p
+                role="alert"
+                className="mb-5 rounded-2xl border border-[#f4c5b8] bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
+              >
+                {params.reason}
+              </p>
+            ) : null}
             <form
               action={confirmBrand.bind(null, String(brand.id))}
               className="grid gap-6"
@@ -1342,6 +1362,53 @@ export default async function OnboardingPage({
           </Card>
         </div>
       )}
+
+      {step !== "workspace" &&
+        (!brand ||
+          (step === "scan" &&
+            (!params.runId ||
+              !isPostRegistrationOnboardingEnabled() ||
+              (!isFirecrawlBusinessScanEnabled() &&
+                !(
+                  isFastDeepBusinessScanEnabled() &&
+                  isOnboardingVisualScanEnabled()
+                )))) ||
+          ![
+            "analyse",
+            "scan",
+            "review",
+            "photos",
+            "intelligence",
+            "preferences",
+            "creating",
+            "generate",
+            "preview",
+            "channels",
+            "mode",
+          ].includes(step)) && (
+          <Card className="mx-auto max-w-lg p-6 text-center shadow-[0_12px_40px_rgba(35,31,49,.06)] sm:p-8">
+            <h2 className="text-xl font-semibold tracking-[-.035em] text-[#171716]">
+              Let&apos;s get you back on track
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-[#6c6962]">
+              This setup link is missing some context. Continue from your saved
+              business details below.
+            </p>
+            <div className="mt-6 flex justify-center">
+              <Link
+                href={
+                  brand
+                    ? `/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=review${params.returnTo ? `&returnTo=${encodeURIComponent(params.returnTo)}` : ""}`
+                    : "/app/onboarding"
+                }
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-6 text-sm font-semibold text-white"
+              >
+                {brand ? "Continue to review" : "Return to setup"}{" "}
+                <ArrowRight size={16} />
+              </Link>
+            </div>
+          </Card>
+        )}
     </OnboardingShell>
   );
 }
