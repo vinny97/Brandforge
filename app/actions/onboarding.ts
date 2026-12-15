@@ -834,14 +834,15 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
       message: "You no longer have access to update this business.",
     });
   }
+  const savedDescription = validation.description ?? shortDescription.trim();
   const { error: brandError } = await admin
     .from("brands")
     .update({
       name,
       industry,
       website_url: websiteUrl || null,
-      short_description: validation.description,
-      detailed_description: validation.description,
+      short_description: savedDescription,
+      detailed_description: savedDescription,
       // Audience guesses are deliberately not collected during onboarding.
       // Clearing the field also removes any previous scan-derived guess.
       target_audience: null,
