@@ -1,8 +1,10 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 
-import { getServerEnvironment } from "@/lib/config/env";
+import { CentralAiMediaRouter } from "@/lib/ai-media/router";
+import type { ImageAspectRatio } from "@/lib/ai-media/types";
 import type { GeneratedCreativeBrief, OutputFormat } from "@/lib/domain/types";
 import { outputDimensions } from "@/lib/domain/types";
 
@@ -11,11 +13,13 @@ import {
   type OnboardingVisualReview,
 } from "./ai-visual-quality";
 
-type OpenRouterImagePayload = {
-  data?: Array<{ b64_json?: string }>;
-  model?: string;
-  usage?: Record<string, unknown>;
-};
+function aspectRatioForOutputFormat(format: OutputFormat): ImageAspectRatio {
+  const dims = outputDimensions[format];
+  if (dims.width === dims.height) return "1:1";
+  if (dims.width > dims.height) return "16:9";
+  if (dims.height / dims.width >= 1.6) return "9:16";
+  return "4:5";
+}
 
 function completePostPrompt(input: {
   businessName: string;
@@ -61,65 +65,29 @@ export async function generateCompleteOnboardingAiPost(input: {
   /** Approved business imagery, reduced before sending to the image model. */
   referenceImage?: { bytes: Uint8Array; mimeType: string };
 }) {
-  const env = getServerEnvironment();
-  if (!env.OPENROUTER_API_KEY)
-    throw new Error("OpenRouter is required for the onboarding AI fallback.");
-  const model =
-    input.tier === "PRIMARY"
-      ? env.ONBOARDING_PREVIEW_PRIMARY_IMAGE_MODEL
-      : env.ONBOARDING_PREVIEW_SECONDARY_IMAGE_MODEL;
-  const dimensions = outputDimensions[input.outputFormat];
-  const inputReferences = input.referenceImage
-    ? [
-        `data:image/jpeg;base64,${(
-          await sharp(input.referenceImage.bytes)
-            .rotate()
-            .resize({
-              width: 1280,
-              height: 1280,
-              fit: "inside",
-              withoutEnlargement: true,
-            })
-            .jpeg({ quality: 84 })
-            .toBuffer()
-        ).toString("base64")}`,
-      ]
-    : undefined;
-  const response = await fetch("https://openrouter.ai/api/v1/images", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
-      "Content-Type": "application/json",
-      ...(env.OPENROUTER_SITE_URL
-        ? { "HTTP-Referer": env.OPENROUTER_SITE_URL }
-        : {}),
-      "X-Title": env.OPENROUTER_APP_NAME,
-    },
-    body: JSON.stringify({
-      model,
-      prompt: completePostPrompt({
-        businessName: input.brand.name,
-        visualStyle: input.brand.visualStyle,
-        primaryColour: input.brand.primaryColour,
-        accentColour: input.brand.accentColour,
-        brief: input.brief,
-        hasReferenceImage: Boolean(inputReferences?.length),
-      }),
-      size: `${dimensions.width}x${dimensions.height}`,
-      n: 1,
-      ...(inputReferences ? { input_references: inputReferences } : {}),
-    }),
-    signal: AbortSignal.timeout(120_000),
+  const prompt = completePostPrompt({
+    businessName: input.brand.name,
+    visualStyle: input.brand.visualStyle,
+    primaryColour: input.brand.primaryColour,
+    accentColour: input.brand.accentColour,
+    brief: input.brief,
+    hasReferenceImage: Boolean(input.referenceImage),
   });
-  if (!response.ok)
-    throw new Error(`OpenRouter onboarding image failed (${response.status}).`);
-  const payload = (await response.json()) as OpenRouterImagePayload;
-  const encoded = payload.data?.[0]?.b64_json;
-  if (!encoded) throw new Error("OpenRouter returned no onboarding image.");
-  const bytes = await sharp(Buffer.from(encoded, "base64")).png().toBuffer();
+
+  const router = new CentralAiMediaRouter();
+  const aspectRatio = aspectRatioForOutputFormat(input.outputFormat);
+  const generated = await router.generateImage({
+    modelKey: "qwen-image-3",
+    prompt,
+    aspectRatio,
+    quality: input.tier === "PRIMARY" ? "high" : "standard",
+    idempotencyKey: `onboarding-preview:${randomUUID()}`,
+  });
+
+  const bytes = await sharp(generated.imageBuffer).png().toBuffer();
   const metadata = await sharp(bytes).metadata();
   if (!metadata.width || !metadata.height)
-    throw new Error("OpenRouter onboarding image dimensions are missing.");
+    throw new Error("Onboarding AI image dimensions are missing.");
   const review: OnboardingVisualReview = await reviewOnboardingAiVisual({
     image: bytes,
     mimeType: "image/png",
@@ -133,8 +101,16 @@ export async function generateCompleteOnboardingAiPost(input: {
     bytes,
     width: metadata.width,
     height: metadata.height,
-    model: payload.model ?? model,
+    model: generated.providerModelId,
     review,
-    usage: payload.usage ?? {},
+    usage: {
+      provider: generated.provider,
+      modelKey: generated.modelKey,
+      requestedProvider: generated.requestedProvider,
+      fallbackUsed: generated.fallbackUsed,
+      actualCostUsd: generated.actualCostUsd,
+      costIsFinal: generated.costIsFinal,
+      latencyMs: generated.latencyMs,
+    },
   };
 }
