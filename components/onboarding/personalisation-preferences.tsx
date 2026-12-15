@@ -154,9 +154,19 @@ export function PersonalisationPreferences({
     defaults?.mainGoal || "GET_CUSTOMERS",
   );
   const offerChoices = offerings.slice(0, 5);
+  const initialCustomOffer =
+    defaults?.primaryOffer &&
+    defaults.primaryOffer !== "GENERAL_BRAND" &&
+    !offerChoices.includes(defaults.primaryOffer)
+      ? defaults.primaryOffer
+      : "";
   const [primaryOffer, setPrimaryOffer] = useState(
     defaults?.primaryOffer || offerChoices[0] || "GENERAL_BRAND",
   );
+  const [customOfferMode, setCustomOfferMode] = useState(
+    Boolean(initialCustomOffer),
+  );
+  const [customOffer, setCustomOffer] = useState(initialCustomOffer);
   const [audienceFocus, setAudienceFocus] = useState(
     defaults?.audienceFocus || "NEW_CUSTOMERS",
   );
@@ -318,12 +328,60 @@ export function PersonalisationPreferences({
                 key={option.value}
                 label={option.label}
                 recommended={option.recommended}
-                selected={primaryOffer === option.value}
+                selected={!customOfferMode && primaryOffer === option.value}
                 onClick={() =>
-                  selectAndContinue(() => setPrimaryOffer(option.value))
+                  selectAndContinue(() => {
+                    setCustomOfferMode(false);
+                    setPrimaryOffer(option.value);
+                  })
                 }
               />
             ))}
+            <ChoiceButton
+              label="Other — type your own"
+              selected={customOfferMode}
+              onClick={() => {
+                clearAdvanceTimer();
+                setCustomOfferMode(true);
+              }}
+            />
+            {customOfferMode ? (
+              <div className="mt-1 space-y-3 rounded-2xl border border-[#e3d7ec] bg-[#fbf8fd] p-3.5">
+                <input
+                  type="text"
+                  value={customOffer}
+                  maxLength={120}
+                  autoFocus
+                  onChange={(event) => {
+                    const value = event.target.value.slice(0, 120);
+                    setCustomOffer(value);
+                    if (value.trim()) setPrimaryOffer(value.trim());
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && customOffer.trim()) {
+                      event.preventDefault();
+                      setPrimaryOffer(customOffer.trim());
+                      next();
+                    }
+                  }}
+                  placeholder="e.g. Marketing on autopilot, new launch, consultation…"
+                  className="w-full rounded-xl border border-[#dcd2e4] bg-white px-3.5 py-2.5 text-base text-[#302b34] outline-none focus:border-[#9b6ec2] sm:text-sm"
+                />
+                <button
+                  type="button"
+                  disabled={!customOffer.trim()}
+                  onClick={() => {
+                    const trimmed = customOffer.trim();
+                    if (!trimmed) return;
+                    setPrimaryOffer(trimmed);
+                    next();
+                  }}
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white disabled:opacity-40"
+                >
+                  Continue <ArrowRight size={15} />
+                </button>
+              </div>
+            ) : null}
           </Question>
         ) : null}
 
