@@ -84,7 +84,7 @@ describe("creative strategy production wiring", () => {
 
   it("packages Chromium for the opt-in internal HTML renderer", () => {
     expect(workerDockerfile).toContain(
-      "npx playwright install --with-deps chromium",
+      "playwright install --with-deps chromium",
     );
     expect(workerDockerfile).toContain(
       "@fontsource-variable/playfair-display",

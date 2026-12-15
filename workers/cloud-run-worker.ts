@@ -5,12 +5,18 @@ import { createCloudRunWorkerHandler } from "../lib/jobs/cloud-run-worker-handle
 
 const MAX_BODY_BYTES = 1_048_576; // 1 MiB safety cap for worker task payloads
 
+const optionalSecret = z.preprocess((value) => {
+  if (typeof value !== "string") return value;
+  const trimmed = value.trim();
+  return trimmed.length ? trimmed : undefined;
+}, z.string().min(20).optional());
+
 const environmentSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65_535).default(8080),
   NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20),
   CLOUD_RUN_WORKER_SECRET: z.string().min(20),
-  CRON_SECRET: z.string().min(20).optional(),
+  CRON_SECRET: optionalSecret,
   JOB_WORKER_ID: z
     .string()
     .min(2)
