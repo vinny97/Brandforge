@@ -125,4 +125,22 @@ describe("BusinessContentReadiness", () => {
     expect(result.checks.non_generic_audience).toBe(true);
     expect(result.checks.targeted_research_complete).toBe(true);
   });
+
+  it("allows concise customer-confirmed descriptions when research and offerings are ready", () => {
+    const result = evaluateBusinessContentReadiness({
+      name: "Brandforge",
+      shortDescription: "Marketing on auto-pilot",
+      targetAudience: null,
+      industry: "SaaS",
+      offerings: ["Free website preview", "3-day trial"],
+      evidencePageCount: 5,
+      researchStatus: "COMPLETED",
+      extractionConfidence: 0.67,
+      requireCompletedTargetedResearch: true,
+      requireAudience: false,
+      profileConfirmed: true,
+    });
+    expect(result.ready).toBe(true);
+    expect(result.missing).toEqual([]);
+  });
 });

@@ -83,6 +83,8 @@ export function normalizeBusinessCopy(value: string) {
 export function validateBusinessDescription(input: {
   description: string | null | undefined;
   hasOfferingEvidence: boolean;
+  /** Customer-confirmed descriptions can be concise (e.g. "Marketing on auto-pilot"). */
+  allowConciseDescription?: boolean;
 }) {
   // Normalize first so en/em dashes become commas rather than killing good copy.
   const description = normalizeBusinessCopy(input.description ?? "");
@@ -104,7 +106,13 @@ export function validateBusinessDescription(input: {
       valid: false,
       code: "BUSINESS_DESCRIPTION_BOILERPLATE" as const,
     };
-  if (vague.test(description) || description.length < 28)
+  const minLength = input.allowConciseDescription ? 12 : 28;
+  const wordCount = description.split(/\s+/).filter(Boolean).length;
+  if (
+    vague.test(description) ||
+    description.length < minLength ||
+    (input.allowConciseDescription && wordCount < 2)
+  )
     return {
       valid: false,
       code: "BUSINESS_DESCRIPTION_TOO_VAGUE" as const,
@@ -114,11 +122,18 @@ export function validateBusinessDescription(input: {
       valid: false,
       code: "BUSINESS_DESCRIPTION_MISSING_OFFERING" as const,
     };
-  if (!soundsHuman(description))
+  if (input.allowConciseDescription) {
+    if (/[{}<>#=]/.test(description))
+      return {
+        valid: false,
+        code: "BUSINESS_DESCRIPTION_BOILERPLATE" as const,
+      };
+  } else if (!soundsHuman(description)) {
     return {
       valid: false,
       code: "BUSINESS_DESCRIPTION_BOILERPLATE" as const,
     };
+  }
   return { valid: true as const, description: description.slice(0, 500) };
 }
 
@@ -469,6 +484,7 @@ export function isBrandReadyForContentPreview(input: {
   industry?: string | null;
   businessType?: string | null;
   offerings?: string[];
+  allowConciseDescription?: boolean;
 }): { ready: boolean; reasons: string[] } {
   const reasons: string[] = [];
   const name = (input.name ?? "").trim();
@@ -483,6 +499,7 @@ export function isBrandReadyForContentPreview(input: {
   const descriptionCheck = validateBusinessDescription({
     description: descriptionRaw,
     hasOfferingEvidence: hasOfferingEvidence || hasCategory,
+    allowConciseDescription: input.allowConciseDescription,
   });
   if (!descriptionCheck.valid) reasons.push("weak_or_missing_description");
 

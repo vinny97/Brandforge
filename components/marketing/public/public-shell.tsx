@@ -1,4 +1,5 @@
 import { Instrument_Serif } from "next/font/google";
+import { LaunchBanner } from "./launch-banner";
 import { PublicNavbar } from "./public-navbar";
 import { PublicFooter } from "./public-footer";
 import "./public-marketing.css";
@@ -17,10 +18,13 @@ export function PublicShell({
   transparentNav = false,
   /** Optional LCP image to preload (static public path). */
   preloadImage,
+  /** Hide the top launch announcement banner (e.g. on /waitlist itself). */
+  hideLaunchBanner = false,
 }: {
   children: React.ReactNode;
   transparentNav?: boolean;
   preloadImage?: string;
+  hideLaunchBanner?: boolean;
 }) {
   return (
     <div
@@ -29,8 +33,11 @@ export function PublicShell({
       {preloadImage ? (
         <link rel="preload" as="image" href={preloadImage} />
       ) : null}
-      <PublicNavbar transparent={transparentNav} />
-      <main>{children}</main>
+      {!hideLaunchBanner ? <LaunchBanner /> : null}
+      <div className="relative">
+        <PublicNavbar transparent={transparentNav} />
+        <main>{children}</main>
+      </div>
       <PublicFooter />
     </div>
   );

@@ -4,14 +4,15 @@ export const homepageContent = {
   meta: {
     title: "Social media that keeps up with your business — BrandForge",
     description:
-      "Enter your website for a free preview. BrandForge learns the brand, prepares platform-specific posts, and helps you schedule and publish with approval controls.",
+      "Launching in 2 weeks. Join the BrandForge waitlist for early access, Founding Member pricing, and platform-specific social posts built from your website.",
   },
   hero: {
-    badge: "Social content for real businesses",
+    badge: "Launching in 2 weeks · Waitlist open",
     titleLead: "Social media that",
     titleAccent: "keeps up with your business.",
-    outcome: "Enter your website. Review your brand. Get first posts to approve.",
-    body: "BrandForge learns what you sell, prepares platform-specific posts, and puts them in a calendar you control. Preview free from your website, then choose a plan to schedule, publish and keep generating.",
+    outcome:
+      "Launching in 2 weeks (29 December 2026). Join the waitlist for early access.",
+    body: "BrandForge learns what you sell, prepares platform-specific posts, and puts them in a calendar you control. Preview free from your website or join the waitlist to lock in Founding Member pricing.",
     inputPlaceholder: "yourbusiness.com",
     ctaLabel: "Generate my first posts",
     secondaryCta: "See how it works",
@@ -287,11 +288,11 @@ export const homepageContent = {
   },
   finalCta: {
     title: "Give the business your time. Let BrandForge handle the blank page.",
-    body: "Enter your website for a free preview. Choose a plan when you are ready to schedule, publish and keep generating.",
+    body: "We're launching in 2 weeks. Preview from your website now or join the waitlist for 24-hour early access and Founding Member pricing.",
     trust: [
-      "Free website preview to start",
-      "3-day trial on paid plans",
-      "Approve before publishing",
+      "Launching in 2 weeks",
+      "24h waitlist early access",
+      "40% off for first 50 founders",
     ],
     ctaLabel: "Generate my first posts",
   },

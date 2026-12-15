@@ -177,3 +177,29 @@ export async function sendPasswordResetEmail(input: {
     ),
   });
 }
+
+export async function sendWaitlistConfirmationEmail(input: {
+  email: string;
+  launchDateLabel: string;
+  appUrl: string;
+}) {
+  const waitlistUrl = `${input.appUrl.replace(/\/$/, "")}/waitlist`;
+  await sendTransactionalEmail({
+    to: input.email,
+    subject: "You're on the BrandForge launch waitlist",
+    text: `You're on the BrandForge launch waitlist! We're launching on ${input.launchDateLabel}. We'll email you 24 hours before public launch with your Founding Member early access link (${waitlistUrl}).`,
+    html: brandedEmail({
+      eyebrow: "Founding Member Waitlist",
+      heading: "You're on the list",
+      copy: `Thanks for joining the BrandForge launch waitlist. We're launching on ${input.launchDateLabel} and we'll email you 24 hours early so you can claim your Founding Member offer (40% off for life for the first 50 founders).`,
+      cta: "View launch details",
+      url: waitlistUrl,
+    }),
+    idempotencyKey: emailIdempotencyKey(
+      "brandforge-waitlist",
+      input.email,
+      waitlistUrl,
+    ),
+  });
+}
+

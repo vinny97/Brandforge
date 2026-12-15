@@ -128,6 +128,7 @@ export function evaluateBusinessContentReadiness(input: {
   safeCreativeEvidenceCount?: number | null;
   contentOpportunityCount?: number | null;
 }): BusinessContentReadiness {
+  const allowConciseDescription = input.profileConfirmed === true;
   const base = isBrandReadyForContentPreview({
     name: input.name,
     shortDescription: input.shortDescription,
@@ -135,6 +136,7 @@ export function evaluateBusinessContentReadiness(input: {
     industry: input.industry,
     businessType: input.businessType,
     offerings: input.offerings,
+    allowConciseDescription,
   });
   const baseReasons =
     input.requireAudience === false
@@ -155,6 +157,7 @@ export function evaluateBusinessContentReadiness(input: {
   const descriptionCheck = validateBusinessDescription({
     description,
     hasOfferingEvidence: offerings.length > 0 || hasCategory,
+    allowConciseDescription,
   });
   const descriptionOk =
     descriptionCheck.valid &&

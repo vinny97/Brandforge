@@ -33,4 +33,8 @@ export const marketingEvents = {
   navLoginClick: "marketing_nav_login_click",
   pricingClick: "marketing_pricing_click",
   platformCardClick: "marketing_platform_card_click",
+  launchBannerClick: "marketing_launch_banner_click",
+  waitlistSubmit: "marketing_waitlist_submit",
+  waitlistSubmitSuccess: "marketing_waitlist_submit_success",
+  waitlistSubmitError: "marketing_waitlist_submit_error",
 } as const;

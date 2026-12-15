@@ -92,6 +92,32 @@ export function isBillingInterval(value: unknown): value is BillingInterval {
   return value === "MONTHLY" || value === "ANNUAL";
 }
 
+/** Case-insensitive parser for ?plan=growth / ?plan=GROWTH query params. */
+export function parsePaidPlanQuery(
+  value: unknown,
+  fallback: Exclude<PlanKey, "FREE"> = "STARTER",
+): Exclude<PlanKey, "FREE"> {
+  if (typeof value !== "string") return fallback;
+  const normalized = value.trim().toUpperCase();
+  return paidPlan(normalized) ? normalized : fallback;
+}
+
+/** Case-insensitive parser accepting either ?billing= or ?interval= query params. */
+export function parseBillingIntervalQuery(
+  billing: unknown,
+  interval?: unknown,
+  fallback: BillingInterval = "MONTHLY",
+): BillingInterval {
+  const candidate =
+    typeof billing === "string" && billing.trim()
+      ? billing
+      : typeof interval === "string" && interval.trim()
+        ? interval
+        : "";
+  const normalized = candidate.trim().toUpperCase();
+  return isBillingInterval(normalized) ? normalized : fallback;
+}
+
 export function annualPricePence(plan: Exclude<PlanKey, "FREE">) {
   return Math.round(
     PLAN_CONFIG[plan].monthlyPricePence *
