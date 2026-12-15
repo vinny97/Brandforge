@@ -125,16 +125,33 @@ export function PublicNavbar({
     return () => window.removeEventListener("scroll", onScroll);
   }, [transparent]);
 
-  const headerClass = transparent
-    ? scrolled
-      ? "pub-nav-scrolled"
-      : "pub-nav"
-    : "pub-nav-solid";
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const headerClass =
+    transparent && !open
+      ? scrolled
+        ? "pub-nav-scrolled"
+        : "pub-nav"
+      : open && transparent
+        ? "pub-nav-scrolled"
+        : "pub-nav-solid";
 
   return (
     <header className={headerClass}>
       <nav
-        className="pub-shell flex min-h-[4.4rem] items-center justify-between gap-4"
+        className="pub-shell flex min-h-[3.9rem] items-center justify-between gap-3 sm:min-h-[4.4rem] sm:gap-4"
         aria-label="Main navigation"
       >
         <BrandMark href="/" />
@@ -177,92 +194,97 @@ export function PublicNavbar({
           </Link>
         </div>
 
-        <div className="hidden items-center gap-3 sm:flex">
+        <div className="flex items-center gap-2 sm:gap-3">
           <Link
             href="/login"
-            className="pub-nav-link"
+            className="pub-nav-link hidden sm:inline-flex"
             onClick={() => trackMarketingEvent(marketingEvents.navLoginClick)}
           >
             Log in
           </Link>
           <Link
             href="/signup"
-            className="pub-btn-primary !min-h-10 !px-4 !text-sm"
+            className="pub-btn-primary !min-h-10 !px-3.5 !text-xs sm:!px-4 sm:!text-sm"
             onClick={() => trackMarketingEvent(marketingEvents.navTrialClick)}
           >
-            Generate my first posts
+            <span className="sm:hidden">Start free</span>
+            <span className="hidden sm:inline">Generate my first posts</span>
           </Link>
-        </div>
 
-        <button
-          type="button"
-          className="grid size-10 place-items-center rounded-full border border-[rgba(106,75,88,0.12)] bg-[rgba(255,252,248,0.85)] text-[#392A34] lg:hidden"
-          aria-expanded={open}
-          aria-label={open ? "Close menu" : "Open menu"}
-          onClick={() => setOpen((value) => !value)}
-        >
-          {open ? <X size={18} /> : <Menu size={18} />}
-        </button>
+          <button
+            type="button"
+            className="grid size-11 shrink-0 place-items-center rounded-full border border-[rgba(106,75,88,0.14)] bg-[rgba(255,252,248,0.9)] text-[#392A34] lg:hidden"
+            aria-expanded={open}
+            aria-label={open ? "Close menu" : "Open menu"}
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? <X size={19} /> : <Menu size={19} />}
+          </button>
+        </div>
       </nav>
 
       {open && (
-        <div className="border-t border-[rgba(106,75,88,0.1)] bg-[rgba(255,248,243,0.96)] backdrop-blur-xl lg:hidden">
-          <div className="pub-shell flex flex-col gap-1 py-4">
+        <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-t border-[rgba(106,75,88,0.1)] bg-[rgba(255,248,243,0.98)] backdrop-blur-xl lg:hidden">
+          <div className="pub-shell flex flex-col gap-1 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3">
             {primaryNavLinks.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#392A34]"
+                className="flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-[#392A34] active:bg-[#fff1e8]"
                 onClick={() => setOpen(false)}
               >
                 {item.label}
               </Link>
             ))}
-            <p className="mt-3 px-2 pb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#9a8790]">
+            <p className="mt-2 px-3 pb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#9a8790]">
               Features
             </p>
-            {featureLinks.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#392A34]"
-                onClick={() => setOpen(false)}
-              >
-                {item.label}
-              </Link>
-            ))}
-            <p className="mt-3 px-2 pb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#9a8790]">
+            <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
+              {featureLinks.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-[#392A34] active:bg-[#fff1e8]"
+                  onClick={() => setOpen(false)}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+            <p className="mt-2 px-3 pb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#9a8790]">
               Solutions
             </p>
-            {solutionLinks.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#392A34]"
-                onClick={() => setOpen(false)}
-              >
-                <SolutionIcon href={item.href} />
-                {item.label}
-              </Link>
-            ))}
+            <div className="grid grid-cols-2 gap-1">
+              {solutionLinks.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="flex min-h-11 items-center gap-2 rounded-xl px-2.5 text-sm font-semibold text-[#392A34] active:bg-[#fff1e8]"
+                  onClick={() => setOpen(false)}
+                >
+                  <SolutionIcon href={item.href} />
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              ))}
+            </div>
             <Link
               href="/pricing"
-              className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#392A34]"
+              className="mt-1 flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-[#392A34] active:bg-[#fff1e8]"
               onClick={() => setOpen(false)}
             >
               Pricing
             </Link>
-            <div className="mt-3 flex flex-col gap-2 border-t border-[rgba(106,75,88,0.1)] pt-3">
+            <div className="mt-3 grid grid-cols-1 gap-2 border-t border-[rgba(106,75,88,0.1)] pt-3 sm:grid-cols-2">
               <Link
                 href="/login"
-                className="pub-btn-ghost"
+                className="pub-btn-ghost w-full"
                 onClick={() => setOpen(false)}
               >
                 Log in
               </Link>
               <Link
                 href="/signup"
-                className="pub-btn-primary"
+                className="pub-btn-primary w-full"
                 onClick={() => setOpen(false)}
               >
                 Generate my first posts

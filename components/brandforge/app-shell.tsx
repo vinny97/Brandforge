@@ -74,8 +74,10 @@ export function AppShell({
         workspaceId={currentWorkspaceId}
       >
         <div
-          className={`relative flex h-dvh max-h-dvh flex-col overflow-hidden text-[#171716] ${
-            isOnboarding ? "bg-transparent" : "bg-[#faf9f5]"
+          className={`relative flex min-h-dvh flex-col text-[#171716] ${
+            isOnboarding
+              ? "bg-transparent sm:h-dvh sm:max-h-dvh sm:overflow-hidden"
+              : "bg-[#faf9f5]"
           }`}
         >
           {isOnboarding ? (
@@ -94,22 +96,26 @@ export function AppShell({
             </>
           ) : null}
           {/* Single thin top bar — logo + sign out only (no second logo in step shell) */}
-          <header className="relative z-[1] shrink-0 px-4 py-2 sm:px-6">
+          <header className="relative z-[1] shrink-0 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-6">
             <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
               <BrandMark href="/app/onboarding" />
               <form action={signOut}>
                 <Button
                   variant="ghost"
                   type="submit"
-                  className="h-8 px-2.5 text-xs font-semibold text-[#6c6962]"
+                  className="h-10 px-3 text-xs font-semibold text-[#6c6962] sm:h-8 sm:px-2.5"
                 >
                   Sign out
                 </Button>
               </form>
             </div>
           </header>
-          {/* Fill remaining viewport so OnboardingShell can centre content */}
-          <main className="relative z-[1] flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-3 pt-0 sm:px-6 sm:pb-4">
+          {/* Natural scroll on mobile and checkout; desktop onboarding delegates scroll to OnboardingShell */}
+          <main
+            className={`relative z-[1] flex min-h-0 flex-1 flex-col px-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-0 sm:px-6 sm:pb-4 ${
+              isOnboarding ? "sm:overflow-hidden" : ""
+            }`}
+          >
             {children}
           </main>
         </div>

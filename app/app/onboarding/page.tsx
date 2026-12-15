@@ -867,21 +867,21 @@ export default async function OnboardingPage({
                   />
                 </FormField>
               </div>
-              <details className="rounded-xl bg-[#f7f5f0] p-4">
-                <summary className="cursor-pointer text-sm font-semibold">
+              <details className="rounded-xl bg-[#f7f5f0] p-3.5 sm:p-4">
+                <summary className="flex min-h-9 cursor-pointer items-center text-sm font-semibold sm:min-h-0">
                   Add public profiles (optional)
                 </summary>
                 <p className="mt-2 text-xs leading-5 text-[#777382]">
                   Just add your handle — we’ll build the profile link for you.
                 </p>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="mt-3.5 grid gap-3 sm:mt-4 sm:grid-cols-2">
                   {publicProfileFields.map((profile) => (
                     <label key={profile.field} className="grid gap-1.5">
                       <span className="text-xs font-semibold text-[#5f5b55]">
                         {profile.label}
                       </span>
                       <div className="flex h-12 overflow-hidden rounded-xl border border-[#d9d7d0] bg-white focus-within:border-[#171716] focus-within:ring-2 focus-within:ring-[#171716]/10">
-                        <span className="flex shrink-0 items-center border-r border-[#e5e2da] bg-[#f7f5f0] px-3 text-xs text-[#77736b]">
+                        <span className="flex max-w-[46%] shrink-0 items-center truncate border-r border-[#e5e2da] bg-[#f7f5f0] px-2.5 text-[11px] text-[#77736b] sm:max-w-none sm:px-3 sm:text-xs">
                           {profile.prefix}
                         </span>
                         <Input
@@ -890,6 +890,7 @@ export default async function OnboardingPage({
                           type="text"
                           autoCapitalize="none"
                           autoCorrect="off"
+                          spellCheck={false}
                           className="h-full min-w-0 rounded-none border-0 px-3 shadow-none focus:ring-0"
                           placeholder={profile.placeholder}
                         />
@@ -1025,7 +1026,7 @@ export default async function OnboardingPage({
                       name="brandVoice"
                       required
                       defaultValue={String(brand.brand_voice || "Friendly")}
-                      className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
+                      className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4 text-base sm:text-[15px]"
                     >
                       {voices.map((voice) => (
                         <option key={voice}>{voice}</option>
@@ -1066,7 +1067,7 @@ export default async function OnboardingPage({
                       defaultValue={String(
                         brand.visual_style || "Clean and minimal",
                       )}
-                      className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
+                      className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4 text-base sm:text-[15px]"
                     >
                       {styles.map((style) => (
                         <option key={style}>{style}</option>
@@ -1202,16 +1203,16 @@ export default async function OnboardingPage({
                 return (
                   <div
                     key={provider}
-                    className="flex flex-col gap-4 rounded-2xl border border-[#e4e0e7] bg-white p-5 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3.5 rounded-2xl border border-[#e4e0e7] bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-5"
                   >
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-3.5 sm:gap-4">
                       <ConnectedAccountAvatar
                         accountName={active?.account_name}
                         metadata={active?.metadata}
                         fallback={<Icon size={21} />}
                         className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#f5f2f7] text-[#332e38]"
                       />
-                      <div>
+                      <div className="min-w-0">
                         <p className="font-semibold">{label}</p>
                         <p className="mt-1 text-xs text-[#777382]">{detail}</p>
                         {result === "configuration" && (
@@ -1238,6 +1239,7 @@ export default async function OnboardingPage({
                       <form
                         action={`/app/settings/connections/${slug}/start?returnTo=onboarding&brandId=${encodeURIComponent(String(brand.id))}&workspaceId=${encodeURIComponent(String(brand.workspace_id))}`}
                         method="post"
+                        className="w-full sm:w-auto"
                       >
                         <ConnectChannelButton
                           label={`Connect ${label}`}
@@ -1251,14 +1253,14 @@ export default async function OnboardingPage({
             )}
           </div>
 
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-4">
+          <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row sm:flex-wrap sm:gap-4">
             <Link
               href={`/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=mode`}
-              className="inline-flex h-12 items-center gap-2 rounded-full bg-[#201f29] px-6 font-semibold text-white"
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#201f29] px-6 font-semibold text-white sm:w-auto"
             >
               Choose automation mode <ArrowRight size={17} />
             </Link>
-            <span className="text-xs text-[#777382]">
+            <span className="text-center text-xs text-[#777382]">
               You can add or change accounts later.
             </span>
           </div>
@@ -1267,7 +1269,7 @@ export default async function OnboardingPage({
 
       {step === "mode" && brand && (
         <div>
-          <Card className="p-6 shadow-[0_12px_40px_rgba(35,31,49,.06)] sm:p-8">
+          <Card className="p-4 shadow-[0_12px_40px_rgba(35,31,49,.06)] sm:p-8">
             {params.reason ? (
               <p
                 role="alert"
@@ -1278,46 +1280,48 @@ export default async function OnboardingPage({
             ) : null}
             <form
               action={confirmBrand.bind(null, String(brand.id))}
-              className="grid gap-6"
+              className="grid gap-5 sm:gap-6"
             >
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="cursor-pointer rounded-2xl border border-[#d9d7d0] bg-white p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:ring-2 has-[:checked]:ring-[#ff5c35]/15">
+              <div className="grid gap-3.5 sm:grid-cols-2 sm:gap-4">
+                <label className="cursor-pointer rounded-2xl border border-[#d9d7d0] bg-white p-4 has-[:checked]:border-[#ff5c35] has-[:checked]:ring-2 has-[:checked]:ring-[#ff5c35]/15 sm:p-5">
                   <input
-                    className="accent-[#ff5c35]"
+                    className="size-4 accent-[#ff5c35]"
                     type="radio"
                     name="autopilotEnabled"
                     value="false"
                     defaultChecked
                   />
-                  <strong className="mt-4 block text-lg">Review first</strong>
-                  <span className="mt-2 block text-sm leading-6 text-[#6c6962]">
+                  <strong className="mt-3 block text-base sm:mt-4 sm:text-lg">
+                    Review first
+                  </strong>
+                  <span className="mt-1.5 block text-sm leading-6 text-[#6c6962] sm:mt-2">
                     BrandForge creates the posts. You approve and schedule each
                     one.
                   </span>
                 </label>
-                <label className="cursor-pointer rounded-2xl border border-[#d9d7d0] bg-white p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:ring-2 has-[:checked]:ring-[#ff5c35]/15">
+                <label className="cursor-pointer rounded-2xl border border-[#d9d7d0] bg-white p-4 has-[:checked]:border-[#ff5c35] has-[:checked]:ring-2 has-[:checked]:ring-[#ff5c35]/15 sm:p-5">
                   <input
-                    className="accent-[#ff5c35]"
+                    className="size-4 accent-[#ff5c35]"
                     type="radio"
                     name="autopilotEnabled"
                     value="true"
                   />
-                  <strong className="mt-4 flex items-center gap-2 text-lg">
+                  <strong className="mt-3 flex items-center gap-2 text-base sm:mt-4 sm:text-lg">
                     <Zap size={18} className="text-[#ff5c35]" /> Autopilot
                   </strong>
-                  <span className="mt-2 block text-sm leading-6 text-[#6c6962]">
+                  <span className="mt-1.5 block text-sm leading-6 text-[#6c6962] sm:mt-2">
                     BrandForge keeps your content calendar filled automatically.
                   </span>
                 </label>
               </div>
 
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-2 sm:gap-5">
                 <FormField label="Posts per week" htmlFor="postsPerWeek">
                   <select
                     id="postsPerWeek"
                     name="postsPerWeek"
                     defaultValue="3"
-                    className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
+                    className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4 text-base sm:text-[15px]"
                   >
                     {[1, 2, 3, 4, 5, 6, 7].map((count) => (
                       <option key={count} value={count}>
@@ -1336,9 +1340,9 @@ export default async function OnboardingPage({
                 </FormField>
               </div>
 
-              <label className="flex items-start gap-3 rounded-2xl bg-[#f7f5f9] p-4 text-sm">
+              <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-[#f7f5f9] p-4 text-sm">
                 <input
-                  className="mt-1 accent-[#ff5c35]"
+                  className="mt-0.5 size-4 shrink-0 accent-[#ff5c35]"
                   type="checkbox"
                   name="approvalRequired"
                   defaultChecked

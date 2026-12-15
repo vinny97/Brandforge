@@ -116,7 +116,7 @@ export function PublicHomepage() {
 
   const [audienceIndex, setAudienceIndex] = useState(0);
   const [audienceTab, setAudienceTab] = useState<(typeof audiences.items)[number]["id"]>("founders");
-  const [videoPlaying, setVideoPlaying] = useState(true);
+  const [videoPlaying, setVideoPlaying] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const activeAudience =
     audiences.items.find((item) => item.id === audienceTab) ?? audiences.items[0];
@@ -138,7 +138,6 @@ export function PublicHomepage() {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced) {
       el.pause();
-      setVideoPlaying(false);
       return;
     }
     const observer = new IntersectionObserver(
@@ -146,12 +145,11 @@ export function PublicHomepage() {
         const entry = entries[0];
         if (!entry) return;
         if (entry.isIntersecting) {
-          void el.play().then(() => setVideoPlaying(true)).catch(() => {
+          void el.play().catch(() => {
             setVideoPlaying(false);
           });
         } else {
           el.pause();
-          setVideoPlaying(false);
         }
       },
       { rootMargin: "120px 0px", threshold: 0.2 },
@@ -163,11 +161,11 @@ export function PublicHomepage() {
   function toggleVideo() {
     if (!videoRef.current) return;
     if (videoRef.current.paused) {
-      void videoRef.current.play();
-      setVideoPlaying(true);
+      void videoRef.current.play().catch(() => {
+        setVideoPlaying(false);
+      });
     } else {
       videoRef.current.pause();
-      setVideoPlaying(false);
     }
   }
 
@@ -177,7 +175,7 @@ export function PublicHomepage() {
       preloadImage="/marketing/brandforge-hero-world.webp"
     >
       {/* Hero — scene is full-bleed under the transparent nav */}
-      <section className="pub-hero pub-hero-under-nav pb-16 pt-[5.5rem] sm:pb-20 sm:pt-28">
+      <section className="pub-hero pub-hero-under-nav pb-10 pt-[4.8rem] sm:pb-20 sm:pt-28">
         <div className="pub-hero-scene" aria-hidden="true">
           <div className="pub-hero-scene-image">
             <StaticImage
@@ -192,10 +190,10 @@ export function PublicHomepage() {
           <div className="pub-hero-scene-fade" />
         </div>
 
-        <div className="pub-shell relative z-10 flex min-h-[min(68vh,640px)] flex-col justify-center">
+        <div className="pub-shell relative z-10 flex flex-col justify-center sm:min-h-[min(68vh,640px)]">
           <div className="pub-hero-animate mx-auto w-full max-w-3xl text-center">
             <span className="pub-badge">✦ {hero.badge}</span>
-            <p className="mt-5 text-sm font-semibold tracking-wide text-[#74606A]">
+            <p className="mt-3.5 text-xs font-semibold tracking-wide text-[#74606A] sm:mt-5 sm:text-sm">
               {hero.outcome}{" "}
               <span className="text-[#392A34]">
                 Built for{" "}
@@ -208,14 +206,14 @@ export function PublicHomepage() {
                 </strong>
               </span>
             </p>
-            <h1 className="pub-serif mt-3 text-[clamp(2.6rem,6.2vw,4.6rem)] text-[#392A34]">
+            <h1 className="pub-serif mt-2.5 text-[clamp(2.2rem,9.2vw,4.6rem)] leading-[1.03] text-[#392A34] sm:mt-3">
               {hero.titleLead}{" "}
               <span className="italic text-[#F36A4A]">{hero.titleAccent}</span>
             </h1>
-            <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-[#74606A] sm:text-lg sm:leading-8">
+            <p className="mx-auto mt-3.5 max-w-xl text-[15px] leading-6 text-[#74606A] sm:mt-5 sm:text-lg sm:leading-8">
               {hero.body}
             </p>
-            <div className="mt-8">
+            <div className="mt-6 sm:mt-8">
               <HeroWebsiteInput
                 ctaLabel={hero.ctaLabel}
                 placeholder={hero.inputPlaceholder}
@@ -223,23 +221,23 @@ export function PublicHomepage() {
                 eventName={marketingEvents.heroCtaClick}
               />
             </div>
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2.5 sm:mt-5 sm:gap-3">
               <a href="#video" className="pub-btn-ghost gap-2">
                 <Play size={15} fill="currentColor" aria-hidden="true" />
                 {hero.secondaryCta}
               </a>
               <Link
                 href="/signup"
-                className="text-sm font-semibold text-[#74606A] underline-offset-4 hover:text-[#392A34] hover:underline"
+                className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-[#74606A] underline-offset-4 hover:text-[#392A34] hover:underline"
               >
                 Or start 3-day trial
               </Link>
             </div>
             <PlatformIconRow
               label={hero.worksWithLabel}
-              className="mt-7 justify-center"
+              className="mt-5 justify-center sm:mt-7"
             />
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs font-medium text-[#9a8790]">
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 text-xs font-medium text-[#74606A] sm:mt-5 sm:gap-x-4 sm:gap-y-2 sm:text-[#9a8790]">
               <span className="inline-flex items-center gap-1.5">
                 <Check size={14} className="text-[#F36A4A]" /> Free website
                 preview
@@ -255,12 +253,12 @@ export function PublicHomepage() {
 
       {/* Video */}
       <section id="video" className="pub-band pub-band-soft">
-        <div className="pub-shell grid items-center gap-10 lg:grid-cols-2">
+        <div className="pub-shell grid items-center gap-8 sm:gap-10 lg:grid-cols-2">
           <FadeInSection>
             <span className="pub-badge">{video.badge}</span>
             <h2 className="pub-section-title mt-4">{video.title}</h2>
             <p className="pub-section-sub mt-3 !mx-0">{video.body}</p>
-            <ul className="mt-6 space-y-3">
+            <ul className="mt-5 space-y-2.5 sm:mt-6 sm:space-y-3">
               {video.bullets.map((bullet) => (
                 <li
                   key={bullet}
@@ -275,7 +273,10 @@ export function PublicHomepage() {
                 </li>
               ))}
             </ul>
-            <Link href="/signup" className="pub-btn-primary mt-8 w-fit">
+            <Link
+              href="/signup"
+              className="pub-btn-primary mt-6 w-full sm:mt-8 sm:w-fit"
+            >
               Put my content on autopilot
               <ArrowRight size={17} aria-hidden="true" />
             </Link>
@@ -290,6 +291,8 @@ export function PublicHomepage() {
               playsInline
               // Don't contend with LCP images for bandwidth on first paint.
               preload="none"
+              onPlay={() => setVideoPlaying(true)}
+              onPause={() => setVideoPlaying(false)}
             >
               <source src={video.src} type="video/mp4" />
             </video>
@@ -400,7 +403,7 @@ export function PublicHomepage() {
             />
           </FadeInSection>
           <div
-            className="mt-8 flex flex-wrap justify-center gap-2"
+            className="mt-6 flex flex-wrap justify-center gap-2 sm:mt-8"
             role="tablist"
             aria-label="Choose your business type"
           >
@@ -411,7 +414,7 @@ export function PublicHomepage() {
                 role="tab"
                 aria-selected={activeAudience.id === audience.id}
                 onClick={() => setAudienceTab(audience.id)}
-                className={`rounded-full px-4 py-2.5 text-sm font-semibold transition ${
+                className={`min-h-11 rounded-full px-4 py-2 text-sm font-semibold transition ${
                   activeAudience.id === audience.id
                     ? "bg-[#392A34] text-[#FFF8F3] shadow-md"
                     : "border border-[rgba(106,75,88,0.12)] bg-[rgba(255,252,248,0.8)] text-[#74606A] hover:bg-[rgba(255,252,248,0.95)]"
@@ -422,18 +425,18 @@ export function PublicHomepage() {
             ))}
           </div>
           <div
-            className="pub-card mt-8 grid overflow-hidden lg:grid-cols-2"
+            className="pub-card mt-6 grid overflow-hidden sm:mt-8 lg:grid-cols-2"
             role="tabpanel"
             key={activeAudience.id}
           >
-            <div className="flex flex-col p-6 sm:p-8">
+            <div className="flex flex-col p-5 sm:p-8">
               <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#F36A4A]">
                 {activeAudience.eyebrow}
               </p>
-              <h3 className="mt-3 text-2xl font-semibold tracking-[-0.03em] text-[#392A34] sm:text-3xl">
+              <h3 className="mt-2.5 text-2xl font-semibold tracking-[-0.03em] text-[#392A34] sm:mt-3 sm:text-3xl">
                 {activeAudience.title}
               </h3>
-              <p className="mt-3 text-sm leading-7 text-[#74606A] sm:text-base">
+              <p className="mt-3 text-sm leading-6 text-[#74606A] sm:text-base sm:leading-7">
                 {activeAudience.body}
               </p>
               <ul className="mt-5 space-y-2.5">
@@ -451,12 +454,15 @@ export function PublicHomepage() {
                   </li>
                 ))}
               </ul>
-              <Link href="/signup" className="pub-btn-primary mt-7 w-fit">
+              <Link
+                href="/signup"
+                className="pub-btn-primary mt-6 w-full sm:mt-7 sm:w-fit"
+              >
                 Make my first week
                 <ArrowRight size={17} aria-hidden="true" />
               </Link>
             </div>
-            <div className="relative min-h-[280px] bg-[#f0e7dc] lg:min-h-full">
+            <div className="relative min-h-[250px] bg-[#f0e7dc] sm:min-h-[280px] lg:min-h-full">
               <StaticImage
                 src={activeAudience.image}
                 alt={activeAudience.imageAlt}
@@ -464,33 +470,39 @@ export function PublicHomepage() {
                 className="object-cover"
                 sizes="(max-width: 1024px) 100vw, 50vw"
               />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[rgba(57,42,52,0.72)] to-transparent p-5 pt-16">
-                <div className="grid grid-cols-3 gap-3">
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[rgba(57,42,52,0.78)] to-transparent p-4 pt-14 sm:p-5 sm:pt-16">
+                <div className="grid grid-cols-3 gap-2 sm:gap-3">
                   {activeAudience.metrics.map(([value, label]) => (
                     <div
                       key={label}
-                      className="rounded-xl border border-[rgba(255,248,243,0.22)] bg-[rgba(255,252,248,0.18)] px-2 py-2 text-center backdrop-blur"
+                      className="rounded-xl border border-[rgba(255,248,243,0.22)] bg-[rgba(255,252,248,0.18)] px-1.5 py-2 text-center backdrop-blur sm:px-2"
                     >
                       <strong className="block text-sm font-bold text-[#FFF8F3] sm:text-base">
                         {value}
                       </strong>
-                      <span className="text-[10px] font-medium text-[rgba(255,248,243,0.82)]">
+                      <span className="block text-[10px] font-medium leading-tight text-[rgba(255,248,243,0.86)]">
                         {label}
                       </span>
                     </div>
                   ))}
                 </div>
-                <p className="mt-2 text-center text-[10px] text-[rgba(255,248,243,0.7)]">
+                <p className="mt-2 text-center text-[10px] text-[rgba(255,248,243,0.72)]">
                   Illustrative examples. Results vary.
                 </p>
               </div>
             </div>
           </div>
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <Link href="/saas-marketing" className="pub-btn-ghost text-sm">
+          <div className="mt-5 flex flex-col justify-center gap-2.5 sm:mt-6 sm:flex-row sm:flex-wrap sm:gap-3">
+            <Link
+              href="/saas-marketing"
+              className="pub-btn-ghost w-full text-sm sm:w-auto"
+            >
               SaaS marketing →
             </Link>
-            <Link href="/small-business-marketing" className="pub-btn-ghost text-sm">
+            <Link
+              href="/small-business-marketing"
+              className="pub-btn-ghost w-full text-sm sm:w-auto"
+            >
               Small business marketing →
             </Link>
           </div>
@@ -508,7 +520,7 @@ export function PublicHomepage() {
               align="left"
             />
           </FadeInSection>
-          <div className="mt-8">
+          <div className="mt-6 sm:mt-8">
             <ComparisonShowcase />
           </div>
         </div>
@@ -524,7 +536,7 @@ export function PublicHomepage() {
               subtitle={platforms.subtitle}
             />
           </FadeInSection>
-          <div className="pub-stagger mt-8 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="pub-stagger mt-6 grid gap-3 sm:mt-8 sm:grid-cols-2 sm:gap-3.5 lg:grid-cols-3">
             {platforms.items.map((platform) => (
               <PlatformPageCard key={platform.id} {...platform} />
             ))}
@@ -542,15 +554,15 @@ export function PublicHomepage() {
               subtitle={fit.subtitle}
             />
           </FadeInSection>
-          <div className="mt-10 grid gap-5 lg:grid-cols-2">
-            <FadeInSection className="pub-card border-[rgba(180,80,60,0.15)] p-6 sm:p-8">
+          <div className="mt-7 grid gap-4 sm:mt-10 sm:gap-5 lg:grid-cols-2">
+            <FadeInSection className="pub-card border-[rgba(180,80,60,0.15)] p-5 sm:p-8">
               <span className="rounded-full bg-[#fde8e4] px-3 py-1 text-xs font-bold uppercase tracking-[0.12em] text-[#c2410c]">
                 Probably not
               </span>
               <h3 className="mt-4 text-xl font-semibold text-[#392A34]">
                 This is not for you if…
               </h3>
-              <ul className="mt-5 space-y-3">
+              <ul className="mt-4 space-y-2.5 sm:mt-5 sm:space-y-3">
                 {fit.no.map((item) => (
                   <li
                     key={item}
@@ -566,14 +578,14 @@ export function PublicHomepage() {
                 ))}
               </ul>
             </FadeInSection>
-            <FadeInSection className="pub-card border-[rgba(40,140,90,0.18)] p-6 sm:p-8">
+            <FadeInSection className="pub-card border-[rgba(40,140,90,0.18)] p-5 sm:p-8">
               <span className="rounded-full bg-[#e4f7ec] px-3 py-1 text-xs font-bold uppercase tracking-[0.12em] text-[#16734b]">
                 Sounds like you
               </span>
               <h3 className="mt-4 text-xl font-semibold text-[#392A34]">
                 This is for you if…
               </h3>
-              <ul className="mt-5 space-y-3">
+              <ul className="mt-4 space-y-2.5 sm:mt-5 sm:space-y-3">
                 {fit.yes.map((item) => (
                   <li
                     key={item}
@@ -603,10 +615,10 @@ export function PublicHomepage() {
               subtitle="No agency retainer and no complicated seat maths. Choose the capacity your business needs."
             />
           </FadeInSection>
-          <div className="mt-10 flex flex-col items-center">
+          <div className="mt-6 flex flex-col items-center sm:mt-10">
             <PricingPlans />
           </div>
-          <p className="mx-auto mt-8 max-w-xl text-center text-sm text-[#74606A]">
+          <p className="mx-auto mt-6 max-w-xl text-center text-sm text-[#74606A] sm:mt-8">
             Choose Starter or Growth, add your card securely, and try BrandForge
             for three days.{" "}
             <Link href="/pricing" className="font-semibold text-[#F36A4A]">
@@ -618,8 +630,8 @@ export function PublicHomepage() {
 
       {/* Story */}
       <section id="story" className="pub-band pub-band-soft">
-        <div className="pub-shell grid items-center gap-10 lg:grid-cols-[0.85fr_1.15fr]">
-          <FadeInSection className="pub-card flex flex-col items-center justify-center p-10 text-center">
+        <div className="pub-shell grid items-center gap-7 sm:gap-10 lg:grid-cols-[0.85fr_1.15fr]">
+          <FadeInSection className="pub-card flex flex-col items-center justify-center p-7 text-center sm:p-10">
             <StaticImage
               src="/brand/brandforge-app-icon-128.webp"
               alt=""
@@ -627,7 +639,7 @@ export function PublicHomepage() {
               height={96}
               className="rounded-[22px] shadow-[0_16px_40px_rgba(243,106,74,0.25)]"
             />
-            <p className="mt-5 text-sm font-semibold text-[#74606A]">
+            <p className="mt-4 text-sm font-semibold text-[#74606A] sm:mt-5">
               Built for the people doing the work.
             </p>
           </FadeInSection>
@@ -637,12 +649,12 @@ export function PublicHomepage() {
             {story.paragraphs.map((paragraph) => (
               <p
                 key={paragraph.slice(0, 24)}
-                className="mt-4 text-base leading-7 text-[#74606A]"
+                className="mt-4 text-[15px] leading-7 text-[#74606A] sm:text-base"
               >
                 {paragraph}
               </p>
             ))}
-            <blockquote className="mt-6 border-l-4 border-[#F36A4A] pl-5 text-lg font-medium leading-8 text-[#392A34]">
+            <blockquote className="mt-5 border-l-4 border-[#F36A4A] pl-4 text-base font-medium leading-7 text-[#392A34] sm:mt-6 sm:pl-5 sm:text-lg sm:leading-8">
               {story.quote}
             </blockquote>
             <div className="mt-5">
@@ -659,7 +671,7 @@ export function PublicHomepage() {
 
       {/* FAQ */}
       <section id="faq" className="pub-band pub-band-cream">
-        <div className="pub-shell grid gap-10 lg:grid-cols-[0.9fr_1.1fr]">
+        <div className="pub-shell grid gap-7 sm:gap-10 lg:grid-cols-[0.9fr_1.1fr]">
           <FadeInSection>
             <span className="pub-badge">Questions, answered</span>
             <h2 className="pub-section-title mt-4">
@@ -673,14 +685,17 @@ export function PublicHomepage() {
           <div className="space-y-3">
             {faqs.map((faq, index) => (
               <FadeInSection key={faq.question}>
-                <details className="pub-card group p-5" open={index === 0}>
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-left text-base font-semibold text-[#392A34]">
-                    {faq.question}
-                    <span className="text-[#F36A4A] transition group-open:rotate-45">
+                <details
+                  className="pub-card group p-4 sm:p-5"
+                  open={index === 0}
+                >
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-left text-[15px] font-semibold text-[#392A34] sm:min-h-0 sm:text-base">
+                    <span>{faq.question}</span>
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[rgba(243,106,74,0.1)] text-lg leading-none text-[#F36A4A] transition group-open:rotate-45">
                       +
                     </span>
                   </summary>
-                  <p className="mt-3 text-sm leading-7 text-[#74606A]">
+                  <p className="mt-2.5 text-sm leading-6 text-[#74606A] sm:mt-3 sm:leading-7">
                     {faq.answer}
                   </p>
                 </details>
@@ -699,9 +714,9 @@ export function PublicHomepage() {
               title="Less second-guessing. More “that is ready.”"
             />
           </FadeInSection>
-          <div className="pub-stagger mt-10 grid gap-5 md:grid-cols-3">
+          <div className="pub-stagger mt-7 grid gap-4 sm:mt-10 sm:gap-5 md:grid-cols-3">
             {testimonials.map((item) => (
-              <FadeInSection key={item.role} className="pub-card p-6">
+              <FadeInSection key={item.role} className="pub-card p-5 sm:p-6">
                 <p className="text-[#F3C27D]" aria-label="Five stars">
                   ★★★★★
                 </p>

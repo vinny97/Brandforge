@@ -168,7 +168,7 @@ export function OnboardingPhotosStep({
           <input type="hidden" name="category" value="LIFESTYLE" />
 
           <label
-            className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-8 text-center transition ${
+            className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-6 text-center transition sm:py-8 ${
               dragActive
                 ? "border-[#ff5c35] bg-[#fff0eb]"
                 : "border-[#e0d9cf] bg-[#fbfaf6] hover:border-[#ffb39f] hover:bg-[#fff8f5]"
@@ -204,7 +204,7 @@ export function OnboardingPhotosStep({
                 ? remaining
                   ? `Add more photos (${photos.length}/${MAX_PHOTOS})`
                   : `Maximum ${MAX_PHOTOS} photos selected`
-                : "Drop photos here or click to browse"}
+                : "Tap to add photos or drop them here"}
             </span>
             <span className="mt-1 text-xs text-[#8a8490]">
               Up to {MAX_PHOTOS} images · PNG, JPEG or WebP · max 12 MB each
@@ -223,7 +223,7 @@ export function OnboardingPhotosStep({
           </label>
 
           {photos.length > 0 ? (
-            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+            <ul className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-2">
               {photos.map((item) => (
                 <li
                   key={item.id}
@@ -238,10 +238,10 @@ export function OnboardingPhotosStep({
                   <button
                     type="button"
                     onClick={() => removePhoto(item.id)}
-                    className="absolute right-1 top-1 grid size-6 place-items-center rounded-full bg-black/55 text-white"
+                    className="absolute right-1 top-1 grid size-7 place-items-center rounded-full bg-black/65 text-white sm:size-6"
                     aria-label={`Remove ${item.file.name}`}
                   >
-                    <X size={12} />
+                    <X size={13} />
                   </button>
                 </li>
               ))}

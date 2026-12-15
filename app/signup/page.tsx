@@ -28,12 +28,12 @@ export default async function SignupPage({
       : "/app/onboarding");
   const plan = PLAN_CONFIG[selectedPlan];
   return (
-    <main className="grid min-h-screen bg-[#f6f5f0] lg:h-screen lg:grid-cols-[minmax(560px,1.08fr)_minmax(420px,.92fr)] lg:overflow-hidden">
-      <section className="flex min-h-0 flex-col p-5 sm:p-7 lg:p-8">
+    <main className="grid min-h-dvh bg-[#f6f5f0] lg:h-dvh lg:grid-cols-[minmax(560px,1.08fr)_minmax(420px,.92fr)] lg:overflow-hidden">
+      <section className="flex min-h-0 flex-col p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:p-7 lg:p-8">
         <BrandMark />
-        <div className="mx-auto my-auto w-full max-w-[520px] py-5">
+        <div className="mx-auto my-auto w-full max-w-[520px] py-4 sm:py-5">
           <p className="eyebrow mb-2.5">Create your account</p>
-          <h1 className="text-3xl font-semibold tracking-[-.05em] sm:text-[2.15rem]">
+          <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-.05em] sm:text-[2.15rem]">
             Start creating with BrandForge.
           </h1>
           <p className="mt-2 max-w-lg text-sm leading-6 text-[#6c6962]">

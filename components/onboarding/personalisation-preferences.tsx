@@ -242,9 +242,9 @@ export function PersonalisationPreferences({
         {number ? `Question ${number} of 5` : "Personalising your plan"}
       </div>
 
-      <Card className="min-h-[25rem] p-5 shadow-[0_16px_46px_rgba(35,31,49,.07)] sm:p-7">
+      <Card className="min-h-[20rem] p-4 shadow-[0_16px_46px_rgba(35,31,49,.07)] sm:min-h-[25rem] sm:p-7">
         {step === "intro" ? (
-          <div className="flex min-h-[21rem] flex-col items-center justify-center text-center">
+          <div className="flex min-h-[18rem] flex-col items-center justify-center text-center sm:min-h-[21rem]">
             <span className="grid size-14 place-items-center rounded-2xl bg-[#f4eafa] text-[#8255a5]">
               <Sparkles size={25} />
             </span>
@@ -258,7 +258,7 @@ export function PersonalisationPreferences({
             <button
               type="button"
               onClick={next}
-              className="mt-7 inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-6 text-sm font-semibold text-white"
+              className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#171716] px-6 text-sm font-semibold text-white sm:mt-7 sm:h-11 sm:w-auto"
             >
               Start <ArrowRight size={16} />
             </button>
@@ -432,12 +432,12 @@ export function PersonalisationPreferences({
               value={notes}
               onChange={(event) => setNotes(event.target.value.slice(0, 1000))}
               placeholder="e.g. We’re launching a summer menu next week…"
-              className="w-full rounded-2xl border border-[#ebe6ea] bg-white px-4 py-3 text-sm leading-6 text-[#302b34] outline-none focus:border-[#c9a4df]"
+              className="w-full rounded-2xl border border-[#ebe6ea] bg-white px-4 py-3 text-base leading-6 text-[#302b34] outline-none focus:border-[#c9a4df] sm:text-sm"
             />
             <button
               type="button"
               onClick={next}
-              className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#171716] px-6 text-sm font-semibold text-white"
+              className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#171716] px-6 text-sm font-semibold text-white sm:h-11"
             >
               Review my BrandForge brief <ArrowRight size={16} />
             </button>
@@ -449,14 +449,14 @@ export function PersonalisationPreferences({
             <p className="text-[11px] font-bold uppercase tracking-[.14em] text-[#8255a5]">
               Your BrandForge brief
             </p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-[-.045em]">
+            <h2 className="mt-2 text-xl font-semibold tracking-[-.04em] sm:text-2xl">
               A deliberate first week, not random posts
             </h2>
-            <p className="mt-3 text-sm leading-6 text-[#6c6962]">
+            <p className="mt-2.5 text-sm leading-6 text-[#6c6962] sm:mt-3">
               This is the strategy we will use for your two ready-to-edit
               previews and the wider first-week plan.
             </p>
-            <div className="mt-5 grid gap-3">
+            <div className="mt-4 grid gap-2.5 sm:mt-5 sm:gap-3">
               <BriefLine
                 label="Commercial focus"
                 value={
@@ -491,7 +491,7 @@ export function PersonalisationPreferences({
                 value="One booking-driving post, one authority-building post, then three locked ideas ready to unlock."
               />
             </div>
-            <p className="mt-5 text-xs leading-5 text-[#777382]">
+            <p className="mt-4 text-xs leading-5 text-[#777382] sm:mt-5">
               Every preview uses a real business fact and a distinct commercial
               reason to exist. Nothing is published without your approval.
             </p>
@@ -507,7 +507,7 @@ export function PersonalisationPreferences({
           <button
             type="button"
             onClick={back}
-            className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#776f7d]"
+            className="-ml-2 mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-[#776f7d] hover:text-[#30243a] sm:ml-0 sm:mt-5 sm:min-h-8 sm:px-0 sm:text-xs"
           >
             <ArrowLeft size={14} /> Back
           </button>
@@ -570,7 +570,7 @@ function ProcessingMoment({
   return (
     <div
       aria-live="polite"
-      className="flex min-h-[20rem] flex-col items-center justify-center text-center animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none"
+      className="flex min-h-[18rem] flex-col items-center justify-center text-center animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none sm:min-h-[20rem]"
     >
       <span className="grid size-14 place-items-center rounded-2xl bg-[#fff2e8] text-[#c26b2b] shadow-[0_10px_24px_rgba(194,107,43,.12)]">
         <Icon
@@ -581,7 +581,7 @@ function ProcessingMoment({
       <p className="mt-5 text-[11px] font-bold uppercase tracking-[.14em] text-[#a4602b]">
         {eyebrow}
       </p>
-      <h2 className="mt-2 text-2xl font-semibold tracking-[-.045em]">
+      <h2 className="mt-2 text-xl font-semibold tracking-[-.04em] sm:text-2xl">
         {title}
       </h2>
       <p className="mt-3 max-w-md text-sm leading-6 text-[#6c6962]">{detail}</p>
@@ -608,7 +608,7 @@ function ProcessingMoment({
       <button
         type="button"
         onClick={onSkip}
-        className="mt-5 text-xs font-semibold text-[#776f7d] underline decoration-[#cfc4d1] underline-offset-4"
+        className="mt-4 inline-flex min-h-11 items-center rounded-full px-4 text-xs font-semibold text-[#776f7d] underline decoration-[#cfc4d1] underline-offset-4"
       >
         Continue now
       </button>

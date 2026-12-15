@@ -112,16 +112,16 @@ export default async function SubscribePage({
   const billingReady = isStripeBillingEnabled();
 
   return (
-    <div className="min-h-screen bg-[#faf9f5] px-4 py-8 text-[#171716] sm:px-6 sm:py-12">
+    <div className="bg-[#faf9f5] px-1 py-4 text-[#171716] sm:px-6 sm:py-10">
       <div className="mx-auto max-w-6xl">
-        <section className="mx-auto mt-8 max-w-3xl text-center sm:mt-12">
+        <section className="mx-auto mt-2 max-w-3xl text-center sm:mt-8">
           <p className="text-xs font-bold uppercase tracking-[.16em] text-[#c24a2d]">
             Unlock after your free preview
           </p>
-          <h1 className="mt-3 text-4xl font-semibold tracking-[-.06em] sm:text-5xl">
+          <h1 className="mt-2.5 text-3xl font-semibold leading-tight tracking-[-.05em] sm:mt-3 sm:text-5xl">
             Choose your plan to start your {BILLING_TRIAL_DAYS}-day trial.
           </h1>
-          <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-[#6c6962]">
+          <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-[#6c6962] sm:mt-4 sm:text-base sm:leading-7">
             Your two personalised posts are ready, built from your confirmed
             business details. Start your trial if you see work you want to keep
             — a plan unlocks the rest of your content calendar, scheduling and
@@ -129,9 +129,17 @@ export default async function SubscribePage({
             not be charged until your trial ends, and you can cancel before
             then.
           </p>
+          <div className="mt-4 lg:hidden">
+            <a
+              href="#plans"
+              className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#181816] px-5 text-sm font-semibold text-white"
+            >
+              Jump to plans ↓
+            </a>
+          </div>
         </section>
 
-        <section className="mt-8 grid items-start gap-7 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <section className="mt-6 grid items-start gap-7 sm:mt-8 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="min-w-0">
             {previewBrand ? (
               <ContentPreview
@@ -145,7 +153,7 @@ export default async function SubscribePage({
               <PreviewPreparing />
             )}
           </div>
-          <aside className="lg:sticky lg:top-6">
+          <aside id="plans" className="scroll-mt-4 lg:sticky lg:top-6">
             <CheckoutPlanPicker
               workspaceId={membership.workspace_id}
               returnTo={returnTo}

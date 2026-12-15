@@ -43,7 +43,7 @@ export function ConnectChannelButton({
         submittingRef.current = true;
         timerRef.current = window.setTimeout(() => setPending(true), 0);
       }}
-      className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-[#d9d4df] bg-white px-4 text-sm font-semibold transition hover:border-[#a97ac9] disabled:cursor-wait disabled:opacity-70"
+      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-[#d9d4df] bg-white px-4 text-sm font-semibold transition hover:border-[#a97ac9] disabled:cursor-wait disabled:opacity-70 sm:h-10 sm:min-h-0 sm:w-auto"
     >
       {pending ? (
         <LoaderCircle

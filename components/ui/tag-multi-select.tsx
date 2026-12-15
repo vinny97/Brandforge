@@ -99,32 +99,46 @@ export function TagMultiSelect({
           {tags.map((tag, index) => (
             <span
               key={`${tag.toLowerCase()}-${index}`}
-              className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#e4e1d9] bg-[#f7f5f0] px-2.5 py-1 text-xs font-medium text-[#2a2430]"
+              className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#e4e1d9] bg-[#f7f5f0] py-1 pl-2.5 pr-1.5 text-xs font-medium text-[#2a2430] sm:px-2.5"
             >
               <span className="truncate">{tag}</span>
               <button
                 type="button"
                 onClick={() => remove(index)}
-                className="grid size-4 shrink-0 place-items-center rounded-full text-[#74606A] hover:bg-[#ebe7df] hover:text-[#2a2430]"
+                className="grid size-6 shrink-0 place-items-center rounded-full text-[#74606A] hover:bg-[#ebe7df] hover:text-[#2a2430] sm:size-4"
                 aria-label={`Remove ${tag}`}
               >
                 <X size={12} strokeWidth={2.5} />
               </button>
             </span>
           ))}
-          <input
-            id={inputId}
-            type="text"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={onKeyDown}
-            onBlur={() => {
-              if (draft.trim()) commit(draft);
-            }}
-            placeholder={tags.length ? "" : placeholder}
-            className="min-w-[8rem] flex-1 border-0 bg-transparent py-1 text-[15px] text-[#171716] outline-none placeholder:text-[#9a978f]"
-            autoComplete="off"
-          />
+          <div className="flex min-w-[10rem] flex-1 items-center gap-1.5">
+            <input
+              id={inputId}
+              type="text"
+              enterKeyHint="done"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={onKeyDown}
+              onBlur={() => {
+                if (draft.trim()) commit(draft);
+              }}
+              placeholder={tags.length ? "" : placeholder}
+              className="min-w-0 flex-1 border-0 bg-transparent py-1 text-base text-[#171716] outline-none placeholder:text-[#9a978f] sm:text-[15px]"
+              autoComplete="off"
+            />
+            {draft.trim().length > 0 ? (
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => commit(draft)}
+                disabled={tags.length >= maxTags}
+                className="shrink-0 rounded-full bg-[#171716] px-3 py-1 text-xs font-semibold text-white disabled:opacity-40"
+              >
+                Add
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
       {/* Server actions read this as a newline-separated list. */}

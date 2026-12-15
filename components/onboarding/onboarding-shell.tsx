@@ -46,8 +46,9 @@ export function OnboardingShell({
   const description = descriptionOverride ?? meta.description;
   const isLoadingStep =
     compact || meta.loadingStep || step === "scan" || step === "creating";
-  // Forms (review/photos) still centre when they fit; long forms scroll.
-  const centreContent = isLoadingStep || hideHeader || step === "workspace";
+  // Short steps centre vertically when they fit, and still scroll cleanly when taller than the viewport.
+  const centreContent =
+    (isLoadingStep || hideHeader || step === "workspace") && step !== "preview";
 
   return (
     <div className="relative flex min-h-0 w-full flex-1 flex-col">
@@ -58,15 +59,15 @@ export function OnboardingShell({
         type="image/webp"
       />
 
-      {/* Progress + optional back — fixed height, stays at top of content area */}
-      <div className="mx-auto w-full max-w-3xl shrink-0 px-0 pb-1 pt-0.5">
-        <div className="mb-2 flex min-h-[1.25rem] items-center justify-end">
+      {/* Progress + optional back — stays at top of content area */}
+      <div className="mx-auto w-full max-w-3xl shrink-0 px-0 pb-1.5 pt-0.5">
+        <div className="mb-1.5 flex min-h-[1.75rem] items-center justify-end sm:mb-2 sm:min-h-[1.25rem]">
           {backHref ? (
             <Link
               href={backHref}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#74606A] transition hover:text-[#392A34]"
+              className="-mr-2 inline-flex min-h-9 items-center gap-1 rounded-full px-2 text-xs font-semibold text-[#74606A] transition hover:text-[#392A34] sm:mr-0 sm:min-h-0 sm:px-0"
             >
-              <ArrowLeft size={13} aria-hidden />
+              <ArrowLeft size={14} aria-hidden />
               {backLabel}
             </Link>
           ) : (
@@ -80,17 +81,22 @@ export function OnboardingShell({
         />
       </div>
 
-      {/* Remaining viewport: centre short steps; allow scroll when needed */}
+      {/* Remaining viewport: centre short steps via my-auto without clipping overflow; always allow scroll */}
       <div
         className={cn(
-          "mx-auto flex w-full min-h-0 flex-1 flex-col",
+          "mx-auto flex w-full min-h-0 flex-1 flex-col overscroll-y-contain sm:overflow-y-auto",
           shellMaxWidthClass(width),
-          centreContent
-            ? "justify-center py-2 sm:py-3"
-            : "justify-start overflow-y-auto py-3 sm:py-4",
+          isLoadingStep
+            ? "justify-center py-3 sm:py-3"
+            : "justify-start py-3 sm:py-4",
         )}
       >
-        <div className="w-full animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none">
+        <div
+          className={cn(
+            "w-full animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none",
+            centreContent && !isLoadingStep && "sm:my-auto",
+          )}
+        >
           {!hideHeader ? (
             <div
               className={cn(
@@ -98,7 +104,7 @@ export function OnboardingShell({
                 isLoadingStep ? "mb-3" : "mb-4 sm:mb-5",
               )}
             >
-              <h1 className="mx-auto max-w-2xl text-[1.45rem] font-semibold tracking-[-0.045em] text-[#171716] sm:text-[1.75rem]">
+              <h1 className="mx-auto max-w-2xl text-[1.35rem] font-semibold leading-tight tracking-[-0.04em] text-[#171716] sm:text-[1.75rem]">
                 {title}
               </h1>
               {description ? (

@@ -68,22 +68,22 @@ export function BrandIntelligenceReveal({
   return (
     <div className="mx-auto w-full max-w-2xl animate-[onboarding-fade-in_360ms_ease-out] motion-reduce:animate-none">
       <div className="text-center">
-        <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#f4eafa] text-[#8255a5] shadow-[0_10px_28px_rgba(92,59,112,.12)]">
-          <Sparkles size={25} />
+        <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#f4eafa] text-[#8255a5] shadow-[0_10px_28px_rgba(92,59,112,.12)] sm:size-14">
+          <Sparkles size={23} />
         </span>
-        <p className="mt-5 text-[11px] font-bold uppercase tracking-[.15em] text-[#8255a5]">
+        <p className="mt-4 text-[11px] font-bold uppercase tracking-[.15em] text-[#8255a5] sm:mt-5">
           Your BrandForge intelligence
         </p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-[-.055em] text-[#171716] sm:text-4xl">
+        <h1 className="mt-2 text-2xl font-semibold tracking-[-.045em] text-[#171716] sm:text-4xl">
           We&apos;re already building your marketing brain
         </h1>
-        <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#6c6962]">
+        <p className="mx-auto mt-2.5 max-w-xl text-sm leading-6 text-[#6c6962] sm:mt-3">
           Here&apos;s what we found about {businessName}. You&apos;ll add the
           final context that makes it commercially useful.
         </p>
       </div>
 
-      <div className="mt-7 grid gap-3">
+      <div className="mt-5 grid gap-3 sm:mt-7">
         {findings.map(({ label, detail, Icon }) => (
           <div
             key={label}

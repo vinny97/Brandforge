@@ -111,6 +111,9 @@ export function HeroWebsiteInput({
             type="text"
             inputMode="url"
             autoComplete="url"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             name="website"
             placeholder={placeholder}
             value={website}
@@ -121,7 +124,7 @@ export function HeroWebsiteInput({
         </label>
         <button
           type="submit"
-          className="pub-btn-primary shrink-0 whitespace-nowrap"
+          className="pub-btn-primary w-full shrink-0 whitespace-nowrap sm:w-auto"
           disabled={loading || website.trim().length < 3}
         >
           {loading ? (
