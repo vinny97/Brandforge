@@ -28,4 +28,4 @@ COPY remotion ./remotion
 
 EXPOSE 8080
 
-CMD ["node", "--conditions=react-server", "--import", "tsx", "workers/cloud-run-worker.ts"]
+CMD ["node", "--import", "./workers/server-only-loader.mjs", "--import", "tsx", "workers/cloud-run-worker.ts"]
