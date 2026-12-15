@@ -271,6 +271,95 @@ const serverEnvironmentSchema = z.object({
   FEATURE_CREATIVE_INTELLIGENCE: z.enum(["true", "false"]).default("false"),
   INTERNAL_ADMIN_EMAILS: z.string().default(""),
   ENCRYPTION_KEY: z.string().min(32).optional(),
+  // Central AI Media Platform (Image Generation, Image Editing, Video Generation)
+  QWEN_CLOUD_API_KEY: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed.length ? trimmed : undefined;
+  }, z.string().min(10).optional()),
+  QWEN_CLOUD_BASE_URL: z
+    .string()
+    .url()
+    .default("https://dashscope-intl.aliyuncs.com/api/v1"),
+  QWEN_IMAGE_3_MODEL: z.string().min(2).default("qwen-image-3"),
+  QWEN_IMAGE_3_PRO_MODEL: z.string().min(2).default("qwen-image-3-pro"),
+  QWEN_IMAGE_3_PRO_ENABLED: z.enum(["true", "false"]).default("false"),
+  OPENROUTER_QWEN_IMAGE_3_MODEL: z.string().min(2).default("qwen/qwen-image-3"),
+  OPENROUTER_QWEN_IMAGE_21_TURBO_MODEL: z
+    .string()
+    .min(2)
+    .default("qwen/qwen-image-2.1-turbo"),
+  RUNPOD_API_KEY: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed.length ? trimmed : undefined;
+  }, z.string().min(10).optional()),
+  RUNPOD_API_BASE_URL: z.string().url().default("https://api.runpod.ai/v2"),
+  RUNPOD_SEEDREAM_4_T2I_ENDPOINT: z
+    .string()
+    .min(2)
+    .default("seedream-v4-t2i"),
+  RUNPOD_SEEDREAM_4_EDIT_ENDPOINT: z
+    .string()
+    .min(2)
+    .default("seedream-v4-edit"),
+  RUNPOD_QWEN_EDIT_2511_ENDPOINT: z
+    .string()
+    .min(2)
+    .default("qwen-image-edit-2511"),
+  RUNPOD_MINIMAX_HAILUO_02_ENDPOINT: z
+    .string()
+    .min(2)
+    .default("minimax-hailuo-02"),
+  RUNPOD_WAN_22_ENDPOINT: z.string().min(2).default("wan-2-2"),
+  RUNPOD_WAN_25_ENDPOINT: z.string().min(2).default("wan-2-5"),
+  RUNPOD_WAN_26_ENDPOINT: z.string().min(2).default("wan-2-6"),
+  RUNPOD_SEEDANCE_15_PRO_ENDPOINT: z
+    .string()
+    .min(2)
+    .default("seedance-1-5-pro"),
+  IDEOGRAM_API_KEY: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed.length ? trimmed : undefined;
+  }, z.string().min(10).optional()),
+  IDEOGRAM_BASE_URL: z.string().url().default("https://api.ideogram.ai"),
+  IDEOGRAM_MODEL_ID: z.string().min(2).default("V_4_6_PRECISE_EDIT"),
+  IDEOGRAM_COMMERCIAL_LICENSE_APPROVED: z
+    .enum(["true", "false"])
+    .default("false"),
+  GOOGLE_NANO_BANANA_MODEL: z
+    .string()
+    .min(2)
+    .default("gemini-2.5-flash-image-preview"),
+  GOOGLE_VEO_API_KEY: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed.length ? trimmed : undefined;
+  }, z.string().min(10).optional()),
+  GOOGLE_VEO_BASE_URL: z
+    .string()
+    .url()
+    .default("https://generativelanguage.googleapis.com/v1beta"),
+  GOOGLE_VEO_31_LITE_MODEL: z
+    .string()
+    .min(2)
+    .default("veo-3.1-lite-generate-001"),
+  GOOGLE_VEO_31_FAST_MODEL: z
+    .string()
+    .min(2)
+    .default("veo-3.1-fast-generate-001"),
+  GOOGLE_VEO_31_STANDARD_MODEL: z
+    .string()
+    .min(2)
+    .default("veo-3.1-generate-001"),
+  AI_MEDIA_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(5_000)
+    .max(300_000)
+    .default(90_000),
+  AI_MEDIA_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
 });
 
 export type ServerEnvironment = z.infer<typeof serverEnvironmentSchema>;

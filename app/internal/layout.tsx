@@ -16,6 +16,7 @@ export default async function InternalLayout({
           <Link href="/internal/users">Users</Link>
           <Link href="/internal/errors">Errors</Link>
           <Link href="/internal/usage">Usage</Link>
+          <Link href="/internal/ai-usage">AI Usage &amp; Costs</Link>
           <Link href="/internal/system">System</Link>
           <Link href="/internal/creative-intelligence">
             Creative Intelligence
