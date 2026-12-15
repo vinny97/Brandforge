@@ -6,6 +6,7 @@
 .env
 .env.*
 !.env.example
+render.env
 cloud-run*.env.yaml
 node_modules
 out

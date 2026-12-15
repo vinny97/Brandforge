@@ -124,6 +124,14 @@ images:
   - "${IMAGE}"
 EOF
 
+MERGED_ENV_FILE=""
+cleanup() {
+  if [[ -n "${MERGED_ENV_FILE}" && -f "${MERGED_ENV_FILE}" ]]; then
+    rm -f "${MERGED_ENV_FILE}"
+  fi
+}
+trap cleanup EXIT
+
 DEPLOY_ARGS=(
   run deploy "${SERVICE}"
   --image="${IMAGE}"
@@ -137,11 +145,40 @@ DEPLOY_ARGS=(
   --max-instances="${MAX_INSTANCES}"
   --concurrency="${CONCURRENCY}"
   --allow-unauthenticated
-  --update-env-vars="DISABLE_EMBEDDED_WORKER=true,FEATURE_CLOUD_RUN_JOBS=true,GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT},CLOUD_TASKS_LOCATION=${REGION},CLOUD_TASKS_QUEUE=${QUEUE},CLOUD_RUN_WORKER_URL=${WORKER_URL},CLOUD_RUN_WORKER_SECRET=${CLOUD_RUN_WORKER_SECRET},NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL},NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY},NEXT_PUBLIC_APP_URL=${PUBLIC_APP_URL}"
 )
 
 if [[ -n "${CLOUD_RUN_WEB_ENV_FILE:-}" ]]; then
-  DEPLOY_ARGS+=(--env-vars-file="${CLOUD_RUN_WEB_ENV_FILE}")
+  MERGED_ENV_FILE="$(mktemp)"
+  node --input-type=module - "${CLOUD_RUN_WEB_ENV_FILE}" "${MERGED_ENV_FILE}" \
+    "DISABLE_EMBEDDED_WORKER=true" \
+    "FEATURE_CLOUD_RUN_JOBS=true" \
+    "GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT}" \
+    "CLOUD_TASKS_LOCATION=${REGION}" \
+    "CLOUD_TASKS_QUEUE=${QUEUE}" \
+    "CLOUD_RUN_WORKER_URL=${WORKER_URL}" \
+    "CLOUD_RUN_WORKER_SECRET=${CLOUD_RUN_WORKER_SECRET}" \
+    "NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}" \
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY}" \
+    "NEXT_PUBLIC_APP_URL=${PUBLIC_APP_URL}" <<'NODEEOF'
+import { readFileSync, writeFileSync } from "node:fs";
+const [src, dst, ...overrides] = process.argv.slice(2);
+const lines = readFileSync(src, "utf8").split(/\r?\n/);
+const overrideMap = new Map(overrides.map((kv) => {
+  const i = kv.indexOf("=");
+  return [kv.slice(0, i), kv.slice(i + 1)];
+}));
+const kept = lines.filter((line) => {
+  const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:/);
+  return !(m && overrideMap.has(m[1]));
+});
+for (const [k, v] of overrideMap.entries()) {
+  kept.push(`${k}: ${JSON.stringify(v)}`);
+}
+writeFileSync(dst, kept.filter((l) => l.trim().length > 0).join("\n") + "\n", { mode: 0o600 });
+NODEEOF
+  DEPLOY_ARGS+=(--env-vars-file="${MERGED_ENV_FILE}")
+else
+  DEPLOY_ARGS+=(--update-env-vars="DISABLE_EMBEDDED_WORKER=true,FEATURE_CLOUD_RUN_JOBS=true,GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT},CLOUD_TASKS_LOCATION=${REGION},CLOUD_TASKS_QUEUE=${QUEUE},CLOUD_RUN_WORKER_URL=${WORKER_URL},CLOUD_RUN_WORKER_SECRET=${CLOUD_RUN_WORKER_SECRET},NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL},NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY},NEXT_PUBLIC_APP_URL=${PUBLIC_APP_URL}")
 fi
 
 echo "==> Deploying Cloud Run web service ${SERVICE}..."
