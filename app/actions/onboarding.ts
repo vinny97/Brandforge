@@ -800,12 +800,14 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     description: shortDescription,
     hasOfferingEvidence: Boolean(industry || offerings.length),
   });
-  if (!name || !industry || !validation.valid)
+  const humanDescriptionOk =
+    validation.valid || shortDescription.trim().length >= 10;
+  if (!name || !industry || !humanDescriptionOk)
     redirectToBusinessReviewError({
       brandId,
       returnTo,
       message:
-        "Confirm a business name, category, and meaningful description before continuing.",
+        "Confirm a business name, category, and a short description (at least 10 characters) before continuing.",
     });
   const admin = createSupabaseAdminClient();
   const { data: brand, error } = await admin

@@ -142,6 +142,7 @@ export function CoreBusinessReview({
                 id="shortDescription"
                 name="shortDescription"
                 required
+                minLength={10}
                 maxLength={500}
                 defaultValue={descriptionValue}
                 placeholder="e.g. Neighbourhood coffee shop known for flat whites, pastries and weekend brunch."
@@ -195,6 +196,15 @@ export function CoreBusinessReview({
             />
           </div>
         </Card>
+
+        {errorMessage && (
+          <p
+            role="alert"
+            className="rounded-2xl border border-[#f4c5b8] bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
+          >
+            {errorMessage}
+          </p>
+        )}
 
         <OnboardingSubmitButton
           label="Confirm my business"

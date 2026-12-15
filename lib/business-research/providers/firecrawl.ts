@@ -531,6 +531,7 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
     const wantsJson =
       options.structuredJson || Boolean(options.specialisedJsonKind);
 
+    const lightweightFormats: unknown[] = ["markdown", "links", "images"];
     let response: FirecrawlResponse;
     let usedStructuredJson = options.structuredJson;
     let usedSpecialisedJson = Boolean(options.specialisedJsonKind);
@@ -545,18 +546,43 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
         timeout: 30_000,
       });
     } catch (error) {
-      // Schema JSON can fail on some sites; never block onboarding on it.
+      // Schema JSON, screenshot, or branding can time out on heavy sites; degrade gracefully.
+      usedStructuredJson = false;
+      usedSpecialisedJson = false;
       if (wantsJson) {
-        usedStructuredJson = false;
-        usedSpecialisedJson = false;
+        try {
+          response = await this.request("/scrape", {
+            url,
+            formats: baseFormats,
+            onlyMainContent: true,
+            onlyCleanContent: false,
+            blockAds: true,
+            removeBase64Images: true,
+            timeout: 30_000,
+          });
+        } catch {
+          response = await this.request("/scrape", {
+            url,
+            formats: lightweightFormats,
+            onlyMainContent: true,
+            onlyCleanContent: false,
+            blockAds: true,
+            removeBase64Images: true,
+            timeout: 25_000,
+          });
+        }
+      } else if (
+        error instanceof BusinessResearchError &&
+        error.code === "FIRECRAWL_TIMEOUT"
+      ) {
         response = await this.request("/scrape", {
           url,
-          formats: baseFormats,
+          formats: lightweightFormats,
           onlyMainContent: true,
           onlyCleanContent: false,
           blockAds: true,
           removeBase64Images: true,
-          timeout: 30_000,
+          timeout: 25_000,
         });
       } else {
         throw error;
@@ -673,7 +699,7 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
           "Content-Type": "application/json",
         },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(35_000),
+        signal: AbortSignal.timeout(45_000),
       });
     } catch (error) {
       if (error instanceof DOMException && error.name === "TimeoutError")
