@@ -1,0 +1,31 @@
+# Production worker container for Google Cloud Run.
+# Packages Node 22, Playwright Chromium, Sharp, and @fontsource-variable fonts
+# for BrandForge creative rendering, website scanning, and background jobs.
+FROM node:22-bookworm-slim
+
+ENV NODE_ENV=production
+ENV PORT=8080
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+
+WORKDIR /app
+
+# Install dependencies (including Playwright, tsx, Sharp, and variable fonts).
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund \
+  && npx playwright install --with-deps chromium \
+  && test -d node_modules/@fontsource-variable/dm-sans \
+  && test -d node_modules/@fontsource-variable/manrope \
+  && test -d node_modules/@fontsource-variable/playfair-display \
+  && test -d node_modules/@fontsource-variable/fraunces \
+  && rm -rf /var/lib/apt/lists/* /root/.npm
+
+# Copy runtime source required by the worker.
+COPY tsconfig.json ./
+COPY lib ./lib
+COPY workers ./workers
+COPY public ./public
+COPY remotion ./remotion
+
+EXPOSE 8080
+
+CMD ["node", "--conditions=react-server", "--import", "tsx", "workers/cloud-run-worker.ts"]

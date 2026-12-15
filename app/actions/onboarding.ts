@@ -1502,9 +1502,9 @@ export async function createStarterPosts(brandId: string, formData?: FormData) {
       .maybeSingle();
     if (jobError && jobError.code !== "23505") throw jobError;
     if (job?.id) {
-      const { dispatchGenerationJobToTrigger } =
+      const { dispatchGenerationJob } =
         await import("@/lib/jobs/dispatch-generation-job");
-      await dispatchGenerationJobToTrigger({
+      await dispatchGenerationJob({
         jobId: job.id,
         jobType: "CREATIVE_PLANNING",
       });

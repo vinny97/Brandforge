@@ -19,12 +19,12 @@ Hardening already in repo:
 
 If you still see **“Ran out of memory (used over 512MB)”**:
 
-1. **Preferred:** offload jobs to Trigger.dev — see [trigger-dev.md](./trigger-dev.md).  
-   Set `FEATURE_TRIGGER_JOBS=true`, `DISABLE_EMBEDDED_WORKER=true`, deploy tasks with `npm run trigger:deploy`.
+1. **Preferred:** offload jobs to Google Cloud Run + Cloud Tasks — see [google-cloud-run-worker.md](./google-cloud-run-worker.md).
+   Set `FEATURE_CLOUD_RUN_JOBS=true`, `DISABLE_EMBEDDED_WORKER=true`, and deploy the worker with `npm run deploy:cloud-run-worker`.
 2. Confirm heap env vars above are set on the Render service (not only in `render.yaml` blueprint).
 3. Temporarily set `DISABLE_EMBEDDED_WORKER=true` to prove web-only fits.
 4. Avoid heavy one-shot jobs on free while other traffic is active.
-5. Real fix for production load without Trigger: upgrade to **Standard (2GB)**.
+5. Real fix for production load without Cloud Run offload: upgrade to **Standard (2GB)**.
 
 Free and Starter are both 512MB — upgrading free→Starter does **not** buy RAM.
 

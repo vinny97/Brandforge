@@ -13,8 +13,8 @@ const migration = readFileSync(
   ),
   "utf8",
 );
-const triggerConfig = readFileSync(
-  resolve(process.cwd(), "trigger.config.ts"),
+const workerDockerfile = readFileSync(
+  resolve(process.cwd(), "Dockerfile.worker"),
   "utf8",
 );
 
@@ -83,11 +83,11 @@ describe("creative strategy production wiring", () => {
   });
 
   it("packages Chromium for the opt-in internal HTML renderer", () => {
-    expect(triggerConfig).toContain(
-      'playwright({ browsers: ["chromium"], headless: true })',
+    expect(workerDockerfile).toContain(
+      "npx playwright install --with-deps chromium",
     );
-    expect(triggerConfig).toContain(
-      "@fontsource-variable/playfair-display@5.3.0",
+    expect(workerDockerfile).toContain(
+      "@fontsource-variable/playfair-display",
     );
     expect(generation).toContain("isLayeredHtmlRendererEnabled()");
     expect(generation).toContain("renderLayeredHtmlProductionCreative");

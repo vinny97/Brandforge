@@ -202,9 +202,9 @@ export class BusinessResearchService {
       .single();
     if (jobError) throw jobError;
     if (job?.id) {
-      const { dispatchGenerationJobToTrigger } =
+      const { dispatchGenerationJob } =
         await import("@/lib/jobs/dispatch-generation-job");
-      await dispatchGenerationJobToTrigger({
+      await dispatchGenerationJob({
         jobId: job.id,
         jobType: "BUSINESS_FAST_SCAN",
       });
@@ -297,9 +297,9 @@ export class BusinessResearchService {
           .single();
       if (synthesisJobError) throw synthesisJobError;
       if (synthesisJob?.id) {
-        const { dispatchGenerationJobToTrigger } =
+        const { dispatchGenerationJob } =
           await import("@/lib/jobs/dispatch-generation-job");
-        await dispatchGenerationJobToTrigger({
+        await dispatchGenerationJob({
           jobId: synthesisJob.id,
           jobType: "BUSINESS_PROFILE_SYNTHESIS",
         });
@@ -419,9 +419,9 @@ export class BusinessResearchService {
       .single();
     if (jobError) throw jobError;
     if (job?.id) {
-      const { dispatchGenerationJobToTrigger } =
+      const { dispatchGenerationJob } =
         await import("@/lib/jobs/dispatch-generation-job");
-      await dispatchGenerationJobToTrigger({
+      await dispatchGenerationJob({
         jobId: job.id,
         jobType: "BUSINESS_DEEP_SCAN",
       });

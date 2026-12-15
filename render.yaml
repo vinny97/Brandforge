@@ -79,16 +79,20 @@ services:
         value: brandforge-assets
       - key: JOB_WORKER_ID
         value: brandforge-web-embedded
-      # Offload heavy jobs to Trigger.dev; keep web-only on free Render.
+      # Offload heavy jobs to Google Cloud Run + Cloud Tasks; keep web-only on free Render.
       - key: DISABLE_EMBEDDED_WORKER
         value: "true"
-      - key: FEATURE_TRIGGER_JOBS
+      - key: FEATURE_CLOUD_RUN_JOBS
         value: "true"
-      - key: FEATURE_TRIGGER_DRAIN
-        value: "true"
-      - key: TRIGGER_SECRET_KEY
+      - key: CLOUD_TASKS_LOCATION
+        value: europe-west1
+      - key: CLOUD_TASKS_QUEUE
+        value: brandforge-generation-jobs
+      - key: CLOUD_RUN_WORKER_URL
         sync: false
-      - key: TRIGGER_PROJECT_REF
+      - key: CLOUD_RUN_WORKER_SECRET
+        sync: false
+      - key: GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON
         sync: false
       - key: JOB_CONCURRENCY
         value: "1"

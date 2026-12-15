@@ -12,6 +12,7 @@ out/
 # Local environment files
 .env*
 !.env.example
+cloud-run*.env.yaml
 
 # Generated files
 tsconfig.tsbuildinfo

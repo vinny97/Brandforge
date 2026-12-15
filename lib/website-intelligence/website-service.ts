@@ -70,10 +70,10 @@ export class WebsiteIntelligenceService {
       .single();
     if (jobError) throw jobError;
     if (job?.id) {
-      const { dispatchGenerationJobToTrigger } = await import(
+      const { dispatchGenerationJob } = await import(
         "@/lib/jobs/dispatch-generation-job"
       );
-      await dispatchGenerationJobToTrigger({
+      await dispatchGenerationJob({
         jobId: job.id,
         jobType: "WEBSITE_ANALYSIS",
       });

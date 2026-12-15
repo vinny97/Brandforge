@@ -9,7 +9,7 @@ import {
   creativeModeCreditAction,
   type CreditAction,
 } from "@/lib/billing/credit-costs";
-import { dispatchGenerationJobToTrigger } from "@/lib/jobs/dispatch-generation-job";
+import { dispatchGenerationJob } from "@/lib/jobs/dispatch-generation-job";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export type QueuedGenerationInput = {
@@ -79,7 +79,7 @@ export async function enqueueCreativeGeneration(input: {
     .eq("id", input.projectId)
     .eq("workspace_id", input.workspaceId);
   if (projectUpdate.error) throw projectUpdate.error;
-  await dispatchGenerationJobToTrigger({
+  await dispatchGenerationJob({
     jobId: job.id,
     jobType: "CREATIVE_PLANNING",
   });

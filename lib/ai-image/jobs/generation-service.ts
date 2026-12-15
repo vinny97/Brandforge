@@ -184,15 +184,15 @@ export async function createRiverflowGeneration(
   });
   if (created.jobId) {
     try {
-      const { dispatchGenerationJobToTrigger } = await import(
+      const { dispatchGenerationJob } = await import(
         "@/lib/jobs/dispatch-generation-job"
       );
-      await dispatchGenerationJobToTrigger({
+      await dispatchGenerationJob({
         jobId: created.jobId,
         jobType: "RIVERFLOW_IMAGE_GENERATION",
       });
     } catch {
-      // Embedded worker remains the fallback when Trigger is unavailable.
+      // Cloud Scheduler drain / embedded worker remains the fallback when dispatch is unavailable.
     }
   }
   return created;
