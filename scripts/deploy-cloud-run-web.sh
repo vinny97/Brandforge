@@ -95,10 +95,19 @@ if [[ -z "${WORKER_URL}" ]]; then
 fi
 echo "==> Linking web service to worker: ${WORKER_URL}"
 
-echo "==> Building standalone Next.js web image with Cloud Build (${IMAGE})..."
-gcloud builds submit \
-  --region="${REGION}" \
-  --config=- . <<EOF
+BUILD_CONFIG_FILE="$(mktemp --suffix=.yaml)"
+MERGED_ENV_FILE=""
+cleanup() {
+  if [[ -n "${BUILD_CONFIG_FILE}" && -f "${BUILD_CONFIG_FILE}" ]]; then
+    rm -f "${BUILD_CONFIG_FILE}"
+  fi
+  if [[ -n "${MERGED_ENV_FILE}" && -f "${MERGED_ENV_FILE}" ]]; then
+    rm -f "${MERGED_ENV_FILE}"
+  fi
+}
+trap cleanup EXIT
+
+cat > "${BUILD_CONFIG_FILE}" <<EOF
 steps:
   - name: "gcr.io/cloud-builders/docker"
     args:
@@ -124,13 +133,10 @@ images:
   - "${IMAGE}"
 EOF
 
-MERGED_ENV_FILE=""
-cleanup() {
-  if [[ -n "${MERGED_ENV_FILE}" && -f "${MERGED_ENV_FILE}" ]]; then
-    rm -f "${MERGED_ENV_FILE}"
-  fi
-}
-trap cleanup EXIT
+echo "==> Building standalone Next.js web image with Cloud Build (${IMAGE})..."
+gcloud builds submit \
+  --region="${REGION}" \
+  --config="${BUILD_CONFIG_FILE}" .
 
 DEPLOY_ARGS=(
   run deploy "${SERVICE}"
