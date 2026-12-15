@@ -170,12 +170,9 @@ export function PublicHomepage() {
   }
 
   return (
-    <PublicShell
-      transparentNav
-      preloadImage="/marketing/brandforge-hero-world.webp"
-    >
-      {/* Hero — scene is full-bleed under the transparent nav */}
-      <section className="pub-hero pub-hero-under-nav pb-10 pt-[4.8rem] sm:pb-20 sm:pt-28">
+    <PublicShell preloadImage="/marketing/brandforge-hero-world.webp">
+      {/* Hero */}
+      <section className="pub-hero pb-10 pt-10 sm:pb-20 sm:pt-16">
         <div className="pub-hero-scene" aria-hidden="true">
           <div className="pub-hero-scene-image">
             <StaticImage
@@ -291,13 +288,13 @@ export function PublicHomepage() {
           <FadeInSection className="pub-card relative overflow-hidden !p-0 shadow-[0_24px_60px_rgba(89,55,70,0.14)]">
             <video
               ref={videoRef}
-              className="aspect-video w-full object-cover"
+              className="aspect-video w-full bg-[#f5ebe3] object-cover"
               aria-label="BrandForge creating and preparing social content"
+              poster="/marketing/how-it-works-hero.webp"
               loop
               muted
               playsInline
-              // Don't contend with LCP images for bandwidth on first paint.
-              preload="none"
+              preload="metadata"
               onPlay={() => setVideoPlaying(true)}
               onPause={() => setVideoPlaying(false)}
             >
@@ -712,26 +709,27 @@ export function PublicHomepage() {
         </div>
       </section>
 
-      {/* Testimonials */}
+      {/* Early access feedback */}
       <section className="pub-band pub-band-blush">
         <div className="pub-shell">
           <FadeInSection>
             <SectionHeading
-              badge="What people say"
+              badge="Early access feedback"
               title="Less second-guessing. More “that is ready.”"
+              subtitle="Notes from early UK small-business testers during private beta."
             />
           </FadeInSection>
           <div className="pub-stagger mt-7 grid gap-4 sm:mt-10 sm:gap-5 md:grid-cols-3">
             {testimonials.map((item) => (
               <FadeInSection key={item.role} className="pub-card p-5 sm:p-6">
-                <p className="text-[#F3C27D]" aria-label="Five stars">
-                  ★★★★★
+                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#F36A4A]">
+                  Private beta feedback
                 </p>
                 <blockquote className="mt-3 text-base font-medium leading-7 text-[#392A34]">
                   “{item.quote}”
                 </blockquote>
                 <p className="mt-4 text-sm font-semibold text-[#74606A]">
-                  {item.role}
+                  {item.role} · UK beta tester
                 </p>
               </FadeInSection>
             ))}

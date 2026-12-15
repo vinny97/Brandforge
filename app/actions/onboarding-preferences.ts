@@ -146,6 +146,9 @@ export async function saveOnboardingPreferences(formData: FormData) {
   // This is the first point at which the full commercial brief is known, so
   // preview planning starts here rather than during photo upload.
   let previewQueued = false;
+  let needsProfileReview = false;
+  let profileReviewMessage =
+    "Please confirm your business details so we can create your first posts.";
   try {
     // A queued deep scan enriches the brand in the background. It must not
     // hold the first two previews hostage: a provider/queue outage should
@@ -165,11 +168,43 @@ export async function saveOnboardingPreferences(formData: FormData) {
       brandId,
     });
     previewQueued = preparation.brandReady;
+    const waitingOnDeepScan =
+      preparation.readinessReasons?.includes("DEEP_RESEARCH_PENDING") ?? false;
+    if (!preparation.brandReady && preparation.deferred && !waitingOnDeepScan) {
+      needsProfileReview = true;
+      const missingFields = preparation.quickCheckFields ?? [];
+      if (missingFields.includes("description")) {
+        profileReviewMessage =
+          "Add a short description of what your business does (at least 10 characters) so we can create your first posts.";
+      } else if (missingFields.includes("category")) {
+        profileReviewMessage =
+          "Confirm your business category so we can create your first posts.";
+      }
+    }
   } catch (error) {
     console.warn("Preview prepare after preferences failed", {
       brandId,
       reason: error instanceof Error ? error.message : "UNKNOWN",
     });
+  }
+
+  if (needsProfileReview) {
+    await admin
+      .from("workspace_onboarding")
+      .update({
+        status: "REVIEW_REQUIRED",
+        brand_id: brandId,
+      })
+      .eq("workspace_id", brand.workspace_id);
+    const reviewParams = new URLSearchParams({
+      brandId,
+      step: "review",
+      profile: "invalid",
+      reason: profileReviewMessage,
+      returnTo: "/app",
+    });
+    if (confirmedResearchRunId) reviewParams.set("runId", confirmedResearchRunId);
+    redirect(`/app/onboarding?${reviewParams.toString()}`);
   }
 
   // The payment reveal is only useful once both free creatives are finished.

@@ -867,7 +867,7 @@ export class OnboardingPreviewService {
         .update({ project_id: projectId, generation_status: "PLANNED" })
         .eq("id", item.id);
       if (itemUpdateError) throw itemUpdateError;
-      const { error: jobError } = await this.database
+      const { data: upsertedJob, error: jobError } = await this.database
         .from("generation_jobs")
         .upsert(
           {
@@ -882,8 +882,42 @@ export class OnboardingPreviewService {
             priority: 25,
           },
           { onConflict: "idempotency_key", ignoreDuplicates: true },
-        );
+        )
+        .select("id")
+        .maybeSingle();
       if (jobError) throw jobError;
+
+      let jobId = upsertedJob?.id ?? null;
+      if (!jobId) {
+        const { data: existingJob } = await this.database
+          .from("generation_jobs")
+          .select("id,status")
+          .eq("idempotency_key", fingerprint)
+          .maybeSingle();
+        if (existingJob?.status === "QUEUED") {
+          jobId = existingJob.id;
+        }
+      }
+      if (jobId) {
+        try {
+          const { dispatchGenerationJob } = await import(
+            "@/lib/jobs/dispatch-generation-job"
+          );
+          await dispatchGenerationJob({
+            jobId,
+            jobType: "CREATIVE_PLANNING",
+          });
+        } catch (dispatchError) {
+          console.warn("Onboarding preview job dispatch failed", {
+            brandId: input.brandId,
+            jobId,
+            reason:
+              dispatchError instanceof Error
+                ? dispatchError.message
+                : "UNKNOWN",
+          });
+        }
+      }
     }
   }
 

@@ -65,19 +65,19 @@ export default function PrivacyPage() {
             shared only as needed to provide those services or meet legal
             obligations.
           </p>
-          <h2>Retention and your choices</h2>
+          <h2>Retention and your rights</h2>
           <p>
             Information is retained while your account is active and as needed
-            for legal, security and operational purposes. You may request
-            access, correction or deletion of your personal information through
-            the support channel provided in your account.
+            for legal, security and operational purposes. Under UK GDPR and
+            applicable data protection laws, you may request access to,
+            correction of, export of, or deletion of your personal information
+            at any time.
           </p>
-          <h2>Policy status</h2>
+          <h2>Contact</h2>
           <p>
-            This is a product-ready launch draft and should be reviewed by
-            qualified legal counsel before public release, particularly for UK
-            GDPR, international transfers, cookie consent and provider-specific
-            disclosures.
+            For privacy questions or data requests, email{" "}
+            <a href="mailto:hello@brand-forge.co.uk">hello@brand-forge.co.uk</a>
+            .
           </p>
         </div>
       </section>

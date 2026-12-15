@@ -799,6 +799,7 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
   const validation = validateBusinessDescription({
     description: shortDescription,
     hasOfferingEvidence: Boolean(industry || offerings.length),
+    allowConciseDescription: true,
   });
   const humanDescriptionOk =
     validation.valid || shortDescription.trim().length >= 10;

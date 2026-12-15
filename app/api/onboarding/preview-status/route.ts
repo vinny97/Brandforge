@@ -39,6 +39,9 @@ export async function GET(request: NextRequest) {
   const service = new OnboardingPreviewService(admin);
   let researchStatus: string | null = null;
   let researchPagesProcessed = 0;
+  let needsProfileReview = false;
+  let quickCheckFields: string[] = [];
+  let readinessReasons: string[] = [];
   // If the targeted scan was still finishing at the earlier hand-off, start
   // preparation as soon as a completed evidence pack becomes available.
   try {
@@ -82,11 +85,26 @@ export async function GET(request: NextRequest) {
       }
       researchStatus = latestResearchRun?.status ?? null;
       researchPagesProcessed = latestResearchRun?.pages_processed ?? 0;
-      await service.prepare({
+      const preparation = await service.prepare({
         runId: latestResearchRun?.id ?? brand.id,
         workspaceId: brand.workspace_id,
         brandId: brand.id,
       });
+      const waitingOnResearch =
+        researchStatus === "QUEUED" ||
+        researchStatus === "RUNNING" ||
+        (preparation.readinessReasons?.includes("DEEP_RESEARCH_PENDING") ??
+          false);
+      if (
+        !preparation.brandReady &&
+        preparation.deferred &&
+        !waitingOnResearch &&
+        (preparation.quickCheckFields?.length ?? 0) > 0
+      ) {
+        needsProfileReview = true;
+        quickCheckFields = preparation.quickCheckFields ?? [];
+        readinessReasons = preparation.readinessReasons ?? [];
+      }
     }
     // Advance replacement / PREVIEW_READY when possible.
     await service.ensurePremiumPreviewReady({
@@ -113,5 +131,8 @@ export async function GET(request: NextRequest) {
     paymentEligible: status.ready,
     researchStatus,
     researchPagesProcessed,
+    needsProfileReview: !status.ready && !status.batchId && needsProfileReview,
+    quickCheckFields,
+    readinessReasons,
   });
 }

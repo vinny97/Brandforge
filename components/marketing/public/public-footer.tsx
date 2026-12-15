@@ -34,9 +34,12 @@ export function PublicFooter() {
           <Link href="/terms" className="py-1 hover:text-[#392A34]">
             Terms
           </Link>
-          <Link href="/login" className="py-1 hover:text-[#392A34]">
+          <a
+            href="mailto:hello@brand-forge.co.uk"
+            className="py-1 hover:text-[#392A34]"
+          >
             Contact
-          </Link>
+          </a>
         </div>
       </div>
     </footer>

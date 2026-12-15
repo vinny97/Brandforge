@@ -22,6 +22,8 @@ type PreviewStatus = {
   failureReasons?: string[];
   researchStatus?: string | null;
   researchPagesProcessed?: number;
+  needsProfileReview?: boolean;
+  quickCheckFields?: string[];
 };
 
 const tips: WaitingTip[] = [
@@ -180,6 +182,22 @@ export function ProgressiveDiscoveries({
         // creative is still planned, rendering, failed, or missing final copy.
         if (data.ready) {
           router.replace(continueHref);
+          return;
+        }
+        if (data.needsProfileReview) {
+          const reason = data.quickCheckFields?.includes("description")
+            ? "Add a short description of what your business does (at least 10 characters) so we can create your first posts."
+            : "Please confirm your business details so we can create your first posts.";
+          const reviewParams = new URLSearchParams({
+            brandId,
+            step: "review",
+            profile: "invalid",
+            reason,
+          });
+          if (returnTo) reviewParams.set("returnTo", returnTo);
+          if (runId) reviewParams.set("runId", runId);
+          stopped = true;
+          router.replace(`/app/onboarding?${reviewParams.toString()}`);
         }
       } catch {
         // ignore poll errors
@@ -195,7 +213,7 @@ export function ProgressiveDiscoveries({
       stopped = true;
       window.clearInterval(interval);
     };
-  }, [brandId, continueHref, router, runId]);
+  }, [brandId, continueHref, returnTo, router, runId]);
 
   const doneCount = discoveries.filter((item) => item.status === "done").length;
   const active = discoveries.find((item) => item.status === "active");

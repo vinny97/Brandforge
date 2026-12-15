@@ -16,8 +16,7 @@ export const metadata: Metadata = {
 export default function PricingPage() {
   return (
     <PublicShell>
-      <section className="relative overflow-hidden pb-10 pt-14 sm:pt-20">
-        <div className="pub-hero-scene opacity-50" aria-hidden="true" />
+      <section className="relative overflow-hidden bg-gradient-to-b from-[#fff2e8] via-[#fff8f3] to-[#fff8f3] pb-10 pt-14 sm:pt-20">
         <div className="pub-shell relative z-10">
           <FadeInSection className="mx-auto max-w-2xl text-center">
             <span className="pub-badge">Pricing</span>

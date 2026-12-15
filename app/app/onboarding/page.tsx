@@ -598,6 +598,7 @@ export default async function OnboardingPage({
           .eq("version", 1)
           .maybeSingle();
         if (!existingBatch) {
+          let reviewRedirectUrl: string | null = null;
           try {
             const { OnboardingPreviewService } =
               await import("@/lib/onboarding/preview-service");
@@ -608,13 +609,50 @@ export default async function OnboardingPage({
               .order("created_at", { ascending: false })
               .limit(1)
               .maybeSingle();
-            await new OnboardingPreviewService(admin).prepare({
+            const preparation = await new OnboardingPreviewService(
+              admin,
+            ).prepare({
               runId: params.runId ?? latestRun?.id ?? result.data.id,
               workspaceId: result.data.workspace_id,
               brandId: result.data.id,
             });
+            const waitingOnDeepScan =
+              preparation.readinessReasons?.includes("DEEP_RESEARCH_PENDING") ??
+              false;
+            if (
+              !preparation.brandReady &&
+              preparation.deferred &&
+              !waitingOnDeepScan &&
+              (preparation.quickCheckFields?.length ?? 0) > 0
+            ) {
+              await admin
+                .from("workspace_onboarding")
+                .update({
+                  status: "REVIEW_REQUIRED",
+                  brand_id: result.data.id,
+                })
+                .eq("workspace_id", result.data.workspace_id);
+              const reason = preparation.quickCheckFields?.includes(
+                "description",
+              )
+                ? "Add a short description of what your business does (at least 10 characters) so we can create your first posts."
+                : "Please confirm your business details so we can create your first posts.";
+              const reviewParams = new URLSearchParams({
+                brandId: String(result.data.id),
+                step: "review",
+                profile: "invalid",
+                reason,
+              });
+              if (params.returnTo) reviewParams.set("returnTo", params.returnTo);
+              if (params.runId) reviewParams.set("runId", params.runId);
+              reviewRedirectUrl = `/app/onboarding?${reviewParams.toString()}`;
+            }
           } catch {
             // best-effort; progressive UI still shows
+          }
+          if (reviewRedirectUrl) {
+            const { redirect } = await import("next/navigation");
+            redirect(reviewRedirectUrl);
           }
         }
       }
