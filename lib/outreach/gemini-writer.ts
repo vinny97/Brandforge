@@ -1,6 +1,11 @@
 import "server-only";
 import { z } from "zod";
-import { completeStructuredJson } from "@/lib/ai/structured-completion";
+import {
+  generateOpenRouterStructuredJson,
+  isOpenRouterTextConfigured,
+} from "@/lib/ai/openrouter-text-client";
+import { generateGeminiJson } from "@/lib/ai/gemini-client";
+import { getServerEnvironment } from "@/lib/config/env";
 
 export type GeminiOutreachDraft = {
   websiteSummary: string;
@@ -39,10 +44,10 @@ function plainTextToCleanHtml(text: string): string {
 }
 
 /**
- * Uses BrandForge's structured completion chain (OpenRouter free router primary,
- * with Vertex/OpenAI/Gemini fallbacks) to:
- * 1. Understand what the business does from the directly fetched website text.
- * 2. Draft a concise, natural, personalised UK B2B outreach email for BrandForge.
+ * Generates personalised UK B2B outreach copy using:
+ * 1. OpenRouter free (`openrouter/free`)
+ * 2. Direct Google AI Studio (`GEMINI_API_KEY`) fallback if OpenRouter free fails
+ * Never uses paid OpenRouter Luna or OpenAI models.
  */
 export async function generatePersonalizedOutreachEmail(input: {
   businessName: string;
@@ -86,13 +91,47 @@ Tasks:
    - Signs off cleanly as "${input.senderName}" and ends with a polite 1-line opt-out: "If this isn't relevant right now, just reply 'no thanks' and I won't email again."
    - Never sounds pushy, robotic, or overly salesy.`;
 
-  const { data: parsed } = await completeStructuredJson({
-    schema: outreachDraftSchema,
-    schemaName: "outreach_email_draft",
-    system,
-    user,
-    geminiModel: process.env.OUTREACH_GEMINI_MODEL?.trim() || undefined,
-  });
+  const env = getServerEnvironment();
+  let parsed: z.infer<typeof outreachDraftSchema> | null = null;
+  let openRouterError: unknown = null;
+
+  if (isOpenRouterTextConfigured(env)) {
+    try {
+      const freeResult = await generateOpenRouterStructuredJson({
+        schema: outreachDraftSchema,
+        schemaName: "outreach_email_draft",
+        system,
+        user,
+        model: "openrouter/free",
+      });
+      parsed = freeResult.data;
+    } catch (error) {
+      openRouterError = error;
+    }
+  }
+
+  if (!parsed) {
+    const geminiApiKey =
+      process.env.GEMINI_API_KEY?.trim() || env.GEMINI_API_KEY?.trim();
+    if (!geminiApiKey) {
+      if (openRouterError instanceof Error) throw openRouterError;
+      throw new Error(
+        "Neither OPENROUTER_API_KEY (openrouter/free) nor GEMINI_API_KEY is configured for outreach.",
+      );
+    }
+
+    const raw = await generateGeminiJson({
+      system,
+      user,
+      jsonSchema: z.toJSONSchema(outreachDraftSchema),
+      apiKey: geminiApiKey,
+      model:
+        process.env.OUTREACH_GEMINI_MODEL?.trim() ||
+        env.GEMINI_TEXT_MODEL ||
+        "gemini-3.5-flash",
+    });
+    parsed = outreachDraftSchema.parse(raw);
+  }
 
   const websiteSummary = parsed.websiteSummary.trim()
     ? parsed.websiteSummary.trim().slice(0, 500)
