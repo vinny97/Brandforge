@@ -67,6 +67,7 @@ export function QuickCreateProvider({
   resultsEnabled,
   followUpEnabled,
   workspaceId,
+  isAdmin = false,
   children,
 }: {
   enabled: boolean;
@@ -75,6 +76,7 @@ export function QuickCreateProvider({
   resultsEnabled: boolean;
   followUpEnabled: boolean;
   workspaceId?: string;
+  isAdmin?: boolean;
   children: ReactNode;
 }) {
   const [machine, dispatch] = useReducer(
@@ -310,6 +312,12 @@ export function QuickCreateProvider({
           visualPreferenceOverride: session.visualPreferenceOverride,
           selectedAssetIds: session.selectedAssetIds,
           compareThreeConcepts: compareThree,
+          ...(isAdmin
+            ? {
+                adminImageModel: session.adminImageModel ?? "auto",
+                adminVideoModel: session.adminVideoModel ?? "auto",
+              }
+            : {}),
           context: {
             campaignId: session.campaignId,
             campaignItemId: session.campaignItemId,
@@ -581,6 +589,7 @@ export function QuickCreateProvider({
       {machine.session && (
         <QuickCreateDialog
           session={machine.session}
+          isAdmin={isAdmin}
           dispatch={dispatch}
           onRequestClose={requestClose}
           onDiscard={discard}

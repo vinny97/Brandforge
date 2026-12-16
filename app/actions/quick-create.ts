@@ -4,6 +4,12 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
+import { isInternalAdminEmail } from "@/lib/brandforge/page-context";
+import { isInternalTestAdmin } from "@/lib/internal-testing/access";
+import {
+  isValidAdminImageModel,
+  isValidAdminVideoModel,
+} from "@/lib/quick-create/admin-models";
 import { AssetSelectionService } from "@/lib/assets/asset-selection-service";
 import { sourceTypeForAsset } from "@/lib/assets/asset-policy";
 import {
@@ -80,6 +86,8 @@ const planRequestSchema = z.object({
   selectedAssetIds: z.array(z.string().uuid()).max(20),
   /** When true, plan three lightweight concepts (one render later). */
   compareThreeConcepts: z.boolean().optional().default(false),
+  adminImageModel: z.string().max(120).optional(),
+  adminVideoModel: z.string().max(120).optional(),
   context: z.object({
     campaignId: z.string().uuid().optional(),
     campaignItemId: z.string().uuid().optional(),
@@ -176,6 +184,22 @@ export async function planQuickCreate(
     unavailableMessage: "Quick Create planning is not enabled.",
     workspaceId: input.workspaceId,
   });
+  const isAdmin =
+    isInternalAdminEmail(user.email) || (await isInternalTestAdmin(user.id));
+  const adminImageModel =
+    isAdmin &&
+    input.adminImageModel &&
+    input.adminImageModel !== "auto" &&
+    isValidAdminImageModel(input.adminImageModel)
+      ? input.adminImageModel
+      : undefined;
+  const adminVideoModel =
+    isAdmin &&
+    input.adminVideoModel &&
+    input.adminVideoModel !== "auto" &&
+    isValidAdminVideoModel(input.adminVideoModel)
+      ? input.adminVideoModel
+      : undefined;
   const requestedOverride = isSlideshowPerPostVisualOverrideEnabled()
     ? input.visualPreferenceOverride
     : "workspace_default";
@@ -193,10 +217,28 @@ export async function planQuickCreate(
     userId: user.id,
   });
   const database = createSupabaseAdminClient();
+  let updatedContext: Record<string, unknown> | undefined;
+  if (adminImageModel || adminVideoModel) {
+    const { data: existingProposal } = await database
+      .from("quick_create_proposals")
+      .select("context")
+      .eq("id", proposal.id)
+      .maybeSingle();
+    const baseContext =
+      existingProposal?.context && typeof existingProposal.context === "object"
+        ? (existingProposal.context as Record<string, unknown>)
+        : {};
+    updatedContext = {
+      ...baseContext,
+      ...(adminImageModel ? { adminImageModel } : {}),
+      ...(adminVideoModel ? { adminVideoModel } : {}),
+    };
+  }
   const { error } = await database
     .from("quick_create_proposals")
     .update({
       visual_preference_override: requestedOverride,
+      ...(updatedContext ? { context: updatedContext } : {}),
       ...(isTikTokSlideshow
         ? {
             platform: "TIKTOK",

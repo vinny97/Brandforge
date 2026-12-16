@@ -50,6 +50,7 @@ export function AppShell({
   credits?: number;
   notifications?: HeaderNotification[];
   isInternalTestAdmin?: boolean;
+  isAdmin?: boolean;
   intelligenceEnabled?: boolean;
   creativeIntelligenceEnabled?: boolean;
   currentWorkspaceId?: string;
@@ -77,6 +78,7 @@ export function AppShell({
         resultsEnabled={quickCreateResultsEnabled}
         followUpEnabled={quickCreateFollowUpEnabled}
         workspaceId={currentWorkspaceId}
+        isAdmin={isAdmin}
       >
         <div
           className={`relative flex min-h-dvh flex-col text-[#171716] ${
@@ -136,6 +138,7 @@ export function AppShell({
       resultsEnabled={quickCreateResultsEnabled}
       followUpEnabled={quickCreateFollowUpEnabled}
       workspaceId={currentWorkspaceId}
+      isAdmin={isAdmin}
     >
       <div className="dashboard-shell min-h-screen lg:h-screen lg:overflow-hidden">
         <div className="min-h-screen bg-[#FAF9F7] lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[248px_minmax(0,1fr)]">

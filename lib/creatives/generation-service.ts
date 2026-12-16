@@ -54,6 +54,12 @@ import {
   validateProductionImageProviderConfig,
 } from "@/lib/ai-image/providers/production-router";
 import { resolveProductionImageProviderChain } from "@/lib/ai-image/providers/production-adapters";
+import { CentralAiMediaRouter } from "@/lib/ai-media/router";
+import {
+  IMAGE_GENERATION_MODEL_KEYS,
+  type ImageAspectRatio,
+  type ImageGenerationModelKey,
+} from "@/lib/ai-media/types";
 import {
   persistCreativeSourceResolution,
   resolveCreativeSources,
@@ -224,26 +230,9 @@ async function generateAndStoreSupportingBackground(input: {
   settings: ProductionCreativeSettings;
   restrictions?: string[];
   imagePrompt?: string | null;
+  requestedImageModel?: string;
 }) {
   const dimensions = outputDimensions[input.outputFormat];
-  const environment = process.env;
-  // Base chain: Riverflow → OpenAI, with Gemini last when GEMINI_API_KEY is set.
-  const [primaryProvider, ...fallbackProviders] =
-    resolveProductionImageProviderChain({
-      primary: input.settings.ai_image_primary_provider,
-      fallback: input.settings.ai_image_fallback_provider,
-      environment,
-    });
-  if (!primaryProvider)
-    throw new Error("No production image provider is configured.");
-  validateProductionImageProviderConfig({
-    primary: primaryProvider.name,
-    providers: [primaryProvider, ...fallbackProviders].map((item) => item.name),
-    riverflowModel: environment.RIVERFLOW_STANDARD_MODEL,
-    openRouterApiKey: environment.OPENROUTER_API_KEY,
-    openAiApiKey: environment.OPENAI_API_KEY,
-    geminiApiKey: environment.GOOGLE_API_KEY || environment.GEMINI_API_KEY,
-  });
   const prompt =
     input.imagePrompt?.trim() ||
     aiSupportingBackgroundPrompt({
@@ -254,21 +243,111 @@ async function generateAndStoreSupportingBackground(input: {
       accentColour: input.brand.accent_colour,
     });
   const restrictions = input.restrictions ?? nonFactualBackgroundRestrictions;
-  const generated = await generateProductionImage({
-    request: {
-      workspaceId: input.workspaceId,
-      brandId: input.brandId,
-      prompt,
-      restrictions,
-      width: dimensions.width,
-      height: dimensions.height,
-      aspectRatio: `${dimensions.width}:${dimensions.height}`,
-      purpose: "conceptual_metaphor",
+
+  let generated: {
+    imageBuffer: Buffer;
+    mimeType: string;
+    width: number;
+    height: number;
+    provider: string;
+    providerModel: string;
+    latencyMs: number;
+    metadata: Record<string, unknown>;
+  };
+
+  if (input.requestedImageModel?.startsWith("ai-media:")) {
+    const [, rawModelKey, rawProvider] = input.requestedImageModel.split(":");
+    const modelKey = rawModelKey as ImageGenerationModelKey;
+    if (!IMAGE_GENERATION_MODEL_KEYS.includes(modelKey)) {
+      throw new Error(`Unsupported image model override: ${rawModelKey}`);
+    }
+    const preferredProvider =
+      rawProvider === "qwen-cloud" ||
+      rawProvider === "openrouter" ||
+      rawProvider === "runpod"
+        ? rawProvider
+        : undefined;
+    const aspectRatio: ImageAspectRatio =
+      input.outputFormat === "INSTAGRAM_STORY"
+        ? "9:16"
+        : input.outputFormat === "INSTAGRAM_PORTRAIT"
+          ? "4:5"
+          : dimensions.width > dimensions.height
+            ? "16:9"
+            : "1:1";
+    const startedAt = Date.now();
+    const aiMediaResult = await new CentralAiMediaRouter().generateImage({
+      modelKey,
+      preferredProvider,
+      prompt: `${prompt} ${restrictions.join(" ")}`.trim(),
+      aspectRatio,
+      quality: "standard",
       idempotencyKey: input.idempotencyKey,
-    },
-    primary: primaryProvider,
-    fallbacks: fallbackProviders,
-  });
+    });
+    generated = {
+      imageBuffer: aiMediaResult.bytes,
+      mimeType: aiMediaResult.mimeType,
+      width: aiMediaResult.width || dimensions.width,
+      height: aiMediaResult.height || dimensions.height,
+      provider: aiMediaResult.provider,
+      providerModel: aiMediaResult.providerModelId,
+      latencyMs: Date.now() - startedAt,
+      metadata: {
+        adminModelOverride: input.requestedImageModel,
+        estimatedCostUsd: aiMediaResult.estimatedCostUsd,
+      },
+    };
+  } else {
+    const overrideModel = input.requestedImageModel;
+    const isRiverflowOverride = overrideModel?.startsWith("openrouter:");
+    const riverflowModelOverride = isRiverflowOverride
+      ? overrideModel!.slice("openrouter:".length)
+      : undefined;
+    const environment: NodeJS.ProcessEnv = riverflowModelOverride
+      ? { ...process.env, RIVERFLOW_STANDARD_MODEL: riverflowModelOverride }
+      : process.env;
+    const primaryOverride = isRiverflowOverride
+      ? ("riverflow" as const)
+      : overrideModel === "openai" || overrideModel === "gemini"
+        ? overrideModel
+        : undefined;
+    // Base chain: Riverflow → OpenAI, with Gemini last when GEMINI_API_KEY is set.
+    const [primaryProvider, ...fallbackProviders] =
+      resolveProductionImageProviderChain({
+        primary: primaryOverride ?? input.settings.ai_image_primary_provider,
+        fallback: primaryOverride
+          ? null
+          : input.settings.ai_image_fallback_provider,
+        environment,
+      });
+    if (!primaryProvider)
+      throw new Error("No production image provider is configured.");
+    validateProductionImageProviderConfig({
+      primary: primaryProvider.name,
+      providers: [primaryProvider, ...fallbackProviders].map(
+        (item) => item.name,
+      ),
+      riverflowModel: environment.RIVERFLOW_STANDARD_MODEL,
+      openRouterApiKey: environment.OPENROUTER_API_KEY,
+      openAiApiKey: environment.OPENAI_API_KEY,
+      geminiApiKey: environment.GOOGLE_API_KEY || environment.GEMINI_API_KEY,
+    });
+    generated = await generateProductionImage({
+      request: {
+        workspaceId: input.workspaceId,
+        brandId: input.brandId,
+        prompt,
+        restrictions,
+        width: dimensions.width,
+        height: dimensions.height,
+        aspectRatio: `${dimensions.width}:${dimensions.height}`,
+        purpose: "conceptual_metaphor",
+        idempotencyKey: input.idempotencyKey,
+      },
+      primary: primaryProvider,
+      fallbacks: fallbackProviders,
+    });
+  }
   const assetId = randomUUID();
   const storage = new SupabaseAssetStorage();
   const stored = await storage.upload({
@@ -1228,6 +1307,7 @@ export async function runCreativeGeneration(input: {
   editInstructions?: string;
   requestedTemplateId?: string;
   requestedSourceAssetId?: string;
+  requestedImageModel?: string;
   restoreVersionId?: string;
   campaignExecutionSlotId?: string;
 }) {
@@ -2120,6 +2200,7 @@ export async function runCreativeGeneration(input: {
                 brand,
                 settings: productionSettings,
                 restrictions: nonFactualBackgroundRestrictions,
+                requestedImageModel: input.requestedImageModel,
               });
             structuredBackground = {
               assetId: generatedBackground.assetId,
@@ -2191,6 +2272,7 @@ export async function runCreativeGeneration(input: {
         settings: productionSettings,
         restrictions: creativeStrategy.aiGeneration.restrictions,
         imagePrompt: brief.imagePrompt,
+        requestedImageModel: input.requestedImageModel,
       });
       const generated = generatedBackground.generated;
       imageProvider = generated.provider;
@@ -2937,6 +3019,7 @@ export async function runCreativeGeneration(input: {
               creativeStrategy?.aiGeneration.restrictions ??
               nonFactualBackgroundRestrictions,
             imagePrompt: brief.imagePrompt,
+            requestedImageModel: input.requestedImageModel,
           });
           candidateSourceAssetId = recoveredBackground.assetId;
           candidateImageProvider = recoveredBackground.generated.provider;

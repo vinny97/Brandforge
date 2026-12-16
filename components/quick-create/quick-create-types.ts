@@ -1,3 +1,8 @@
+import type {
+  AdminImageModelOption,
+  AdminVideoModelOption,
+} from "@/lib/quick-create/admin-models";
+
 export const quickCreateSources = [
   "HEADER",
   "HOME",
@@ -161,6 +166,8 @@ export type QuickCreateSession = {
   platform: string;
   format: QuickCreateFormat;
   visualPreferenceOverride: QuickCreateVisualPreferenceOverride;
+  adminImageModel?: AdminImageModelOption;
+  adminVideoModel?: AdminVideoModelOption;
   campaignId?: string;
   campaignItemId?: string;
   ideaId?: string;

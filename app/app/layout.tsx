@@ -155,6 +155,7 @@ export default async function AuthenticatedLayout({
             : undefined
       }
       isInternalTestAdmin={internalTestAdmin}
+      isAdmin={isInternalAdmin || internalTestAdmin}
       intelligenceEnabled={intelligenceEnabled}
       creativeIntelligenceEnabled={isCreativeIntelligenceEnabled()}
       currentWorkspaceId={membership?.workspace_id}

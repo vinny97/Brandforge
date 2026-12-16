@@ -37,6 +37,7 @@ const creativeJobSchema = z.object({
   editInstructions: z.string().max(500).optional(),
   requestedTemplateId: z.string().max(160).optional(),
   requestedSourceAssetId: z.string().uuid().optional(),
+  requestedImageModel: z.string().max(160).optional(),
   restoreVersionId: z.string().uuid().optional(),
   campaignExecutionSlotId: z.string().uuid().optional(),
 });
@@ -303,6 +304,7 @@ export async function processClaimedGenerationJob(input: {
           editInstructions: payload.editInstructions,
           requestedTemplateId: payload.requestedTemplateId,
           requestedSourceAssetId: payload.requestedSourceAssetId,
+          requestedImageModel: payload.requestedImageModel,
           restoreVersionId: payload.restoreVersionId,
           campaignExecutionSlotId: payload.campaignExecutionSlotId,
           existingJobId: job.id,

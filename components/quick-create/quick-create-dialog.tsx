@@ -46,6 +46,12 @@ import { Button } from "@/components/ui/button";
 import { ConnectedAccountAvatar } from "@/components/social/connected-account-avatar";
 import { ConceptPreviewCards } from "@/components/content-generation/concept-preview-cards";
 import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
+import {
+  ADMIN_IMAGE_MODEL_OPTIONS,
+  ADMIN_VIDEO_MODEL_OPTIONS,
+  type AdminImageModelOption,
+  type AdminVideoModelOption,
+} from "@/lib/quick-create/admin-models";
 import { QuickCreateMediaTray } from "./quick-create-media-tray";
 import type { QuickCreateAction } from "./quick-create-reducer";
 import type {
@@ -647,6 +653,7 @@ function SocialPreviewMockup({
 
 export function QuickCreateDialog({
   session,
+  isAdmin = false,
   dispatch,
   onRequestClose,
   onDiscard,
@@ -665,6 +672,7 @@ export function QuickCreateDialog({
   onRequestRevision,
 }: {
   session: QuickCreateSession;
+  isAdmin?: boolean;
   dispatch: Dispatch<QuickCreateAction>;
   onRequestClose: () => void;
   onDiscard: () => void;
@@ -1704,6 +1712,74 @@ export function QuickCreateDialog({
                           </button>
                         );
                       })}
+                    </div>
+                  </section>
+                )}
+                {isAdmin && (
+                  <section
+                    className="pb-6"
+                    aria-labelledby="admin-model-testing-heading"
+                  >
+                    <div className="rounded-2xl border border-[#dfd8e6] bg-[#faf8fc] p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#75479a]">
+                            Admin model testing
+                          </p>
+                          <h2
+                            id="admin-model-testing-heading"
+                            className="mt-0.5 text-xs font-semibold text-[#262126]"
+                          >
+                            Override image or video generation model
+                          </h2>
+                        </div>
+                        <span className="rounded-full bg-[#efe7f6] px-2.5 py-0.5 text-[10px] font-semibold text-[#6c3f90]">
+                          Admin only
+                        </span>
+                      </div>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        <label className="grid gap-1 text-xs font-semibold text-[#4e464e]">
+                          Image model
+                          <select
+                            value={session.adminImageModel ?? "auto"}
+                            onChange={(event) =>
+                              dispatch({
+                                type: "SET_ADMIN_IMAGE_MODEL",
+                                model: event.target.value as AdminImageModelOption,
+                              })
+                            }
+                            className="h-9 rounded-xl border border-[#dcd4e2] bg-white px-2.5 text-xs font-medium text-[#262126] outline-none transition focus:border-[#8b5a9f]"
+                          >
+                            {ADMIN_IMAGE_MODEL_OPTIONS.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {(session.format === "REEL" ||
+                          session.format === "AUTO") && (
+                          <label className="grid gap-1 text-xs font-semibold text-[#4e464e]">
+                            Video model (Reels)
+                            <select
+                              value={session.adminVideoModel ?? "auto"}
+                              onChange={(event) =>
+                                dispatch({
+                                  type: "SET_ADMIN_VIDEO_MODEL",
+                                  model: event.target.value as AdminVideoModelOption,
+                                })
+                              }
+                              className="h-9 rounded-xl border border-[#dcd4e2] bg-white px-2.5 text-xs font-medium text-[#262126] outline-none transition focus:border-[#8b5a9f]"
+                            >
+                              {ADMIN_VIDEO_MODEL_OPTIONS.map((option) => (
+                                <option key={option.value} value={option.value}>
+                                  {option.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                      </div>
                     </div>
                   </section>
                 )}

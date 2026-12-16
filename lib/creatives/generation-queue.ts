@@ -25,6 +25,7 @@ export type QueuedGenerationInput = {
   editInstructions?: string;
   requestedTemplateId?: string;
   requestedSourceAssetId?: string;
+  requestedImageModel?: string;
   restoreVersionId?: string;
   campaignExecutionSlotId?: string;
 };
