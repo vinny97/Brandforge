@@ -1,4 +1,6 @@
 import "server-only";
+import { z } from "zod";
+import { completeStructuredJson } from "@/lib/ai/structured-completion";
 
 export type GeminiOutreachDraft = {
   websiteSummary: string;
@@ -8,13 +10,12 @@ export type GeminiOutreachDraft = {
   bodyHtml: string;
 };
 
-function getGeminiApiKey(): string | null {
-  return (
-    process.env.GEMINI_API_KEY?.trim() ||
-    process.env.GOOGLE_API_KEY?.trim() ||
-    null
-  );
-}
+const outreachDraftSchema = z.object({
+  websiteSummary: z.string(),
+  services: z.array(z.string()).default([]),
+  subject: z.string(),
+  bodyText: z.string(),
+});
 
 function escapeHtml(text: string): string {
   return text
@@ -38,7 +39,8 @@ function plainTextToCleanHtml(text: string): string {
 }
 
 /**
- * Uses Google Gemini API (gemini-2.5-flash) to:
+ * Uses BrandForge's structured completion chain (OpenRouter free router primary,
+ * with Vertex/OpenAI/Gemini fallbacks) to:
  * 1. Understand what the business does from the directly fetched website text.
  * 2. Draft a concise, natural, personalised UK B2B outreach email for BrandForge.
  */
@@ -53,21 +55,14 @@ export async function generatePersonalizedOutreachEmail(input: {
   senderName: string;
   offerAngle?: string | null;
 }): Promise<GeminiOutreachDraft> {
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    throw new Error(
-      "GEMINI_API_KEY (or GOOGLE_API_KEY) is not configured for email personalisation.",
-    );
-  }
-
-  const model = process.env.OUTREACH_GEMINI_MODEL?.trim() || "gemini-2.5-flash";
   const offerAngle =
     input.offerAngle?.trim() ||
     "BrandForge scans your website and builds 2 free, ready-to-approve social media posts in your brand's voice (no credit card needed) at https://brand-forge.co.uk";
 
-  const prompt = `You are writing a short, warm, human UK B2B outreach email on behalf of ${input.senderName} at BrandForge (https://brand-forge.co.uk).
+  const system = `You are writing a short, warm, human UK B2B outreach email on behalf of ${input.senderName} at BrandForge (https://brand-forge.co.uk).
+Return valid JSON ONLY with keys: "websiteSummary", "services", "subject", "bodyText".`;
 
-Here is the real information about the local business:
+  const user = `Here is the real information about the local business:
 - Business name: ${input.businessName}
 - Category: ${input.category ?? "Local business"}
 - Location: ${input.city ?? "UK"}
@@ -89,75 +84,29 @@ Tasks:
    - Briefly explains how BrandForge helps busy small businesses keep Instagram/TikTok consistent by planning a week of posts from their website so they just review and approve.
    - Invites them to try the free website preview (2 free posts, no card required) at https://brand-forge.co.uk.
    - Signs off cleanly as "${input.senderName}" and ends with a polite 1-line opt-out: "If this isn't relevant right now, just reply 'no thanks' and I won't email again."
-   - Never sounds pushy, robotic, or overly salesy.
+   - Never sounds pushy, robotic, or overly salesy.`;
 
-Return valid JSON ONLY with keys: "websiteSummary", "services", "subject", "bodyText".`;
+  const { data: parsed } = await completeStructuredJson({
+    schema: outreachDraftSchema,
+    schemaName: "outreach_email_draft",
+    system,
+    user,
+    geminiModel: process.env.OUTREACH_GEMINI_MODEL?.trim() || undefined,
+  });
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.45,
-          maxOutputTokens: 900,
-          responseMimeType: "application/json",
-        },
-      }),
-    },
-  );
-
-  if (!response.ok) {
-    const errText = await response.text().catch(() => "");
-    throw new Error(
-      `Gemini API returned HTTP ${response.status}: ${errText.slice(0, 200)}`,
-    );
-  }
-
-  const payload = (await response.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
-  };
-  const raw = payload.candidates?.[0]?.content?.parts
-    ?.map((p) => p.text ?? "")
-    .join("")
-    .trim();
-  if (!raw) throw new Error("Gemini returned an empty response.");
-
-  const start = raw.indexOf("{");
-  const end = raw.lastIndexOf("}");
-  if (start === -1 || end <= start) {
-    throw new Error("Gemini did not return valid JSON.");
-  }
-
-  const parsed = JSON.parse(raw.slice(start, end + 1)) as {
-    websiteSummary?: unknown;
-    services?: unknown;
-    subject?: unknown;
-    bodyText?: unknown;
-  };
-
-  const websiteSummary =
-    typeof parsed.websiteSummary === "string" && parsed.websiteSummary.trim()
-      ? parsed.websiteSummary.trim().slice(0, 500)
-      : `${input.businessName} is a ${input.category ?? "local business"}${input.city ? ` in ${input.city}` : ""}.`;
-  const services = Array.isArray(parsed.services)
-    ? parsed.services
-        .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
-        .map((s) => s.trim().slice(0, 80))
-        .slice(0, 5)
-    : [];
-  const subject =
-    typeof parsed.subject === "string" && parsed.subject.trim()
-      ? parsed.subject.trim().slice(0, 140)
-      : `Quick social media idea for ${input.businessName}`;
-  const bodyText =
-    typeof parsed.bodyText === "string" && parsed.bodyText.trim()
-      ? parsed.bodyText.trim()
-      : `Hi ${input.businessName} team,\n\nI came across your website and loved what you're building. I'm building BrandForge (https://brand-forge.co.uk) to help busy businesses turn their website into ready-to-approve social posts each week.\n\nYou can try a free preview of 2 posts built from your site — no card needed.\n\nBest,\n${input.senderName}\n\nIf this isn't relevant right now, just reply 'no thanks' and I won't email again.`;
+  const websiteSummary = parsed.websiteSummary.trim()
+    ? parsed.websiteSummary.trim().slice(0, 500)
+    : `${input.businessName} is a ${input.category ?? "local business"}${input.city ? ` in ${input.city}` : ""}.`;
+  const services = parsed.services
+    .filter((s) => s.trim().length > 0)
+    .map((s) => s.trim().slice(0, 80))
+    .slice(0, 5);
+  const subject = parsed.subject.trim()
+    ? parsed.subject.trim().slice(0, 140)
+    : `Quick social media idea for ${input.businessName}`;
+  const bodyText = parsed.bodyText.trim()
+    ? parsed.bodyText.trim()
+    : `Hi ${input.businessName} team,\n\nI came across your website and loved what you're building. I'm building BrandForge (https://brand-forge.co.uk) to help busy businesses turn their website into ready-to-approve social posts each week.\n\nYou can try a free preview of 2 posts built from your site — no card needed.\n\nBest,\n${input.senderName}\n\nIf this isn't relevant right now, just reply 'no thanks' and I won't email again.`;
 
   return {
     websiteSummary,
