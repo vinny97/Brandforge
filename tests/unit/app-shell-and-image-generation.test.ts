@@ -22,7 +22,8 @@ describe("app shell interactions", () => {
     );
 
     expect(source.match(/group relative z-\[60\]/g)).toHaveLength(2);
-    expect(source.match(/absolute right-0 z-\[70\]/g)).toHaveLength(2);
+    expect(source.match(/absolute right-0 z-\[70\]/g)).toHaveLength(1);
+    expect(source.match(/absolute bottom-full left-0 z-\[70\]/g)).toHaveLength(1);
   });
 
   it("switches out of the setup shell after client-side onboarding navigation", () => {

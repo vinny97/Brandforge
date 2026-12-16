@@ -139,7 +139,7 @@ export function AppShell({
     >
       <div className="dashboard-shell min-h-screen lg:h-screen lg:overflow-hidden">
         <div className="min-h-screen bg-[#FAF9F7] lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[248px_minmax(0,1fr)]">
-          <aside className="sticky top-0 hidden h-dvh min-h-0 overflow-hidden border-r border-[#18181B]/[0.08] bg-[#F3F1EC] px-4 py-5 lg:flex lg:flex-col">
+          <aside className="sticky top-0 z-40 hidden h-dvh min-h-0 overflow-visible border-r border-[#18181B]/[0.08] bg-[#F3F1EC] px-4 py-5 lg:flex lg:flex-col">
             <div className="shrink-0 px-1">
               <BrandMark href="/app" />
               {isInternalTestAdmin && (
