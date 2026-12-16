@@ -5,12 +5,22 @@ export const contextCategories = [
   "MARKETING_MOMENTS",
   "LOCAL_EVENTS",
   "FOOTBALL",
+  "BASKETBALL",
+  "BASEBALL",
+  "AMERICAN_FOOTBALL",
   "BOXING",
   "F1",
 ] as const;
 export type ContextCategory = (typeof contextCategories)[number];
 
-export const contextSports = ["FOOTBALL", "BOXING", "F1"] as const;
+export const contextSports = [
+  "FOOTBALL",
+  "BASKETBALL",
+  "BASEBALL",
+  "AMERICAN_FOOTBALL",
+  "BOXING",
+  "F1",
+] as const;
 export type ContextSport = (typeof contextSports)[number];
 
 export const sportsEntityTypes = [

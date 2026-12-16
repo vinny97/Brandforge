@@ -1,3 +1,4 @@
+import type { AdaptiveIdeasContext } from "@/lib/ideas/adaptive-context";
 import type { ZodType } from "zod";
 import type {
   BrandProfile,
@@ -41,6 +42,7 @@ export interface CreativeIntelligenceProvider {
     brandContext: string;
     recentContent?: string[];
     count?: number;
+    adaptiveContext?: AdaptiveIdeasContext;
   }): Promise<ProviderResult<ContentIdeas>>;
   generateCampaignStrategy(input: {
     brandContext: string;

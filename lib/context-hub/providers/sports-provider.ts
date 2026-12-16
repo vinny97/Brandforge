@@ -46,12 +46,18 @@ type SportsDbLeague = {
 const HOUR = 60 * 60 * 1000;
 const sportNames: Record<ContextSport, string[]> = {
   FOOTBALL: ["Soccer", "Football"],
+  BASKETBALL: ["Basketball"],
+  BASEBALL: ["Baseball"],
+  AMERICAN_FOOTBALL: ["American Football"],
   BOXING: ["Fighting", "Boxing"],
   F1: ["Motorsport"],
 };
 
 function mapSport(value: string | undefined): ContextSport | null {
   const normalized = value?.toLowerCase() ?? "";
+  if (normalized.includes("american football")) return "AMERICAN_FOOTBALL";
+  if (normalized.includes("basketball")) return "BASKETBALL";
+  if (normalized.includes("baseball")) return "BASEBALL";
   if (normalized.includes("soccer") || normalized === "football")
     return "FOOTBALL";
   if (normalized.includes("fight") || normalized.includes("box"))

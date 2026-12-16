@@ -1,5 +1,8 @@
 import { Lightbulb, RefreshCw } from "lucide-react";
-import { generateContentIdeas } from "@/app/actions/brandforge-production";
+import {
+  dismissContentIdea,
+  generateContentIdeas,
+} from "@/app/actions/brandforge-production";
 import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -47,22 +50,33 @@ export default async function IdeasPage() {
               <p className="mt-4 text-xs leading-5 text-[#8a867e]">
                 Why now: {idea.source_reason}
               </p>
-              <QuickCreateTrigger
-                context={{
-                  workspaceId: context.workspaceId,
-                  source: "IDEAS",
-                  ideaId: idea.id,
-                  initialPrompt:
-                    `${idea.title}\n${idea.hook || idea.description || ""}`.slice(
-                      0,
-                      500,
-                    ),
-                }}
-                fallbackHref={`/app/create?ideaId=${idea.id}`}
-                className="mt-6 inline-flex w-fit rounded-full bg-[#171716] px-4 py-2 text-sm font-semibold text-white"
-              >
-                Use this idea
-              </QuickCreateTrigger>
+              <div className="mt-6 flex items-center gap-3">
+                <QuickCreateTrigger
+                  context={{
+                    workspaceId: context.workspaceId,
+                    source: "IDEAS",
+                    ideaId: idea.id,
+                    initialPrompt:
+                      `${idea.title}\n${idea.hook || idea.description || ""}`.slice(
+                        0,
+                        500,
+                      ),
+                  }}
+                  fallbackHref={`/app/create?ideaId=${idea.id}`}
+                  className="inline-flex w-fit rounded-full bg-[#171716] px-4 py-2 text-sm font-semibold text-white"
+                >
+                  Use this idea
+                </QuickCreateTrigger>
+                <form action={dismissContentIdea}>
+                  <input type="hidden" name="ideaId" value={idea.id} />
+                  <button
+                    type="submit"
+                    className="inline-flex rounded-full border border-[#e5e2db] px-3.5 py-2 text-xs font-medium text-[#6c6962] hover:bg-[#f6f5f1]"
+                  >
+                    Dismiss
+                  </button>
+                </form>
+              </div>
             </Card>
           ))}
         </div>

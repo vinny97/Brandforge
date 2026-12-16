@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { loadAdaptiveIdeasContext } from "@/lib/ideas/ideas-service";
 import { z } from "zod";
 import { getCreativeIntelligenceProvider } from "@/lib/brandforge/provider-registry";
 import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
@@ -123,14 +124,22 @@ export async function generateContentIdeas() {
     "ADMIN",
     "EDITOR",
   ]);
-  const recent = await context.database
-    .from("creative_versions")
-    .select(
-      "headline, caption, creative_projects!creative_versions_project_id_fkey!inner(workspace_id)",
-    )
-    .eq("creative_projects.workspace_id", context.workspaceId)
-    .order("created_at", { ascending: false })
-    .limit(20);
+  const [recent, resolvedBrandContext, adaptiveContext] = await Promise.all([
+    context.database
+      .from("creative_versions")
+      .select(
+        "headline, caption, creative_projects!creative_versions_project_id_fkey!inner(workspace_id)",
+      )
+      .eq("creative_projects.workspace_id", context.workspaceId)
+      .order("created_at", { ascending: false })
+      .limit(20),
+    brandContext(context.database, context.brand.id),
+    loadAdaptiveIdeasContext({
+      database: context.database,
+      workspaceId: context.workspaceId,
+      brandId: context.brand.id,
+    }),
+  ]);
   const result = await withGenerationCredits({
     workspaceId: context.workspaceId,
     userId: context.user.id,
@@ -138,11 +147,12 @@ export async function generateContentIdeas() {
     idempotencyKey: `content-ideas:${context.workspaceId}:${randomUUID()}`,
     operation: async () =>
       getCreativeIntelligenceProvider().generateContentIdeas({
-        brandContext: await brandContext(context.database, context.brand.id),
+        brandContext: resolvedBrandContext,
         recentContent: (recent.data ?? []).map(
           (item) => `${item.headline}\n${item.caption}`,
         ),
         count: 8,
+        adaptiveContext,
       }),
   });
   await context.database
@@ -166,6 +176,25 @@ export async function generateContentIdeas() {
       freshness_score: idea.freshnessScore,
     })),
   );
+  if (error) throw error;
+  revalidatePath("/app/ideas");
+}
+
+export async function dismissContentIdea(formData: FormData) {
+  const ideaId = String(formData.get("ideaId") ?? "").trim();
+  if (!ideaId) return;
+  const context = await getBrandForgePageContext();
+  await requireWorkspaceAccess(context.user.id, context.workspaceId, [
+    "OWNER",
+    "ADMIN",
+    "EDITOR",
+  ]);
+  const { error } = await context.database
+    .from("content_ideas")
+    .update({ status: "DISMISSED" })
+    .eq("id", ideaId)
+    .eq("workspace_id", context.workspaceId)
+    .eq("brand_id", context.brand.id);
   if (error) throw error;
   revalidatePath("/app/ideas");
 }
