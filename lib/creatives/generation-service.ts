@@ -3348,9 +3348,10 @@ export async function runCreativeGeneration(input: {
 
     // Free onboarding should never end as an image-only experience. Preserve a
     // source asset and separate editable copy layers alongside the preview so
-    // the Library's “Edit design” action opens a real BrandForge document.
+    // Create a layered editable document for every generated Instagram image post
+    // so "Edit design" opens a real Fabric.js document with separate photo and text
+    // layers (zero AI image-gen cost on future edits).
     if (
-      isFreeOnboardingPreview &&
       project.creative_type === "IMAGE_POST" &&
       ["INSTAGRAM_PORTRAIT", "INSTAGRAM_SQUARE"].includes(project.output_format)
     ) {
@@ -3374,7 +3375,14 @@ export async function runCreativeGeneration(input: {
             creativeVersionId: createdVersion.id,
             createdBy: input.userId,
             outputFormat: project.output_format as OutputFormat,
-            brief,
+            brief: {
+              ...brief,
+              headline: brief.headline?.trim() || project.title || brand.name,
+              callToAction:
+                brief.callToAction?.trim() ||
+                brand.default_call_to_action?.trim() ||
+                "Learn more",
+            },
             sourceAsset: editorSource,
             brand: {
               name: brand.name,
@@ -3392,12 +3400,13 @@ export async function runCreativeGeneration(input: {
             if (editorDocumentError) throw editorDocumentError;
           }
         } catch (error) {
-          // A preview should remain viewable even if the optional editor
+          // A post should remain viewable even if the optional editor
           // handoff is unavailable. The error is intentionally loud in logs
           // so this never becomes a silent image-only regression.
-          console.error("onboarding_editor_document_handoff_failed", {
+          console.error("creative_editor_document_handoff_failed", {
             projectId: project.id,
             creativeVersionId: createdVersion.id,
+            isFreeOnboardingPreview,
             error,
           });
         }

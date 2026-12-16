@@ -515,6 +515,28 @@ export default async function TestWorkspacePage({
           </Link>
         </div>
       </Card>
+      <Card className="mt-4 overflow-hidden border-[#d9c9e5] bg-[#fbf8fd] p-6">
+        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="max-w-2xl">
+            <span className="inline-flex size-10 items-center justify-center rounded-xl bg-[#eee4f5] text-[#75479a]">
+              <Sparkles size={20} />
+            </span>
+            <h2 className="mt-4 text-xl font-semibold">
+              Imejis Renderer playground
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-[#67625a]">
+              Test live renders with your Imejis API key and design IDs, inject
+              workspace photos, and save rendered creatives as real posts.
+            </p>
+          </div>
+          <Link
+            href={`/app/testing/${testWorkspaceId}/imejis`}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#75479a] px-5 py-3 text-sm font-semibold text-white"
+          >
+            Open Imejis playground <ArrowRight size={16} />
+          </Link>
+        </div>
+      </Card>
       <Card className="mt-4 p-6">
         <div className="flex items-center justify-between">
           <div>

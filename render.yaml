@@ -173,6 +173,20 @@ services:
         value: "true"
       - key: FEATURE_CREATIVE_EDITOR
         value: "true"
+      - key: FEATURE_CREATIVE_EDITOR_DIRECT_MANIPULATION
+        value: "true"
+      - key: FEATURE_CREATIVE_EDITOR_AUTOSAVE
+        value: "true"
+      - key: FEATURE_CREATIVE_EDITOR_SAVE
+        value: "true"
+      - key: FEATURE_CREATIVE_EDITOR_AI_CHAT
+        value: "true"
+      - key: FEATURE_CREATIVE_EDITOR_VERSION_HISTORY
+        value: "true"
+      - key: FEATURE_CREATIVE_EDITOR_PRODUCT_INTEGRATION
+        value: "true"
+      - key: FEATURE_CREATIVE_EDITOR_LOCALIZED_IMAGE_EDIT
+        value: "false"
       - key: FEATURE_CREATIVE_INTELLIGENCE
         value: "false"
       - key: FEATURE_ONBOARDING_INSTAGRAM_ANALYSIS

@@ -73,7 +73,7 @@ function effectiveLayerSafeBounds(
   if (
     safeBounds &&
     (layer.constraints.movable || layer.constraints.resizable) &&
-    ["pedestal_product", "benefit_checklist"].includes(
+    ["pedestal_product", "benefit_checklist", "stored_layered"].includes(
       value.template.rendererKey,
     ) &&
     layer.type === "TEXT"
@@ -160,6 +160,17 @@ function assertLayerSet(
           );
     }
   }
+  if (value.template.rendererKey === "stored_layered") {
+    if (!elementKeys.has("canvasBackground"))
+      throw new Error("Stored layered template requires canvasBackground.");
+    if (
+      !value.layers.some(
+        (layer) => layer.type === "TEXT" && layer.semanticRole === "HEADLINE",
+      )
+    )
+      throw new Error("Stored layered template requires a HEADLINE text layer.");
+    return;
+  }
   const requiredElements =
     value.template.rendererKey === "benefit_checklist"
       ? BENEFIT_CHECKLIST_REQUIRED_ELEMENTS
@@ -172,6 +183,15 @@ function assertLayerSet(
 function assertSupportedVisualContract(
   value: ResolvedCreativeLayoutV1 | EditableCreativeDocumentV1,
 ) {
+  if (value.template.rendererKey === "stored_layered") {
+    const expected = outputDimensions[value.format.key];
+    if (
+      expected.width !== value.format.width ||
+      expected.height !== value.format.height
+    )
+      throw new Error("Document dimensions do not match the output format.");
+    return;
+  }
   const isPedestal =
     value.template.version === PEDESTAL_TEMPLATE_VERSION &&
     value.template.rendererKey === "pedestal_product" &&
