@@ -337,6 +337,13 @@ export async function generateAutopilotContentNow(planId: string) {
 export async function savePlanPreferences(planId: string, formData: FormData) {
   const { admin } = await accessiblePlan(planId);
   const postsPerWeek = Number(formData.get("postsPerWeek"));
+  const rawReels = formData.get("reelsPerWeek");
+  const reelsPerWeek =
+    rawReels === null || rawReels === ""
+      ? postsPerWeek >= 2
+        ? 1
+        : 0
+      : Math.max(0, Math.min(3, postsPerWeek, Math.round(Number(rawReels) || 0)));
   const defaultPostTime = text(formData.get("defaultPostTime"), 5);
   const timezone = text(formData.get("timezone"), 80);
   if (!Number.isInteger(postsPerWeek) || postsPerWeek < 1 || postsPerWeek > 7)
@@ -353,6 +360,7 @@ export async function savePlanPreferences(planId: string, formData: FormData) {
       brand_voice_override: text(formData.get("brandVoice"), 160) || null,
       content_preferences: {
         notes: text(formData.get("contentPreferences"), 1000),
+        reelsPerWeek,
       },
     })
     .eq("id", planId);

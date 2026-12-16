@@ -8,10 +8,12 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 WORKDIR /app
 
-# Install all dependencies (including playwright from devDependencies, tsx, Sharp, and variable fonts).
+# Install ffmpeg for HyperFrames MP4 encoding plus all Node/Playwright dependencies.
 # Set NODE_ENV=production only AFTER npm ci so npm does not skip playwright.
 COPY package.json package-lock.json ./
-RUN npm ci --include=dev --no-audit --no-fund \
+RUN apt-get update -qq \
+  && apt-get install -y --no-install-recommends ffmpeg \
+  && npm ci --include=dev --no-audit --no-fund \
   && test -d node_modules/playwright \
   && ./node_modules/.bin/playwright install --with-deps chromium \
   && test -d node_modules/@fontsource-variable/dm-sans \
