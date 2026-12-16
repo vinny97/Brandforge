@@ -293,7 +293,7 @@ async function generateAndStoreSupportingBackground(input: {
       idempotencyKey: input.idempotencyKey,
     });
     generated = {
-      imageBuffer: aiMediaResult.bytes,
+      imageBuffer: aiMediaResult.imageBuffer,
       mimeType: aiMediaResult.mimeType,
       width: aiMediaResult.width || dimensions.width,
       height: aiMediaResult.height || dimensions.height,
@@ -302,7 +302,7 @@ async function generateAndStoreSupportingBackground(input: {
       latencyMs: Date.now() - startedAt,
       metadata: {
         adminModelOverride: input.requestedImageModel,
-        estimatedCostUsd: aiMediaResult.estimatedCostUsd,
+        actualCostUsd: aiMediaResult.actualCostUsd,
       },
     };
   } else {

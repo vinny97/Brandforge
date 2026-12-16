@@ -31,6 +31,7 @@ export function AppShell({
   credits,
   notifications,
   isInternalTestAdmin = false,
+  isAdmin = false,
   intelligenceEnabled = false,
   creativeIntelligenceEnabled = false,
   currentWorkspaceId,
