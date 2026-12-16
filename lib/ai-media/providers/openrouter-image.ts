@@ -75,20 +75,41 @@ export class OpenRouterAiImageAdapter implements ImageGenerationAdapter {
   }
 
   supportsModel(modelKey: ImageGenerationModelKey): boolean {
-    return modelKey === "qwen-image-3" || modelKey === "qwen-image-2.1-turbo";
+    return (
+      modelKey === "riverflow-v2.5-fast" ||
+      modelKey === "flux-3-1-image" ||
+      modelKey === "recraft-v4.1-flash-v2" ||
+      modelKey === "seedream-5-0-flash" ||
+      modelKey === "qwen-image-3" ||
+      modelKey === "qwen-image-3-pro" ||
+      modelKey === "qwen-image-2.1-turbo"
+    );
   }
 
   resolveProviderModelId(modelKey: ImageGenerationModelKey): string {
+    const env = getServerEnvironment();
+    if (modelKey === "riverflow-v2.5-fast") {
+      return env.OPENROUTER_RIVERFLOW_V25_FAST_MODEL;
+    }
+    if (modelKey === "flux-3-1-image") {
+      return env.OPENROUTER_FLUX_31_MODEL;
+    }
+    if (modelKey === "recraft-v4.1-flash-v2") {
+      return env.OPENROUTER_RECRAFT_V41_FLASH_MODEL;
+    }
+    if (modelKey === "seedream-5-0-flash") {
+      return env.OPENROUTER_SEEDREAM_50_FLASH_MODEL;
+    }
     if (modelKey === "qwen-image-3") {
-      return (
-        this.config.qwenImage3Model ??
-        getServerEnvironment().OPENROUTER_QWEN_IMAGE_3_MODEL
-      );
+      return this.config.qwenImage3Model ?? env.OPENROUTER_QWEN_IMAGE_3_MODEL;
+    }
+    if (modelKey === "qwen-image-3-pro") {
+      return env.OPENROUTER_QWEN_IMAGE_3_PRO_MODEL;
     }
     if (modelKey === "qwen-image-2.1-turbo") {
       return (
         this.config.qwenImage21TurboModel ??
-        getServerEnvironment().OPENROUTER_QWEN_IMAGE_21_TURBO_MODEL
+        env.OPENROUTER_QWEN_IMAGE_21_TURBO_MODEL
       );
     }
     throw new AiMediaProviderError({

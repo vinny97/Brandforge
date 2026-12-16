@@ -285,10 +285,30 @@ const serverEnvironmentSchema = z.object({
   QWEN_IMAGE_3_PRO_MODEL: z.string().min(2).default("qwen-image-3-pro"),
   QWEN_IMAGE_3_PRO_ENABLED: z.enum(["true", "false"]).default("false"),
   OPENROUTER_QWEN_IMAGE_3_MODEL: z.string().min(2).default("qwen/qwen-image-3"),
+  OPENROUTER_QWEN_IMAGE_3_PRO_MODEL: z
+    .string()
+    .min(2)
+    .default("qwen/qwen-image-3-pro"),
   OPENROUTER_QWEN_IMAGE_21_TURBO_MODEL: z
     .string()
     .min(2)
     .default("qwen/qwen-image-2.1-turbo"),
+  OPENROUTER_RIVERFLOW_V25_FAST_MODEL: z
+    .string()
+    .min(2)
+    .default("sourceful/riverflow-v2.5-fast"),
+  OPENROUTER_FLUX_31_MODEL: z
+    .string()
+    .min(2)
+    .default("black-forest-labs/flux-3-1-image"),
+  OPENROUTER_RECRAFT_V41_FLASH_MODEL: z
+    .string()
+    .min(2)
+    .default("recraft/recraft-v4.1-flash-v2"),
+  OPENROUTER_SEEDREAM_50_FLASH_MODEL: z
+    .string()
+    .min(2)
+    .default("bytedance-seed/seedream-5-0-flash"),
   RUNPOD_API_KEY: z.preprocess((value) => {
     if (typeof value !== "string") return value;
     const trimmed = value.trim();

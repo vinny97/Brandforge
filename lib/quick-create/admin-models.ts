@@ -5,6 +5,31 @@ export const ADMIN_IMAGE_MODEL_OPTIONS = [
     group: "Default",
   },
   {
+    value: "ai-media:riverflow-v2.5-fast:openrouter",
+    label: "Riverflow v2.5 Fast · Primary production (OpenRouter)",
+    group: "OpenRouter (AI Media)",
+  },
+  {
+    value: "ai-media:flux-3-1-image:openrouter",
+    label: "FLUX 3.1 Image · Cheap draft (OpenRouter)",
+    group: "OpenRouter (AI Media)",
+  },
+  {
+    value: "ai-media:recraft-v4.1-flash-v2:openrouter",
+    label: "Recraft v4.1 Flash v2 · Graphic/offer (OpenRouter)",
+    group: "OpenRouter (AI Media)",
+  },
+  {
+    value: "ai-media:seedream-5-0-flash:openrouter",
+    label: "Seedream 5.0 Flash · Edit fallback (OpenRouter)",
+    group: "OpenRouter (AI Media)",
+  },
+  {
+    value: "ai-media:qwen-image-3-pro:openrouter",
+    label: "Qwen Image 3 Pro · Premium text/detail (OpenRouter)",
+    group: "OpenRouter (AI Media)",
+  },
+  {
     value: "ai-media:qwen-image-3:qwen-cloud",
     label: "Qwen Image 3 · Qwen Cloud",
     group: "Qwen / AI Media",
