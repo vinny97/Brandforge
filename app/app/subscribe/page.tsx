@@ -22,6 +22,7 @@ import { countPlannedOnboardingIdeas } from "@/lib/onboarding/conversion/activat
 import { canShowUpgradeMoment } from "@/lib/onboarding/conversion/quality-gate";
 import { listOnboardingPreview } from "@/lib/onboarding/preview-service";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { isInternalAdminEmail } from "@/lib/brandforge/page-context";
 
 const planFeatures = {
   STARTER: [
@@ -55,6 +56,7 @@ export default async function SubscribePage({
   const params = await searchParams;
   const returnTo = safeBillingReturnPath(params.returnTo);
   const user = await requireUser();
+  if (isInternalAdminEmail(user.email)) redirect(returnTo);
   const membership = await getCurrentWorkspace(user.id);
   if (!membership) redirect("/app/onboarding");
 
