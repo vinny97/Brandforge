@@ -1448,7 +1448,7 @@ export async function runCreativeGeneration(input: {
             formatReasoning: `${creativeStrategy.formatReasoning} No approved brand photo was available; generated an on-brand AI supporting visual instead of falling back to a photo-less template.`,
             aiGeneration: {
               allowed: true,
-              role: "supporting_background",
+              role: "supporting_scene",
               restrictions: [
                 ...creativeStrategy.aiGeneration.restrictions,
                 ...nonFactualBackgroundRestrictions,
