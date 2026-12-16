@@ -1,9 +1,11 @@
 "use client";
 
 import { useActionState, useEffect, type ReactNode } from "react";
+import { useFormStatus } from "react-dom";
 
 import { getUserErrorMessage } from "@/lib/errors/get-user-error-message";
 import { toast } from "@/lib/notifications/toast";
+import { cn } from "@/lib/utils";
 
 type ActionState = {
   success?: string;
@@ -61,6 +63,34 @@ export function InspirationActionForm({
     >
       {children}
     </form>
+  );
+}
+
+/** Submit button that reflects nearest form pending state. */
+export function InspirationSubmitButton({
+  children,
+  pendingLabel,
+  className,
+  disabled,
+}: {
+  children: ReactNode;
+  pendingLabel?: string;
+  className?: string;
+  disabled?: boolean;
+}) {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      disabled={disabled || pending}
+      aria-busy={pending || undefined}
+      className={cn(
+        "cursor-pointer transition-all disabled:cursor-not-allowed disabled:opacity-60",
+        className,
+      )}
+    >
+      {pending && pendingLabel ? pendingLabel : children}
+    </button>
   );
 }
 
