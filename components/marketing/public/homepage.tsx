@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Pause, Play } from "lucide-react";
+import { ArrowRight, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { SiInstagram, SiTiktok, SiX, SiYoutube } from "react-icons/si";
 import { homepageContent } from "@/lib/marketing/content/homepage";
 import {
@@ -105,6 +105,7 @@ export function PublicHomepage() {
   const [audienceTab, setAudienceTab] =
     useState<(typeof audiences.items)[number]["id"]>("founders");
   const [videoPlaying, setVideoPlaying] = useState(false);
+  const [videoMuted, setVideoMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement>(null);
   const activeAudience =
     audiences.items.find((item) => item.id === audienceTab) ??
@@ -147,6 +148,13 @@ export function PublicHomepage() {
     } else {
       videoRef.current.pause();
     }
+  }
+
+  function toggleVideoSound() {
+    if (!videoRef.current) return;
+    const muted = !videoRef.current.muted;
+    videoRef.current.muted = muted;
+    setVideoMuted(muted);
   }
 
   return (
@@ -277,32 +285,45 @@ export function PublicHomepage() {
                 <ArrowRight size={15} aria-hidden="true" />
               </Link>
             </div>
-            <div className="relative overflow-hidden rounded-xl border border-[rgba(24,24,27,0.09)] bg-[#18181B]">
-              <video
-                ref={videoRef}
-                className="aspect-video w-full object-cover"
-                aria-label="BrandForge creating and preparing social content"
-                muted
-                loop
-                playsInline
-                preload="metadata"
-                poster="/marketing/brandforge-hero-world.webp"
-                onPlay={() => setVideoPlaying(true)}
-                onPause={() => setVideoPlaying(false)}
-              >
-                <source src={video.src} type="video/mp4" />
-              </video>
-              <button
-                type="button"
-                onClick={toggleVideo}
-                aria-label={
-                  videoPlaying ? "Pause product video" : "Play product video"
-                }
-                className="absolute bottom-3 right-3 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#18181B]/85 px-3 text-xs font-medium text-white transition hover:bg-[#18181B]"
-              >
-                {videoPlaying ? <Pause size={13} /> : <Play size={13} />}
-                {videoPlaying ? "Pause" : "Play"}
-              </button>
+            <div className="rounded-xl border border-[rgba(24,24,27,0.09)] bg-[#F3F1EC] p-4 sm:p-6">
+              <div className="relative mx-auto max-w-[320px] overflow-hidden rounded-xl border border-[rgba(24,24,27,0.09)] bg-[#18181B] shadow-[0_16px_36px_rgba(24,24,27,0.14)]">
+                <video
+                  ref={videoRef}
+                  className="aspect-[9/16] w-full object-cover"
+                  aria-label="BrandForge creating and preparing social content"
+                  muted={videoMuted}
+                  loop
+                  playsInline
+                  preload="metadata"
+                  poster="/videos/brandforge-reel-poster.jpg"
+                  onPlay={() => setVideoPlaying(true)}
+                  onPause={() => setVideoPlaying(false)}
+                >
+                  <source src={video.src} type="video/mp4" />
+                </video>
+                <div className="absolute bottom-3 right-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={toggleVideoSound}
+                    aria-label={videoMuted ? "Turn sound on" : "Turn sound off"}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#18181B]/85 px-3 text-xs font-medium text-white transition hover:bg-[#18181B]"
+                  >
+                    {videoMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                    {videoMuted ? "Sound on" : "Sound off"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleVideo}
+                    aria-label={
+                      videoPlaying ? "Pause product video" : "Play product video"
+                    }
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#18181B]/85 px-3 text-xs font-medium text-white transition hover:bg-[#18181B]"
+                  >
+                    {videoPlaying ? <Pause size={13} /> : <Play size={13} />}
+                    {videoPlaying ? "Pause" : "Play"}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
