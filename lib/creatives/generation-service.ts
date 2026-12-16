@@ -1438,7 +1438,6 @@ export async function runCreativeGeneration(input: {
         ].includes(originalRequestedFormat);
         const canUseAiSupportingVisual =
           !isExplicitTextFormat &&
-          productionSettings.ai_visual_mode !== "disabled" &&
           !aiBackgroundDisallowed;
 
         if (canUseAiSupportingVisual) {
@@ -2915,7 +2914,6 @@ export async function runCreativeGeneration(input: {
         const shouldGenerateAiVisual =
           (initialCqa.recommendedAction === "SWITCH_TO_AI_VISUAL" ||
             !sourceImage) &&
-          productionSettings.ai_visual_mode !== "disabled" &&
           !aiBackgroundDisallowed;
 
         let candidateRendered: typeof rendered | null = null;
@@ -2947,7 +2945,7 @@ export async function runCreativeGeneration(input: {
             sourceImage: recoveredBackground.generated.imageBuffer,
             headline: brief.headline,
             supportingCopy: brief.supportingCopy,
-            contentGoal: creativeStrategy?.contentGoal,
+            contentGoal: creativeStrategy?.contentGoal ?? "awareness",
             creativeFormat: "ai_supporting_visual",
             brand: {
               name: brand.name,
@@ -2979,7 +2977,7 @@ export async function runCreativeGeneration(input: {
             sourceImage,
             headline: brief.headline,
             supportingCopy: brief.supportingCopy,
-            contentGoal: creativeStrategy?.contentGoal,
+            contentGoal: creativeStrategy?.contentGoal ?? "awareness",
             creativeFormat: "typography",
             brand: {
               name: brand.name,
