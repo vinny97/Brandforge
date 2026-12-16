@@ -223,6 +223,7 @@ async function generateAndStoreSupportingBackground(input: {
   };
   settings: ProductionCreativeSettings;
   restrictions?: string[];
+  imagePrompt?: string | null;
 }) {
   const dimensions = outputDimensions[input.outputFormat];
   const environment = process.env;
@@ -243,13 +244,15 @@ async function generateAndStoreSupportingBackground(input: {
     openAiApiKey: environment.OPENAI_API_KEY,
     geminiApiKey: environment.GOOGLE_API_KEY || environment.GEMINI_API_KEY,
   });
-  const prompt = aiSupportingBackgroundPrompt({
-    objective: input.objective,
-    brandName: input.brand.name,
-    visualStyle: input.brand.visual_style,
-    primaryColour: input.brand.primary_colour,
-    accentColour: input.brand.accent_colour,
-  });
+  const prompt =
+    input.imagePrompt?.trim() ||
+    aiSupportingBackgroundPrompt({
+      objective: input.objective,
+      brandName: input.brand.name,
+      visualStyle: input.brand.visual_style,
+      primaryColour: input.brand.primary_colour,
+      accentColour: input.brand.accent_colour,
+    });
   const restrictions = input.restrictions ?? nonFactualBackgroundRestrictions;
   const generated = await generateProductionImage({
     request: {
@@ -1427,42 +1430,97 @@ export async function runCreativeGeneration(input: {
       });
       if (!availableImage.assets.length) {
         const originalRequestedFormat = creativeStrategy.creativeFormat;
-        // A missing customer asset is not permission to invent one. Move to a
-        // safe, evidence-free format first; AI remains reachable only when the
-        // resulting strategy explicitly permits an AI supporting visual.
-        creativeStrategy = evidenceFreeFallbackStrategy(
-          creativeStrategy,
-          "No relevant approved real asset was available; selected a photo-less educational/typography route before considering AI.",
-        );
-        aiBackgroundFallbackApplied = true;
-        earlyFallbackResolution = {
-          selectedSources: [
-            {
-              type: "typography",
-              relevance: 1,
-              quality: 1,
-              formatFit: 1,
-              aspectRatioFit: 1,
-              evidenceFit: 0.5,
-              freshness: 1,
-              brandFit: 1,
-              metadata: {
-                trigger: "no_eligible_relevant_approved_asset",
-                decision: "evidence_free_before_ai",
-                rejectedAssetReasonCodes: availableImage.reasonCodes,
-                excludedAssetCount: availableImage.excluded.length,
-              },
+        const isExplicitTextFormat = [
+          "typography",
+          "checklist",
+          "process",
+          "comparison",
+        ].includes(originalRequestedFormat);
+        const canUseAiSupportingVisual =
+          !isExplicitTextFormat &&
+          productionSettings.ai_visual_mode !== "disabled" &&
+          !aiBackgroundDisallowed;
+
+        if (canUseAiSupportingVisual) {
+          creativeStrategy = {
+            ...creativeStrategy,
+            creativeFormat: "ai_supporting_visual",
+            formatReasoning: `${creativeStrategy.formatReasoning} No approved brand photo was available; generated an on-brand AI supporting visual instead of falling back to a photo-less template.`,
+            aiGeneration: {
+              allowed: true,
+              role: "supporting_background",
+              restrictions: [
+                ...creativeStrategy.aiGeneration.restrictions,
+                ...nonFactualBackgroundRestrictions,
+              ],
             },
-          ],
-          candidates: [],
-          rejectedCandidates: [],
-          selectedFormat: creativeStrategy.creativeFormat,
-          originalRequestedFormat,
-          fallbackApplied: true,
-          fallbackReason: "preferred_asset_unavailable",
-          requiresApproval: false,
-          requiresUserInput: false,
-        };
+          };
+          aiBackgroundFallbackApplied = true;
+          earlyFallbackResolution = {
+            selectedSources: [
+              {
+                type: "ai_supporting_visual",
+                relevance: 0.9,
+                quality: 0.9,
+                formatFit: 1,
+                aspectRatioFit: 1,
+                evidenceFit: 0.75,
+                freshness: 1,
+                brandFit: 0.9,
+                metadata: {
+                  trigger: "no_eligible_relevant_approved_asset",
+                  decision: "ai_visual_when_no_brand_photo",
+                  rejectedAssetReasonCodes: availableImage.reasonCodes,
+                  excludedAssetCount: availableImage.excluded.length,
+                },
+              },
+            ],
+            candidates: [],
+            rejectedCandidates: [],
+            selectedFormat: creativeStrategy.creativeFormat,
+            originalRequestedFormat,
+            fallbackApplied: true,
+            fallbackReason: "preferred_asset_unavailable",
+            requiresApproval: false,
+            requiresUserInput: false,
+          };
+        } else {
+          // A missing customer asset is not permission to invent one when AI is
+          // disallowed or the format is explicitly text-led.
+          creativeStrategy = evidenceFreeFallbackStrategy(
+            creativeStrategy,
+            "No relevant approved real asset was available; selected a photo-less educational/typography route before considering AI.",
+          );
+          aiBackgroundFallbackApplied = true;
+          earlyFallbackResolution = {
+            selectedSources: [
+              {
+                type: "typography",
+                relevance: 1,
+                quality: 1,
+                formatFit: 1,
+                aspectRatioFit: 1,
+                evidenceFit: 0.5,
+                freshness: 1,
+                brandFit: 1,
+                metadata: {
+                  trigger: "no_eligible_relevant_approved_asset",
+                  decision: "evidence_free_before_ai",
+                  rejectedAssetReasonCodes: availableImage.reasonCodes,
+                  excludedAssetCount: availableImage.excluded.length,
+                },
+              },
+            ],
+            candidates: [],
+            rejectedCandidates: [],
+            selectedFormat: creativeStrategy.creativeFormat,
+            originalRequestedFormat,
+            fallbackApplied: true,
+            fallbackReason: "preferred_asset_unavailable",
+            requiresApproval: false,
+            requiresUserInput: false,
+          };
+        }
       }
     } else if (
       creativeStrategy &&
@@ -2133,6 +2191,7 @@ export async function runCreativeGeneration(input: {
         brand,
         settings: productionSettings,
         restrictions: creativeStrategy.aiGeneration.restrictions,
+        imagePrompt: brief.imagePrompt,
       });
       const generated = generatedBackground.generated;
       imageProvider = generated.provider;
@@ -2822,6 +2881,179 @@ export async function runCreativeGeneration(input: {
         },
       });
     }
+
+    // Content Quality Agent (CQA): inspect the final rendered creative before
+    // showing it to the customer and auto-recover once if it is not publish-ready.
+    const { reviewCreativeWithCqa } = await import("./content-quality-agent");
+    const failedTemplateId = templateRenderMetadata?.templateId
+      ? String(templateRenderMetadata.templateId)
+      : null;
+    const initialCqa = await reviewCreativeWithCqa({
+      imageBytes: rendered.bytes,
+      mimeType: rendered.mimeType,
+      brandName: brand.name,
+      platform: project.platform,
+      headline: brief.headline,
+      supportingCopy: brief.supportingCopy,
+      caption: brief.caption,
+      userRequest: project.offer ?? project.title,
+      templateId: failedTemplateId,
+      hadVisualAsset: Boolean(sourceImage || sourceAssetId),
+    });
+    let finalCqa = initialCqa;
+    let cqaRetried = false;
+
+    if (!initialCqa.passed) {
+      console.warn("Content Quality Agent rejected initial creative render", {
+        projectId: project.id,
+        templateId: failedTemplateId,
+        score: initialCqa.score,
+        recommendedAction: initialCqa.recommendedAction,
+        issues: initialCqa.issues,
+      });
+      try {
+        const shouldGenerateAiVisual =
+          (initialCqa.recommendedAction === "SWITCH_TO_AI_VISUAL" ||
+            !sourceImage) &&
+          productionSettings.ai_visual_mode !== "disabled" &&
+          !aiBackgroundDisallowed;
+
+        let candidateRendered: typeof rendered | null = null;
+        let candidateTemplateMeta = templateRenderMetadata;
+        let candidateSourceAssetId = sourceAssetId;
+        let candidateImageProvider = imageProvider;
+        let candidateImageModel = imageModel;
+
+        if (shouldGenerateAiVisual) {
+          const recoveredBackground = await generateAndStoreSupportingBackground({
+            workspaceId: project.workspace_id,
+            brandId: brand.id,
+            projectId: project.id,
+            strategyId: persistedStrategy?.id,
+            idempotencyKey: `${effectiveIdempotencyKey}:cqa-recovery-visual`,
+            objective: project.objective,
+            outputFormat: project.output_format,
+            brand,
+            settings: productionSettings,
+            restrictions:
+              creativeStrategy?.aiGeneration.restrictions ??
+              nonFactualBackgroundRestrictions,
+            imagePrompt: brief.imagePrompt,
+          });
+          candidateSourceAssetId = recoveredBackground.assetId;
+          candidateImageProvider = recoveredBackground.generated.provider;
+          candidateImageModel = recoveredBackground.generated.providerModel;
+          const recoveredLayered = await renderLayeredHtmlProductionCreative({
+            sourceImage: recoveredBackground.generated.imageBuffer,
+            headline: brief.headline,
+            supportingCopy: brief.supportingCopy,
+            contentGoal: creativeStrategy?.contentGoal,
+            creativeFormat: "ai_supporting_visual",
+            brand: {
+              name: brand.name,
+              primaryColour: brand.primary_colour,
+              accentColour: brand.accent_colour,
+              backgroundColour: brand.dark_background_colour,
+              foregroundColour: brand.light_background_colour,
+              detectedHeadingFont: brand.heading_font,
+              detectedBodyFont: brand.body_font,
+              visualStyle: brand.visual_style,
+              industry: brand.industry,
+            },
+            recentTemplateIds: [
+              ...(failedTemplateId
+                ? [failedTemplateId as HtmlSocialTemplateId]
+                : []),
+              ...productionRecentTemplateIds,
+            ],
+          });
+          candidateRendered = recoveredLayered;
+          candidateTemplateMeta = {
+            ...recoveredLayered.metadata,
+            visualSource: "cqa_recovered_ai_visual",
+            visualProvider: recoveredBackground.generated.provider,
+            visualModel: recoveredBackground.generated.providerModel,
+          };
+        } else if (project.output_format === "INSTAGRAM_PORTRAIT") {
+          const recoveredLayered = await renderLayeredHtmlProductionCreative({
+            sourceImage,
+            headline: brief.headline,
+            supportingCopy: brief.supportingCopy,
+            contentGoal: creativeStrategy?.contentGoal,
+            creativeFormat: "typography",
+            brand: {
+              name: brand.name,
+              primaryColour: brand.primary_colour,
+              accentColour: brand.accent_colour,
+              backgroundColour: brand.dark_background_colour,
+              foregroundColour: brand.light_background_colour,
+              detectedHeadingFont: brand.heading_font,
+              detectedBodyFont: brand.body_font,
+              visualStyle: brand.visual_style,
+              industry: brand.industry,
+            },
+            recentTemplateIds: [
+              ...(failedTemplateId
+                ? [failedTemplateId as HtmlSocialTemplateId]
+                : []),
+              ...productionRecentTemplateIds,
+            ],
+          });
+          candidateRendered = recoveredLayered;
+          candidateTemplateMeta = {
+            ...recoveredLayered.metadata,
+            visualSource: "cqa_recovered_template",
+          };
+        }
+
+        if (candidateRendered) {
+          cqaRetried = true;
+          const secondCqa = await reviewCreativeWithCqa({
+            imageBytes: candidateRendered.bytes,
+            mimeType: candidateRendered.mimeType,
+            brandName: brand.name,
+            platform: project.platform,
+            headline: brief.headline,
+            supportingCopy: brief.supportingCopy,
+            caption: brief.caption,
+            userRequest: project.offer ?? project.title,
+            templateId: candidateTemplateMeta?.templateId
+              ? String(candidateTemplateMeta.templateId)
+              : null,
+            hadVisualAsset: Boolean(
+              shouldGenerateAiVisual || sourceImage || candidateSourceAssetId,
+            ),
+          });
+          if (secondCqa.passed || secondCqa.score >= initialCqa.score) {
+            rendered = candidateRendered;
+            templateRenderMetadata = candidateTemplateMeta;
+            sourceAssetId = candidateSourceAssetId;
+            imageProvider = candidateImageProvider;
+            imageModel = candidateImageModel;
+            finalCqa = secondCqa;
+          }
+        }
+      } catch (cqaRecoveryError) {
+        console.warn("Content Quality Agent recovery render failed", {
+          projectId: project.id,
+          reason:
+            cqaRecoveryError instanceof Error
+              ? cqaRecoveryError.message
+              : "UNKNOWN",
+        });
+      }
+    }
+
+    const cqaReport = {
+      ...finalCqa,
+      retried: cqaRetried,
+      ...(cqaRetried
+        ? {
+            initialScore: initialCqa.score,
+            initialIssues: initialCqa.issues,
+          }
+        : {}),
+    };
     if (
       productionSourceResolution &&
       persistedStrategy &&
@@ -3025,6 +3257,7 @@ export async function runCreativeGeneration(input: {
             : {}),
           provenance,
           renderRecipe,
+          cqa: cqaReport,
         },
         created_by_user_id: input.userId,
       })

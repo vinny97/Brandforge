@@ -129,11 +129,18 @@ export async function renderLayeredHtmlProductionCreative(input: {
     ],
     recentTemplateIds: input.recentTemplateIds,
   });
+  const processPoints = (input.supportingCopy ?? "")
+    .split(/[.!?\n]+/)
+    .map((value) => value.trim())
+    .filter((value) => value.length >= 6)
+    .slice(0, 3)
+    .map((value) => fitVisualText(value, 140)!)
+    .filter(Boolean);
   const presentation = input.sourceImage
     ? plannedPresentation
     : {
         templateId:
-          input.creativeFormat === "process"
+          input.creativeFormat === "process" && processPoints.length >= 3
             ? ("process-notes-01" as const)
             : ("typography-editorial-01" as const),
         reason:
@@ -184,14 +191,7 @@ export async function renderLayeredHtmlProductionCreative(input: {
                 headline: visualHeadline,
                 body: visualBody,
                 points:
-                  templateId === "process-notes-01"
-                    ? (input.supportingCopy ?? "")
-                        .split(/[.!?\n]+/)
-                        .map((value) => value.trim())
-                        .filter(Boolean)
-                        .slice(0, 3)
-                        .map((value) => fitVisualText(value, 96)!)
-                    : undefined,
+                  templateId === "process-notes-01" ? processPoints : undefined,
               },
         brand: {
           name: input.brand.name,
