@@ -38,21 +38,16 @@ export function DashboardPromptComposer({
   }, [ideas.length]);
 
   return (
-    <section aria-labelledby="dashboard-create-heading" className="mt-6">
-      <div className="mb-3 flex items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[.16em] text-[#9161b0]">
-            Create with BrandForge
-          </p>
-          <h2
-            id="dashboard-create-heading"
-            className="mt-1 text-2xl font-semibold tracking-[-.045em]"
-          >
-            What would you like to create?
-          </h2>
-        </div>
-        <span className="hidden items-center gap-1.5 text-xs font-semibold text-[#746d78] sm:inline-flex">
-          <WandSparkles size={15} /> Uses your Brand Brain
+    <section aria-labelledby="dashboard-create-heading">
+      <div className="mb-2 flex items-center justify-between gap-4">
+        <h2
+          id="dashboard-create-heading"
+          className="text-sm font-semibold tracking-[-.01em] text-[#1c1b18]"
+        >
+          Create a post
+        </h2>
+        <span className="hidden items-center gap-1.5 text-[11px] font-medium text-[#76716a] sm:inline-flex">
+          <WandSparkles size={13} /> Uses your Brand Brain
         </span>
       </div>
       <form
@@ -67,7 +62,7 @@ export function DashboardPromptComposer({
             initialPrompt: prompt,
           });
         }}
-        className="overflow-hidden rounded-3xl border border-[#ddd7e0] bg-white shadow-[0_14px_45px_rgba(43,29,54,.07)]"
+        className="overflow-hidden rounded-xl border border-[#e2dfd7] bg-white shadow-[0_1px_2px_rgba(24,24,22,.04)] transition focus-within:border-[#c8c2b6]"
       >
         <textarea
           ref={promptRef}
@@ -75,53 +70,50 @@ export function DashboardPromptComposer({
           required
           minLength={3}
           maxLength={500}
-          rows={3}
+          rows={2}
           value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
           placeholder="Describe a post, promotion, announcement or idea…"
-          className="min-h-32 w-full resize-y border-0 bg-transparent px-5 py-5 text-lg leading-7 text-[#27232d] outline-none placeholder:text-[#aaa3ae] focus:ring-0 sm:px-7 sm:py-6"
+          className="min-h-[72px] w-full resize-none border-0 bg-transparent px-4 py-3 text-sm leading-6 text-[#23211e] outline-none placeholder:text-[#9c978e] focus:ring-0"
           aria-label="What would you like to create?"
         />
-        {idea && (
-          <div className="border-t border-[#eee9ef] bg-[#fcfafc] px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#f0ede6] bg-[#faf9f6] px-3 py-2">
+          {idea ? (
             <div
-              className={`flex min-h-14 items-center justify-between gap-4 transition-opacity duration-300 ${
+              className={`flex min-w-0 flex-1 items-center gap-2 transition-opacity duration-300 ${
                 visible ? "opacity-100" : "opacity-0"
               }`}
               aria-live="polite"
             >
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-[#f1e7f8] text-[#75479a]">
-                  <Sparkles size={15} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#9161b0]">
-                    An idea for your business
-                  </p>
-                  <p className="mt-1 truncate text-sm font-semibold text-[#3b3540]">
-                    {idea.title}
-                  </p>
-                </div>
-              </div>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#f2ecf7] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[.08em] text-[#75479a]">
+                <Sparkles size={11} /> Idea
+              </span>
+              <span className="truncate text-xs font-medium text-[#4a4640]">
+                {idea.title}
+              </span>
               <button
                 type="button"
                 onClick={() => {
                   setPrompt(idea.prompt);
                   promptRef.current?.focus();
                 }}
-                className="shrink-0 rounded-full border border-[#d8cce0] bg-white px-4 py-2 text-xs font-bold text-[#75479a] transition hover:bg-[#f7f1fa]"
+                className="shrink-0 rounded-md border border-[#ded9cf] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#3f3b35] transition hover:border-[#c7c1b5] hover:bg-[#f5f3ee]"
               >
                 Use
               </button>
             </div>
-          </div>
-        )}
-        <div className="flex flex-col gap-3 border-t border-[#eee9ef] bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <p className="text-xs text-[#777382]">
-            You&apos;ll review the full brief before anything is generated.
-          </p>
-          <Button type="submit" disabled={prompt.trim().length < 3}>
-            Continue to Create <ArrowRight size={16} />
+          ) : (
+            <p className="text-[11px] text-[#7c776e]">
+              You&apos;ll review the brief before anything is generated.
+            </p>
+          )}
+          <Button
+            type="submit"
+            size="sm"
+            disabled={prompt.trim().length < 3}
+            className="h-8 rounded-lg px-3 text-xs"
+          >
+            Continue to Create <ArrowRight size={13} />
           </Button>
         </div>
       </form>

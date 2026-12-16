@@ -123,24 +123,54 @@ export async function DashboardHero({
     },
   }[priorityKind];
 
+  const statusBadge =
+    approvals.length > 0
+      ? {
+          label: `${approvals.length} awaiting approval`,
+          dot: "bg-[#d99022]",
+          pill: "border-[#eedcb7] bg-[#fffaf0] text-[#8a5708]",
+        }
+      : socialConnections.length === 0
+        ? {
+            label: "No channel connected",
+            dot: "bg-[#c4c0b7]",
+            pill: "border-[#e4e1d9] bg-white text-[#625e57]",
+          }
+        : nextPost
+          ? {
+              label: "Schedule active",
+              dot: "bg-[#3d8a55]",
+              pill: "border-[#cfe6d4] bg-[#f4fbf5] text-[#2c7041]",
+            }
+          : {
+              label: "Queue empty",
+              dot: "bg-[#c4c0b7]",
+              pill: "border-[#e4e1d9] bg-white text-[#625e57]",
+            };
+
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-[#e3dfd6] bg-[linear-gradient(120deg,#fffdfa,#f7f4ec_62%,#fff1eb)] p-6 sm:p-8">
-      <div className="absolute -right-16 -top-20 size-56 rounded-full bg-[#ff5c35]/10 blur-3xl" />
-      <div className="relative">
-        <p className="text-sm font-medium text-[#6d6961]">
-          {greetingFor(name)} <span aria-hidden="true">👋</span>
-        </p>
-        <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-[-.055em] text-[#1c1b18] sm:text-5xl">
-          {priority.detail}
-        </h1>
-        <Link
-          href={priority.href}
-          className="mt-7 inline-flex h-11 items-center gap-2 rounded-full bg-[#181816] px-5 text-sm font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-[#34332e]"
-        >
-          {priority.action} <ArrowRight size={16} />
-        </Link>
+    <header className="flex flex-col justify-between gap-3 border-b border-[#e8e5dd] pb-4 sm:flex-row sm:items-center">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-lg font-semibold tracking-[-.02em] text-[#1c1b18] sm:text-xl">
+            {greetingFor(name)}
+          </h1>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium tabular-nums ${statusBadge.pill}`}
+          >
+            <span className={`size-1.5 rounded-full ${statusBadge.dot}`} />
+            {statusBadge.label}
+          </span>
+        </div>
+        <p className="mt-1 text-sm text-[#6d6961]">{priority.detail}</p>
       </div>
-    </section>
+      <Link
+        href={priority.href}
+        className="inline-flex h-9 shrink-0 items-center gap-1.5 self-start rounded-lg bg-[#181816] px-3.5 text-xs font-semibold text-white transition hover:bg-[#2f2e29] sm:self-auto"
+      >
+        {priority.action} <ArrowRight size={14} />
+      </Link>
+    </header>
   );
 }
 
@@ -194,59 +224,56 @@ export async function PublishingTimeline({
   });
 
   return (
-    <section aria-labelledby="publishing-timeline-heading" className="mt-6">
-      <div className="mb-3 flex items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[.16em] text-[#a34a32]">
-            This week
-          </p>
-          <h2
-            id="publishing-timeline-heading"
-            className="mt-1 text-2xl font-semibold tracking-[-.045em]"
-          >
-            Publishing timeline
-          </h2>
-        </div>
+    <section aria-labelledby="publishing-timeline-heading">
+      <div className="mb-2 flex items-center justify-between gap-4">
+        <h2
+          id="publishing-timeline-heading"
+          className="text-sm font-semibold tracking-[-.01em] text-[#1c1b18]"
+        >
+          This week
+        </h2>
         <Link
           href="/app/calendar"
-          className="text-sm font-semibold text-[#4e4b45] hover:text-[#181816]"
+          className="text-xs font-semibold text-[#625e57] hover:text-[#181816]"
         >
-          Calendar <ArrowRight className="inline" size={15} />
+          Calendar <ArrowRight className="inline" size={13} />
         </Link>
       </div>
       <div className="overflow-x-auto pb-1">
-        <div className="grid min-w-[700px] grid-cols-7 overflow-hidden rounded-2xl border border-[#e4e1d9] bg-white">
+        <div className="grid min-w-[600px] grid-cols-7 overflow-hidden rounded-xl border border-[#e4e1d9] bg-white">
           {days.map(({ key, status, lead }) => {
             const style = timelineStyles[status];
             return (
               <Link
                 key={key}
                 href="/app/calendar"
-                className="group relative min-h-35 border-r border-[#ece9e2] p-4 last:border-r-0 transition hover:bg-[#fbfaf6]"
+                className="group relative border-r border-[#ece9e2] px-3 py-2.5 last:border-r-0 transition hover:bg-[#faf9f6]"
                 aria-label={`${relativeDayLabel(`${key}T12:00:00Z`, settings.timezone)}: ${style.label}${lead ? `, ${lead.title}` : ""}`}
               >
-                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#8a857d]">
-                  {formatInTimeZone(`${key}T12:00:00Z`, settings.timezone, {
-                    weekday: "short",
-                  })}
-                </p>
-                <p className="mt-1 text-sm font-semibold text-[#282722]">
-                  {formatInTimeZone(`${key}T12:00:00Z`, settings.timezone, {
-                    day: "numeric",
-                  })}
-                </p>
-                <span
-                  className={`mt-5 block size-2.5 rounded-full ${style.dot}`}
-                />
-                <span
-                  className={`mt-2 inline-flex rounded-full px-2 py-1 text-[10px] font-bold ${style.pill}`}
-                >
-                  {style.label}
-                </span>
+                <div className="flex items-baseline justify-between gap-1">
+                  <p className="text-[10px] font-semibold uppercase tracking-[.1em] text-[#8a857d]">
+                    {formatInTimeZone(`${key}T12:00:00Z`, settings.timezone, {
+                      weekday: "short",
+                    })}
+                  </p>
+                  <p className="text-xs font-semibold tabular-nums text-[#282722]">
+                    {formatInTimeZone(`${key}T12:00:00Z`, settings.timezone, {
+                      day: "numeric",
+                    })}
+                  </p>
+                </div>
+                <div className="mt-2.5 flex items-center gap-1.5">
+                  <span
+                    className={`size-1.5 shrink-0 rounded-full ${style.dot}`}
+                  />
+                  <span className="truncate text-[11px] font-medium text-[#66625a]">
+                    {lead ? lead.title : style.label}
+                  </span>
+                </div>
                 {lead && (
-                  <div className="pointer-events-none absolute inset-x-2 top-full z-10 hidden rounded-xl border border-[#e1ddd5] bg-white p-3 text-xs shadow-[0_12px_28px_rgba(24,24,22,.12)] group-hover:block">
+                  <div className="pointer-events-none absolute inset-x-1 top-full z-10 hidden rounded-lg border border-[#e1ddd5] bg-white p-2.5 text-xs shadow-[0_10px_24px_rgba(24,24,22,.1)] group-hover:block">
                     <p className="font-semibold text-[#25241f]">{lead.title}</p>
-                    <p className="mt-1 capitalize text-[#716e66]">
+                    <p className="mt-0.5 capitalize text-[11px] text-[#716e66]">
                       {platformLabel(lead)}
                     </p>
                   </div>
@@ -273,49 +300,38 @@ export async function BrandIdeas({ workspaceId }: { workspaceId: string }) {
   const ideas = await getDashboardBrandIdeas(workspaceId);
   if (!ideas.length) return null;
   return (
-    <section className="mt-9" aria-labelledby="brand-ideas-heading">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[.16em] text-[#a34a32]">
-            Made for your business
-          </p>
-          <h2
-            id="brand-ideas-heading"
-            className="mt-1 text-2xl font-semibold tracking-[-.045em]"
-          >
-            Do you like any of these ideas?
-          </h2>
-          <p className="mt-2 text-sm text-[#716e66]">
-            BrandForge quietly refreshes these using your confirmed Brand Brain.
-          </p>
-        </div>
+    <section aria-labelledby="brand-ideas-heading">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2
+          id="brand-ideas-heading"
+          className="text-sm font-semibold tracking-[-.01em] text-[#1c1b18]"
+        >
+          Ideas for your business
+        </h2>
         <Link
           href="/app/ideas"
-          className="text-sm font-semibold text-[#4e4b45] hover:text-[#181816]"
+          className="text-xs font-semibold text-[#625e57] hover:text-[#181816]"
         >
-          See all ideas <ArrowRight className="inline" size={15} />
+          See all <ArrowRight className="inline" size={13} />
         </Link>
       </div>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-3">
         {ideas.slice(0, 3).map((idea) => (
           <Card
             key={idea.id}
-            className="flex flex-col p-5 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_30px_rgba(24,24,22,.08)]"
+            className="flex flex-col rounded-xl p-4 transition duration-150 hover:border-[#d2cdc2] hover:shadow-[0_4px_12px_rgba(24,24,22,.05)]"
           >
-            <div className="flex items-start justify-between gap-3">
-              <span className="rounded-full bg-[#f1e7f8] px-3 py-1 text-[10px] font-bold uppercase tracking-[.12em] text-[#75479a]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="rounded-md bg-[#f2ecf7] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[.08em] text-[#75479a]">
                 {idea.format.replaceAll("_", " ")}
               </span>
-              <Sparkles size={17} className="text-[#c35435]" />
+              <Sparkles size={13} className="text-[#c35435]" />
             </div>
-            <h3 className="mt-4 text-lg font-semibold tracking-[-.025em]">
+            <h3 className="mt-2.5 line-clamp-2 text-sm font-semibold leading-5 text-[#1c1b18]">
               {idea.title}
             </h3>
-            <p className="mt-2 text-sm font-medium leading-6 text-[#3f3c36]">
+            <p className="mt-1.5 line-clamp-2 flex-1 text-xs leading-5 text-[#68645c]">
               {idea.hook}
-            </p>
-            <p className="mt-3 text-xs leading-5 text-[#817c73]">
-              Why it fits: {idea.reason}
             </p>
             <QuickCreateTrigger
               context={{
@@ -329,9 +345,9 @@ export async function BrandIdeas({ workspaceId }: { workspaceId: string }) {
                   ? `/app/create?prompt=${encodeURIComponent(idea.prompt)}`
                   : `/app/create?ideaId=${idea.id}`
               }
-              className="mt-5 inline-flex w-fit items-center gap-1.5 rounded-full bg-[#181816] px-4 py-2 text-sm font-semibold text-white"
+              className="mt-3 inline-flex w-fit items-center gap-1 text-xs font-semibold text-[#181816] hover:text-[#c35435]"
             >
-              Use this idea <ArrowRight size={14} />
+              Use this idea <ArrowRight size={12} />
             </QuickCreateTrigger>
           </Card>
         ))}
@@ -356,13 +372,10 @@ export async function ContentOpportunities({
   );
   return (
     <section aria-labelledby="content-opportunities-heading">
-      <div className="mb-4">
-        <p className="text-xs font-bold uppercase tracking-[.16em] text-[#a34a32]">
-          Business intelligence
-        </p>
+      <div className="mb-2 flex items-center justify-between gap-4">
         <h2
           id="content-opportunities-heading"
-          className="mt-1 text-2xl font-semibold tracking-[-.045em]"
+          className="text-sm font-semibold tracking-[-.01em] text-[#1c1b18]"
         >
           Recommended next posts
         </h2>
@@ -381,61 +394,88 @@ export async function ContentOpportunities({
             });
             const support = formatSupport(opportunity);
             return (
-            <Card
-              key={opportunity.id}
-              className="p-5 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_30px_rgba(24,24,22,.08)]"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-[.13em] text-[#a34a32]">
-                    {opportunity.category}
-                  </p>
-                  <h3 className="mt-2 text-lg font-semibold tracking-[-.03em]">
-                    {opportunity.title}
-                  </h3>
+              <Card
+                key={opportunity.id}
+                className="rounded-xl p-4 transition duration-150 hover:border-[#d2cdc2] hover:shadow-[0_4px_12px_rgba(24,24,22,.05)]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-[.1em] text-[#a34a32]">
+                        {opportunity.category}
+                      </span>
+                      <span className="text-[10px] font-medium tabular-nums text-[#75479a]">
+                        · Score {opportunity.score}/100
+                      </span>
+                    </div>
+                    <h3 className="mt-1 text-sm font-semibold text-[#1c1b18]">
+                      {opportunity.title}
+                    </h3>
+                  </div>
+                  <Sparkles size={15} className="shrink-0 text-[#c35435]" />
                 </div>
-                <Sparkles size={18} className="shrink-0 text-[#c35435]" />
-              </div>
-              <p className="mt-2 text-sm leading-6 text-[#716e66]">
-                {opportunity.summary}
-              </p>
-              <div className="mt-4 grid gap-2 text-xs text-[#68646f] sm:grid-cols-2">
-                <p><strong className="text-[#34312d]">Why now:</strong> {opportunity.reasons.slice(0, 2).map((reason) => reason.label).join(" · ")}</p>
-                <p><strong className="text-[#34312d]">Supports:</strong> {support.join(" · ")}</p>
-                <p><strong className="text-[#34312d]">Channels:</strong> {channels.join(" · ")}</p>
-                <p><strong className="text-[#34312d]">Post:</strong> {suggestedAt.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: settings.timezone })}</p>
-              </div>
-              <p className="mt-3 text-xs font-bold uppercase tracking-[.13em] text-[#9c55c9]">Relevance score {opportunity.score}/100</p>
-              <OpportunityActions
-                opportunity={opportunity}
-                compact
-                primaryLabel="Create this post"
-              />
-            </Card>
+                <p className="mt-1.5 text-xs leading-5 text-[#6d6961]">
+                  {opportunity.summary}
+                </p>
+                <div className="mt-3 grid gap-1.5 text-[11px] text-[#68646f] sm:grid-cols-2">
+                  <p>
+                    <strong className="font-semibold text-[#34312d]">Why now:</strong>{" "}
+                    {opportunity.reasons
+                      .slice(0, 2)
+                      .map((reason) => reason.label)
+                      .join(" · ")}
+                  </p>
+                  <p>
+                    <strong className="font-semibold text-[#34312d]">Supports:</strong>{" "}
+                    {support.join(" · ")}
+                  </p>
+                  <p>
+                    <strong className="font-semibold text-[#34312d]">Channels:</strong>{" "}
+                    {channels.join(" · ")}
+                  </p>
+                  <p>
+                    <strong className="font-semibold text-[#34312d]">Post:</strong>{" "}
+                    {suggestedAt.toLocaleString("en-GB", {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                      timeZone: settings.timezone,
+                    })}
+                  </p>
+                </div>
+                <OpportunityActions
+                  opportunity={opportunity}
+                  compact
+                  primaryLabel="Create this post"
+                />
+              </Card>
             );
           })}
         </div>
       ) : (
-        <Card className="p-6">
-          <Lightbulb className="text-[#c35435]" size={20} />
-          <h3 className="mt-4 text-lg font-semibold">
-            No recommendations right now.
-          </h3>
-          <p className="mt-1 text-sm leading-6 text-[#716e66]">
-            Explore ideas or start a post for your next publishing slot.
-          </p>
-          <div className="mt-5 flex flex-wrap gap-3">
+        <Card className="flex flex-col justify-between gap-3 rounded-xl p-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-2.5 sm:items-center">
+            <Lightbulb className="mt-0.5 shrink-0 text-[#c35435] sm:mt-0" size={16} />
+            <div>
+              <h3 className="text-sm font-semibold text-[#1c1b18]">
+                No recommendations right now
+              </h3>
+              <p className="text-xs text-[#716e66]">
+                Explore ideas or start a post for your next publishing slot.
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-3 text-xs font-semibold">
             <Link
               href="/app/ideas"
-              className="text-sm font-semibold underline underline-offset-4"
+              className="text-[#4e4b45] hover:text-[#181816]"
             >
               Explore ideas
             </Link>
             <Link
               href="/app/create"
-              className="text-sm font-semibold text-[#a34a32]"
+              className="inline-flex items-center gap-1 text-[#a34a32] hover:underline"
             >
-              Generate post <ArrowRight className="inline" size={14} />
+              Generate post <ArrowRight size={13} />
             </Link>
           </div>
         </Card>
@@ -451,37 +491,32 @@ export async function UpcomingPosts({ workspaceId }: { workspaceId: string }) {
   ]);
   const upcoming = upcomingPosts(posts).slice(0, 4);
   return (
-    <section className="mt-9" aria-labelledby="upcoming-posts-heading">
-      <div className="mb-4 flex items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[.16em] text-[#a34a32]">
-            In the queue
-          </p>
-          <h2
-            id="upcoming-posts-heading"
-            className="mt-1 text-2xl font-semibold tracking-[-.045em]"
-          >
-            Upcoming posts
-          </h2>
-        </div>
+    <section aria-labelledby="upcoming-posts-heading">
+      <div className="mb-2 flex items-center justify-between gap-4">
+        <h2
+          id="upcoming-posts-heading"
+          className="text-sm font-semibold tracking-[-.01em] text-[#1c1b18]"
+        >
+          Upcoming posts
+        </h2>
         <Link
           href="/app/library"
-          className="shrink-0 text-sm font-semibold text-[#4e4b45] hover:text-[#181816]"
+          className="shrink-0 text-xs font-semibold text-[#625e57] hover:text-[#181816]"
         >
-          View all <ArrowRight className="inline" size={15} />
+          View all <ArrowRight className="inline" size={13} />
         </Link>
       </div>
       {upcoming.length ? (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2">
           {upcoming.map((post) => (
             <Card
               key={post.id}
-              className="overflow-hidden transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_30px_rgba(24,24,22,.08)]"
+              className="overflow-hidden rounded-xl transition duration-150 hover:border-[#d2cdc2] hover:shadow-[0_4px_12px_rgba(24,24,22,.05)]"
             >
-              <div className="flex gap-4 p-4">
+              <div className="flex gap-3 p-3.5">
                 <Link
                   href={`/app/projects/${post.project_id}`}
-                  className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#f0eee8]"
+                  className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-[#f0eee8]"
                 >
                   {post.imageUrl ? (
                     <img
@@ -490,17 +525,17 @@ export async function UpcomingPosts({ workspaceId }: { workspaceId: string }) {
                       className="size-full object-cover"
                     />
                   ) : (
-                    <Camera size={20} className="text-[#a6a198]" />
+                    <Camera size={18} className="text-[#a6a198]" />
                   )}
                 </Link>
                 <div className="min-w-0 flex-1">
-                  <p className="capitalize text-[10px] font-bold uppercase tracking-[.13em] text-[#827d74]">
+                  <p className="text-[10px] font-semibold uppercase tracking-[.1em] text-[#827d74]">
                     {platformLabel(post)}
                   </p>
-                  <h3 className="mt-1 truncate text-sm font-semibold">
+                  <h3 className="mt-0.5 truncate text-sm font-semibold text-[#1c1b18]">
                     {post.title}
                   </h3>
-                  <p className="mt-1 text-xs text-[#716e66]">
+                  <p className="mt-0.5 text-xs tabular-nums text-[#716e66]">
                     {formatInTimeZone(post.scheduled_for!, settings.timezone, {
                       weekday: "short",
                       day: "numeric",
@@ -508,12 +543,12 @@ export async function UpcomingPosts({ workspaceId }: { workspaceId: string }) {
                       minute: "2-digit",
                     })}
                   </p>
-                  <div className="mt-3">
+                  <div className="mt-2">
                     <PostStatus status={post.status} />
                   </div>
                 </div>
               </div>
-              <div className="flex items-center justify-between border-t border-[#ece9e2] px-4 py-3">
+              <div className="flex items-center justify-between border-t border-[#ece9e2] px-3.5 py-2">
                 <Link
                   href={`/app/projects/${post.project_id}`}
                   className="text-xs font-semibold text-[#4e4b45] hover:text-[#181816]"
@@ -522,8 +557,8 @@ export async function UpcomingPosts({ workspaceId }: { workspaceId: string }) {
                 </Link>
                 {post.status === "NEEDS_APPROVAL" && (
                   <form action={approvePost.bind(null, post.id)}>
-                    <Button type="submit" size="sm">
-                      <Check size={14} /> Approve
+                    <Button type="submit" size="sm" className="h-7 rounded-md px-2.5 text-xs">
+                      <Check size={12} /> Approve
                     </Button>
                   </form>
                 )}
@@ -532,16 +567,20 @@ export async function UpcomingPosts({ workspaceId }: { workspaceId: string }) {
           ))}
         </div>
       ) : (
-        <Card className="p-6">
-          <h3 className="text-lg font-semibold">No scheduled posts.</h3>
-          <p className="mt-1 text-sm text-[#716e66]">
-            Generate your first post to start filling your calendar.
-          </p>
+        <Card className="flex flex-col justify-between gap-3 rounded-xl p-4 sm:flex-row sm:items-center">
+          <div>
+            <h3 className="text-sm font-semibold text-[#1c1b18]">
+              No scheduled posts
+            </h3>
+            <p className="text-xs text-[#716e66]">
+              Generate your first post to start filling your calendar.
+            </p>
+          </div>
           <Link
             href="/app/create"
-            className="mt-5 inline-flex text-sm font-semibold text-[#a34a32]"
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#a34a32] hover:underline"
           >
-            Generate your first post <ArrowRight className="ml-1" size={15} />
+            Generate your first post <ArrowRight size={13} />
           </Link>
         </Card>
       )}
@@ -612,44 +651,44 @@ export async function NeedsAttention({ workspaceId }: { workspaceId: string }) {
       : []),
   ];
   return (
-    <Card className="p-5" aria-labelledby="needs-attention-heading">
+    <Card className="rounded-xl p-4" aria-labelledby="needs-attention-heading">
       <div className="flex items-center gap-2">
-        <CircleAlert size={18} className="text-[#bd7020]" />
+        <CircleAlert size={15} className="text-[#bd7020]" />
         <h2
           id="needs-attention-heading"
-          className="text-lg font-semibold tracking-[-.03em]"
+          className="text-sm font-semibold text-[#1c1b18]"
         >
           Needs attention
         </h2>
       </div>
       {items.length ? (
-        <div className="mt-4 grid divide-y divide-[#eeeae3]">
+        <div className="mt-3 grid divide-y divide-[#eeeae3]">
           {items.map((item) => (
             <div
               key={item.title}
-              className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
+              className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
             >
-              <div>
-                <p className="text-sm font-semibold">{item.title}</p>
-                <p className="mt-1 text-xs leading-5 text-[#716e66]">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[#1c1b18]">{item.title}</p>
+                <p className="mt-0.5 text-[11px] leading-4 text-[#716e66]">
                   {item.detail}
                 </p>
               </div>
               <Link
                 href={item.href}
-                className={`shrink-0 text-xs font-bold ${item.tone === "danger" ? "text-[#b04631]" : "text-[#a34a32]"}`}
+                className={`shrink-0 text-xs font-semibold ${item.tone === "danger" ? "text-[#b04631]" : "text-[#a34a32]"} hover:underline`}
               >
-                {item.action} <ArrowRight className="inline" size={13} />
+                {item.action} <ArrowRight className="inline" size={12} />
               </Link>
             </div>
           ))}
         </div>
       ) : (
-        <div className="mt-4 rounded-xl bg-[#f4faf5] p-4">
-          <p className="text-sm font-semibold text-[#2e6e43]">
+        <div className="mt-3 rounded-lg bg-[#f4faf5] p-3">
+          <p className="text-xs font-semibold text-[#2e6e43]">
             You&apos;re all caught up.
           </p>
-          <p className="mt-1 text-xs leading-5 text-[#5e7866]">
+          <p className="mt-0.5 text-[11px] leading-4 text-[#5e7866]">
             Everything that needs your input is handled.
           </p>
         </div>
@@ -666,24 +705,29 @@ export async function AutopilotSummary({
   const activePlan = await getActivePlanForWorkspace(workspaceId);
   if (!activePlan) {
     return (
-      <Card className="p-5" aria-labelledby="autopilot-heading">
-        <div className="flex items-center gap-2">
-          <Zap size={18} className="text-[#a34a32]" />
-          <h2
-            id="autopilot-heading"
-            className="text-lg font-semibold tracking-[-.03em]"
-          >
-            Autopilot
-          </h2>
+      <Card className="rounded-xl p-4" aria-labelledby="autopilot-heading">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Zap size={15} className="text-[#a34a32]" />
+            <h2
+              id="autopilot-heading"
+              className="text-sm font-semibold text-[#1c1b18]"
+            >
+              Autopilot
+            </h2>
+          </div>
+          <span className="rounded-full bg-[#f1f0eb] px-2 py-0.5 text-[10px] font-semibold text-[#77736b]">
+            Off
+          </span>
         </div>
-        <p className="mt-3 text-sm leading-6 text-[#716e66]">
-          Turn on Autopilot to give this brand a Weekly Plan.
+        <p className="mt-2 text-xs leading-5 text-[#716e66]">
+          Turn on Autopilot to automatically plan, generate, and queue weekly posts for your channels.
         </p>
         <Link
           href="/app/autopilot"
-          className="mt-4 inline-flex text-sm font-semibold text-[#4e4b45]"
+          className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#181816] px-3 text-xs font-semibold text-white transition hover:bg-[#2f2e29]"
         >
-          Set up Autopilot <ArrowRight className="ml-1" size={15} />
+          Set up Autopilot <ArrowRight size={13} />
         </Link>
       </Card>
     );
@@ -692,36 +736,36 @@ export async function AutopilotSummary({
   if (plan) {
     const health = await getPlanHealth(plan);
     return (
-      <Card className="p-5" aria-labelledby="autopilot-heading">
+      <Card className="rounded-xl p-4" aria-labelledby="autopilot-heading">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Zap size={18} className="text-[#a34a32]" />
+            <Zap size={15} className="text-[#a34a32]" />
             <h2
               id="autopilot-heading"
-              className="text-lg font-semibold tracking-[-.03em]"
+              className="text-sm font-semibold text-[#1c1b18]"
             >
               Autopilot
             </h2>
           </div>
           <span
-            className={`inline-flex items-center gap-1.5 text-xs font-bold ${health.status === "Healthy" ? "text-[#2e7b49]" : "text-[#8a6417]"}`}
+            className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${health.status === "Healthy" ? "text-[#2e7b49]" : "text-[#8a6417]"}`}
           >
             <span
-              className={`size-2 rounded-full ${health.status === "Healthy" ? "bg-[#41a660]" : "bg-[#d69816]"}`}
+              className={`size-1.5 rounded-full ${health.status === "Healthy" ? "bg-[#41a660]" : "bg-[#d69816]"}`}
             />
             {health.status}
           </span>
         </div>
-        <p className="mt-4 text-sm font-semibold">{health.detail}</p>
-        <p className="mt-1 text-xs text-[#716e66]">
+        <p className="mt-2.5 text-xs font-semibold text-[#1c1b18]">{health.detail}</p>
+        <p className="mt-0.5 text-[11px] tabular-nums text-[#716e66]">
           {health.approvals} post{health.approvals === 1 ? "" : "s"} waiting
           approval · {plan.posts_per_week} posts/week
         </p>
         <Link
           href={`/app/autopilot?plan=${plan.id}`}
-          className="mt-5 inline-flex text-sm font-semibold text-[#4e4b45] hover:text-[#181816]"
+          className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#4e4b45] hover:text-[#181816]"
         >
-          Open Autopilot <ArrowRight className="ml-1" size={15} />
+          Open Autopilot <ArrowRight size={13} />
         </Link>
       </Card>
     );
@@ -733,30 +777,30 @@ export async function AutopilotSummary({
   const nextGeneration = nextAutopilotSlot(settings, posts);
   const nextPublish = upcomingPosts(posts)[0];
   return (
-    <Card className="p-5" aria-labelledby="autopilot-heading">
+    <Card className="rounded-xl p-4" aria-labelledby="autopilot-heading">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Zap size={18} className="text-[#a34a32]" />
+          <Zap size={15} className="text-[#a34a32]" />
           <h2
             id="autopilot-heading"
-            className="text-lg font-semibold tracking-[-.03em]"
+            className="text-sm font-semibold text-[#1c1b18]"
           >
             Autopilot
           </h2>
         </div>
         <span
-          className={`inline-flex items-center gap-1.5 text-xs font-bold ${settings.autopilot_enabled ? "text-[#2e7b49]" : "text-[#77736b]"}`}
+          className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${settings.autopilot_enabled ? "text-[#2e7b49]" : "text-[#77736b]"}`}
         >
           <span
-            className={`size-2 rounded-full ${settings.autopilot_enabled ? "bg-[#41a660]" : "bg-[#aaa69e]"}`}
+            className={`size-1.5 rounded-full ${settings.autopilot_enabled ? "bg-[#41a660]" : "bg-[#aaa69e]"}`}
           />
           {settings.autopilot_enabled ? "Active" : "Manual"}
         </span>
       </div>
-      <div className="mt-5 grid gap-3 text-sm">
+      <div className="mt-3 grid gap-2 text-xs">
         <div className="flex justify-between gap-4">
           <span className="text-[#716e66]">Cadence</span>
-          <strong>{settings.posts_per_week} posts/week</strong>
+          <strong className="tabular-nums">{settings.posts_per_week} posts/week</strong>
         </div>
         <div className="flex justify-between gap-4">
           <span className="text-[#716e66]">Approval</span>
@@ -766,7 +810,7 @@ export async function AutopilotSummary({
         </div>
         <div className="flex justify-between gap-4">
           <span className="text-[#716e66]">Next generation</span>
-          <strong className="text-right">
+          <strong className="text-right tabular-nums">
             {nextGeneration
               ? formatInTimeZone(nextGeneration, settings.timezone, {
                   weekday: "short",
@@ -778,7 +822,7 @@ export async function AutopilotSummary({
         </div>
         <div className="flex justify-between gap-4">
           <span className="text-[#716e66]">Next publish</span>
-          <strong className="text-right">
+          <strong className="text-right tabular-nums">
             {nextPublish
               ? formatInTimeZone(
                   nextPublish.scheduled_for!,
@@ -791,9 +835,9 @@ export async function AutopilotSummary({
       </div>
       <Link
         href="/app/autopilot"
-        className="mt-5 inline-flex text-sm font-semibold text-[#4e4b45] hover:text-[#181816]"
+        className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#4e4b45] hover:text-[#181816]"
       >
-        Open Autopilot <ArrowRight className="ml-1" size={15} />
+        Open Autopilot <ArrowRight size={13} />
       </Link>
     </Card>
   );
@@ -807,10 +851,10 @@ export function QuickActions() {
     { label: "Ideas", href: "/app/ideas", Icon: Lightbulb },
   ];
   return (
-    <section className="mt-6" aria-labelledby="quick-actions-heading">
+    <section aria-labelledby="quick-actions-heading">
       <h2
         id="quick-actions-heading"
-        className="mb-3 text-sm font-bold uppercase tracking-[.14em] text-[#827d74]"
+        className="mb-2 text-[11px] font-semibold uppercase tracking-[.12em] text-[#827d74]"
       >
         Quick actions
       </h2>
@@ -819,9 +863,9 @@ export function QuickActions() {
           <Link
             key={label}
             href={href}
-            className="flex items-center gap-2 rounded-xl border border-[#e4e1d9] bg-white px-3 py-3 text-sm font-semibold transition hover:-translate-y-0.5 hover:border-[#d1ccc2] hover:bg-[#fffdfa]"
+            className="flex items-center gap-2 rounded-xl border border-[#e4e1d9] bg-white px-3 py-2.5 text-xs font-semibold text-[#2d2b27] transition hover:border-[#cfc9bd] hover:bg-[#faf9f6]"
           >
-            <Icon size={16} className="text-[#a34a32]" />
+            <Icon size={14} className="text-[#a34a32]" />
             {label}
           </Link>
         ))}
@@ -837,13 +881,12 @@ export function DashboardSectionSkeleton({
 }) {
   return (
     <div
-      className={`animate-pulse rounded-2xl border border-[#e6e2da] bg-white p-5 ${className}`}
+      className={`animate-pulse rounded-xl border border-[#e6e2da] bg-white p-4 ${className}`}
       aria-hidden="true"
     >
       <div className="h-3 w-24 rounded-full bg-[#ece9e2]" />
-      <div className="mt-4 h-7 w-2/3 rounded-lg bg-[#f1efea]" />
-      <div className="mt-3 h-4 w-full rounded-full bg-[#f1efea]" />
-      <div className="mt-2 h-4 w-4/5 rounded-full bg-[#f1efea]" />
+      <div className="mt-3 h-5 w-2/3 rounded-md bg-[#f1efea]" />
+      <div className="mt-2 h-3.5 w-full rounded-full bg-[#f1efea]" />
     </div>
   );
 }
