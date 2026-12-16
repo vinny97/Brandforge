@@ -1,12 +1,17 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { DM_Sans } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AppToaster } from "@/components/ui/toaster";
 import { productConfig } from "@/lib/config/product";
 import { getUmamiBrowserConfig } from "@/lib/marketing/umami-config";
 
-const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans" });
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-dm-sans",
+  display: "swap",
+});
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -93,7 +98,7 @@ export default function RootLayout({
           />
         ) : null}
       </head>
-      <body className={dmSans.variable}>
+      <body className={`${plusJakartaSans.variable} antialiased`}>
         {children}
         <AppToaster />
       </body>

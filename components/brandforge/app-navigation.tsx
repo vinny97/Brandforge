@@ -3,37 +3,38 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  CalendarDays,
-  FolderOpen,
-  Home,
+  CalendarBlank,
+  ChartLineUp,
+  Compass,
+  Flask,
+  House,
+  Layout,
   Lightbulb,
-  LayoutTemplate,
+  Lightning,
   Megaphone,
-  FlaskConical,
-  Palette,
-  PlugZap,
-  UsersRound,
-  Zap,
-  Sparkles,
-  UserRound,
-} from "lucide-react";
+  PlugsConnected,
+  Stack,
+  Swatches,
+  UserCircle,
+  UsersThree,
+} from "@phosphor-icons/react";
 import { appNavigation } from "@/lib/config/product";
 
 const icons = {
-  home: Home,
-  autopilot: Zap,
-  calendar: CalendarDays,
-  posts: FolderOpen,
-  brand: Palette,
-  settings: PlugZap,
-  team: UsersRound,
+  home: House,
+  autopilot: Lightning,
+  calendar: CalendarBlank,
+  posts: Stack,
+  brand: Swatches,
+  settings: PlugsConnected,
+  team: UsersThree,
   ideas: Lightbulb,
   campaigns: Megaphone,
-  testing: FlaskConical,
-  intelligence: Sparkles,
-  inspiration: Sparkles,
-  account: UserRound,
-  templates: LayoutTemplate,
+  testing: Flask,
+  intelligence: ChartLineUp,
+  inspiration: Compass,
+  account: UserCircle,
+  templates: Layout,
 };
 
 function isActive(pathname: string, href: string) {
@@ -83,7 +84,11 @@ export function AppNavigation({
           <Link
             key={item.href}
             href={item.href}
-            className={`shrink-0 rounded-full px-3 py-2 text-xs font-semibold ${isActive(pathname, item.href) ? "bg-[#171716] text-white" : "text-[#64615a]"}`}
+            className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+              isActive(pathname, item.href)
+                ? "bg-[#18181B] text-white"
+                : "text-[#52525B] hover:text-[#18181B]"
+            }`}
           >
             {item.label}
           </Link>
@@ -92,17 +97,17 @@ export function AppNavigation({
     );
 
   return (
-    <nav className="mt-7" aria-label="Application">
-      {(["main", "business", "settings"] as const).map((section) => (
-        <div key={section} className="mb-6">
-          <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[.18em] text-[#a19dab]">
+    <nav className="mt-5" aria-label="Application">
+      {(["main", "business", "settings"] as const).map((section, idx) => (
+        <div key={section} className={idx === 0 ? "mb-5" : "mt-5"}>
+          <p className="mb-1.5 px-2.5 text-xs font-medium text-[#71717A]">
             {section === "main"
               ? "Workspace"
               : section === "business"
                 ? "Business"
                 : "Settings"}
           </p>
-          <div className="grid gap-1">
+          <div className="grid gap-0.5">
             {[
               ...appNavigation.filter(
                 (item) =>
@@ -134,13 +139,22 @@ export function AppNavigation({
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${active ? "bg-[#181816] text-white shadow-[0_8px_18px_rgba(24,24,22,.14)]" : "text-[#716e66] hover:bg-white hover:text-[#181816]"}`}
+                    className={`flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium transition-colors ${
+                      active
+                        ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(24,24,27,0.06)] ring-1 ring-[#18181B]/[0.08]"
+                        : "text-[#52525B] hover:bg-white/60 hover:text-[#18181B]"
+                    }`}
                   >
-                    {active && (
-                      <span className="absolute inset-y-2 -left-5 w-1 rounded-r-full bg-[#ff5c35]" />
-                    )}
-                    <Icon size={18} strokeWidth={active ? 2.3 : 1.8} />
-                    <span>{item.label}</span>
+                    <Icon
+                      size={17}
+                      weight={active ? "duotone" : "regular"}
+                      className={
+                        active
+                          ? "shrink-0 text-[#EA5837]"
+                          : "shrink-0 text-[#71717A]"
+                      }
+                    />
+                    <span className="truncate">{item.label}</span>
                   </Link>
                 );
               })}
