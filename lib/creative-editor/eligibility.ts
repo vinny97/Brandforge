@@ -55,6 +55,8 @@ export function evaluateCreativeEditorEligibility(input: {
   document?: EditableCreativeDocumentV1 | null;
   referencedAssetIds?: Iterable<string>;
   directManipulation?: boolean;
+  aiChat?: boolean;
+  localizedImageEdit?: boolean;
 }): CreativeEditorEligibility {
   const document = input.document;
   if (!document) return unsupportedEditorEligibility("EDITOR_DOCUMENT_MISSING");
@@ -62,7 +64,9 @@ export function evaluateCreativeEditorEligibility(input: {
     return unsupportedEditorEligibility("EDITOR_SCHEMA_UNSUPPORTED");
   if (document.rendererVersion !== "sharp-svg-v2")
     return unsupportedEditorEligibility("EDITOR_RENDERER_UNSUPPORTED");
+  const isStoredLayered = document.template.rendererKey === "stored_layered";
   if (
+    !isStoredLayered &&
     !pilotTemplateDefinitions.some(
       (template) =>
         template.id === document.template.id &&
@@ -116,8 +120,10 @@ export function evaluateCreativeEditorEligibility(input: {
           (layer) => layer.type === "IMAGE" && layer.constraints.replaceable,
         ),
       ),
-      aiChat: false,
-      localizedImageEdit: false,
+      aiChat: Boolean(input.directManipulation && input.aiChat),
+      localizedImageEdit: Boolean(
+        input.directManipulation && input.localizedImageEdit,
+      ),
     },
   };
 }

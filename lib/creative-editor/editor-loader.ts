@@ -21,6 +21,10 @@ import {
 import type { ReadonlyCreativeEditorPayload } from "./fabric/types";
 import { isCreativeEditorRouteAvailable } from "./feature-access";
 import {
+  createOnboardingEditorDocument,
+  onboardingEditorDocumentRow,
+} from "./onboarding-handoff";
+import {
   loadCreativeEditHistory,
   loadOrCreateWorkingDocument,
 } from "./persistence";
@@ -28,6 +32,7 @@ import {
   validateEditableCreativeDocument,
   validateEditableDocumentAssets,
 } from "./validation";
+import type { OutputFormat } from "@/lib/domain/types";
 
 export type CreativeEditorLoadResult =
   | {
@@ -58,7 +63,9 @@ export async function loadCreativeEditor(input: {
   const database = createSupabaseAdminClient();
   const { data: project, error: projectError } = await database
     .from("creative_projects")
-    .select("id,workspace_id,brand_id,title,current_version_id,creative_type")
+    .select(
+      "id,workspace_id,brand_id,title,current_version_id,creative_type,output_format",
+    )
     .eq("id", input.projectId)
     .maybeSingle();
   if (projectError) throw projectError;
@@ -87,7 +94,9 @@ export async function loadCreativeEditor(input: {
 
   let versionRequest = database
     .from("creative_versions")
-    .select("id,project_id,version_number")
+    .select(
+      "id,project_id,version_number,headline,supporting_copy,call_to_action,source_image_asset_id,final_asset_id",
+    )
     .eq("project_id", project.id);
   const versionId = input.creativeVersionId ?? project.current_version_id;
   if (versionId) versionRequest = versionRequest.eq("id", versionId);
@@ -106,7 +115,7 @@ export async function loadCreativeEditor(input: {
       fallbackPath,
     };
 
-  const { data: documentRow, error: documentError } = await database
+  let { data: documentRow, error: documentError } = await database
     .from("editable_creative_documents")
     .select(
       "id,workspace_id,brand_id,project_id,saved_creative_version_id,schema_version,renderer_version,document_json",
@@ -118,6 +127,127 @@ export async function loadCreativeEditor(input: {
     .eq("status", "SAVED")
     .maybeSingle();
   if (documentError) throw documentError;
+
+  // Lazily bootstrap a layered editable document for existing Instagram image
+  // posts that were generated before editor rollout so users never hit a dead end.
+  if (
+    !documentRow &&
+    project.creative_type === "IMAGE_POST" &&
+    (project.output_format === "INSTAGRAM_PORTRAIT" ||
+      project.output_format === "INSTAGRAM_SQUARE")
+  ) {
+    const candidateAssetIds = [
+      version.source_image_asset_id,
+      version.final_asset_id,
+    ].filter((id): id is string => typeof id === "string" && id.length > 0);
+    if (candidateAssetIds.length > 0) {
+      const [brandRes, assetRes] = await Promise.all([
+        database
+          .from("brands")
+          .select(
+            "id,name,primary_colour,accent_colour,dark_background_colour,light_background_colour,default_call_to_action",
+          )
+          .eq("id", project.brand_id)
+          .eq("workspace_id", project.workspace_id)
+          .maybeSingle(),
+        database
+          .from("assets")
+          .select(
+            "id,width,height,mime_type,file_size_bytes,approval_status,eligibility_status,do_not_use",
+          )
+          .in("id", candidateAssetIds)
+          .eq("workspace_id", project.workspace_id)
+          .eq("brand_id", project.brand_id),
+      ]);
+      const eligibleAssets = (assetRes.data ?? []).filter(
+        (asset) =>
+          SAFE_IMAGE_MIME_TYPES.has(asset.mime_type) &&
+          typeof asset.width === "number" &&
+          asset.width > 0 &&
+          typeof asset.height === "number" &&
+          asset.height > 0 &&
+          asset.approval_status === "APPROVED" &&
+          asset.eligibility_status === "READY_TO_USE" &&
+          !asset.do_not_use,
+      );
+      const preferredAsset =
+        eligibleAssets.find(
+          (asset) => asset.id === version.source_image_asset_id,
+        ) ?? eligibleAssets[0];
+      if (brandRes.data && preferredAsset) {
+        try {
+          const bootstrapped = await createOnboardingEditorDocument({
+            workspaceId: project.workspace_id,
+            brandId: project.brand_id,
+            projectId: project.id,
+            creativeVersionId: version.id,
+            createdBy: input.userId,
+            outputFormat: project.output_format as OutputFormat,
+            brief: {
+              headline:
+                version.headline?.trim() || project.title || brandRes.data.name,
+              supportingCopy: version.supporting_copy?.trim() || "",
+              callToAction:
+                version.call_to_action?.trim() ||
+                brandRes.data.default_call_to_action?.trim() ||
+                "Learn more",
+              caption: "",
+              hashtags: [],
+              objective: "",
+              visualConcept: "",
+              imageSubject: "",
+              imagePrompt: "",
+              templateFamily: "product-spotlight",
+              intendedAudience: "",
+              compositionDirection: "",
+              exclusions: [],
+            },
+            sourceAsset: {
+              id: preferredAsset.id,
+              width: preferredAsset.width!,
+              height: preferredAsset.height!,
+            },
+            brand: {
+              name: brandRes.data.name,
+              primaryColour: brandRes.data.primary_colour,
+              accentColour: brandRes.data.accent_colour,
+              backgroundColour: brandRes.data.dark_background_colour,
+              foregroundColour: brandRes.data.light_background_colour,
+            },
+          });
+          const row = onboardingEditorDocumentRow({ document: bootstrapped });
+          if (row) {
+            const { error: insertError } = await database
+              .from("editable_creative_documents")
+              .insert(row);
+            if (!insertError || insertError.code === "23505") {
+              const refetched = await database
+                .from("editable_creative_documents")
+                .select(
+                  "id,workspace_id,brand_id,project_id,saved_creative_version_id,schema_version,renderer_version,document_json",
+                )
+                .eq("project_id", project.id)
+                .eq("workspace_id", project.workspace_id)
+                .eq("brand_id", project.brand_id)
+                .eq("saved_creative_version_id", version.id)
+                .eq("status", "SAVED")
+                .maybeSingle();
+              if (!refetched.error && refetched.data) {
+                documentRow = refetched.data;
+              }
+            }
+          }
+        } catch (error) {
+          console.error("creative_editor_lazy_bootstrap_failed", {
+            projectId: project.id,
+            creativeVersionId: version.id,
+            error,
+          });
+        }
+      }
+    }
+  }
+
   if (!documentRow)
     return {
       available: false,
@@ -258,6 +388,8 @@ export async function loadCreativeEditor(input: {
     document,
     referencedAssetIds: safeAssets.map((asset) => asset.id),
     directManipulation,
+    aiChat: aiChatEnabled,
+    localizedImageEdit: localizedImageEditEnabled,
   });
   if (!eligibility.eligible)
     return { available: false, eligibility, fallbackPath };

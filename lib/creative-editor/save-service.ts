@@ -8,6 +8,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 import { documentIdentityChecksum, visualContentChecksum } from "./checksum";
 import type { EditableCreativeDocumentV1 } from "./contracts";
+import { recordCreativeEditLearning } from "./edit-learning";
 import { creativeEditorSaveIdempotencyKey } from "./save-idempotency";
 import {
   editorSaveQaUserMessage,
@@ -550,6 +551,39 @@ export async function saveCreativeEditorWorkingDocument(input: {
     const result = Array.isArray(completed) ? completed[0] : completed;
     if (!result) throw new Error("The save transaction returned no version.");
     transactionCompleted = true;
+
+    // Best-effort edit-diff learning: record reusable style/copy preferences
+    // without ever blocking or failing the user's save.
+    void (async () => {
+      try {
+        const { data: previousRow } = await database
+          .from("editable_creative_documents")
+          .select("document_json")
+          .eq("project_id", document.projectId)
+          .eq("saved_creative_version_id", document.baseCreativeVersionId)
+          .eq("status", "SAVED")
+          .maybeSingle();
+        if (!previousRow?.document_json) return;
+        const previousDocument = validateEditableCreativeDocument(
+          previousRow.document_json,
+        );
+        await recordCreativeEditLearning({
+          brandId: document.brandId,
+          projectId: document.projectId,
+          creativeVersionId: result.creative_version_id as string,
+          actorId: input.actorId,
+          previousDocument,
+          nextDocument: savedDocument,
+        });
+      } catch (learningError) {
+        console.error("creative_editor_edit_learning_failed", {
+          projectId: document.projectId,
+          creativeVersionId: result.creative_version_id,
+          error: learningError,
+        });
+      }
+    })();
+
     const previewUrl = await storage
       .createSignedUrl({
         path: stored.path,
