@@ -92,7 +92,7 @@ export async function createAutopilotDraft(brandId: string) {
     "EDITOR",
   ]);
   if (!["REVIEW_REQUIRED", "COMPLETE"].includes(brand.onboarding_status))
-    throw new Error("Complete the brand profile before starting Autopilot.");
+    redirect(`/app/onboarding?brandId=${encodeURIComponent(brand.id)}`);
   const classification = isAdaptiveOnboardingEnabled()
     ? await new BusinessClassificationService(admin).get(brand.id)
     : null;
@@ -132,7 +132,9 @@ export async function savePlanBusiness(planId: string, formData: FormData) {
     .map((value) => text(value))
     .filter((value) => goals.has(value));
   if (!businessTypes.has(businessType) || !selectedGoals.length)
-    throw new Error("Choose a business type and at least one goal.");
+    redirect(
+      `/app/autopilot/setup?plan=${planId}&step=1&error=${encodeURIComponent("Choose a business type and at least one goal.")}`,
+    );
   const { error } = await admin
     .from("autopilot_plans")
     .update({
@@ -149,7 +151,9 @@ export async function savePlanCadence(planId: string, formData: FormData) {
   const { admin, plan } = await accessiblePlan(planId);
   const frequency = Number(formData.get("postsPerWeek"));
   if (!Number.isInteger(frequency) || frequency < 1 || frequency > 7)
-    throw new Error("Choose between one and seven posts per week.");
+    redirect(
+      `/app/autopilot/setup?plan=${planId}&step=2&error=${encodeURIComponent("Choose between one and seven posts per week.")}`,
+    );
   const { error } = await admin
     .from("autopilot_plans")
     .update({
@@ -170,7 +174,10 @@ export async function savePlanPlatforms(planId: string, formData: FormData) {
     .filter((value): value is AutopilotProvider =>
       AUTOPILOT_PROVIDERS.includes(value as AutopilotProvider),
     );
-  if (!selected.length) throw new Error("Choose at least one platform.");
+  if (!selected.length)
+    redirect(
+      `/app/autopilot/setup?plan=${planId}&step=3&error=${encodeURIComponent("Choose at least one connected platform.")}`,
+    );
   const { data: connections, error: connectionError } = await admin
     .from("social_connections")
     .select("id,provider,status")
@@ -185,8 +192,8 @@ export async function savePlanPlatforms(planId: string, formData: FormData) {
     ]),
   );
   if (!selected.some((provider) => active.has(provider)))
-    throw new Error(
-      "Connect at least one selected platform before continuing.",
+    redirect(
+      `/app/autopilot/setup?plan=${planId}&step=3&error=${encodeURIComponent("Connect at least one selected platform before continuing.")}`,
     );
   const { error: deleteError } = await admin
     .from("autopilot_plan_platforms")
@@ -259,8 +266,8 @@ export async function activateAutopilotPlan(planId: string) {
         "ACTIVE",
   );
   if (!plan.business_type || !plan.goals?.length || !hasActive)
-    throw new Error(
-      "Finish your business details and connect at least one platform before starting Autopilot.",
+    redirect(
+      `/app/autopilot/setup?plan=${planId}&step=5&error=${encodeURIComponent("Finish your business details and connect at least one platform before starting Autopilot.")}`,
     );
   const classification = isAdaptiveAutopilotPolicyEnabled()
     ? await new BusinessClassificationService(admin).get(plan.brand_id)
@@ -295,8 +302,13 @@ export async function activateAutopilotPlan(planId: string) {
       event_type: "ACTIVATED",
       message: "Autopilot is active. We are preparing your first content.",
     });
-  await planAutopilotPlan(planId);
+  const planResult = await planAutopilotPlan(planId);
   refresh(planId);
+  if (planResult.created === 0 && planResult.reason) {
+    redirect(
+      `/app/autopilot?plan=${planId}&activated=1&error=${encodeURIComponent(planResult.reason)}`,
+    );
+  }
   redirect(`/app/autopilot?plan=${planId}&activated=1`);
 }
 
@@ -330,8 +342,15 @@ export async function setAutopilotPlanState(
 
 export async function generateAutopilotContentNow(planId: string) {
   await accessiblePlan(planId);
-  await planAutopilotPlan(planId, new Date(), { forceOne: true });
+  const result = await planAutopilotPlan(planId, new Date(), {
+    forceOne: true,
+  });
   refresh(planId);
+  if (result.created === 0 && result.reason) {
+    redirect(
+      `/app/autopilot?plan=${planId}&error=${encodeURIComponent(result.reason)}`,
+    );
+  }
 }
 
 export async function savePlanPreferences(planId: string, formData: FormData) {
@@ -347,9 +366,13 @@ export async function savePlanPreferences(planId: string, formData: FormData) {
   const defaultPostTime = text(formData.get("defaultPostTime"), 5);
   const timezone = text(formData.get("timezone"), 80);
   if (!Number.isInteger(postsPerWeek) || postsPerWeek < 1 || postsPerWeek > 7)
-    throw new Error("Choose a valid posting frequency.");
+    redirect(
+      `/app/autopilot/edit?plan=${planId}&error=${encodeURIComponent("Choose a valid posting frequency.")}`,
+    );
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(defaultPostTime))
-    throw new Error("Choose a valid posting time.");
+    redirect(
+      `/app/autopilot/edit?plan=${planId}&error=${encodeURIComponent("Choose a valid posting time.")}`,
+    );
   const { error } = await admin
     .from("autopilot_plans")
     .update({

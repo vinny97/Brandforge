@@ -8,7 +8,8 @@ import {
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { ComposioSocialConnectionService } from "@/lib/social/composio";
 import { getPublicOrigin } from "@/lib/http/public-origin";
-import { canConnectSocialAccount, isPlanKey } from "@/lib/billing/plans";
+import { isPlanKey } from "@/lib/billing/plans";
+import { canWorkspaceConnectSocialAccount } from "@/lib/social/connection-limit";
 import { ProviderConfigurationError } from "@/lib/domain/errors";
 
 export async function POST(request: NextRequest) {
@@ -50,7 +51,14 @@ export async function POST(request: NextRequest) {
         .eq("status", "ACTIVE"),
     ]);
   const plan = isPlanKey(subscription?.plan) ? subscription.plan : "FREE";
-  if (!canConnectSocialAccount(plan, socialAccountCount ?? 0)) {
+  if (
+    !(await canWorkspaceConnectSocialAccount({
+      workspaceId: membership.workspace_id,
+      userEmail: user.email,
+      plan,
+      activeCount: socialAccountCount ?? 0,
+    }))
+  ) {
     return NextResponse.redirect(
       new URL(
         "/app/settings/billing?limit=social_accounts",

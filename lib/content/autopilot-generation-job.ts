@@ -34,7 +34,11 @@ export async function reserveAndQueueAutopilotGeneration(input: {
       },
     });
   } catch (error) {
-    if (error instanceof InsufficientCreditsError)
+    if (
+      error instanceof InsufficientCreditsError ||
+      (error instanceof Error &&
+        error.message === "INTERNAL_TEST_CREDITS_EXHAUSTED")
+    )
       return { status: "CREDIT_BLOCKED" as const, idempotencyKey };
     throw error;
   }

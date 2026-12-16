@@ -33,8 +33,6 @@ async function campaignContext(campaignId: string) {
     .maybeSingle();
   if (error) throw error;
   if (!campaign) throw new Error("Campaign was not found.");
-  if (context.brand && campaign.brand_id !== context.brand.id)
-    throw new Error("Choose this Campaign's brand before changing its lifecycle.");
   return context;
 }
 
