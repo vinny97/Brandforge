@@ -31,6 +31,10 @@ export type AdaptiveIdeasContext = {
   preferredRecipes: string[];
   avoidRecipes: string[];
   groundingRules: string[];
+  learningStats: {
+    acceptedCount: number;
+    dismissedCount: number;
+  };
 };
 
 export function summarizeIdeaHistory(
@@ -305,5 +309,9 @@ export function buildAdaptiveIdeasContext(input: {
     preferredRecipes: historyLearning.preferredRecipes,
     avoidRecipes: historyLearning.avoidRecipes,
     groundingRules,
+    learningStats: {
+      acceptedCount: historyLearning.acceptedCount,
+      dismissedCount: historyLearning.dismissedCount,
+    },
   };
 }
