@@ -15,12 +15,15 @@ import {
   createInternalTestSession,
   enterInternalTestWorkspace,
 } from "@/app/actions/internal-testing";
+import { updateAdminRendererOverride } from "@/app/actions/admin-renderer-override";
 import { updateSlideshowTestControls } from "@/app/actions/slideshow-testing";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/require-user";
 import { requireInternalTestWorkspaceAccess } from "@/lib/internal-testing/access";
 import { getSimulatedCreditBalance } from "@/lib/internal-testing/billing";
+import { parseCreativeRendererOverride } from "@/lib/internal-testing/renderer-override";
+import { READY_TO_USE_STORED_TEMPLATES } from "@/lib/templates/stored-layered-templates";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getQuickCreateRolloutMetrics } from "@/lib/quick-create/rollout-metrics";
 import { getCreativeSourceDiagnostics } from "@/lib/creatives/sources/admin-read-model";
@@ -86,6 +89,9 @@ export default async function TestWorkspacePage({
           unknown
         >)
       : {};
+  const rendererOverride = parseCreativeRendererOverride(
+    testControls.creativeRendererOverride,
+  );
   const isArchived = testWorkspace.status === "ARCHIVED";
   return (
     <div className="pb-10">
@@ -471,6 +477,74 @@ export default async function TestWorkspacePage({
             </div>
           </div>
         </div>
+      </Card>
+      <Card className="mt-4 border-[#d9c9e5] bg-[#fbf8fd] p-6">
+        <p className="eyebrow mb-3">Admin override</p>
+        <h2 className="text-xl font-semibold">
+          Force creative renderer (Admin override)
+        </h2>
+        <p className="mt-2 text-sm text-[#67625a]">
+          Force which rendering pipeline generates new image posts in this
+          internal test workspace. External customer workspaces always use Auto.
+        </p>
+        <form
+          action={updateAdminRendererOverride.bind(null, testWorkspaceId)}
+          className="mt-5 grid gap-4 md:grid-cols-3"
+        >
+          <label className="block text-sm font-semibold">
+            Renderer mode
+            <select
+              name="mode"
+              defaultValue={rendererOverride.mode}
+              className="mt-2 h-11 w-full rounded-xl border border-[#d9d4cc] bg-white px-3 text-sm font-normal"
+            >
+              <option value="auto">Auto (Backend decides)</option>
+              <option value="stored_layered">
+                Stored Layered Templates (Sharp + Fabric)
+              </option>
+              <option value="playwright_html">Playwright HTML Renderer</option>
+              <option value="imejis">Imejis API Renderer</option>
+              <option value="ai_image">AI Image</option>
+            </select>
+          </label>
+          <label className="block text-sm font-semibold">
+            Stored Template (optional)
+            <select
+              name="storedTemplateKey"
+              defaultValue={rendererOverride.storedTemplateKey ?? ""}
+              className="mt-2 h-11 w-full rounded-xl border border-[#d9d4cc] bg-white px-3 text-sm font-normal"
+            >
+              <option value="">Auto (select best match)</option>
+              {READY_TO_USE_STORED_TEMPLATES.map((template) => (
+                <option key={template.templateKey} value={template.templateKey}>
+                  {template.name} ({template.templateKey})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm font-semibold">
+            Imejis Design ID (optional)
+            <input
+              type="text"
+              name="imejisDesignId"
+              defaultValue={rendererOverride.imejisDesignId ?? ""}
+              placeholder="e.g. dsn_123456"
+              className="mt-2 h-11 w-full rounded-xl border border-[#d9d4cc] bg-white px-3 text-sm font-normal"
+            />
+          </label>
+          <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-[#706a70]">
+              Active mode: <strong>{rendererOverride.mode}</strong>
+              {rendererOverride.storedTemplateKey
+                ? ` · Template: ${rendererOverride.storedTemplateKey}`
+                : ""}
+              {rendererOverride.imejisDesignId
+                ? ` · Imejis ID: ${rendererOverride.imejisDesignId}`
+                : ""}
+            </p>
+            <Button type="submit">Save renderer override</Button>
+          </div>
+        </form>
       </Card>
       <Card className="mt-4 overflow-hidden border-[#d9c9e5] bg-[#fbf8fd] p-6">
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
