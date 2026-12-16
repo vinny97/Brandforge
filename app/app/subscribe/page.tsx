@@ -5,7 +5,6 @@ import { CheckoutLoadingButton } from "@/components/billing/checkout-loading-but
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import {
-  BILLING_TRIAL_DAYS,
   billingGateIsRequired,
   billingStatusAllowsAccess,
   safeBillingReturnPath,
@@ -121,15 +120,13 @@ export default async function SubscribePage({
             Unlock after your free preview
           </p>
           <h1 className="mt-2.5 text-3xl font-semibold leading-tight tracking-[-.05em] sm:mt-3 sm:text-5xl">
-            Choose your plan to start your {BILLING_TRIAL_DAYS}-day trial.
+            Choose your plan to unlock BrandForge.
           </h1>
           <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-[#6c6962] sm:mt-4 sm:text-base sm:leading-7">
             Your two personalised posts are ready, built from your confirmed
-            business details. Start your trial if you see work you want to keep
-            — a plan unlocks the rest of your content calendar, scheduling and
-            publishing. Add payment details securely in Stripe today — you will
-            not be charged until your trial ends, and you can cancel before
-            then.
+            business details. Subscribe to keep these posts and unlock the rest
+            of your content calendar, scheduling and publishing. Checkout is
+            handled securely by Stripe and you can cancel anytime.
           </p>
           <div className="mt-4 lg:hidden">
             <a
@@ -167,8 +164,8 @@ export default async function SubscribePage({
 
         {params.checkout === "cancelled" && (
           <p className="mx-auto mt-7 max-w-3xl rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
-            Checkout was cancelled. Select a plan when you are ready to start
-            your trial.
+            Checkout was cancelled. Select a plan when you are ready to unlock
+            your workspace.
           </p>
         )}
         {params.checkout === "unavailable" && (
@@ -233,7 +230,7 @@ function CheckoutPlanPicker({
       <p className="rounded-2xl border border-[#f0cbc1] bg-[#fff1ed] p-5 text-center text-sm leading-6 text-[#9f3219]">
         {canManage
           ? "Subscriptions are not configured yet. Please contact BrandForge support."
-          : "Only a workspace owner or administrator can start the trial."}
+          : "Only a workspace owner or administrator can subscribe to a plan."}
       </p>
     );
   }
@@ -289,7 +286,7 @@ function CheckoutPlanPicker({
               ))}
             </ul>
             <div className="mt-5 grid gap-2">
-              <TrialCheckoutButton
+              <SubscriptionCheckoutButton
                 workspaceId={workspaceId}
                 plan={plan}
                 interval="MONTHLY"
@@ -298,9 +295,9 @@ function CheckoutPlanPicker({
                   growth ? "bg-white text-[#181816] hover:bg-[#fff0eb]" : ""
                 }
               >
-                Start {BILLING_TRIAL_DAYS}-day trial
-              </TrialCheckoutButton>
-              <TrialCheckoutButton
+                Subscribe · {price(details.monthlyPricePence)}/mo
+              </SubscriptionCheckoutButton>
+              <SubscriptionCheckoutButton
                 workspaceId={workspaceId}
                 plan={plan}
                 interval="ANNUAL"
@@ -313,7 +310,7 @@ function CheckoutPlanPicker({
                 }
               >
                 Annual · {price(annualPricePence(plan))}/yr
-              </TrialCheckoutButton>
+              </SubscriptionCheckoutButton>
             </div>
           </article>
         );
@@ -345,7 +342,7 @@ function CheckoutPlanPicker({
   );
 }
 
-function TrialCheckoutButton({
+function SubscriptionCheckoutButton({
   workspaceId,
   plan,
   interval,
@@ -371,7 +368,7 @@ function TrialCheckoutButton({
       <CheckoutLoadingButton
         variant={variant}
         className={className}
-        idleLabel={typeof children === "string" ? children : "Start trial"}
+        idleLabel={typeof children === "string" ? children : "Subscribe"}
         loadingLabel="Opening secure checkout…"
       />
     </form>

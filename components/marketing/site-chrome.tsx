@@ -49,7 +49,8 @@ export function MarketingFooter() {
         <div className="bf-footer-brand">
           <BrandMark />
           <p>
-            Free website preview to start. 3-day trial when you choose a plan.
+            Free website preview to start. Simple Starter and Growth plans to
+            schedule and publish.
           </p>
         </div>
         <div className="bf-footer-links">

@@ -615,7 +615,7 @@ export function PublicHomepage() {
           <FadeInSection>
             <SectionHeading
               badge="Simple pricing"
-              title="Start with a 3-day trial. Keep consistency moving."
+              title="Simple plans. Keep consistency moving."
               subtitle="No agency retainer and no complicated seat maths. Choose the capacity your business needs."
             />
           </FadeInSection>
@@ -623,8 +623,8 @@ export function PublicHomepage() {
             <PricingPlans />
           </div>
           <p className="mx-auto mt-6 max-w-xl text-center text-sm text-[#74606A] sm:mt-8">
-            Choose Starter or Growth, add your card securely, and try BrandForge
-            for three days.{" "}
+            Preview your first 2 posts from your website, then subscribe to
+            Starter or Growth to unlock your calendar and publishing.{" "}
             <Link href="/pricing" className="font-semibold text-[#F36A4A]">
               Compare every plan
             </Link>

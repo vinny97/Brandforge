@@ -89,8 +89,8 @@ export default async function SignupPage({
             </div>
             <p className="mt-1 text-[11px] text-[#6c6962]">
               {isAnnual
-                ? `${formatGbp(annualTotalPence)} billed yearly after your 3-day free trial (save ${formatGbp(annualSavingsPence)}/yr).`
-                : `${formatGbp(plan.monthlyPricePence)} billed monthly after your 3-day free trial.`}
+                ? `${formatGbp(annualTotalPence)} billed yearly when you subscribe (save ${formatGbp(annualSavingsPence)}/yr).`
+                : `${formatGbp(plan.monthlyPricePence)} billed monthly when you subscribe.`}
             </p>
             <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1">
               <span className="flex items-center gap-1.5">
@@ -110,10 +110,10 @@ export default async function SignupPage({
                 aria-hidden="true"
               />
               <span>
-                No card needed to create your account or preview your first 2
-                posts. When you start your 3-day free trial, card details are
-                collected at Stripe checkout with £0 charged today — cancel
-                anytime before day 3 ends.
+                No card needed to create your account and preview your first 2
+                posts during onboarding. To unlock your workspace, calendar, and
+                publishing, subscribe via secure Stripe checkout — cancel
+                anytime.
               </span>
             </p>
           </div>

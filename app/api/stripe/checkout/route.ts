@@ -163,13 +163,15 @@ export async function POST(request: NextRequest) {
         customer: customerId,
         client_reference_id: membership.workspace_id,
         line_items: [{ price: priceId, quantity: 1 }],
-        // A trial still requires a payment method; BrandForge never provides
-        // an unrestricted free workspace.
+        // Paid plans bill immediately; BrandForge never provides an unrestricted
+        // free workspace or free trial period.
         payment_method_collection: "always",
         success_url: successUrlWithSession,
         cancel_url: cancelUrl.toString(),
         subscription_data: {
-          trial_period_days: BILLING_TRIAL_DAYS,
+          ...(BILLING_TRIAL_DAYS > 0
+            ? { trial_period_days: BILLING_TRIAL_DAYS }
+            : {}),
           metadata: {
             workspace_id: membership.workspace_id,
             owner_user_id: user.id,

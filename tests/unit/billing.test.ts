@@ -18,8 +18,8 @@ describe("billing access policy", () => {
     expect(billingStatusAllowsAccess(null)).toBe(false);
   });
 
-  it("uses a three-day trial", () => {
-    expect(BILLING_TRIAL_DAYS).toBe(3);
+  it("does not offer a free trial period", () => {
+    expect(BILLING_TRIAL_DAYS).toBe(0);
   });
 
   it("only accepts same-origin relative return paths", () => {
@@ -65,8 +65,8 @@ describe("subscription checkout", () => {
     "utf8",
   );
 
-  it("requires a card and starts a three-day trial for new subscriptions", () => {
+  it("requires a card and bills immediately without a free trial", () => {
     expect(route).toContain('payment_method_collection: "always"');
-    expect(route).toContain("trial_period_days: BILLING_TRIAL_DAYS");
+    expect(route).toContain("BILLING_TRIAL_DAYS > 0");
   });
 });

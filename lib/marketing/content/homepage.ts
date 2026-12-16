@@ -228,7 +228,7 @@ export const homepageContent = {
     {
       question: "What is free, and what needs a plan?",
       answer:
-        "You can generate a free website preview to see brand understanding and first posts. Scheduling, publishing and ongoing generation run on a paid plan with a 3-day trial after you choose Starter or Growth.",
+        "You can generate a free website preview to see brand understanding and your first 2 posts. Scheduling, publishing and ongoing generation unlock when you subscribe to Starter or Growth.",
     },
     {
       question: "What do I receive after the website scan?",
@@ -253,7 +253,7 @@ export const homepageContent = {
     {
       question: "Can I cancel a paid plan?",
       answer:
-        "Yes. Cancel from your billing page at any time. Cancel during the 3-day trial and you will not be charged.",
+        "Yes. Cancel from your billing page at any time. Your access continues until the end of your current billing period.",
     },
   ],
   testimonials: [

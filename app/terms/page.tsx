@@ -20,9 +20,9 @@ export default function TermsPage() {
       <section className="bf-content-body">
         <div className="marketing-shell bf-prose">
           <p>
-            These terms govern access to BrandForge, including three-day trials,
-            paid subscriptions, credit purchases, generated content and
-            connected social publishing.
+            These terms govern access to BrandForge, including paid
+            subscriptions, credit purchases, generated content and connected
+            social publishing.
           </p>
           <h2>Accounts</h2>
           <p>
@@ -30,24 +30,23 @@ export default function TermsPage() {
             details secure and use BrandForge only for businesses and social
             accounts you are authorised to manage.
           </p>
-          <h2>Trials and generation credits</h2>
+          <h2>Subscriptions and generation credits</h2>
           <p>
-            Starter and Growth trials require a payment method through Stripe.
-            You will not be charged during the three-day trial; cancel before it
-            ends to avoid the first subscription charge. Monthly credits reset
-            and do not roll over. Purchased top-up credits do not expire and are
-            used only after monthly credits are exhausted.
+            Starter and Growth plans require an active subscription paid through
+            Stripe. Monthly credits reset each billing cycle and do not roll
+            over. Purchased top-up credits do not expire and are used only after
+            plan credits are exhausted.
           </p>
           <h2>Paid subscriptions and cancellation</h2>
           <p>
-            Starter and Growth subscriptions begin when a three-day trial ends
-            and renew automatically on the billing interval you selected at
-            checkout — either monthly (Starter £11.99/month, Growth
-            £24.99/month) or annually (Starter £115.10/year, Growth
-            £239.90/year) — until cancelled. You can cancel at any time from
-            your billing settings. Cancellation stops future renewals and takes
-            effect at the end of the current paid billing period. Purchased
-            top-up credits remain available after a subscription ends.
+            Starter and Growth subscriptions begin immediately upon checkout and
+            renew automatically on the billing interval you selected at checkout
+            — either monthly (Starter £11.99/month, Growth £24.99/month) or
+            annually (Starter £115.10/year, Growth £239.90/year) — until
+            cancelled. You can cancel at any time from your billing settings.
+            Cancellation stops future renewals and takes effect at the end of
+            the current paid billing period. Purchased top-up credits remain
+            available after a subscription ends.
           </p>
           <h2>Credit purchases and usage</h2>
           <p>

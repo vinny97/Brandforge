@@ -9,7 +9,7 @@ export function CtaSection({
   ctaLabel = "Generate my first posts",
   trust = [
     "Free website preview to start",
-    "3-day trial on paid plans",
+    "Simple Starter & Growth plans",
     "Approve before publishing",
   ],
   source = "final_cta",
