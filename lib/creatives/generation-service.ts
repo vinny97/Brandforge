@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
+import sharp from "sharp";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getServerEnvironment } from "@/lib/config/env";
 import { BrandNotReadyError } from "@/lib/domain/errors";
@@ -96,6 +97,13 @@ import {
   TemplateRenderQaError,
 } from "@/lib/templates/render-qa";
 import { isInternalTestWorkspace } from "@/lib/internal-testing/billing";
+import { getWorkspaceCreativeRendererOverride } from "@/lib/internal-testing/renderer-override";
+import { ImejisApiRenderer } from "@/lib/templates/imejis-renderer";
+import {
+  READY_TO_USE_STORED_TEMPLATES,
+  renderStoredLayeredTemplate,
+} from "@/lib/templates/stored-layered-templates";
+import type { EditableCreativeDocumentV1 } from "@/lib/creative-editor/contracts";
 import { AssetSelectionService } from "@/lib/assets/asset-selection-service";
 import { produceInitialTikTokSlideshow } from "@/lib/creatives/tiktok-slideshow/production";
 import { createCreativeProvenance } from "@/lib/creatives/provenance";
@@ -1807,7 +1815,275 @@ export async function runCreativeGeneration(input: {
     let aiGeneratedSourceAsset:
       | { id: string; width: number; height: number }
       | undefined;
-    if (isFreeOnboardingPreview) {
+    let forcedStoredLayeredDocument: EditableCreativeDocumentV1 | null = null;
+    const rendererOverride =
+      project.creative_type === "IMAGE_POST"
+        ? await getWorkspaceCreativeRendererOverride(project.workspace_id)
+        : { mode: "auto" as const };
+    if (
+      rendererOverride.mode !== "auto" &&
+      project.creative_type === "IMAGE_POST"
+    ) {
+      const selectedRecord = productionSourceResolution?.selectedSources[0]?.id
+        ? productionAssetData?.find(
+            (asset) =>
+              asset.id === productionSourceResolution?.selectedSources[0]?.id,
+          )
+        : undefined;
+      const usablePhotoRecord =
+        selectedRecord?.storage_path &&
+        selectedRecord.type !== "SCREENSHOT" &&
+        selectedRecord.type !== "WEBSITE_CAPTURE"
+          ? selectedRecord
+          : undefined;
+
+      if (rendererOverride.mode === "stored_layered") {
+        const templateKey =
+          rendererOverride.storedTemplateKey ??
+          READY_TO_USE_STORED_TEMPLATES[0].templateKey;
+        const assetMap = new Map<string, Uint8Array>();
+        let primaryAsset:
+          | { id: string; width: number; height: number }
+          | undefined;
+        if (usablePhotoRecord?.storage_path) {
+          assetMap.set(
+            usablePhotoRecord.id,
+            await fetchAsset(usablePhotoRecord.storage_path),
+          );
+          sourceAssetId = usablePhotoRecord.id;
+          primaryAsset = {
+            id: usablePhotoRecord.id,
+            width: usablePhotoRecord.width ?? 1080,
+            height: usablePhotoRecord.height ?? 1350,
+          };
+        }
+        const storedResult = await renderStoredLayeredTemplate({
+          templateKey,
+          format: project.output_format as OutputFormat,
+          brand: {
+            name: brand.name,
+            primaryColour: brand.primary_colour,
+            accentColour: brand.accent_colour,
+            backgroundColour: brand.dark_background_colour,
+            foregroundColour: brand.light_background_colour,
+          },
+          copy: {
+            headline: brief.headline,
+            supportingText: brief.supportingCopy ?? undefined,
+            cta: brief.callToAction,
+          },
+          primaryAsset,
+          documentId: randomUUID(),
+          workspaceId: project.workspace_id,
+          brandId: brand.id,
+          projectId: project.id,
+          creativeVersionId: randomUUID(),
+          createdBy: input.userId,
+          assets: assetMap,
+          output: "png",
+        });
+        rendered = {
+          bytes: storedResult.rendered.bytes,
+          mimeType: storedResult.rendered.mimeType,
+          width: storedResult.rendered.width,
+          height: storedResult.rendered.height,
+        };
+        forcedStoredLayeredDocument = storedResult.document;
+        imageProvider = "brandforge-stored-layered";
+        imageModel = templateKey;
+        templateRenderMetadata = {
+          rendererVersion: "stored-layered-v1",
+          templateKey,
+          forcedOverride: true,
+        };
+        renderRecipeContext = {
+          forcedRendererOverride: rendererOverride,
+          template: {
+            id: templateKey,
+            version: storedResult.document.template.version,
+          },
+          finishingLayer: "stored-layered-v1",
+        };
+        organicFallbackApplied = true;
+      } else if (rendererOverride.mode === "playwright_html") {
+        if (usablePhotoRecord?.storage_path) {
+          sourceAssetId = usablePhotoRecord.id;
+        }
+        const layered = await renderLayeredHtmlProductionCreative({
+          ...(usablePhotoRecord?.storage_path
+            ? { sourceImage: await fetchAsset(usablePhotoRecord.storage_path) }
+            : {}),
+          headline: brief.headline,
+          supportingCopy: brief.supportingCopy,
+          contentGoal: creativeStrategy?.contentGoal ?? "PRODUCT_LAUNCH",
+          creativeFormat:
+            creativeStrategy?.creativeFormat ??
+            (usablePhotoRecord ? "asset_led" : "typography"),
+          brand: {
+            name: brand.name,
+            primaryColour: brand.primary_colour,
+            accentColour: brand.accent_colour,
+            backgroundColour: brand.dark_background_colour,
+            foregroundColour: brand.light_background_colour,
+            detectedHeadingFont: brand.heading_font,
+            detectedBodyFont: brand.body_font,
+            visualStyle: brand.visual_style,
+            industry: brand.industry,
+          },
+          ...(usablePhotoRecord
+            ? {
+                protectedRegions: protectedRegionsFromAsset(usablePhotoRecord),
+                analysis: visualAnalysisFromAssetMetadata(
+                  usablePhotoRecord.metadata,
+                ),
+              }
+            : {}),
+          recentTemplateIds: previousTemplateIdFromGenerationMetadata(
+            previous?.generation_metadata,
+          ).concat(productionRecentTemplateIds),
+        });
+        rendered = layered;
+        imageProvider = "brandforge-layered-html";
+        imageModel = "layered-html-v1";
+        templateRenderMetadata = layered.metadata;
+        renderRecipeContext = {
+          forcedRendererOverride: rendererOverride,
+          template: { id: layered.metadata.templateId, version: 1 },
+          finishingLayer: "layered-html-v1",
+        };
+        organicFallbackApplied = true;
+      } else if (rendererOverride.mode === "imejis") {
+        const designId = rendererOverride.imejisDesignId?.trim();
+        if (!designId) {
+          throw new Error(
+            "Imejis renderer override is active, but no Imejis Design ID is configured.",
+          );
+        }
+        const apiKey = getServerEnvironment().IMEJIS_API_KEY?.trim();
+        const imejisResult = await new ImejisApiRenderer({ apiKey }).render({
+          templateId: designId,
+          slots: {
+            headline: brief.headline,
+            subheadline: brief.supportingCopy,
+            supportingText: brief.supportingCopy,
+            cta: brief.callToAction,
+            brandName: brand.name,
+          },
+          outputFormat: "png",
+        });
+        if (!imejisResult.success) {
+          throw new Error(
+            `Imejis renderer override failed (${imejisResult.errorCode}).`,
+          );
+        }
+        const response = await fetch(imejisResult.outputUrl);
+        if (!response.ok) {
+          throw new Error(
+            `Failed to download Imejis rendered image (${response.status}).`,
+          );
+        }
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const meta = await sharp(bytes).metadata();
+        rendered = {
+          bytes,
+          mimeType: "image/png",
+          width: meta.width ?? 1080,
+          height: meta.height ?? 1350,
+        };
+        imageProvider = "imejis";
+        imageModel = imejisResult.providerTemplateId;
+        templateRenderMetadata = {
+          rendererVersion: "imejis-v1",
+          providerTemplateId: imejisResult.providerTemplateId,
+          latencyMs: imejisResult.latencyMs,
+          forcedOverride: true,
+        };
+        renderRecipeContext = {
+          forcedRendererOverride: rendererOverride,
+          finishingLayer: "imejis-v1",
+        };
+        organicFallbackApplied = true;
+      } else if (rendererOverride.mode === "ai_image") {
+        await admin
+          .from("creative_projects")
+          .update({ status: "GENERATING_IMAGE" })
+          .eq("id", project.id);
+        const referenceImage = usablePhotoRecord?.storage_path
+          ? {
+              bytes: await fetchAsset(usablePhotoRecord.storage_path),
+              mimeType: usablePhotoRecord.mime_type,
+            }
+          : undefined;
+        const generated = await generateCompleteOnboardingAiPost({
+          tier: "PRIMARY",
+          outputFormat: project.output_format,
+          brand: {
+            name: brand.name,
+            visualStyle: brand.visual_style,
+            primaryColour: brand.primary_colour,
+            accentColour: brand.accent_colour,
+          },
+          brief,
+          referenceImage,
+        });
+        const aiAssetId = randomUUID();
+        const storage = new SupabaseAssetStorage();
+        const stored = await storage.upload({
+          workspaceId: project.workspace_id,
+          projectId: project.id,
+          assetId: aiAssetId,
+          kind: "generated",
+          bytes: generated.bytes,
+          mimeType: "image/png",
+          fileName: ".png",
+        });
+        const { error: generatedAssetError } = await admin.from("assets").insert({
+          id: aiAssetId,
+          workspace_id: project.workspace_id,
+          brand_id: brand.id,
+          type: "GENERATED_IMAGE",
+          source: "AI_GENERATED",
+          storage_bucket: stored.bucket,
+          storage_path: stored.path,
+          mime_type: "image/png",
+          width: generated.width,
+          height: generated.height,
+          file_size_bytes: generated.bytes.byteLength,
+          approval_status: "APPROVED",
+          eligibility_status: "READY_TO_USE",
+          metadata: {
+            provider: "openrouter",
+            model: generated.model,
+            forcedRendererOverride: true,
+          },
+        });
+        if (generatedAssetError) throw generatedAssetError;
+        sourceAssetId = aiAssetId;
+        aiGeneratedSourceAsset = {
+          id: aiAssetId,
+          width: generated.width,
+          height: generated.height,
+        };
+        rendered = {
+          bytes: generated.bytes,
+          mimeType: "image/png",
+          width: generated.width,
+          height: generated.height,
+        };
+        imageProvider = "openrouter";
+        imageModel = generated.model;
+        templateRenderMetadata = {
+          rendererVersion: "onboarding-complete-ai-post-v3",
+          forcedOverride: true,
+          visualQualityReview: generated.review,
+        };
+        renderRecipeContext = {
+          forcedRendererOverride: rendererOverride,
+          finishingLayer: "ai-complete-post",
+        };
+        organicFallbackApplied = true;
+      }
+    } else if (isFreeOnboardingPreview) {
       await admin
         .from("creative_projects")
         .update({ status: "GENERATING_IMAGE" })
@@ -1933,6 +2209,7 @@ export async function runCreativeGeneration(input: {
       isLayeredHtmlRendererEnabled() ||
       /free onboarding preview/i.test(project.additional_instructions ?? "");
     if (
+      !organicFallbackApplied &&
       useLayeredHtmlRenderer &&
       creativeStrategy?.creativeFormat === "asset_led" &&
       project.output_format === "INSTAGRAM_PORTRAIT" &&
@@ -3355,44 +3632,15 @@ export async function runCreativeGeneration(input: {
       project.creative_type === "IMAGE_POST" &&
       ["INSTAGRAM_PORTRAIT", "INSTAGRAM_SQUARE"].includes(project.output_format)
     ) {
-      const editorSource =
-        aiGeneratedSourceAsset ??
-        (sourceRecord &&
-        typeof sourceRecord.width === "number" &&
-        typeof sourceRecord.height === "number"
-          ? {
-              id: sourceRecord.id,
-              width: sourceRecord.width,
-              height: sourceRecord.height,
-            }
-          : undefined);
-      if (editorSource) {
+      if (forcedStoredLayeredDocument) {
         try {
-          const document = await createOnboardingEditorDocument({
-            workspaceId: project.workspace_id,
-            brandId: brand.id,
-            projectId: project.id,
-            creativeVersionId: createdVersion.id,
-            createdBy: input.userId,
-            outputFormat: project.output_format as OutputFormat,
-            brief: {
-              ...brief,
-              headline: brief.headline?.trim() || project.title || brand.name,
-              callToAction:
-                brief.callToAction?.trim() ||
-                brand.default_call_to_action?.trim() ||
-                "Learn more",
-            },
-            sourceAsset: editorSource,
-            brand: {
-              name: brand.name,
-              primaryColour: brand.primary_colour,
-              accentColour: brand.accent_colour,
-              backgroundColour: brand.dark_background_colour,
-              foregroundColour: brand.light_background_colour,
+          const row = onboardingEditorDocumentRow({
+            document: {
+              ...forcedStoredLayeredDocument,
+              baseCreativeVersionId: createdVersion.id,
+              savedCreativeVersionId: createdVersion.id,
             },
           });
-          const row = onboardingEditorDocumentRow({ document });
           if (row) {
             const { error: editorDocumentError } = await admin
               .from("editable_creative_documents")
@@ -3400,15 +3648,69 @@ export async function runCreativeGeneration(input: {
             if (editorDocumentError) throw editorDocumentError;
           }
         } catch (error) {
-          // A post should remain viewable even if the optional editor
-          // handoff is unavailable. The error is intentionally loud in logs
-          // so this never becomes a silent image-only regression.
           console.error("creative_editor_document_handoff_failed", {
             projectId: project.id,
             creativeVersionId: createdVersion.id,
-            isFreeOnboardingPreview,
+            forcedStoredLayered: true,
             error,
           });
+        }
+      } else {
+        const editorSource =
+          aiGeneratedSourceAsset ??
+          (sourceRecord &&
+          typeof sourceRecord.width === "number" &&
+          typeof sourceRecord.height === "number"
+            ? {
+                id: sourceRecord.id,
+                width: sourceRecord.width,
+                height: sourceRecord.height,
+              }
+            : undefined);
+        if (editorSource) {
+          try {
+            const document = await createOnboardingEditorDocument({
+              workspaceId: project.workspace_id,
+              brandId: brand.id,
+              projectId: project.id,
+              creativeVersionId: createdVersion.id,
+              createdBy: input.userId,
+              outputFormat: project.output_format as OutputFormat,
+              brief: {
+                ...brief,
+                headline: brief.headline?.trim() || project.title || brand.name,
+                callToAction:
+                  brief.callToAction?.trim() ||
+                  brand.default_call_to_action?.trim() ||
+                  "Learn more",
+              },
+              sourceAsset: editorSource,
+              brand: {
+                name: brand.name,
+                primaryColour: brand.primary_colour,
+                accentColour: brand.accent_colour,
+                backgroundColour: brand.dark_background_colour,
+                foregroundColour: brand.light_background_colour,
+              },
+            });
+            const row = onboardingEditorDocumentRow({ document });
+            if (row) {
+              const { error: editorDocumentError } = await admin
+                .from("editable_creative_documents")
+                .insert(row);
+              if (editorDocumentError) throw editorDocumentError;
+            }
+          } catch (error) {
+            // A post should remain viewable even if the optional editor
+            // handoff is unavailable. The error is intentionally loud in logs
+            // so this never becomes a silent image-only regression.
+            console.error("creative_editor_document_handoff_failed", {
+              projectId: project.id,
+              creativeVersionId: createdVersion.id,
+              isFreeOnboardingPreview,
+              error,
+            });
+          }
         }
       }
     }

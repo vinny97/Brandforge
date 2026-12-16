@@ -36,10 +36,28 @@ export async function updateSlideshowTestControls(
     simulateDiscoveredAsset: formData.get("simulateDiscoveredAsset") === "on",
     simulateUnapprovedAsset: formData.get("simulateUnapprovedAsset") === "on",
   };
-  const { error } = await createSupabaseAdminClient()
+  const database = createSupabaseAdminClient();
+  const { data: existingSettings, error: readError } = await database
     .from("workspace_settings")
-    .update({ slideshow_test_controls: controls })
+    .select("slideshow_test_controls")
+    .eq("workspace_id", testWorkspace.workspace_id)
+    .maybeSingle();
+  if (readError) throw readError;
+  const existingControls =
+    existingSettings?.slideshow_test_controls &&
+    typeof existingSettings.slideshow_test_controls === "object"
+      ? (existingSettings.slideshow_test_controls as Record<string, unknown>)
+      : {};
+  const { error } = await database
+    .from("workspace_settings")
+    .update({
+      slideshow_test_controls: {
+        ...existingControls,
+        ...controls,
+      },
+    })
     .eq("workspace_id", testWorkspace.workspace_id);
   if (error) throw error;
   revalidatePath(`/app/testing/${internalTestWorkspaceId}`);
+  revalidatePath(`/admin/testing/${internalTestWorkspaceId}`);
 }
