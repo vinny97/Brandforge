@@ -178,28 +178,3 @@ export async function sendPasswordResetEmail(input: {
   });
 }
 
-export async function sendWaitlistConfirmationEmail(input: {
-  email: string;
-  launchDateLabel: string;
-  appUrl: string;
-}) {
-  const signupUrl = `${input.appUrl.replace(/\/$/, "")}/signup?plan=STARTER&billing=monthly`;
-  await sendTransactionalEmail({
-    to: input.email,
-    subject: "Welcome to BrandForge — Starter locked at £11.99/mo",
-    text: `Thanks for getting in touch with BrandForge! BrandForge is live now, and early customers can lock in Starter at £11.99/mo for life: ${signupUrl}`,
-    html: brandedEmail({
-      eyebrow: "Founding Rate · Live Now",
-      heading: "Starter locked at £11.99/mo for life",
-      copy: "Thanks for signing up for BrandForge updates. BrandForge is live now — early customers who subscribe to Starter lock in the £11.99/month (or £115.10/year) founding rate for as long as their subscription stays active.",
-      cta: "Claim Starter at £11.99/mo",
-      url: signupUrl,
-    }),
-    idempotencyKey: emailIdempotencyKey(
-      "brandforge-waitlist",
-      input.email,
-      signupUrl,
-    ),
-  });
-}
-

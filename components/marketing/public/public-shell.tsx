@@ -18,7 +18,7 @@ export function PublicShell({
   transparentNav = false,
   /** Optional LCP image to preload (static public path). */
   preloadImage,
-  /** Hide the top launch announcement banner (e.g. on /waitlist itself). */
+  /** Hide the top announcement banner. */
   hideLaunchBanner = false,
 }: {
   children: React.ReactNode;

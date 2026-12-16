@@ -55,10 +55,10 @@ export function LaunchBanner() {
             {launchConfig.banner.shortMessage}
           </span>
           <Link
-            href={launchConfig.waitlistPath}
+            href={launchConfig.ctaPath}
             onClick={() =>
               trackMarketingEvent(marketingEvents.launchBannerClick, {
-                destination: launchConfig.waitlistPath,
+                destination: launchConfig.ctaPath,
               })
             }
             className="inline-flex shrink-0 items-center gap-1 font-semibold text-white underline decoration-[#EA5837] decoration-2 underline-offset-4 transition hover:text-[#F3C4B2]"
