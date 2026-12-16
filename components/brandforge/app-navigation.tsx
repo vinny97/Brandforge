@@ -1,10 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CalendarBlank,
   ChartLineUp,
+  CircleNotch,
   Compass,
   Flask,
   House,
@@ -59,6 +61,18 @@ export function AppNavigation({
   creativeIntelligenceEnabled?: boolean;
 }) {
   const pathname = usePathname();
+  const [pendingNav, setPendingNav] = useState<{
+    href: string;
+    from: string;
+  } | null>(null);
+  const pendingHref = pendingNav?.from === pathname ? pendingNav.href : null;
+
+  function handleNavigate(href: string) {
+    if (href !== pathname) {
+      setPendingNav({ href, from: pathname });
+    }
+  }
+
   if (mobile)
     return (
       <nav className="flex gap-1 overflow-x-auto" aria-label="Application">
@@ -80,19 +94,25 @@ export function AppNavigation({
                 },
               ]
             : []),
-        ].map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-              isActive(pathname, item.href)
-                ? "bg-[#18181B] text-white"
-                : "text-[#52525B] hover:text-[#18181B]"
-            }`}
-          >
-            {item.label}
-          </Link>
-        ))}
+        ].map((item) => {
+          const active = pendingHref
+            ? pendingHref === item.href
+            : isActive(pathname, item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => handleNavigate(item.href)}
+              className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                active
+                  ? "bg-[#18181B] text-white"
+                  : "text-[#52525B] hover:text-[#18181B]"
+              }`}
+            >
+              {item.label}
+            </Link>
+          );
+        })}
       </nav>
     );
 
@@ -134,11 +154,15 @@ export function AppNavigation({
               .filter((item) => item.section === section)
               .map((item) => {
                 const Icon = icons[item.icon as keyof typeof icons];
-                const active = isActive(pathname, item.href);
+                const isPending = pendingHref === item.href;
+                const active = pendingHref
+                  ? isPending
+                  : isActive(pathname, item.href);
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
+                    onClick={() => handleNavigate(item.href)}
                     className={`flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium transition-colors ${
                       active
                         ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(24,24,27,0.06)] ring-1 ring-[#18181B]/[0.08]"
@@ -155,6 +179,12 @@ export function AppNavigation({
                       }
                     />
                     <span className="truncate">{item.label}</span>
+                    {isPending && (
+                      <CircleNotch
+                        size={14}
+                        className="ml-auto shrink-0 animate-spin text-[#EA5837]"
+                      />
+                    )}
                   </Link>
                 );
               })}
