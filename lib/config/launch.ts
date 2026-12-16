@@ -1,42 +1,42 @@
 export const launchConfig = {
-  /** Toggle to hide the pre-launch banner once public launch is complete. */
+  /** Toggle to show/hide the top announcement banner. */
   enabled: true,
-  /** Target public launch timestamp (2 weeks from 15 Dec 2026, 09:00 UK/UTC). */
-  launchDateIso: "2026-12-29T09:00:00Z",
-  launchDateLabel: "29 December 2026",
-  launchWindowLabel: "Launching in 2 weeks",
-  waitlistPath: "/waitlist",
+  /** Target public launch timestamp (kept for countdown helper compatibility). */
+  launchDateIso: "2026-12-16T09:00:00Z",
+  launchDateLabel: "Live now",
+  launchWindowLabel: "Founding rate live now",
+  waitlistPath: "/signup?plan=STARTER&billing=monthly",
   banner: {
-    eyebrow: "Launching in 2 weeks",
+    eyebrow: "Founding Rate",
     message:
-      "Join the waitlist for 24-hour early access & 40% off for life as a Founding Member.",
-    shortMessage: "Early access & 40% off for life.",
-    ctaLabel: "Join waitlist",
+      "Starter locked at £11.99/mo for life for early customers — preview your brand free.",
+    shortMessage: "Starter locked at £11.99/mo for life.",
+    ctaLabel: "Claim £11.99/mo",
   },
   foundingOffer: {
-    badge: "Founding Member Offer",
-    headline: "40% off for life for our first 50 founders",
+    badge: "Founding Rate · Live Now",
+    headline: "Starter locked at £11.99/mo for life",
     spotsTotal: 50,
     perks: [
       {
-        title: "24-hour early access",
+        title: "Starter locked at £11.99/mo for life",
         description:
-          "Get invited a full day before public launch so you can claim a Founding Member spot first.",
+          "Early customers who subscribe to Starter keep the £11.99/month (or £115.10/year) rate for as long as their subscription stays active.",
       },
       {
-        title: "40% off for life",
+        title: "Instant website preview",
         description:
-          "Lock in Founding Member pricing on Starter or Growth for as long as you keep your plan.",
+          "Enter your website to see your brand profile and 2 sample posts before you pay.",
       },
       {
-        title: "2 free sample posts on launch day",
+        title: "100 AI credits every month",
         description:
-          "Share your website when you join and we'll have your first branded posts ready to review.",
+          "Create, edit, schedule and publish across Instagram and TikTok with full approval controls.",
       },
       {
-        title: "Direct roadmap input",
+        title: "Direct founder support",
         description:
-          "Help shape the platforms, formats and workflows we ship next for independent businesses.",
+          "Get hands-on onboarding help and shape the workflows we ship next for independent businesses.",
       },
     ],
   },

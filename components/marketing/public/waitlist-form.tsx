@@ -129,7 +129,7 @@ export function WaitlistForm({
         alreadyJoined: Boolean(payload.alreadyJoined),
         message:
           payload.message ??
-          "You're on the waitlist! We'll email you before public launch.",
+          "Thanks! You're on our list for product updates — and BrandForge is live now whenever you're ready.",
       });
       trackMarketingEvent(marketingEvents.waitlistSubmitSuccess, {
         source,
@@ -158,7 +158,7 @@ export function WaitlistForm({
         <h2 className="pub-serif mt-4 text-2xl text-[#392A34] sm:text-3xl">
           {result.alreadyJoined
             ? "You're already on the list."
-            : "Your Founding Member spot is reserved."}
+            : "We've saved your details."}
         </h2>
         <p className="mt-2.5 text-sm leading-6 text-[#74606A] sm:text-base">
           {result.message}
@@ -167,22 +167,19 @@ export function WaitlistForm({
           <p className="font-semibold">What happens next</p>
           <ul className="mt-2 space-y-1.5 text-xs leading-5 text-[#74606A] sm:text-sm">
             <li>
-              • Public launch is set for{" "}
-              <strong className="text-[#392A34]">
-                {launchConfig.launchDateLabel}
-              </strong>
-              .
+              • BrandForge is <strong className="text-[#392A34]">live now</strong>{" "}
+              — you can preview your brand from the homepage anytime.
             </li>
             <li>
-              • Waitlist members get an invite{" "}
-              <strong className="text-[#392A34]">24 hours early</strong> with
-              the Founding Member 40%-off-for-life offer.
+              • Early customers lock in Starter at{" "}
+              <strong className="text-[#392A34]">£11.99/mo for life</strong>{" "}
+              while their subscription stays active.
             </li>
             {websiteUrl.trim() ? (
               <li>
                 • We noted{" "}
                 <strong className="text-[#392A34]">{websiteUrl.trim()}</strong>{" "}
-                so we can prepare sample posts for your brand.
+                for your brand.
               </li>
             ) : null}
           </ul>

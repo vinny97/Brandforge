@@ -34,7 +34,6 @@ export const resourceLinks = [
 ] as const;
 
 export const companyLinks = [
-  { href: "/waitlist", label: "Launch waitlist" },
   { href: "/blog", label: "Blog" },
   { href: "/privacy", label: "Privacy" },
   { href: "/terms", label: "Terms" },

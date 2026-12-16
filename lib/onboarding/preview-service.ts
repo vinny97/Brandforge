@@ -216,7 +216,7 @@ export class OnboardingPreviewService {
         readinessReasons: ["DEEP_RESEARCH_PENDING"],
         readinessMissing: ["completed deep website research"],
         needsQuickCheck: false,
-        quickCheckFields: [],
+        quickCheckFields: [] as string[],
         readinessConfidence: 0,
       };
     }

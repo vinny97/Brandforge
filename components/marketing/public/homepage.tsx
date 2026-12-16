@@ -190,7 +190,7 @@ export function PublicHomepage() {
         <div className="pub-shell relative z-10 flex flex-col justify-center sm:min-h-[min(68vh,640px)]">
           <div className="pub-hero-animate mx-auto w-full max-w-3xl text-center">
             <Link
-              href="/waitlist"
+              href="/pricing"
               className="pub-badge transition hover:border-[rgba(243,106,74,0.45)] hover:bg-[#fff1e8]"
             >
               ✦ {hero.badge}
@@ -225,17 +225,17 @@ export function PublicHomepage() {
               />
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2.5 sm:mt-5 sm:gap-3">
-              <Link href="/waitlist" className="pub-btn-ghost gap-2">
-                Join the launch waitlist
-                <ArrowRight size={15} aria-hidden="true" />
-              </Link>
-              <a
-                href="#video"
-                className="inline-flex min-h-11 items-center gap-1.5 px-2 text-sm font-semibold text-[#74606A] underline-offset-4 hover:text-[#392A34] hover:underline"
-              >
-                <Play size={14} fill="currentColor" aria-hidden="true" />
+              <a href="#video" className="pub-btn-ghost gap-2">
+                <Play size={15} fill="currentColor" aria-hidden="true" />
                 {hero.secondaryCta}
               </a>
+              <Link
+                href="/signup?plan=STARTER&billing=monthly"
+                className="inline-flex min-h-11 items-center gap-1 px-2 text-sm font-semibold text-[#74606A] underline-offset-4 hover:text-[#392A34] hover:underline"
+              >
+                Claim Starter at £11.99/mo
+                <ArrowRight size={14} aria-hidden="true" />
+              </Link>
             </div>
             <PlatformIconRow
               label={hero.worksWithLabel}
@@ -243,11 +243,11 @@ export function PublicHomepage() {
             />
             <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 text-xs font-medium text-[#74606A] sm:mt-5 sm:gap-x-4 sm:gap-y-2 sm:text-[#9a8790]">
               <span className="inline-flex items-center gap-1.5">
-                <Check size={14} className="text-[#F36A4A]" /> Launching in 2
-                weeks
+                <Check size={14} className="text-[#F36A4A]" /> Instant free
+                website preview
               </span>
-              <span>24h waitlist early access</span>
-              <span>40% off for first 50 founders</span>
+              <span>Starter locked at £11.99/mo for life</span>
+              <span>Approve before publishing</span>
             </div>
           </div>
         </div>

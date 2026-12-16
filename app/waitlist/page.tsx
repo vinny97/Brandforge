@@ -3,16 +3,13 @@ import Link from "next/link";
 import { Check, Sparkles } from "lucide-react";
 import { PublicShell } from "@/components/marketing/public/public-shell";
 import { FadeInSection } from "@/components/marketing/public/fade-in-section";
-import {
-  LaunchCountdownStrip,
-  WaitlistForm,
-} from "@/components/marketing/public/waitlist-form";
+import { WaitlistForm } from "@/components/marketing/public/waitlist-form";
 import { launchConfig } from "@/lib/config/launch";
 
 export const metadata: Metadata = {
-  title: "Launch Waitlist — Launching in 2 Weeks",
+  title: "Founding Rate — Starter Locked at £11.99/mo for Life",
   description:
-    "BrandForge launches in 2 weeks. Join the Founding Member waitlist for 24-hour early access, 40% off for life, and 2 free sample posts from your website.",
+    "BrandForge is live now. Early customers lock in Starter at £11.99/mo for life — preview your brand free from your website.",
   alternates: {
     canonical: "/waitlist",
   },
@@ -27,19 +24,27 @@ export default function WaitlistPage() {
           <FadeInSection className="mx-auto max-w-2xl text-center">
             <span className="pub-badge">
               <Sparkles size={13} aria-hidden="true" />
-              {launchConfig.launchWindowLabel} · {launchConfig.launchDateLabel}
+              {launchConfig.foundingOffer.badge}
             </span>
             <h1 className="pub-serif mt-5 text-[clamp(2.3rem,6vw,4rem)] leading-[1.04] text-[#392A34]">
-              Be first in line when BrandForge{" "}
-              <em className="italic text-[#F36A4A]">launches.</em>
+              BrandForge is live — lock in Starter at{" "}
+              <em className="italic text-[#F36A4A]">£11.99/mo for life.</em>
             </h1>
             <p className="mx-auto mt-4 max-w-xl text-base leading-7 text-[#74606A] sm:text-lg">
-              Your AI content employee for small businesses goes live in 2
-              weeks. Join the waitlist for early access and lock in our Founding
-              Member offer before public launch.
+              Ready to get started today? Preview your brand free or sign up
+              directly to claim the founding Starter rate. Or leave your email
+              below for product updates.
             </p>
-            <div className="mt-7 flex justify-center">
-              <LaunchCountdownStrip />
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href="/signup?plan=STARTER&billing=monthly"
+                className="pub-btn-primary"
+              >
+                Claim Starter at £11.99/mo
+              </Link>
+              <Link href="/" className="pub-btn-ghost">
+                Preview my website first
+              </Link>
             </div>
           </FadeInSection>
 

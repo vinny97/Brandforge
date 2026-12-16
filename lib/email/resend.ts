@@ -183,22 +183,22 @@ export async function sendWaitlistConfirmationEmail(input: {
   launchDateLabel: string;
   appUrl: string;
 }) {
-  const waitlistUrl = `${input.appUrl.replace(/\/$/, "")}/waitlist`;
+  const signupUrl = `${input.appUrl.replace(/\/$/, "")}/signup?plan=STARTER&billing=monthly`;
   await sendTransactionalEmail({
     to: input.email,
-    subject: "You're on the BrandForge launch waitlist",
-    text: `You're on the BrandForge launch waitlist! We're launching on ${input.launchDateLabel}. We'll email you 24 hours before public launch with your Founding Member early access link (${waitlistUrl}).`,
+    subject: "Welcome to BrandForge — Starter locked at £11.99/mo",
+    text: `Thanks for getting in touch with BrandForge! BrandForge is live now, and early customers can lock in Starter at £11.99/mo for life: ${signupUrl}`,
     html: brandedEmail({
-      eyebrow: "Founding Member Waitlist",
-      heading: "You're on the list",
-      copy: `Thanks for joining the BrandForge launch waitlist. We're launching on ${input.launchDateLabel} and we'll email you 24 hours early so you can claim your Founding Member offer (40% off for life for the first 50 founders).`,
-      cta: "View launch details",
-      url: waitlistUrl,
+      eyebrow: "Founding Rate · Live Now",
+      heading: "Starter locked at £11.99/mo for life",
+      copy: "Thanks for signing up for BrandForge updates. BrandForge is live now — early customers who subscribe to Starter lock in the £11.99/month (or £115.10/year) founding rate for as long as their subscription stays active.",
+      cta: "Claim Starter at £11.99/mo",
+      url: signupUrl,
     }),
     idempotencyKey: emailIdempotencyKey(
       "brandforge-waitlist",
       input.email,
-      waitlistUrl,
+      signupUrl,
     ),
   });
 }

@@ -4,15 +4,15 @@ export const homepageContent = {
   meta: {
     title: "Social media that keeps up with your business — BrandForge",
     description:
-      "Launching in 2 weeks. Join the BrandForge waitlist for early access, Founding Member pricing, and platform-specific social posts built from your website.",
+      "Enter your website for an instant brand preview. Early customers lock in Starter at £11.99/mo for life — platform-specific posts, scheduling and publishing with approval controls.",
   },
   hero: {
-    badge: "Launching in 2 weeks · Waitlist open",
+    badge: "Founding rate · Starter locked at £11.99/mo for life",
     titleLead: "Social media that",
     titleAccent: "keeps up with your business.",
     outcome:
-      "Launching in 2 weeks (29 December 2026). Join the waitlist for early access.",
-    body: "BrandForge learns what you sell, prepares platform-specific posts, and puts them in a calendar you control. Preview free from your website or join the waitlist to lock in Founding Member pricing.",
+      "Enter your website for an instant preview. Lock in Starter at £11.99/mo for life.",
+    body: "BrandForge learns what you sell, prepares platform-specific posts, and puts them in a calendar you control. Preview your brand free right here, then subscribe to schedule, publish and keep generating.",
     inputPlaceholder: "yourbusiness.com",
     ctaLabel: "Generate my first posts",
     secondaryCta: "See how it works",
@@ -288,11 +288,11 @@ export const homepageContent = {
   },
   finalCta: {
     title: "Give the business your time. Let BrandForge handle the blank page.",
-    body: "We're launching in 2 weeks. Preview from your website now or join the waitlist for 24-hour early access and Founding Member pricing.",
+    body: "Enter your website for an instant preview. Early customers lock in Starter at £11.99/mo for life — cancel anytime.",
     trust: [
-      "Launching in 2 weeks",
-      "24h waitlist early access",
-      "40% off for first 50 founders",
+      "Instant free website preview",
+      "Starter locked at £11.99/mo for life",
+      "Approve before publishing",
     ],
     ctaLabel: "Generate my first posts",
   },

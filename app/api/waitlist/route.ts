@@ -127,7 +127,7 @@ export async function POST(request: Request) {
         status: "joined",
         alreadyJoined: false,
         message:
-          "You're on the waitlist! We'll email you 24 hours before launch with early access.",
+          "Thanks! You're on our updates list — BrandForge is live now with Starter locked at £11.99/mo for early customers.",
       },
       { status: 201 },
     );

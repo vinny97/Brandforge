@@ -43,10 +43,14 @@ export default function TermsPage() {
             renew automatically on the billing interval you selected at checkout
             — either monthly (Starter £11.99/month, Growth £24.99/month) or
             annually (Starter £115.10/year, Growth £239.90/year) — until
-            cancelled. You can cancel at any time from your billing settings.
-            Cancellation stops future renewals and takes effect at the end of
-            the current paid billing period. Purchased top-up credits remain
-            available after a subscription ends.
+            cancelled. Early customers who subscribe to Starter at the
+            £11.99/month (or £115.10/year) founding rate keep that rate locked
+            for as long as their subscription remains continuously active; if a
+            subscription is cancelled and later restarted, standard published
+            pricing applies. You can cancel at any time from your billing
+            settings. Cancellation stops future renewals and takes effect at the
+            end of the current paid billing period. Purchased top-up credits
+            remain available after a subscription ends.
           </p>
           <h2>Credit purchases and usage</h2>
           <p>
