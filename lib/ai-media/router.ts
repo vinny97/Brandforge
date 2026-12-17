@@ -159,6 +159,10 @@ export class CentralAiMediaRouter {
     preferredProvider?: "qwen-cloud" | "openrouter" | "runpod";
     prompt: string;
     negativePrompt?: string;
+    referenceImage?: {
+      bytes: Uint8Array;
+      mimeType: string;
+    };
     aspectRatio: ImageAspectRatio;
     quality?: ImageQuality;
     idempotencyKey: string;
@@ -214,6 +218,7 @@ export class CentralAiMediaRouter {
               providerModelId,
               prompt: input.prompt,
               negativePrompt: input.negativePrompt,
+              referenceImage: input.referenceImage,
               aspectRatio: input.aspectRatio,
               width: dimensions.width,
               height: dimensions.height,

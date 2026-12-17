@@ -142,6 +142,10 @@ export type ImageGenerationProviderRequest = {
   providerModelId: string;
   prompt: string;
   negativePrompt?: string;
+  referenceImage?: {
+    bytes: Uint8Array;
+    mimeType: string;
+  };
   aspectRatio: ImageAspectRatio;
   width: number;
   height: number;

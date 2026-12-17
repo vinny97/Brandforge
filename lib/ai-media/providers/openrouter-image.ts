@@ -158,6 +158,21 @@ export class OpenRouterAiImageAdapter implements ImageGenerationAdapter {
     };
     if (siteUrl) headers["HTTP-Referer"] = siteUrl;
 
+    const promptText = request.negativePrompt
+      ? `${request.prompt}\n\nAvoid: ${request.negativePrompt}`
+      : request.prompt;
+    const messageContent = request.referenceImage
+      ? [
+          { type: "text", text: promptText },
+          {
+            type: "image_url",
+            image_url: {
+              url: `data:${request.referenceImage.mimeType};base64,${Buffer.from(request.referenceImage.bytes).toString("base64")}`,
+            },
+          },
+        ]
+      : promptText;
+
     const { data, headers: responseHeaders } =
       await fetchJsonWithTimeout<OpenRouterImagePayload>({
         provider: this.provider,
@@ -173,9 +188,7 @@ export class OpenRouterAiImageAdapter implements ImageGenerationAdapter {
             messages: [
               {
                 role: "user",
-                content: request.negativePrompt
-                  ? `${request.prompt}\n\nAvoid: ${request.negativePrompt}`
-                  : request.prompt,
+                content: messageContent,
               },
             ],
             image_config: {

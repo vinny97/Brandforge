@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createVideoCreativeRenderer } from "@/lib/brandforge/video/factory";
+import { ensureDefaultReelAudioUrl } from "@/lib/brandforge/video/default-bgm";
 import { buildReelInputFromScrapedBrand } from "@/lib/brandforge/video/scraped-reel-builder";
 import type { ReelInput } from "@/lib/brandforge/video/types";
+import { writeBackOnboardingPreviewItem } from "@/lib/onboarding/preview-writeback";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 
 export const REEL_CAPABLE_PROVIDERS = new Set([
@@ -180,7 +182,14 @@ export async function runAutopilotReelGeneration(input: {
       .eq("brand_id", project.brand_id)
       .eq("do_not_use", false)
       .like("mime_type", "image/%")
-      .in("source", ["WEBSITE", "WEBSITE_ASSET", "UPLOAD", "CUSTOMER_ASSET", "SCREENSHOT"])
+      .in("source", [
+        "WEBSITE",
+        "WEBSITE_ASSET",
+        "WEBSITE_IMPORT",
+        "UPLOAD",
+        "CUSTOMER_ASSET",
+        "SCREENSHOT",
+      ])
       .order("is_preferred", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(24),
@@ -263,6 +272,7 @@ export async function runAutopilotReelGeneration(input: {
       version?.call_to_action ?? brand.default_call_to_action ?? "Learn more",
   });
 
+  const audioUrl = await ensureDefaultReelAudioUrl().catch(() => null);
   const reelInput = buildReelInputFromScrapedBrand({
     brandName: brand.name,
     logoUrl,
@@ -285,6 +295,7 @@ export async function runAutopilotReelGeneration(input: {
     motionStyle: "premium",
     beats,
     callToAction,
+    audioUrl,
     fps: 30,
   });
 
@@ -398,6 +409,20 @@ export async function runAutopilotReelGeneration(input: {
     .from("autopilot_content_variants")
     .update({ status: "READY" })
     .eq("project_id", project.id);
+
+  await writeBackOnboardingPreviewItem(database, {
+    projectId: project.id,
+    versionId,
+    finalAssetId: outputAssetId,
+    headline: beats[0]?.headline ?? project.title,
+    caption:
+      version?.caption ??
+      project.offer ??
+      brand.short_description ??
+      project.title,
+    cta: callToAction,
+    generationStatus: "MEDIA_READY",
+  });
 
   return {
     projectId: project.id,

@@ -4,11 +4,15 @@ import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 
 import { CentralAiMediaRouter } from "@/lib/ai-media/router";
-import type { ImageAspectRatio } from "@/lib/ai-media/types";
+import type {
+  ImageAspectRatio,
+  ImageGenerationModelKey,
+} from "@/lib/ai-media/types";
 import type { GeneratedCreativeBrief, OutputFormat } from "@/lib/domain/types";
 import { outputDimensions } from "@/lib/domain/types";
 
 import {
+  OnboardingVisualQualityError,
   reviewOnboardingAiVisual,
   type OnboardingVisualReview,
 } from "./ai-visual-quality";
@@ -19,6 +23,48 @@ function aspectRatioForOutputFormat(format: OutputFormat): ImageAspectRatio {
   if (dims.width > dims.height) return "16:9";
   if (dims.height / dims.width >= 1.6) return "9:16";
   return "4:5";
+}
+
+function isCopyHeavyPromotionalPost(brief: GeneratedCreativeBrief): boolean {
+  const combinedText = [
+    brief.objective,
+    brief.headline,
+    brief.supportingCopy,
+    brief.callToAction,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const hasOfferOrPriceSignal =
+    /(\$|£|€|%|\boff\b|\bsale\b|\bpromo|\bdiscount\b|\boffer\b|\bdeal\b|\bfree\b|\bsave\b|\blimited\b|\bprice\b)/i.test(
+      combinedText,
+    );
+  const visibleCopyLength = [
+    brief.headline,
+    brief.supportingCopy,
+    brief.callToAction,
+  ]
+    .filter(Boolean)
+    .join(" ").length;
+  return hasOfferOrPriceSignal || visibleCopyLength >= 90;
+}
+
+export type OnboardingAiModelRoute =
+  | "qwen-image-3-pro"
+  | "riverflow-v2.5-fast"
+  | "nano-banana";
+
+export function selectOnboardingAiRoute(input: {
+  tier: "PRIMARY" | "SECONDARY";
+  brief: GeneratedCreativeBrief;
+  hasReferenceImage: boolean;
+}): OnboardingAiModelRoute {
+  if (isCopyHeavyPromotionalPost(input.brief)) {
+    return "qwen-image-3-pro";
+  }
+  if (input.hasReferenceImage && input.tier === "SECONDARY") {
+    return "nano-banana";
+  }
+  return "riverflow-v2.5-fast";
 }
 
 function completePostPrompt(input: {
@@ -35,7 +81,7 @@ function completePostPrompt(input: {
     input.visualStyle ? `Brand mood: ${input.visualStyle}.` : "",
     `Use a refined palette inspired by ${input.primaryColour} and ${input.accentColour}.`,
     input.hasReferenceImage
-      ? "A customer-approved reference image is attached. Use it to preserve authentic visual cues, palette, subject matter and atmosphere. Do not present an external supporting image as the business's premises, people, products or proof."
+      ? "Use the attached customer-approved reference image to preserve authentic subject matter, product details, logo integrity, palette, and atmosphere. Recontextualise cleanly without distorting the product or brand."
       : "Build an original art-directed visual from the confirmed business facts and visual brief.",
     `Render this small brand label clearly and legibly: "${input.businessName}".`,
     `Render this exact headline clearly and legibly: "${input.brief.headline}".`,
@@ -45,11 +91,68 @@ function completePostPrompt(input: {
     input.brief.callToAction
       ? `Render this small CTA exactly and legibly: "${input.brief.callToAction}".`
       : "",
-    "Use intentional hierarchy, generous spacing and high contrast. Do not add any other words, letters, numbers, logos, watermarks, UI, offers, prices, awards, reviews, testimonials, statistics or calls to action.",
+    "Use intentional hierarchy, generous spacing and high contrast. Spell every word, business name, and offer/price exactly as written. Do not add any other words, letters, numbers, logos, watermarks, UI, offers, prices, awards, reviews, testimonials, statistics or calls to action.",
     "Do not invent customers, staff, products, venue details, or business evidence. Avoid malformed hands, faces, body parts and obvious generated-image defects.",
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+async function prepareReferenceImage(referenceImage?: {
+  bytes: Uint8Array;
+  mimeType: string;
+}): Promise<{ bytes: Buffer; mimeType: string } | undefined> {
+  if (!referenceImage?.bytes?.byteLength) return undefined;
+  const resized = await sharp(referenceImage.bytes)
+    .rotate()
+    .resize({ width: 1280, height: 1280, fit: "inside", withoutEnlargement: true })
+    .jpeg({ quality: 88 })
+    .toBuffer();
+  return { bytes: resized, mimeType: "image/jpeg" };
+}
+
+export async function generateCleanOnboardingBackground(input: {
+  outputFormat: OutputFormat;
+  brand: {
+    name: string;
+    visualStyle?: string | null;
+    primaryColour: string;
+    accentColour: string;
+  };
+  brief: GeneratedCreativeBrief;
+  referenceImage?: { bytes: Uint8Array; mimeType: string };
+}) {
+  const router = new CentralAiMediaRouter();
+  const aspectRatio = aspectRatioForOutputFormat(input.outputFormat);
+  const preparedRef = await prepareReferenceImage(input.referenceImage);
+  const prompt = [
+    `Create a clean, text-free 4:5 background photograph or editorial scene for ${input.brand.name}.`,
+    `Visual concept: ${input.brief.visualConcept}.`,
+    input.brand.visualStyle ? `Brand mood: ${input.brand.visualStyle}.` : "",
+    `Palette inspired by ${input.brand.primaryColour} and ${input.brand.accentColour}.`,
+    "Leave clean negative space for typography. Do NOT render any text, letters, numbers, logos, badges, or watermarks anywhere in the image.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const generated = await router.generateImage({
+    modelKey: "riverflow-v2.5-fast",
+    preferredProvider: "openrouter",
+    prompt,
+    referenceImage: preparedRef,
+    aspectRatio,
+    quality: "standard",
+    idempotencyKey: `onboarding-fallback-bg:${randomUUID()}`,
+  });
+  const bytes = await sharp(generated.imageBuffer).png().toBuffer();
+  const metadata = await sharp(bytes).metadata();
+  return {
+    bytes,
+    width: metadata.width ?? 1080,
+    height: metadata.height ?? 1350,
+    model: generated.providerModelId,
+    provider: generated.provider,
+  };
 }
 
 export async function generateCompleteOnboardingAiPost(input: {
@@ -65,52 +168,147 @@ export async function generateCompleteOnboardingAiPost(input: {
   /** Approved business imagery, reduced before sending to the image model. */
   referenceImage?: { bytes: Uint8Array; mimeType: string };
 }) {
+  const preparedRef = await prepareReferenceImage(input.referenceImage);
   const prompt = completePostPrompt({
     businessName: input.brand.name,
     visualStyle: input.brand.visualStyle,
     primaryColour: input.brand.primaryColour,
     accentColour: input.brand.accentColour,
     brief: input.brief,
-    hasReferenceImage: Boolean(input.referenceImage),
+    hasReferenceImage: Boolean(preparedRef),
   });
 
   const router = new CentralAiMediaRouter();
   const aspectRatio = aspectRatioForOutputFormat(input.outputFormat);
-  const generated = await router.generateImage({
-    modelKey: "qwen-image-3",
-    prompt,
-    aspectRatio,
-    quality: input.tier === "PRIMARY" ? "high" : "standard",
-    idempotencyKey: `onboarding-preview:${randomUUID()}`,
+  const selectedRoute = selectOnboardingAiRoute({
+    tier: input.tier,
+    brief: input.brief,
+    hasReferenceImage: Boolean(preparedRef),
   });
 
-  const bytes = await sharp(generated.imageBuffer).png().toBuffer();
+  let imageBuffer: Buffer;
+  let providerModelId: string;
+  let provider: string;
+  let modelKeyUsed: string = selectedRoute;
+  let requestedProvider: string;
+  let fallbackUsed = false;
+  let actualCostUsd = 0;
+  let costIsFinal = false;
+  let latencyMs = 0;
+
+  if (selectedRoute === "nano-banana" && preparedRef) {
+    try {
+      const edited = await router.editImage({
+        modelKey: "nano-banana",
+        request: {
+          instruction: prompt,
+          taskType: "general",
+          preserveTextAndLogos: true,
+          quality: "high",
+          sourceImageBuffer: preparedRef.bytes,
+          sourceMimeType: preparedRef.mimeType,
+          idempotencyKey: `onboarding-preview:${randomUUID()}`,
+        },
+      });
+      imageBuffer = edited.imageBuffer;
+      providerModelId = edited.providerModelId;
+      provider = edited.provider;
+      requestedProvider = edited.requestedProvider;
+      fallbackUsed = edited.fallbackUsed;
+      actualCostUsd = edited.actualCostUsd;
+      costIsFinal = edited.costIsFinal;
+      latencyMs = edited.latencyMs;
+    } catch (error) {
+      console.warn(
+        "Onboarding Nano Banana edit unavailable, falling back to Riverflow V2.5 Fast with reference image",
+        { error: error instanceof Error ? error.message : "UNKNOWN" },
+      );
+      const fallback = await router.generateImage({
+        modelKey: "riverflow-v2.5-fast",
+        preferredProvider: "openrouter",
+        prompt,
+        referenceImage: preparedRef,
+        aspectRatio,
+        quality: "high",
+        idempotencyKey: `onboarding-preview:${randomUUID()}`,
+      });
+      imageBuffer = fallback.imageBuffer;
+      providerModelId = fallback.providerModelId;
+      provider = fallback.provider;
+      modelKeyUsed = fallback.modelKey;
+      requestedProvider = fallback.requestedProvider;
+      fallbackUsed = true;
+      actualCostUsd = fallback.actualCostUsd;
+      costIsFinal = fallback.costIsFinal;
+      latencyMs = fallback.latencyMs;
+    }
+  } else {
+    const targetModel: ImageGenerationModelKey =
+      selectedRoute === "qwen-image-3-pro"
+        ? "qwen-image-3-pro"
+        : "riverflow-v2.5-fast";
+    const generated = await router.generateImage({
+      modelKey: targetModel,
+      preferredProvider: "openrouter",
+      prompt,
+      referenceImage: preparedRef,
+      aspectRatio,
+      quality: input.tier === "PRIMARY" ? "high" : "standard",
+      idempotencyKey: `onboarding-preview:${randomUUID()}`,
+    });
+    imageBuffer = generated.imageBuffer;
+    providerModelId = generated.providerModelId;
+    provider = generated.provider;
+    modelKeyUsed = generated.modelKey;
+    requestedProvider = generated.requestedProvider;
+    fallbackUsed = generated.fallbackUsed;
+    actualCostUsd = generated.actualCostUsd;
+    costIsFinal = generated.costIsFinal;
+    latencyMs = generated.latencyMs;
+  }
+
+  const bytes = await sharp(imageBuffer).png().toBuffer();
   const metadata = await sharp(bytes).metadata();
   if (!metadata.width || !metadata.height)
     throw new Error("Onboarding AI image dimensions are missing.");
-  const review: OnboardingVisualReview = await reviewOnboardingAiVisual({
-    image: bytes,
-    mimeType: "image/png",
-    businessName: input.brand.name,
-    expectsEmbeddedCopy: true,
-    headline: input.brief.headline,
-    supportingCopy: input.brief.supportingCopy,
-    cta: input.brief.callToAction,
-  });
+
+  let review: OnboardingVisualReview;
+  let qaPassed = true;
+  try {
+    review = await reviewOnboardingAiVisual({
+      image: bytes,
+      mimeType: "image/png",
+      businessName: input.brand.name,
+      expectsEmbeddedCopy: true,
+      headline: input.brief.headline,
+      supportingCopy: input.brief.supportingCopy,
+      cta: input.brief.callToAction,
+    });
+  } catch (error) {
+    if (error instanceof OnboardingVisualQualityError) {
+      qaPassed = false;
+      review = error.review;
+    } else {
+      throw error;
+    }
+  }
+
   return {
     bytes,
     width: metadata.width,
     height: metadata.height,
-    model: generated.providerModelId,
+    model: providerModelId,
+    qaPassed,
     review,
     usage: {
-      provider: generated.provider,
-      modelKey: generated.modelKey,
-      requestedProvider: generated.requestedProvider,
-      fallbackUsed: generated.fallbackUsed,
-      actualCostUsd: generated.actualCostUsd,
-      costIsFinal: generated.costIsFinal,
-      latencyMs: generated.latencyMs,
+      provider,
+      modelKey: modelKeyUsed,
+      selectedRoute,
+      requestedProvider,
+      fallbackUsed,
+      actualCostUsd,
+      costIsFinal,
+      latencyMs,
     },
   };
 }

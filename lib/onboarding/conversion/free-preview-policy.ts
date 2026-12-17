@@ -7,7 +7,7 @@
  * 1. “You understand my business” (asset-led / recognisable)
  * 2. “You can create content I would actually use” (value / education / conversion)
  */
-export const FREE_PREVIEW_RENDER_COUNT = 2;
+export const FREE_PREVIEW_RENDER_COUNT = 3;
 
 /** Planned ideas unlocked after pay (shown as “+N more”). */
 export const LOCKED_PLAN_PLUS_COUNT = 20;

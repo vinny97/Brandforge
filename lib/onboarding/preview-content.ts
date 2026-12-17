@@ -22,7 +22,7 @@ export type PreviewBusinessType =
 export type PreviewContentItem = {
   itemKey: string;
   platform: "INSTAGRAM" | "LINKEDIN" | "FACEBOOK";
-  format: "IMAGE_POST" | "CAROUSEL";
+  format: "IMAGE_POST" | "CAROUSEL" | "SHORT_REEL";
   objective: string;
   contentPillar: string;
   topic: string;
@@ -500,8 +500,20 @@ export function buildPreviewContent(input: {
     allItems,
     businessModel,
   );
-  const freeKeys = new Set(selected.map((item) => item.itemKey));
-  const items = [...selected, ...remaining].map((item) => ({
+  // Make the 3rd free preview a branded Hyperframes video reel with music (zero AI video).
+  const selectedWithReel: PreviewContentItem[] = selected.map((item, idx) =>
+    idx === 2
+      ? {
+          ...item,
+          platform: "INSTAGRAM" as const,
+          format: "SHORT_REEL" as const,
+          templateKey: "hyperframes-branded-reel",
+          rationale: `${item.rationale} Rendered as a branded Hyperframes video reel with background music.`,
+        }
+      : item,
+  );
+  const freeKeys = new Set(selectedWithReel.map((item) => item.itemKey));
+  const items = [...selectedWithReel, ...remaining].map((item) => ({
     ...item,
     accessState: freeKeys.has(item.itemKey)
       ? ("FREE_PREVIEW" as const)
