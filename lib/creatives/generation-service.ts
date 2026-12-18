@@ -1394,7 +1394,11 @@ export async function runCreativeGeneration(input: {
         : input.mode === "INITIAL" || input.mode === "REGENERATE_ALL"
           ? "FULL_GENERATION"
           : null;
-  if (eventType) await enforceGenerationLimit(project.workspace_id, eventType);
+  // Free onboarding previews are a fixed, system-managed set of posts. They must
+  // never consume (or be blocked by) the customer's daily generation allowance.
+  const countsTowardDailyLimit = Boolean(eventType) && !isFreeOnboardingPreview;
+  if (eventType && countsTowardDailyLimit)
+    await enforceGenerationLimit(project.workspace_id, eventType);
 
   const idempotencyKey =
     input.idempotencyKey ?? `${project.id}:${input.mode}:${randomUUID()}`;
@@ -4020,7 +4024,7 @@ export async function runCreativeGeneration(input: {
       });
     }
 
-    if (eventType)
+    if (eventType && countsTowardDailyLimit)
       await admin.from("usage_events").insert({
         workspace_id: project.workspace_id,
         user_id: input.userId,
