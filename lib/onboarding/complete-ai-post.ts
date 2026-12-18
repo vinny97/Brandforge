@@ -3,6 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 
+import { getServerEnvironment } from "@/lib/config/env";
 import { CentralAiMediaRouter } from "@/lib/ai-media/router";
 import type {
   ImageAspectRatio,
@@ -16,6 +17,19 @@ import {
   reviewOnboardingAiVisual,
   type OnboardingVisualReview,
 } from "./ai-visual-quality";
+
+function onboardingImageRoute(modelKey: ImageGenerationModelKey, hasReference: boolean) {
+  const env = getServerEnvironment();
+  // Direct Qwen generation accepts text only. Preserve reference-image routes.
+  if (!hasReference && !env.OPENROUTER_API_KEY && env.QWEN_CLOUD_API_KEY) {
+    const usePro = modelKey === "qwen-image-3-pro" && env.QWEN_IMAGE_3_PRO_ENABLED === "true";
+    return {
+      modelKey: usePro ? "qwen-image-3-pro" : "qwen-image-3",
+      preferredProvider: "qwen-cloud",
+    } as const;
+  }
+  return { modelKey, preferredProvider: "openrouter" } as const;
+}
 
 function aspectRatioForOutputFormat(format: OutputFormat): ImageAspectRatio {
   const dims = outputDimensions[format];
@@ -136,8 +150,7 @@ export async function generateCleanOnboardingBackground(input: {
     .join(" ");
 
   const generated = await router.generateImage({
-    modelKey: "riverflow-v2.5-fast",
-    preferredProvider: "openrouter",
+    ...onboardingImageRoute("riverflow-v2.5-fast", Boolean(preparedRef)),
     prompt,
     referenceImage: preparedRef,
     aspectRatio,
@@ -248,8 +261,7 @@ export async function generateCompleteOnboardingAiPost(input: {
         ? "qwen-image-3-pro"
         : "riverflow-v2.5-fast";
     const generated = await router.generateImage({
-      modelKey: targetModel,
-      preferredProvider: "openrouter",
+      ...onboardingImageRoute(targetModel, Boolean(preparedRef)),
       prompt,
       referenceImage: preparedRef,
       aspectRatio,

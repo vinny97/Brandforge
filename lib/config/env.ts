@@ -400,7 +400,14 @@ export function resetServerEnvironmentCache() {
 export function getServerEnvironment(): ServerEnvironment {
   if (cachedEnvironment) return cachedEnvironment;
 
-  const parsed = serverEnvironmentSchema.safeParse(process.env);
+  // Deployment templates often leave unused provider settings blank.
+  const environment = { ...process.env };
+  for (const [name, field] of Object.entries(serverEnvironmentSchema.shape)) {
+    if (environment[name]?.trim() === "" && field instanceof z.ZodOptional) {
+      delete environment[name];
+    }
+  }
+  const parsed = serverEnvironmentSchema.safeParse(environment);
   if (!parsed.success) {
     const missing = parsed.error.issues
       .map((issue) => issue.path.join("."))
