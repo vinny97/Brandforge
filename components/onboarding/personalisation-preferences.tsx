@@ -104,7 +104,7 @@ const questionNumber: Partial<Record<Step, number>> = {
 };
 
 const TOTAL_QUESTIONS = 6;
-// Crisp, unhurried studio beat — auto-advances cleanly without a "Continue now" button.
+// Crisp, unhurried studio beat — auto-advances cleanly without a manual continue button.
 const SCENE_DURATION_MS = 2_400;
 
 function ChoiceButton({
@@ -271,7 +271,7 @@ export function PersonalisationPreferences({
     return () => clearAdvanceTimer();
   }, []);
 
-  // Auto-advance animated brand craft beats without showing any "Continue now" button.
+  // Auto-advance animated brand craft beats without showing any manual continue button.
   useEffect(() => {
     if (!sceneSteps.has(step as SceneStep)) return;
     const timer = window.setTimeout(
@@ -739,7 +739,7 @@ function Question({
 }
 
 /**
- * Auto-advancing brand craft animation beat — intentionally has no "Continue now" button.
+ * Auto-advancing brand craft animation beat — intentionally has no manual continue button.
  */
 function StudioBeat({
   eyebrow,

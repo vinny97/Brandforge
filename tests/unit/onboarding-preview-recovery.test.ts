@@ -46,7 +46,7 @@ describe("onboarding preview recovery rules", () => {
     expect(one.renderedCount).toBe(1);
   });
 
-  it("allows upgrade when two posts pass quality", () => {
+  it("allows upgrade when the free-preview threshold of posts pass quality", () => {
     const two = canShowUpgradeMoment([
       {
         access_state: "FREE_PREVIEW",
@@ -68,9 +68,19 @@ describe("onboarding preview recovery rules", () => {
         project_status: "READY",
         generation_status: "MEDIA_READY",
       },
+      {
+        access_state: "FREE_PREVIEW",
+        image_url: "https://cdn.example/3.jpg",
+        headline: "Fees you can see upfront",
+        caption:
+          "Transparent pricing means no surprises when you send money abroad.",
+        cta: "See fees",
+        project_status: "READY",
+        generation_status: "MEDIA_READY",
+      },
     ]);
     expect(two.ready).toBe(true);
-    expect(two.renderedCount).toBe(2);
+    expect(two.renderedCount).toBe(3);
   });
 
   it("classifies failed project and missing media as non-pass", () => {
