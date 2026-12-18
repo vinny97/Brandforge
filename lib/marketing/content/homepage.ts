@@ -4,14 +4,15 @@ export const homepageContent = {
   meta: {
     title: "Social media that keeps up with your business — BrandForge",
     description:
-      "Enter your website for a free preview. BrandForge learns the brand, prepares platform-specific posts, and helps you schedule and publish with approval controls.",
+      "Enter your website for an instant brand preview. Early customers lock in Starter at £11.99/mo for life — platform-specific posts, scheduling and publishing with approval controls.",
   },
   hero: {
-    badge: "Social content for real businesses",
+    badge: "Founding rate · Starter locked at £11.99/mo for life",
     titleLead: "Social media that",
     titleAccent: "keeps up with your business.",
-    outcome: "Enter your website. Review your brand. Get first posts to approve.",
-    body: "BrandForge learns what you sell, prepares platform-specific posts, and puts them in a calendar you control. Preview free from your website, then choose a plan to schedule, publish and keep generating.",
+    outcome:
+      "Enter your website for an instant preview. Lock in Starter at £11.99/mo for life.",
+    body: "BrandForge learns what you sell, prepares platform-specific posts, and puts them in a calendar you control. Preview your brand free right here, then subscribe to schedule, publish and keep generating.",
     inputPlaceholder: "yourbusiness.com",
     ctaLabel: "Generate my first posts",
     secondaryCta: "See how it works",
@@ -34,7 +35,8 @@ export const homepageContent = {
       "First platform-specific posts ready to review",
       "Approval before anything can publish",
     ],
-    src: "/videos/brandforge-usp.mp4",
+    src: "/videos/brandforge-reel.mp4",
+    poster: "/videos/brandforge-reel-poster.jpg",
   },
   steps: {
     badge: "How it works",
@@ -227,7 +229,7 @@ export const homepageContent = {
     {
       question: "What is free, and what needs a plan?",
       answer:
-        "You can generate a free website preview to see brand understanding and first posts. Scheduling, publishing and ongoing generation run on a paid plan with a 3-day trial after you choose Starter or Growth.",
+        "You can generate a free website preview to see brand understanding and your first 2 posts. Scheduling, publishing and ongoing generation unlock when you subscribe to Starter or Growth.",
     },
     {
       question: "What do I receive after the website scan?",
@@ -252,7 +254,7 @@ export const homepageContent = {
     {
       question: "Can I cancel a paid plan?",
       answer:
-        "Yes. Cancel from your billing page at any time. Cancel during the 3-day trial and you will not be charged.",
+        "Yes. Cancel from your billing page at any time. Your access continues until the end of your current billing period.",
     },
   ],
   testimonials: [
@@ -287,10 +289,10 @@ export const homepageContent = {
   },
   finalCta: {
     title: "Give the business your time. Let BrandForge handle the blank page.",
-    body: "Enter your website for a free preview. Choose a plan when you are ready to schedule, publish and keep generating.",
+    body: "Enter your website for an instant preview. Early customers lock in Starter at £11.99/mo for life — cancel anytime.",
     trust: [
-      "Free website preview to start",
-      "3-day trial on paid plans",
+      "Instant free website preview",
+      "Starter locked at £11.99/mo for life",
       "Approve before publishing",
     ],
     ctaLabel: "Generate my first posts",

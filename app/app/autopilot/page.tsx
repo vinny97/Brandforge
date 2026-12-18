@@ -1,5 +1,6 @@
 import Link from "next/link";
 import {
+  AlertCircle,
   ArrowRight,
   CheckCircle2,
   Clock3,
@@ -28,21 +29,79 @@ import {
   setAutopilotPlanState,
 } from "@/app/actions/autopilot";
 import { Card } from "@/components/ui/card";
-import { isUnifiedCampaignsDomainEnabled } from "@/lib/config/features";
+import {
+  isAutopilotEnabled,
+  isUnifiedCampaignsDomainEnabled,
+} from "@/lib/config/features";
 import { getCampaignAutopilotForBrand } from "@/lib/autopilot/campaign-adapter";
 import { CampaignControlCenter } from "@/components/autopilot/campaign-control-center";
+
+function errorRecoveryAction(reason: string, planId: string) {
+  if (/evidence|description|offering|research/i.test(reason)) {
+    return {
+      message:
+        "Autopilot needs an approved business description or verified offering before it can plan content.",
+      href: "/app/brands",
+      label: "Complete brand profile",
+    };
+  }
+  if (/platform|social account|connection/i.test(reason)) {
+    return {
+      message:
+        "Autopilot needs at least one connected social account before it can plan content.",
+      href: `/app/autopilot/setup?plan=${planId}&step=3`,
+      label: "Connect a platform",
+    };
+  }
+  if (/credit/i.test(reason)) {
+    return {
+      message: reason,
+      href: "/app/settings/billing",
+      label: "Check billing & credits",
+    };
+  }
+  return { message: reason, href: null, label: null };
+}
 
 export default async function AutopilotPage({
   searchParams,
 }: {
-  searchParams: Promise<{ brand?: string; plan?: string; activated?: string }>;
+  searchParams: Promise<{
+    brand?: string;
+    plan?: string;
+    activated?: string;
+    error?: string;
+  }>;
 }) {
+  if (!isAutopilotEnabled()) {
+    return (
+      <div className="mx-auto max-w-2xl py-12 text-center">
+        <h1 className="text-3xl font-semibold">
+          Autopilot is currently unavailable.
+        </h1>
+        <p className="mt-3 text-sm text-[#6c6962]">
+          Autopilot is disabled in this environment. You can still create and
+          schedule posts manually.
+        </p>
+        <Link
+          href="/app/create"
+          className="mt-6 inline-flex font-semibold text-[#75479a]"
+        >
+          Create a post <ArrowRight size={16} className="ml-1" />
+        </Link>
+      </div>
+    );
+  }
   const user = await requireUser();
   const membership = await getCurrentWorkspace(user.id);
   if (!membership)
     return (
       <div className="mx-auto max-w-2xl py-12 text-center">
         <h1 className="text-4xl font-semibold">Set up your brand first.</h1>
+        <p className="mt-3 text-sm text-[#6c6962]">
+          Create a workspace and complete your brand profile before turning on
+          Autopilot.
+        </p>
         <Link
           href="/app/onboarding"
           className="mt-6 inline-flex font-semibold text-[#75479a]"
@@ -74,28 +133,45 @@ export default async function AutopilotPage({
   if (brandError) throw brandError;
   const selectedBrand =
     (brands ?? []).find((brand) => brand.id === brandId) ?? brands?.[0] ?? null;
-  if (!selectedBrand)
+  if (!selectedBrand) {
+    const { data: draftBrand } = await admin
+      .from("brands")
+      .select("id,name")
+      .eq("workspace_id", membership.workspace_id)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
     return (
       <div className="mx-auto max-w-2xl py-12 text-center">
-        <h1 className="text-4xl font-semibold">Set up your brand first.</h1>
+        <h1 className="text-4xl font-semibold">
+          {draftBrand
+            ? `Finish setting up ${draftBrand.name}.`
+            : "Set up your brand first."}
+        </h1>
         <p className="mt-3 text-[#6c6962]">
           BrandForge needs a completed brand profile before it can run
           Autopilot.
         </p>
         <Link
-          href="/app/onboarding"
-          className="mt-6 inline-flex font-semibold text-[#75479a]"
+          href={
+            draftBrand
+              ? `/app/onboarding?brandId=${encodeURIComponent(draftBrand.id)}`
+              : "/app/onboarding"
+          }
+          className="mt-6 inline-flex items-center gap-1 rounded-full bg-[#201f29] px-6 py-3 text-sm font-semibold text-white"
         >
-          Complete brand setup
+          Complete brand setup <ArrowRight size={16} />
         </Link>
       </div>
     );
+  }
   await requireWorkspaceAccess(user.id, membership.workspace_id, [
     "OWNER",
     "ADMIN",
     "EDITOR",
     "VIEWER",
   ]);
+  const canEdit = ["OWNER", "ADMIN", "EDITOR"].includes(membership.role);
   if (isUnifiedCampaignsDomainEnabled()) {
     const campaignModel = await getCampaignAutopilotForBrand(selectedBrand.id);
     if (campaignModel)
@@ -127,11 +203,18 @@ export default async function AutopilotPage({
             <li>✓ Adapt it for every platform</li>
             <li>✓ Schedule your posts</li>
           </ul>
-          <form action={createAutopilotDraft.bind(null, selectedBrand.id)}>
-            <button className="mt-7 inline-flex h-12 items-center gap-2 rounded-full bg-[#201f29] px-6 font-semibold text-white">
-              Set up Autopilot <ArrowRight size={17} />
-            </button>
-          </form>
+          {canEdit ? (
+            <form action={createAutopilotDraft.bind(null, selectedBrand.id)}>
+              <button className="mt-7 inline-flex h-12 items-center gap-2 rounded-full bg-[#201f29] px-6 font-semibold text-white">
+                Set up Autopilot <ArrowRight size={17} />
+              </button>
+            </form>
+          ) : (
+            <p className="mt-6 text-sm text-[#6c6962]">
+              You have view-only access in this workspace. Ask an owner or
+              admin to set up Autopilot.
+            </p>
+          )}
         </Card>
       </div>
     );
@@ -140,6 +223,9 @@ export default async function AutopilotPage({
     provider: AutopilotProvider;
     social_connections: { status?: string; account_name?: string } | null;
   }>;
+  const recovery = params.error
+    ? errorRecoveryAction(params.error, plan.id)
+    : null;
   return (
     <div className="mx-auto max-w-5xl pb-14">
       {params.activated && (
@@ -149,6 +235,42 @@ export default async function AutopilotPage({
         >
           🎉 Autopilot is active. We&apos;re preparing your first content.
         </p>
+      )}
+      {recovery && (
+        <div
+          role="alert"
+          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f2c6bb] bg-[#fff5f2] px-4 py-3 text-sm text-[#8a2f1b]"
+        >
+          <span className="flex items-center gap-2">
+            <AlertCircle size={17} className="shrink-0" />
+            <span>{recovery.message}</span>
+          </span>
+          {recovery.href && recovery.label && (
+            <Link
+              href={recovery.href}
+              className="font-semibold underline underline-offset-4"
+            >
+              {recovery.label} →
+            </Link>
+          )}
+        </div>
+      )}
+      {(brands ?? []).length > 1 && (
+        <div className="mb-5 flex flex-wrap items-center gap-2">
+          {(brands ?? []).map((brand) => (
+            <Link
+              key={brand.id}
+              href={`/app/autopilot?brand=${encodeURIComponent(brand.id)}`}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                brand.id === selectedBrand.id
+                  ? "bg-[#201f29] text-white"
+                  : "border border-[#dedbe4] bg-white text-[#4d4952]"
+              }`}
+            >
+              {brand.name}
+            </Link>
+          ))}
+        </div>
       )}
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div>
@@ -162,35 +284,45 @@ export default async function AutopilotPage({
             Your Weekly Plan is active for {selectedBrand.name}.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {plan.state === "ACTIVE" ? (
-            <form action={setAutopilotPlanState.bind(null, plan.id, "PAUSED")}>
-              <button className="inline-flex h-11 items-center gap-2 rounded-full border border-[#dedbe4] bg-white px-4 text-sm font-semibold">
-                <Pause size={16} /> Pause
+        {canEdit ? (
+          <div className="flex flex-wrap gap-2">
+            {plan.state === "ACTIVE" ? (
+              <form
+                action={setAutopilotPlanState.bind(null, plan.id, "PAUSED")}
+              >
+                <button className="inline-flex h-11 items-center gap-2 rounded-full border border-[#dedbe4] bg-white px-4 text-sm font-semibold">
+                  <Pause size={16} /> Pause
+                </button>
+              </form>
+            ) : (
+              <form
+                action={setAutopilotPlanState.bind(null, plan.id, "ACTIVE")}
+              >
+                <button className="inline-flex h-11 items-center gap-2 rounded-full border border-[#dedbe4] bg-white px-4 text-sm font-semibold">
+                  <Play size={16} /> Resume
+                </button>
+              </form>
+            )}
+            <form action={generateAutopilotContentNow.bind(null, plan.id)}>
+              <button
+                disabled={plan.state !== "ACTIVE"}
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-[#201f29] px-5 text-sm font-semibold text-white disabled:opacity-40"
+              >
+                <Sparkles size={16} /> Generate now
               </button>
             </form>
-          ) : (
-            <form action={setAutopilotPlanState.bind(null, plan.id, "ACTIVE")}>
-              <button className="inline-flex h-11 items-center gap-2 rounded-full border border-[#dedbe4] bg-white px-4 text-sm font-semibold">
-                <Play size={16} /> Resume
-              </button>
-            </form>
-          )}
-          <form action={generateAutopilotContentNow.bind(null, plan.id)}>
-            <button
-              disabled={plan.state !== "ACTIVE"}
-              className="inline-flex h-11 items-center gap-2 rounded-full bg-[#201f29] px-5 text-sm font-semibold text-white disabled:opacity-40"
+            <Link
+              href={`/app/autopilot/edit?plan=${plan.id}`}
+              className="inline-flex h-11 items-center gap-2 rounded-full border border-[#dedbe4] bg-white px-4 text-sm font-semibold"
             >
-              <Sparkles size={16} /> Generate now
-            </button>
-          </form>
-          <Link
-            href={`/app/autopilot/edit?plan=${plan.id}`}
-            className="inline-flex h-11 items-center gap-2 rounded-full border border-[#dedbe4] bg-white px-4 text-sm font-semibold"
-          >
-            <Settings2 size={16} /> Edit Weekly Plan
-          </Link>
-        </div>
+              <Settings2 size={16} /> Edit Weekly Plan
+            </Link>
+          </div>
+        ) : (
+          <p className="text-xs font-medium text-[#777382]">
+            View-only access
+          </p>
+        )}
       </div>
       <Card className="mt-8 overflow-hidden">
         <div className="bg-gradient-to-r from-[#24212c] to-[#593f6c] px-6 py-7 text-white">

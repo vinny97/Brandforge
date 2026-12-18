@@ -28,14 +28,19 @@ export async function getBrandForgePageContext(options?: {
   };
 }
 
-export async function requireInternalAdmin() {
-  const user = await requireUser();
+export function isInternalAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
   const allowList = new Set(
     (process.env.INTERNAL_ADMIN_EMAILS ?? "")
       .split(",")
-      .map((email) => email.trim().toLowerCase())
+      .map((item) => item.trim().toLowerCase())
       .filter(Boolean),
   );
-  if (!user.email || !allowList.has(user.email.toLowerCase())) redirect("/app");
+  return allowList.has(email.trim().toLowerCase());
+}
+
+export async function requireInternalAdmin() {
+  const user = await requireUser();
+  if (!isInternalAdminEmail(user.email)) redirect("/app");
   return { user, database: createSupabaseAdminClient() };
 }

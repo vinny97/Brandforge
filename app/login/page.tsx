@@ -24,18 +24,18 @@ export default async function LoginPage({
       ? `/app/onboarding?onboardingClaim=${encodeURIComponent(claim)}`
       : undefined);
   return (
-    <main className="grid min-h-screen lg:grid-cols-2">
-      <section className="flex flex-col bg-[#f6f5f0] p-6 sm:p-10">
+    <main className="grid min-h-dvh lg:grid-cols-2">
+      <section className="flex flex-col bg-[#f6f5f0] p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:p-10">
         <BrandMark />
-        <div className="mx-auto my-auto w-full max-w-md py-14">
-          <p className="eyebrow mb-4">Welcome back</p>
-          <h1 className="text-4xl font-semibold tracking-[-.05em]">
+        <div className="mx-auto my-auto w-full max-w-md py-8 sm:py-14">
+          <p className="eyebrow mb-3 sm:mb-4">Welcome back</p>
+          <h1 className="text-3xl font-semibold tracking-[-.05em] sm:text-4xl">
             Your creative desk is ready.
           </h1>
-          <p className="mt-3 text-[#6c6962]">
+          <p className="mt-2.5 text-sm text-[#6c6962] sm:mt-3 sm:text-base">
             Sign in to brief BrandForge and continue your latest work.
           </p>
-          <Card className="mt-8 p-6 sm:p-8">
+          <Card className="mt-6 p-5 sm:mt-8 sm:p-8">
             {params.error === "confirmation_failed" && (
               <p
                 role="alert"

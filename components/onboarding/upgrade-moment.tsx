@@ -21,16 +21,16 @@ export function UpgradeMoment({
 }) {
   const plusCount = Math.max(LOCKED_PLAN_PLUS_COUNT, plannedIdeaCount);
   return (
-    <section className="mt-10 rounded-[28px] border border-[#2a2630] bg-[#201f29] p-6 text-white shadow-[0_18px_50px_rgba(35,31,49,.16)] sm:p-8">
-      <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
+    <section className="mt-7 rounded-[22px] border border-[#2a2630] bg-[#201f29] p-5 text-white shadow-[0_18px_50px_rgba(35,31,49,.16)] sm:mt-10 sm:rounded-[28px] sm:p-8">
+      <div className="flex flex-col justify-between gap-5 sm:gap-6 md:flex-row md:items-center">
         <div>
           <p className="text-xs font-bold uppercase tracking-[.16em] text-[#ffb49f]">
             Unlock your content plan
           </p>
-          <h2 className="mt-2 text-3xl font-semibold tracking-[-.045em]">
+          <h2 className="mt-2 text-2xl font-semibold tracking-[-.04em] sm:text-3xl">
             {customerCopyForPlannedIdeas(plusCount, 0)}
           </h2>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-white/70">
+          <p className="mt-2.5 max-w-2xl text-sm leading-6 text-white/75 sm:mt-3">
             Your first {FREE_PREVIEW_RENDER_COUNT} posts are ready. Choose a
             plan to unlock the full content plan (+{plusCount} more ideas),
             editing, scheduling and publishing.
@@ -53,16 +53,16 @@ export function UpgradeMoment({
             </li>
           </ul>
         </div>
-        <div className="flex shrink-0 flex-col gap-3">
-          <form action={beginPreviewUpgrade}>
+        <div className="flex shrink-0 flex-col gap-2.5 sm:gap-3">
+          <form action={beginPreviewUpgrade} className="w-full md:w-auto">
             <input type="hidden" name="brandId" value={brandId} />
             <OnboardingSubmitButton
               label="Unlock my content plan"
               pendingLabel="Opening secure checkout…"
-              className="w-full border-0 bg-white text-[#201f29] hover:bg-[#fff0eb] sm:w-auto"
+              className="w-full border-0 bg-white text-[#201f29] hover:bg-[#fff0eb] md:w-auto"
             />
           </form>
-          <p className="max-w-[16rem] text-center text-xs leading-5 text-white/55">
+          <p className="text-center text-xs leading-5 text-white/60 md:max-w-[16rem]">
             Unlock editing, scheduling and the rest of your plan after checkout.
           </p>
         </div>

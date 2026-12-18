@@ -1,4 +1,8 @@
 import type {
+  AdminImageModelOption,
+  AdminVideoModelOption,
+} from "@/lib/quick-create/admin-models";
+import type {
   QuickCreateBrandIdentity,
   QuickCreateFormat,
   QuickCreateLaunchContext,
@@ -22,6 +26,8 @@ export type QuickCreateAction =
       type: "SET_VISUAL_PREFERENCE_OVERRIDE";
       preference: QuickCreateVisualPreferenceOverride;
     }
+  | { type: "SET_ADMIN_IMAGE_MODEL"; model: AdminImageModelOption }
+  | { type: "SET_ADMIN_VIDEO_MODEL"; model: AdminVideoModelOption }
   | { type: "TOGGLE_MEDIA_TRAY"; open?: boolean }
   | { type: "MEDIA_LOADING" }
   | {
@@ -81,6 +87,8 @@ export function quickCreateReducer(
         platform: action.context.platform ?? "INSTAGRAM",
         format: "AUTO",
         visualPreferenceOverride: "workspace_default",
+        adminImageModel: "auto",
+        adminVideoModel: "auto",
         campaignId: action.context.campaignId,
         campaignItemId: action.context.campaignItemId,
         ideaId: action.context.ideaId,
@@ -125,6 +133,22 @@ export function quickCreateReducer(
           ...session,
           visualPreferenceOverride: action.preference,
           dirty: true,
+        },
+      };
+    case "SET_ADMIN_IMAGE_MODEL":
+      return {
+        ...machine,
+        session: {
+          ...session,
+          adminImageModel: action.model,
+        },
+      };
+    case "SET_ADMIN_VIDEO_MODEL":
+      return {
+        ...machine,
+        session: {
+          ...session,
+          adminVideoModel: action.model,
         },
       };
     case "TOGGLE_MEDIA_TRAY":

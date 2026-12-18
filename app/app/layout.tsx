@@ -32,6 +32,7 @@ import {
 } from "@/lib/config/features";
 import { resolvePostAuthDestinationForUser } from "@/lib/onboarding/destination";
 import { isBusinessIntelligenceAvailableForWorkspace } from "@/lib/opportunities/rollout";
+import { isInternalAdminEmail } from "@/lib/brandforge/page-context";
 
 export default async function AuthenticatedLayout({
   children,
@@ -39,6 +40,7 @@ export default async function AuthenticatedLayout({
   children: React.ReactNode;
 }) {
   const user = await requireUser();
+  const isInternalAdmin = isInternalAdminEmail(user.email);
   const internalTestAdmin = await isInternalTestAdmin(user.id);
   const [membership, memberships] = await Promise.all([
     getCurrentWorkspace(user.id),
@@ -54,6 +56,7 @@ export default async function AuthenticatedLayout({
     requestPath.startsWith("/app/subscribe");
   const onboardingDestination = await resolvePostAuthDestinationForUser({
     userId: user.id,
+    userEmail: user.email,
     requestedPath: requestPath,
     internalTestWorkspace: Boolean(currentTestWorkspace),
   });
@@ -66,11 +69,10 @@ export default async function AuthenticatedLayout({
   if (membership && !currentTestWorkspace)
     await ensureWorkspaceBilling(membership.workspace_id);
   // Billing gate: normal customers need trialing/active subscription for product routes.
-  // Bypass only when the current workspace is an explicit internal test workspace
-  // (INTERNAL_TEST billing_mode + publishing_disabled), not for arbitrary admins
-  // browsing a normal customer workspace.
+  // Bypass for internal admins (INTERNAL_ADMIN_EMAILS) and explicit internal test workspaces.
   if (
     membership &&
+    !isInternalAdmin &&
     !currentTestWorkspace &&
     !isSetupRoute &&
     billingGateIsRequired(isStripeBillingEnabled())
@@ -153,6 +155,7 @@ export default async function AuthenticatedLayout({
             : undefined
       }
       isInternalTestAdmin={internalTestAdmin}
+      isAdmin={isInternalAdmin || internalTestAdmin}
       intelligenceEnabled={intelligenceEnabled}
       creativeIntelligenceEnabled={isCreativeIntelligenceEnabled()}
       currentWorkspaceId={membership?.workspace_id}

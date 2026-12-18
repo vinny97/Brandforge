@@ -53,7 +53,9 @@ describe("background onboarding preview", () => {
     expect(preferences).toContain(
       "confirmedResearchRunId || latestCompletedRun?.id || brandId",
     );
-    expect(preview).toContain('latestDeepRun.status !== "COMPLETED"');
+    expect(preview).toContain(
+      'latestDeepRun.status === "QUEUED" || latestDeepRun.status === "RUNNING"',
+    );
     expect(preview).toContain('"DEEP_RESEARCH_PENDING"');
   });
 
@@ -103,19 +105,15 @@ describe("background onboarding preview", () => {
     expect(subscribe).not.toContain("<SubscribePreviewRefresh");
   });
 
-  it("asks onboarding preferences one question at a time", () => {
+  it("asks onboarding preferences one question at a time with brand scenes and early background kickoff", () => {
     const preferences = source(
       "components/onboarding/personalisation-preferences.tsx",
     );
-    expect(preferences).toContain("Question ${number} of 5");
-    expect(preferences).toContain('"processing-goal"');
-    expect(preferences).toContain('"processing-offer"');
-    expect(preferences).toContain('"processing-audience"');
-    expect(preferences).toContain(
-      "Reviewing ${uploadedPhotoCount} uploaded photo",
-    );
-    expect(preferences).toContain("Continue now");
-    expect(preferences).not.toContain("Preview building in the background");
+    expect(preferences).toContain("Question ${number} of ${TOTAL_QUESTIONS}");
+    expect(preferences).toContain('"scene-palette"');
+    expect(preferences).toContain('"scene-style"');
+    expect(preferences).toContain("/api/onboarding/kickoff-preview");
+    expect(preferences).not.toContain("Continue now");
   });
 
   it("does not label a slow-but-pending render as a failed post", () => {
@@ -123,7 +121,7 @@ describe("background onboarding preview", () => {
       "components/onboarding/progressive-discoveries.tsx",
     );
     expect(discoveries).toContain(
-      "const takingLongerThanExpected = hardTimeout && !showRecovery && !ready",
+      "const takingLonger = hardTimeout && !showRecovery && !ready",
     );
     expect(discoveries).not.toContain(
       "const showRecovery = hardTimeout || allFailed || someFailed || hungWithNone",
@@ -133,7 +131,18 @@ describe("background onboarding preview", () => {
   it("returns paid customers directly to the app", () => {
     const upgrade = source("app/actions/onboarding-preview.ts");
     const success = source("app/api/stripe/checkout/success/route.ts");
+    const freeTest = source("app/actions/free-test-account.ts");
     expect(upgrade).toContain('const returnTo = "/app"');
     expect(success).not.toContain("step=channels");
+    expect(success).toContain('status: "CORE_COMPLETE"');
+    expect(success).toContain("core_completed_at");
+    expect(freeTest).toContain('status: "CORE_COMPLETE"');
+  });
+
+  it("supports multi-photo onboarding uploads and non-blocking post-payment jobs", () => {
+    const nextConfig = source("next.config.ts");
+    const onboardingActions = source("app/actions/onboarding.ts");
+    expect(nextConfig).toContain("bodySizeLimit:");
+    expect(onboardingActions).toContain("after(async () =>");
   });
 });

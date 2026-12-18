@@ -31,38 +31,37 @@ export async function DashboardPreviewSummary({
     );
   }).length;
   return (
-    <section className="mt-6 rounded-[28px] border border-[#e5d9ee] bg-gradient-to-br from-[#fff8f5] to-[#f5edfb] p-6 sm:p-8">
-      <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-        <div>
-          <div className="flex items-center gap-2 text-[#8255a5]">
-            <Sparkles size={17} />
-            <p className="text-xs font-bold uppercase tracking-[.16em]">
-              Your content plan
+    <section className="rounded-xl border border-[#e4e1d9] bg-[#faf9f6] px-4 py-3">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 items-start gap-2.5 sm:items-center">
+          <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-[#f2ecf7] text-[#75479a] sm:mt-0">
+            <Sparkles size={14} />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[#1c1b18]">
+              {batch.period_label}
+            </p>
+            <p className="text-xs text-[#6d6961]">
+              {ready
+                ? `${ready} rendered preview${ready === 1 ? "" : "s"} ready.`
+                : "Selected previews are rendering."}
+              {locked
+                ? ` ${locked} more personalised posts prepared to unlock.`
+                : " Full plan unlocked."}
             </p>
           </div>
-          <h2 className="mt-3 text-3xl font-semibold tracking-[-.05em]">
-            {batch.period_label}
-          </h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#625d68]">
-            {ready
-              ? `${ready} rendered previews are ready to review.`
-              : "Your selected previews are being rendered now."}
-            {locked
-              ? ` ${locked} more personalised posts are prepared for when you’re ready to unlock them.`
-              : " Your full plan is unlocked."}
-          </p>
         </div>
         <Link
           href={`/app/onboarding?brandId=${batch.brand_id}&step=preview`}
-          className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[#201f29] px-5 text-sm font-semibold text-white"
+          className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 self-start rounded-lg border border-[#dedad1] bg-white px-3 text-xs font-semibold text-[#2d2b27] transition hover:bg-[#f2efe8] sm:self-auto"
         >
           {locked ? (
             <>
-              View plan <LockKeyhole size={16} />
+              View plan <LockKeyhole size={13} />
             </>
           ) : (
             <>
-              Open content <ArrowRight size={16} />
+              Open content <ArrowRight size={13} />
             </>
           )}
         </Link>

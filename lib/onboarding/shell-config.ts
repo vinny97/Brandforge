@@ -73,6 +73,15 @@ const stepMeta: Record<string, OnboardingStepMeta> = {
     description: "Confirm the details we’ll use for your first content.",
     width: "review",
   },
+  intelligence: {
+    phase: "prepay",
+    progressIndex: 1,
+    stepLabel: "Review",
+    title: "We’re already building your marketing brain",
+    description: "Here’s what we found before you add your visuals.",
+    width: "review",
+    hideHeader: true,
+  },
   photos: {
     phase: "prepay",
     progressIndex: 2,

@@ -22,7 +22,7 @@ export async function claimNextGenerationJob(input: {
 }
 
 /**
- * Claim a specific queued job by id (Trigger.dev dispatch path).
+ * Claim a specific queued job by id (Google Cloud Run / Cloud Tasks dispatch path).
  * Falls back to direct update when the by-id RPC is not yet migrated.
  */
 export async function claimGenerationJobById(input: {

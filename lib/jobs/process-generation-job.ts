@@ -19,6 +19,7 @@ import {
   refreshPatternMatchesForBrand,
 } from "@/lib/creative-intelligence/service";
 import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
+import { runAutopilotReelGeneration } from "@/lib/brandforge/video/autopilot-reel-service";
 import type { ClaimedGenerationJob } from "@/lib/jobs/types";
 
 const creativeJobSchema = z.object({
@@ -36,6 +37,7 @@ const creativeJobSchema = z.object({
   editInstructions: z.string().max(500).optional(),
   requestedTemplateId: z.string().max(160).optional(),
   requestedSourceAssetId: z.string().uuid().optional(),
+  requestedImageModel: z.string().max(160).optional(),
   restoreVersionId: z.string().uuid().optional(),
   campaignExecutionSlotId: z.string().uuid().optional(),
 });
@@ -280,19 +282,34 @@ export async function processClaimedGenerationJob(input: {
     let result: Record<string, unknown>;
     if (job.job_type === "CREATIVE_PLANNING" && job.project_id) {
       const payload = creativeJobSchema.parse(job.input_payload);
-      result = await runCreativeGeneration({
-        projectId: job.project_id,
-        userId: payload.userId,
-        mode: payload.mode,
-        editedBrief: payload.editedBrief as never,
-        editIntent: payload.editIntent,
-        editInstructions: payload.editInstructions,
-        requestedTemplateId: payload.requestedTemplateId,
-        requestedSourceAssetId: payload.requestedSourceAssetId,
-        restoreVersionId: payload.restoreVersionId,
-        campaignExecutionSlotId: payload.campaignExecutionSlotId,
-        existingJobId: job.id,
-      });
+      const { data: creativeProject } = await database
+        .from("creative_projects")
+        .select("creative_type")
+        .eq("id", job.project_id)
+        .maybeSingle();
+      if (creativeProject?.creative_type === "SHORT_REEL") {
+        result = await runAutopilotReelGeneration({
+          database,
+          projectId: job.project_id,
+          userId: payload.userId,
+          jobId: job.id,
+        });
+      } else {
+        result = await runCreativeGeneration({
+          projectId: job.project_id,
+          userId: payload.userId,
+          mode: payload.mode,
+          editedBrief: payload.editedBrief as never,
+          editIntent: payload.editIntent,
+          editInstructions: payload.editInstructions,
+          requestedTemplateId: payload.requestedTemplateId,
+          requestedSourceAssetId: payload.requestedSourceAssetId,
+          requestedImageModel: payload.requestedImageModel,
+          restoreVersionId: payload.restoreVersionId,
+          campaignExecutionSlotId: payload.campaignExecutionSlotId,
+          existingJobId: job.id,
+        });
+      }
     } else if (job.job_type === "WEBSITE_ANALYSIS") {
       const payload = websiteScanJobSchema.parse(job.input_payload);
       result = await new WebsiteIntelligenceService(database).processScan(

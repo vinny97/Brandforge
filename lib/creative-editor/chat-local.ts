@@ -67,10 +67,17 @@ function targetLayer(
     matchesTarget(layer, instruction),
   );
   if (explicit.length === 1) return { layer: explicit[0]! };
-  if (explicit.length > 1)
+  if (explicit.length > 1) {
+    const editable = explicit.filter((layer) => layer.visible && !layer.locked);
+    if (editable.length === 1) return { layer: editable[0]! };
+    if (/\blogo\b/.test(instruction)) {
+      const imageLogo = editable.filter((layer) => layer.type === "IMAGE");
+      if (imageLogo.length === 1) return { layer: imageLogo[0]! };
+    }
     return {
       question: `There are ${explicit.length} matching layers. Which one should I change?`,
     };
+  }
   if (
     selectedLayerId &&
     (/\bthis\b|\bselected\b/.test(instruction) ||
@@ -93,12 +100,76 @@ function resized(layer: EditableCreativeLayerV1, scale: number) {
   };
 }
 
+function cornerPosition(
+  document: EditableCreativeDocumentV1,
+  layer: EditableCreativeLayerV1,
+  instruction: string,
+): { x: number; y: number; label: string } | null {
+  const isTop = /\btop\b/.test(instruction);
+  const isBottom = /\bbottom\b/.test(instruction);
+  const isLeft = /\bleft\b/.test(instruction);
+  const isRight = /\bright\b/.test(instruction);
+  if ((!isTop && !isBottom) || (!isLeft && !isRight)) return null;
+  const bounds = layer.constraints.safeBounds ?? document.policy.safeArea;
+  const x = isLeft
+    ? bounds.x
+    : Math.max(bounds.x, bounds.x + bounds.width - layer.geometry.width);
+  const y = isTop
+    ? bounds.y
+    : Math.max(bounds.y, bounds.y + bounds.height - layer.geometry.height);
+  const label = `${isTop ? "top" : "bottom"} ${isLeft ? "left" : "right"}`;
+  return { x, y, label };
+}
+
+function extractDirectTextReplacement(rawInstruction: string): string | null {
+  const match = rawInstruction
+    .trim()
+    .match(
+      /\b(?:to|say)\s+(?:"([^"]{1,300})"|'([^']{1,300})'|“([^”]{1,300})”)\s*[.!]?$/i,
+    );
+  const value = (match?.[1] ?? match?.[2] ?? match?.[3] ?? "").trim();
+  return value.length > 0 ? value : null;
+}
+
+function resolveColourToken(
+  layer: EditableCreativeLayerV1,
+  instruction: string,
+): { token: string; label: string } | null {
+  const candidates: Array<{ pattern: RegExp; token: string; label: string }> = [
+    { pattern: /\bwhite\b/, token: "fixed.white", label: "white" },
+    { pattern: /\bprimary\b/, token: "brand.primary", label: "brand primary" },
+    { pattern: /\baccent\b/, token: "brand.accent", label: "brand accent" },
+    {
+      pattern: /\b(dark|background)\b/,
+      token: "brand.background",
+      label: "brand dark",
+    },
+    {
+      pattern: /\b(light|foreground)\b/,
+      token: "brand.foreground",
+      label: "brand light",
+    },
+  ];
+  const matched = candidates.find((candidate) =>
+    candidate.pattern.test(instruction),
+  );
+  if (!matched) return null;
+  if (
+    layer.constraints.allowedColourTokens?.length &&
+    !layer.constraints.allowedColourTokens.includes(matched.token)
+  ) {
+    return null;
+  }
+  return { token: matched.token, label: matched.label };
+}
+
 export function resolveLocalCreativeEditorCommand(input: {
   instruction: string;
   document: EditableCreativeDocumentV1;
   selectedLayerId: string | null;
 }): LocalChatResolution {
-  const instruction = input.instruction.trim().toLowerCase();
+  const rawInstruction = input.instruction.trim();
+  const instruction = rawInstruction.toLowerCase();
   if (/^(undo|undo that|undo last change)[.!]?$/.test(instruction))
     return {
       kind: "HISTORY",
@@ -135,6 +206,53 @@ export function resolveLocalCreativeEditorCommand(input: {
   if (needsTarget && !layer)
     return clarification("Which layer would you like me to change?");
   if (!layer) return { kind: "AI_REQUIRED" };
+
+  if (layer.type === "TEXT") {
+    const directText = extractDirectTextReplacement(rawInstruction);
+    if (
+      directText &&
+      /\b(change|set|update|make|replace|write)\b/.test(instruction)
+    ) {
+      return plan(
+        [{ type: "UPDATE_TEXT", layerId: layer.id, value: directText }],
+        `Updated ${layer.name.toLowerCase()} text.`,
+      );
+    }
+  }
+
+  if (
+    /\b(colour|color|white|primary|accent)\b/.test(instruction) &&
+    /\b(make|change|set|turn)\b/.test(instruction) &&
+    (layer.type === "TEXT" || layer.type === "SHAPE")
+  ) {
+    const colour = resolveColourToken(layer, instruction);
+    if (colour) {
+      return plan(
+        [
+          {
+            type: "CHANGE_COLOUR_TOKEN",
+            layerId: layer.id,
+            target: layer.type === "TEXT" ? "TEXT" : "FILL",
+            colourToken: colour.token,
+          },
+        ],
+        `Changed ${layer.name.toLowerCase()} to ${colour.label}.`,
+      );
+    }
+  }
+
+  const corner = cornerPosition(input.document, layer, instruction);
+  if (corner)
+    return plan(
+      [
+        {
+          type: "MOVE_LAYER",
+          layerId: layer.id,
+          position: { x: corner.x, y: corner.y },
+        },
+      ],
+      `Moved ${layer.name.toLowerCase()} to the ${corner.label} corner.`,
+    );
 
   if (/\b(centre|center)\b/.test(instruction))
     return plan(

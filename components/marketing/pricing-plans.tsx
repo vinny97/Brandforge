@@ -45,21 +45,21 @@ export function PricingPlans() {
 
   return (
     <>
-      <div className="mx-auto mt-8 inline-flex rounded-full border border-[rgba(106,75,88,0.13)] bg-[rgba(255,252,248,0.88)] p-1 shadow-[0_10px_30px_rgba(89,55,70,0.08)] backdrop-blur">
+      <div className="mx-auto mt-6 flex w-full max-w-sm rounded-full border border-[rgba(106,75,88,0.13)] bg-[rgba(255,252,248,0.88)] p-1 shadow-[0_10px_30px_rgba(89,55,70,0.08)] backdrop-blur sm:mt-8 sm:inline-flex sm:w-auto sm:max-w-none">
         {(["MONTHLY", "ANNUAL"] as const).map((value) => (
           <button
             key={value}
             type="button"
             onClick={() => setInterval(value)}
-            className={`rounded-full px-5 py-2.5 text-sm font-bold transition ${
+            className={`flex min-h-11 flex-1 items-center justify-center rounded-full px-3 py-2 text-xs font-bold transition sm:flex-initial sm:px-5 sm:py-2.5 sm:text-sm ${
               interval === value
                 ? "bg-[#392A34] text-[#FFF8F3] shadow-sm"
                 : "text-[#74606A] hover:text-[#392A34]"
             }`}
           >
-            {value === "MONTHLY" ? "Pay monthly" : "Pay annually"}
+            <span>{value === "MONTHLY" ? "Pay monthly" : "Pay annually"}</span>
             {value === "ANNUAL" && (
-              <span className="ml-2 rounded-full bg-[rgba(22,115,75,0.12)] px-2 py-0.5 text-[11px] text-[#16734b]">
+              <span className="ml-1.5 rounded-full bg-[rgba(22,115,75,0.12)] px-1.5 py-0.5 text-[10px] text-[#16734b] sm:ml-2 sm:px-2 sm:text-[11px]">
                 Save 20%
               </span>
             )}
@@ -67,7 +67,7 @@ export function PricingPlans() {
         ))}
       </div>
 
-      <div className="mx-auto mt-8 grid max-w-5xl gap-5 lg:grid-cols-2">
+      <div className="mx-auto mt-6 grid w-full max-w-5xl gap-5 sm:mt-8 lg:grid-cols-2">
         {(["STARTER", "GROWTH"] as const).map((plan) => {
           const config = PLAN_CONFIG[plan];
           const annual = annualPricePence(plan);
@@ -79,19 +79,21 @@ export function PricingPlans() {
           return (
             <article
               key={plan}
-              className={`relative overflow-hidden rounded-[22px] border p-6 shadow-[0_18px_50px_rgba(89,55,70,0.1)] sm:p-7 ${
+              className={`relative overflow-hidden rounded-[20px] border p-5 shadow-[0_18px_50px_rgba(89,55,70,0.1)] sm:rounded-[22px] sm:p-7 ${
                 isGrowth
                   ? "border-[rgba(57,42,52,0.2)] bg-gradient-to-br from-[#4a3642] via-[#392A34] to-[#2e2229] text-[#FFF8F3]"
                   : "border-[rgba(106,75,88,0.13)] bg-[rgba(255,252,248,0.88)] text-[#392A34] backdrop-blur"
               }`}
             >
               {isGrowth && (
-                <div className="absolute right-0 top-0 rounded-bl-2xl bg-[#F7B494] px-4 py-2 text-xs font-extrabold tracking-wide text-[#5c2e22]">
+                <div className="absolute right-0 top-0 rounded-bl-2xl bg-[#F7B494] px-3 py-1.5 text-[11px] font-extrabold tracking-wide text-[#5c2e22] sm:px-4 sm:py-2 sm:text-xs">
                   MOST POPULAR
                 </div>
               )}
-              <div className="flex items-center gap-2">
-                {isGrowth && <Sparkles size={18} className="text-[#F7B494]" />}
+              <div
+                className={`flex items-center gap-2 ${isGrowth ? "pr-28 sm:pr-32" : ""}`}
+              >
+                {isGrowth && <Sparkles size={18} className="shrink-0 text-[#F7B494]" />}
                 <p
                   className={`text-xs font-extrabold tracking-[.16em] ${isGrowth ? "text-[#F7B494]" : "text-[#F36A4A]"}`}
                 >

@@ -64,7 +64,6 @@ function numberValue(value: unknown) {
 function researchSignals(run: ResearchRunForPreview | null) {
   const summary = objectValue(run?.result_summary);
   const creativeEvidence = objectValue(summary?.creativeEvidence);
-  const structured = objectValue(summary?.structuredExtraction);
   // Onboarding and Autopilot share the same safety parser. Inferred offers,
   // testimonials and proof claims are excluded until explicitly confirmed.
   const contentOpportunities: WebsiteContentOpportunity[] = run
@@ -200,14 +199,14 @@ export class OnboardingPreviewService {
         latestDeepRunError
       );
 
-    // If a deep scan has been queued for this website, do not create the
-    // conversion preview from an older fast scan while richer evidence is
-    // still arriving. The customer can continue through the question screens;
-    // prepare() is retried idempotently by the finishing step.
+    // If a deep scan is actively queued or running for this website, wait for
+    // richer evidence instead of building from an older fast scan. If the deep
+    // scan FAILED (after auto-recovery), fall through to completed fast-scan
+    // evidence so the customer is never permanently deadlocked.
     if (
       brand?.website_url &&
       latestDeepRun &&
-      latestDeepRun.status !== "COMPLETED"
+      (latestDeepRun.status === "QUEUED" || latestDeepRun.status === "RUNNING")
     ) {
       return {
         batchId: existing?.id ?? null,
@@ -217,7 +216,7 @@ export class OnboardingPreviewService {
         readinessReasons: ["DEEP_RESEARCH_PENDING"],
         readinessMissing: ["completed deep website research"],
         needsQuickCheck: false,
-        quickCheckFields: [],
+        quickCheckFields: [] as string[],
         readinessConfidence: 0,
       };
     }
@@ -847,9 +846,16 @@ export class OnboardingPreviewService {
               ]
                 .filter(Boolean)
                 .join(" "),
-              output_format: "INSTAGRAM_PORTRAIT",
+              output_format:
+                item.format === "SHORT_REEL"
+                  ? "INSTAGRAM_STORY"
+                  : "INSTAGRAM_PORTRAIT",
               creative_type:
-                item.format === "CAROUSEL" ? "CAROUSEL" : "IMAGE_POST",
+                item.format === "SHORT_REEL"
+                  ? "SHORT_REEL"
+                  : item.format === "CAROUSEL"
+                    ? "CAROUSEL"
+                    : "IMAGE_POST",
               platform: item.platform,
               status: "QUEUED",
               content_fingerprint: fingerprint,
@@ -868,7 +874,7 @@ export class OnboardingPreviewService {
         .update({ project_id: projectId, generation_status: "PLANNED" })
         .eq("id", item.id);
       if (itemUpdateError) throw itemUpdateError;
-      const { error: jobError } = await this.database
+      const { data: upsertedJob, error: jobError } = await this.database
         .from("generation_jobs")
         .upsert(
           {
@@ -883,8 +889,42 @@ export class OnboardingPreviewService {
             priority: 25,
           },
           { onConflict: "idempotency_key", ignoreDuplicates: true },
-        );
+        )
+        .select("id")
+        .maybeSingle();
       if (jobError) throw jobError;
+
+      let jobId = upsertedJob?.id ?? null;
+      if (!jobId) {
+        const { data: existingJob } = await this.database
+          .from("generation_jobs")
+          .select("id,status")
+          .eq("idempotency_key", fingerprint)
+          .maybeSingle();
+        if (existingJob?.status === "QUEUED") {
+          jobId = existingJob.id;
+        }
+      }
+      if (jobId) {
+        try {
+          const { dispatchGenerationJob } = await import(
+            "@/lib/jobs/dispatch-generation-job"
+          );
+          await dispatchGenerationJob({
+            jobId,
+            jobType: "CREATIVE_PLANNING",
+          });
+        } catch (dispatchError) {
+          console.warn("Onboarding preview job dispatch failed", {
+            brandId: input.brandId,
+            jobId,
+            reason:
+              dispatchError instanceof Error
+                ? dispatchError.message
+                : "UNKNOWN",
+          });
+        }
+      }
     }
   }
 
@@ -1586,7 +1626,11 @@ export class OnboardingPreviewService {
         core_completed_at: new Date().toISOString(),
       })
       .eq("workspace_id", workspaceId)
-      .eq("status", "AWAITING_UPGRADE");
+      .in("status", [
+        "AWAITING_UPGRADE",
+        "PREVIEW_READY",
+        "SUBSCRIPTION_ACTIVE",
+      ]);
     if (onboarding?.owner_user_id) {
       for (const batch of batches ?? []) {
         try {

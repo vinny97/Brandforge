@@ -89,7 +89,7 @@ export function CoreBusinessReview({
           </div>
         )}
 
-        <Card className="p-5 shadow-[0_12px_40px_rgba(35,31,49,.05)] sm:p-6">
+        <Card className="p-4 shadow-[0_12px_40px_rgba(35,31,49,.05)] sm:p-6">
           <h2 className="text-base font-semibold tracking-[-0.02em] text-[#2a2430]">
             What we understood
           </h2>
@@ -98,58 +98,69 @@ export function CoreBusinessReview({
             right.
           </p>
 
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <FormField label="Business name" htmlFor="name">
+          <div className="mt-4 grid gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField label="Business name" htmlFor="name">
+                <Input
+                  id="name"
+                  name="name"
+                  required
+                  defaultValue={String(brand.name ?? "")}
+                />
+              </FormField>
+              <FormField label="Category" htmlFor="industry">
+                <Input
+                  id="industry"
+                  name="industry"
+                  required
+                  defaultValue={String(
+                    understanding?.category ?? brand.industry ?? "",
+                  )}
+                  placeholder="Restaurant, SaaS, local service…"
+                />
+              </FormField>
+            </div>
+
+            <FormField label="Website" htmlFor="websiteUrl">
               <Input
-                id="name"
-                name="name"
-                required
-                defaultValue={String(brand.name ?? "")}
+                id="websiteUrl"
+                name="websiteUrl"
+                type="url"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                defaultValue={String(brand.website_url ?? "")}
               />
             </FormField>
-            <FormField label="Category" htmlFor="industry">
-              <Input
-                id="industry"
-                name="industry"
+
+            <FormField
+              label="What the business does"
+              htmlFor="shortDescription"
+            >
+              <Textarea
+                id="shortDescription"
+                name="shortDescription"
                 required
-                defaultValue={String(
-                  understanding?.category ?? brand.industry ?? "",
-                )}
-                placeholder="Restaurant, SaaS, local service…"
+                minLength={10}
+                maxLength={500}
+                defaultValue={descriptionValue}
+                placeholder="e.g. Neighbourhood coffee shop known for flat whites, pastries and weekend brunch."
               />
+              {!descriptionValue.trim() ? (
+                <p className="mt-2 text-xs leading-5 text-[#74606A]">
+                  We left this blank because we could not draft a confident
+                  summary from the site. A short sentence in your own words
+                  works best.
+                </p>
+              ) : (
+                <p className="mt-2 text-xs leading-5 text-[#74606A]">
+                  One factual sentence. This is what we use to sound like your
+                  business in content.
+                </p>
+              )}
             </FormField>
           </div>
-
-          <FormField label="Website" htmlFor="websiteUrl">
-            <Input
-              id="websiteUrl"
-              name="websiteUrl"
-              defaultValue={String(brand.website_url ?? "")}
-            />
-          </FormField>
-
-          <FormField label="What the business does" htmlFor="shortDescription">
-            <Textarea
-              id="shortDescription"
-              name="shortDescription"
-              required
-              maxLength={500}
-              defaultValue={descriptionValue}
-              placeholder="e.g. Neighbourhood coffee shop known for flat whites, pastries and weekend brunch."
-            />
-            {!descriptionValue.trim() ? (
-              <p className="mt-2 text-xs leading-5 text-[#74606A]">
-                We left this blank because we could not draft a confident
-                summary from the site. A short sentence in your own words works
-                best.
-              </p>
-            ) : (
-              <p className="mt-2 text-xs leading-5 text-[#74606A]">
-                One factual sentence. This is what we use to sound like your
-                business in content.
-              </p>
-            )}
-          </FormField>
 
           {understanding?.location ? (
             <p className="mt-3 text-xs text-[#6c6962]">
@@ -161,7 +172,7 @@ export function CoreBusinessReview({
           ) : null}
         </Card>
 
-        <Card className="p-5 shadow-[0_12px_40px_rgba(35,31,49,.05)] sm:p-6">
+        <Card className="p-4 shadow-[0_12px_40px_rgba(35,31,49,.05)] sm:p-6">
           <h2 className="text-base font-semibold tracking-[-0.02em] text-[#2a2430]">
             What you offer
           </h2>
@@ -185,6 +196,15 @@ export function CoreBusinessReview({
             />
           </div>
         </Card>
+
+        {errorMessage && (
+          <p
+            role="alert"
+            className="rounded-2xl border border-[#f4c5b8] bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
+          >
+            {errorMessage}
+          </p>
+        )}
 
         <OnboardingSubmitButton
           label="Confirm my business"

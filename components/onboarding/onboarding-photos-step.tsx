@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ImagePlus, Upload, X } from "lucide-react";
 import { uploadOnboardingPhotos } from "@/app/actions/onboarding-photos";
 import { Card } from "@/components/ui/card";
@@ -13,9 +13,21 @@ type SelectedPhoto = {
 };
 
 const MAX_PHOTOS = 8;
+const MAX_FILE_BYTES = 12 * 1024 * 1024;
+const ALLOWED_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 function photoId(file: File) {
   return `${file.name}-${file.size}-${file.lastModified}`;
+}
+
+function isNextRedirectError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "digest" in error &&
+    typeof (error as { digest?: unknown }).digest === "string" &&
+    (error as { digest: string }).digest.startsWith("NEXT_REDIRECT")
+  );
 }
 
 /**
@@ -37,17 +49,39 @@ export function OnboardingPhotosStep({
 }) {
   const [photos, setPhotos] = useState<SelectedPhoto[]>([]);
   const [dragActive, setDragActive] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const photosRef = useRef<SelectedPhoto[]>([]);
+
+  useEffect(() => {
+    photosRef.current = photos;
+  }, [photos]);
+
+  useEffect(() => {
+    return () => {
+      for (const photo of photosRef.current) {
+        URL.revokeObjectURL(photo.url);
+      }
+    };
+  }, []);
 
   const addFiles = useCallback((fileList: FileList | File[] | null) => {
     if (!fileList || (fileList as FileList).length === 0) return;
     const incoming = Array.from(fileList as ArrayLike<File>);
+    const rejected: string[] = [];
     setPhotos((current) => {
       const next = [...current];
       const seen = new Set(next.map((item) => item.id));
       for (const file of incoming) {
         if (next.length >= MAX_PHOTOS) break;
-        if (!file.type.startsWith("image/")) continue;
+        if (!ALLOWED_MIME_TYPES.has(file.type)) {
+          rejected.push(`${file.name} (use PNG, JPEG or WebP)`);
+          continue;
+        }
+        if (file.size <= 0 || file.size > MAX_FILE_BYTES) {
+          rejected.push(`${file.name} (must be under 12 MB)`);
+          continue;
+        }
         const id = photoId(file);
         if (seen.has(id)) continue;
         seen.add(id);
@@ -59,6 +93,13 @@ export function OnboardingPhotosStep({
       }
       return next;
     });
+    if (rejected.length) {
+      setErrorMessage(
+        `Skipped unsupported file${rejected.length === 1 ? "" : "s"}: ${rejected.slice(0, 3).join(", ")}.`,
+      );
+    } else {
+      setErrorMessage(null);
+    }
   }, []);
 
   function onFilesSelected(fileList: FileList | null) {
@@ -77,13 +118,24 @@ export function OnboardingPhotosStep({
   }
 
   async function submitPhotos(formData: FormData) {
+    setErrorMessage(null);
     // Native <input type="file"> only holds the last picker selection.
     // Rebuild from accumulated File objects so multi-add uploads work.
     formData.delete("files");
     for (const photo of photos) {
       formData.append("files", photo.file);
     }
-    await uploadOnboardingPhotos(formData);
+    try {
+      await uploadOnboardingPhotos(formData);
+    } catch (error) {
+      if (isNextRedirectError(error)) throw error;
+      setErrorMessage(
+        error instanceof Error &&
+          !/supabase|database|storage|row|column/i.test(error.message)
+          ? error.message
+          : "We could not upload those photos. Please check the file format and size, or continue without photos.",
+      );
+    }
   }
 
   const remaining = Math.max(0, MAX_PHOTOS - photos.length);
@@ -99,6 +151,14 @@ export function OnboardingPhotosStep({
 
       <Card className="p-4 shadow-[0_12px_40px_rgba(35,31,49,.05)] sm:p-5">
         <form action={submitPhotos} className="grid gap-4">
+          {errorMessage ? (
+            <p
+              role="alert"
+              className="rounded-2xl border border-[#f4c5b8] bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
+            >
+              {errorMessage}
+            </p>
+          ) : null}
           <input type="hidden" name="brandId" value={brandId} />
           <input type="hidden" name="nextStep" value={nextStep} />
           {runId ? <input type="hidden" name="runId" value={runId} /> : null}
@@ -108,7 +168,7 @@ export function OnboardingPhotosStep({
           <input type="hidden" name="category" value="LIFESTYLE" />
 
           <label
-            className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-8 text-center transition ${
+            className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-6 text-center transition sm:py-8 ${
               dragActive
                 ? "border-[#ff5c35] bg-[#fff0eb]"
                 : "border-[#e0d9cf] bg-[#fbfaf6] hover:border-[#ffb39f] hover:bg-[#fff8f5]"
@@ -144,7 +204,7 @@ export function OnboardingPhotosStep({
                 ? remaining
                   ? `Add more photos (${photos.length}/${MAX_PHOTOS})`
                   : `Maximum ${MAX_PHOTOS} photos selected`
-                : "Drop photos here or click to browse"}
+                : "Tap to add photos or drop them here"}
             </span>
             <span className="mt-1 text-xs text-[#8a8490]">
               Up to {MAX_PHOTOS} images · PNG, JPEG or WebP · max 12 MB each
@@ -163,7 +223,7 @@ export function OnboardingPhotosStep({
           </label>
 
           {photos.length > 0 ? (
-            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+            <ul className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-2">
               {photos.map((item) => (
                 <li
                   key={item.id}
@@ -178,10 +238,10 @@ export function OnboardingPhotosStep({
                   <button
                     type="button"
                     onClick={() => removePhoto(item.id)}
-                    className="absolute right-1 top-1 grid size-6 place-items-center rounded-full bg-black/55 text-white"
+                    className="absolute right-1 top-1 grid size-7 place-items-center rounded-full bg-black/65 text-white sm:size-6"
                     aria-label={`Remove ${item.file.name}`}
                   >
-                    <X size={12} />
+                    <X size={13} />
                   </button>
                 </li>
               ))}

@@ -1,6 +1,14 @@
 import "server-only";
 
 import { createAiVideoJob } from "@/lib/ai-video/ai-video-service";
+import {
+  createAiMediaVideo,
+  pollAiMediaVideoGeneration,
+} from "@/lib/ai-media/video-service";
+import {
+  VIDEO_GENERATION_MODEL_KEYS,
+  type VideoGenerationModelKey,
+} from "@/lib/ai-media/types";
 import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { createGenerationExecution } from "@/lib/content-generation/execution";
 import { generatedCreativeBriefSchema } from "@/lib/domain/schemas";
@@ -157,6 +165,10 @@ export async function confirmQuickCreateProposal(input: {
         editedBrief: brief,
         requestedTemplateId: proposal.template_id,
         requestedSourceAssetId: proposal.selected_asset_ids?.[0],
+        requestedImageModel:
+          typeof proposalContext.adminImageModel === "string"
+            ? proposalContext.adminImageModel
+            : undefined,
       },
     });
   } catch (queueError) {
@@ -253,7 +265,7 @@ export async function getQuickCreateGenerationStatus(input: {
   const database = createSupabaseAdminClient();
   const { data: proposal, error: proposalError } = await database
     .from("quick_create_proposals")
-    .select("workspace_id,brand_id,project_id,prompt,requested_format")
+    .select("workspace_id,brand_id,project_id,prompt,requested_format,context")
     .eq("id", input.proposalId)
     .eq("created_by_user_id", input.userId)
     .maybeSingle();
@@ -375,61 +387,133 @@ export async function getQuickCreateGenerationStatus(input: {
     }));
     mediaType = "CAROUSEL";
   } else if (proposal.requested_format === "REEL") {
-    const { data: videoJob, error: videoJobError } = await database
-      .from("ai_video_jobs")
-      .select(
-        "id,status,safe_failure_code,output_asset_id,assets!ai_video_jobs_output_asset_id_fkey(storage_path)",
-      )
-      .eq("project_id", project.id)
-      .eq("product_type", "REEL")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (videoJobError) throw videoJobError;
-    if (!videoJob) {
-      if (!version.final_asset_id)
-        return {
-          status: "GENERATING" as const,
-          stage: "Preparing the Reel source",
-        };
-      await createAiVideoJob({
+    const proposalContext =
+      proposal.context && typeof proposal.context === "object"
+        ? (proposal.context as Record<string, unknown>)
+        : {};
+    const adminVideoModel =
+      typeof proposalContext.adminVideoModel === "string"
+        ? proposalContext.adminVideoModel
+        : undefined;
+    const aiMediaModelKey = adminVideoModel?.startsWith("ai-media:")
+      ? (adminVideoModel.slice("ai-media:".length) as VideoGenerationModelKey)
+      : undefined;
+
+    if (
+      aiMediaModelKey &&
+      VIDEO_GENERATION_MODEL_KEYS.includes(aiMediaModelKey)
+    ) {
+      const idempotencyKey = `quick-create-reel:${input.proposalId}`;
+      const { data: existingMediaGen, error: existingMediaErr } =
+        await database
+          .from("ai_media_generations")
+          .select("id,status")
+          .eq("workspace_id", proposal.workspace_id)
+          .eq("idempotency_key", idempotencyKey)
+          .maybeSingle();
+      if (existingMediaErr) throw existingMediaErr;
+
+      if (!existingMediaGen) {
+        if (!version.final_asset_id)
+          return {
+            status: "GENERATING" as const,
+            stage: "Preparing the Reel source",
+          };
+        await createAiMediaVideo({
+          workspaceId: proposal.workspace_id,
+          brandId: proposal.brand_id,
+          userId: input.userId,
+          modelKey: aiMediaModelKey,
+          mode: "image_to_video",
+          prompt: [
+            "Create a polished, natural vertical Instagram Reel from this branded image.",
+            `Keep the focus on: ${version.headline || proposal.prompt}.`,
+            "Preserve the brand and subject, avoid distorted text, and use gentle camera motion.",
+          ].join(" "),
+          aspectRatio: "9:16",
+          sourceAssetId: version.final_asset_id,
+          idempotencyKey,
+        });
+        return { status: "GENERATING" as const, stage: "Creating your Reel" };
+      }
+
+      const polled = await pollAiMediaVideoGeneration({
+        generationId: existingMediaGen.id,
         workspaceId: proposal.workspace_id,
-        brandId: proposal.brand_id,
-        projectId: project.id,
-        sourceAssetId: version.final_asset_id,
-        userId: input.userId,
-        promptText: [
-          "Create a polished, natural vertical Instagram Reel from this branded image.",
-          `Keep the focus on: ${version.headline || proposal.prompt}.`,
-          "Preserve the brand and subject, avoid distorted text, and use gentle camera motion.",
-        ].join(" "),
-        qualityTier: "STANDARD",
-        productType: "REEL",
-        idempotencyKey: `quick-create-reel:${input.proposalId}`,
       });
-      return { status: "GENERATING" as const, stage: "Creating your Reel" };
+      if (
+        polled.generation.status === "FAILED" ||
+        polled.generation.status === "CANCELLED"
+      )
+        return {
+          status: "FAILED" as const,
+          stage: "Reel generation stopped",
+          message:
+            polled.generation.error_message ||
+            "BrandForge could not complete this Reel. Try another model or image.",
+        };
+      if (polled.generation.status !== "SUCCEEDED" || !polled.signedUrl)
+        return { status: "GENERATING" as const, stage: "Creating your Reel" };
+      videoUrl = polled.signedUrl;
+      mediaType = "VIDEO";
+    } else {
+      const { data: videoJob, error: videoJobError } = await database
+        .from("ai_video_jobs")
+        .select(
+          "id,status,safe_failure_code,output_asset_id,assets!ai_video_jobs_output_asset_id_fkey(storage_path)",
+        )
+        .eq("project_id", project.id)
+        .eq("product_type", "REEL")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (videoJobError) throw videoJobError;
+      if (!videoJob) {
+        if (!version.final_asset_id)
+          return {
+            status: "GENERATING" as const,
+            stage: "Preparing the Reel source",
+          };
+        await createAiVideoJob({
+          workspaceId: proposal.workspace_id,
+          brandId: proposal.brand_id,
+          projectId: project.id,
+          sourceAssetId: version.final_asset_id,
+          userId: input.userId,
+          promptText: [
+            "Create a polished, natural vertical Instagram Reel from this branded image.",
+            `Keep the focus on: ${version.headline || proposal.prompt}.`,
+            "Preserve the brand and subject, avoid distorted text, and use gentle camera motion.",
+          ].join(" "),
+          qualityTier:
+            adminVideoModel === "runway:BETTER" ? "BETTER" : "STANDARD",
+          productType: "REEL",
+          idempotencyKey: `quick-create-reel:${input.proposalId}`,
+        });
+        return { status: "GENERATING" as const, stage: "Creating your Reel" };
+      }
+      if (["FAILED", "MODERATED"].includes(videoJob.status))
+        return {
+          status: "FAILED" as const,
+          stage: "Reel generation stopped",
+          message:
+            videoJob.status === "MODERATED"
+              ? "This image could not be animated safely. Try another image."
+              : "BrandForge could not complete this Reel. Try another image or create an image post.",
+        };
+      if (videoJob.status !== "SUCCEEDED")
+        return { status: "GENERATING" as const, stage: "Creating your Reel" };
+      const videoAsset = Array.isArray(videoJob.assets)
+        ? videoJob.assets[0]
+        : videoJob.assets;
+      if (!videoAsset?.storage_path)
+        return { status: "GENERATING" as const, stage: "Finishing your Reel" };
+      videoUrl = await new SupabaseAssetStorage().createSignedUrl({
+        path: videoAsset.storage_path,
+        expiresIn: 900,
+      });
+      mediaType = "VIDEO";
     }
-    if (["FAILED", "MODERATED"].includes(videoJob.status))
-      return {
-        status: "FAILED" as const,
-        stage: "Reel generation stopped",
-        message:
-          videoJob.status === "MODERATED"
-            ? "This image could not be animated safely. Try another image."
-            : "BrandForge could not complete this Reel. Try another image or create an image post.",
-      };
-    if (videoJob.status !== "SUCCEEDED")
-      return { status: "GENERATING" as const, stage: "Creating your Reel" };
-    const videoAsset = Array.isArray(videoJob.assets)
-      ? videoJob.assets[0]
-      : videoJob.assets;
-    if (!videoAsset?.storage_path)
-      return { status: "GENERATING" as const, stage: "Finishing your Reel" };
-    videoUrl = await new SupabaseAssetStorage().createSignedUrl({
-      path: videoAsset.storage_path,
-      expiresIn: 900,
-    });
-    mediaType = "VIDEO";
   }
   const { data: post, error: postError } = await database
     .from("social_posts")

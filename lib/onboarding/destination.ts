@@ -5,6 +5,7 @@ import { isPostRegistrationOnboardingEnabled } from "@/lib/config/features";
 import { billingStatusAllowsAccess } from "@/lib/billing/policies";
 import { getWorkspaceBilling } from "@/lib/billing/stripe";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { isInternalAdminEmail } from "@/lib/brandforge/page-context";
 import {
   getWorkspaceOnboarding,
   resolvePostAuthDestination,
@@ -17,12 +18,30 @@ import {
  */
 export async function resolvePostAuthDestinationForUser(input: {
   userId: string;
+  userEmail?: string | null;
   requestedPath?: string;
   internalTestWorkspace?: boolean;
 }) {
   const requestedPath = safeOnboardingReturnPath(input.requestedPath);
   if (!isPostRegistrationOnboardingEnabled() || input.internalTestWorkspace)
     return requestedPath;
+
+  // Internal admins (INTERNAL_ADMIN_EMAILS) bypass customer onboarding only.
+  if (process.env.INTERNAL_ADMIN_EMAILS?.trim()) {
+    let email = input.userEmail ?? null;
+    if (!email) {
+      try {
+        const { data } =
+          await createSupabaseAdminClient().auth.admin.getUserById(
+            input.userId,
+          );
+        email = data.user?.email ?? null;
+      } catch {
+        email = null;
+      }
+    }
+    if (isInternalAdminEmail(email)) return requestedPath;
+  }
 
   const membership = await getCurrentWorkspace(input.userId);
   if (!membership)

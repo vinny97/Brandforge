@@ -54,7 +54,7 @@ export function ContentCard({
 
   return (
     <article
-      className={`pub-card ${tintClass} flex w-[260px] shrink-0 flex-col overflow-hidden sm:w-[280px]`}
+      className={`pub-card ${tintClass} flex w-[228px] shrink-0 flex-col overflow-hidden sm:w-[280px]`}
     >
       <div className="flex items-center gap-2 px-3.5 pt-3.5">
         <span

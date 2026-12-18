@@ -192,15 +192,74 @@ export class OpenAICreativeIntelligenceProvider implements CreativeIntelligenceP
   generateContentIdeas(
     input: Parameters<CreativeIntelligenceProvider["generateContentIdeas"]>[0],
   ) {
+    const adaptive = input.adaptiveContext;
+    const inferredFacts = adaptive
+      ? [
+          {
+            key: "Business dissection",
+            value: `${adaptive.venueArchetype.replaceAll("_", " ")}${adaptive.countryCode ? ` (${adaptive.countryCode})` : ""}`,
+            confidence: 0.9,
+          },
+          ...adaptive.sportsTriggers.map((value) => ({
+            key: "Live sports trigger",
+            value,
+            confidence: 0.95,
+          })),
+          ...adaptive.weatherTriggers.map((value) => ({
+            key: "Weather trigger",
+            value,
+            confidence: 0.9,
+          })),
+          ...adaptive.seasonalTriggers.map((value) => ({
+            key: "Seasonal trigger",
+            value,
+            confidence: 0.9,
+          })),
+          ...adaptive.opportunityTriggers.map((value) => ({
+            key: "Ranked opportunity",
+            value,
+            confidence: 0.85,
+          })),
+        ]
+      : undefined;
+
+    const learnedPreferences = adaptive
+      ? [
+          ...adaptive.learningGuidance.map((instruction) => ({
+            instruction,
+            confidence: 0.85,
+          })),
+          ...(adaptive.preferredFormats.length
+            ? [
+                {
+                  instruction: `Favour these proven formats while keeping variety: ${adaptive.preferredFormats.join(", ")}.`,
+                  confidence: 0.8,
+                },
+              ]
+            : []),
+          ...(adaptive.avoidRecipes.length
+            ? [
+                {
+                  instruction: `Avoid these previously dismissed recipe keys: ${adaptive.avoidRecipes.join(", ")}.`,
+                  confidence: 0.85,
+                },
+              ]
+            : []),
+        ]
+      : undefined;
+
     return this.structured(
       "content_ideas",
       contentIdeasSchema,
       buildPrompt({
         systemRole:
-          "You are BrandForge's content strategist. Recommend useful, non-repetitive ideas grounded in the Brand Brain.",
+          "You are BrandForge's adaptive content strategist. Dissect the business model, verified menu/offerings, local market, and live context (sports fixtures, weather, seasons) to recommend timely, non-repetitive ideas.",
+        explicitInstructions: adaptive?.groundingRules,
         confirmedFacts: [{ key: "Brand Brain", value: input.brandContext }],
+        inferredFacts,
+        learnedPreferences,
         recentContent: input.recentContent,
-        outputInstruction: `Return ${input.count ?? 6} ideas using the ContentIdeas schema.`,
+        outputInstruction: `Return ${input.count ?? 6} ideas using the ContentIdeas schema. Ground each idea's rationale ("Why now") in the live context triggers, verified offerings, or learned preferences when applicable.`,
       }),
     );
   }

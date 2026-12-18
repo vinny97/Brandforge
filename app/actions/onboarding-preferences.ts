@@ -47,6 +47,12 @@ export async function saveOnboardingPreferences(formData: FormData) {
   const notes = String(formData.get("notes") ?? "")
     .trim()
     .slice(0, 1000);
+  const brandVoice = String(formData.get("brandVoice") ?? "")
+    .trim()
+    .slice(0, 120);
+  const postingFrequency = String(formData.get("postingFrequency") ?? "")
+    .trim()
+    .slice(0, 60);
 
   const admin = createSupabaseAdminClient();
   const { data: brand, error } = await admin
@@ -61,7 +67,14 @@ export async function saveOnboardingPreferences(formData: FormData) {
     "EDITOR",
   ]);
 
-  await admin
+  if (brandVoice) {
+    await admin
+      .from("brands")
+      .update({ brand_voice: brandVoice })
+      .eq("id", brandId);
+  }
+
+  const { error: prefsUpdateError } = await admin
     .from("workspace_onboarding")
     .update({
       main_goal_preference: mainGoal,
@@ -70,8 +83,7 @@ export async function saveOnboardingPreferences(formData: FormData) {
       audience_focus_preference: audienceFocus || null,
       visual_preference: visualPreference,
       notes_preference: notes || null,
-      // Retained for older readers; cadence belongs after the free preview.
-      posting_frequency_preference: "UNDECIDED",
+      posting_frequency_preference: postingFrequency || "UNDECIDED",
       approval_preference: "REVIEW_EVERYTHING",
       brand_id: brandId,
       onboarding_brand_brief: {
@@ -83,6 +95,8 @@ export async function saveOnboardingPreferences(formData: FormData) {
             : "GENERAL_BRAND",
         audienceFocus: audienceFocus || "NEW_CUSTOMERS",
         visualDirection: visualPreference,
+        brandVoice: brandVoice || null,
+        postingFrequency: postingFrequency || null,
         timelyContext: notes || null,
         firstWeekMix: ["conversion", "authority", "proof_or_offer"],
         savedAt: new Date().toISOString(),
@@ -90,6 +104,15 @@ export async function saveOnboardingPreferences(formData: FormData) {
       onboarding_brand_brief_updated_at: new Date().toISOString(),
     })
     .eq("workspace_id", brand.workspace_id);
+  if (prefsUpdateError) {
+    const retryParams = new URLSearchParams({
+      brandId,
+      step: "preferences",
+      reason: "We could not save your preferences. Please try again.",
+    });
+    if (confirmedResearchRunId) retryParams.set("runId", confirmedResearchRunId);
+    redirect(`/app/onboarding?${retryParams.toString()}`);
+  }
 
   const { conversionFunnelEvents, recordConversionFunnelEvent } =
     await import("@/lib/onboarding/conversion/analytics");
@@ -137,6 +160,9 @@ export async function saveOnboardingPreferences(formData: FormData) {
   // This is the first point at which the full commercial brief is known, so
   // preview planning starts here rather than during photo upload.
   let previewQueued = false;
+  let needsProfileReview = false;
+  let profileReviewMessage =
+    "Please confirm your business details so we can create your first posts.";
   try {
     // A queued deep scan enriches the brand in the background. It must not
     // hold the first two previews hostage: a provider/queue outage should
@@ -156,6 +182,19 @@ export async function saveOnboardingPreferences(formData: FormData) {
       brandId,
     });
     previewQueued = preparation.brandReady;
+    const waitingOnDeepScan =
+      preparation.readinessReasons?.includes("DEEP_RESEARCH_PENDING") ?? false;
+    if (!preparation.brandReady && preparation.deferred && !waitingOnDeepScan) {
+      needsProfileReview = true;
+      const missingFields = preparation.quickCheckFields ?? [];
+      if (missingFields.includes("description")) {
+        profileReviewMessage =
+          "Add a short description of what your business does (at least 10 characters) so we can create your first posts.";
+      } else if (missingFields.includes("category")) {
+        profileReviewMessage =
+          "Confirm your business category so we can create your first posts.";
+      }
+    }
   } catch (error) {
     console.warn("Preview prepare after preferences failed", {
       brandId,
@@ -163,19 +202,60 @@ export async function saveOnboardingPreferences(formData: FormData) {
     });
   }
 
-  // The payment reveal is only useful once both free creatives are finished.
-  // Keep generation in the background throughout photos/preferences, then use
-  // the short finishing step as the final quality gate before checkout.
-  await admin
+  if (needsProfileReview) {
+    await admin
+      .from("workspace_onboarding")
+      .update({
+        status: "REVIEW_REQUIRED",
+        brand_id: brandId,
+      })
+      .eq("workspace_id", brand.workspace_id);
+    const reviewParams = new URLSearchParams({
+      brandId,
+      step: "review",
+      profile: "invalid",
+      reason: profileReviewMessage,
+      returnTo: "/app",
+    });
+    if (confirmedResearchRunId) reviewParams.set("runId", confirmedResearchRunId);
+    redirect(`/app/onboarding?${reviewParams.toString()}`);
+  }
+
+  // Check if early background kickoff already completed all required previews.
+  let alreadyReady = false;
+  try {
+    const previewService = new OnboardingPreviewService(admin);
+    await previewService.ensurePremiumPreviewReady({
+      workspaceId: brand.workspace_id,
+      brandId,
+      userId: user.id,
+    });
+    const status = await previewService.getPreviewGenerationStatus({ brandId });
+    alreadyReady = status.ready;
+  } catch {
+    // Fall through to creating step.
+  }
+
+  const { error: statusUpdateError } = await admin
     .from("workspace_onboarding")
     .update({
-      status: previewQueued
-        ? "GENERATING_PREVIEW_POSTS"
-        : "CREATING_CONTENT_PLAN",
+      status: alreadyReady
+        ? "PREVIEW_READY"
+        : previewQueued
+          ? "GENERATING_PREVIEW_POSTS"
+          : "CREATING_CONTENT_PLAN",
       brand_id: brandId,
     })
     .eq("workspace_id", brand.workspace_id);
-  const next = new URLSearchParams({ brandId, step: "creating" });
+  if (statusUpdateError) {
+    console.warn("Workspace onboarding status update after preferences failed", {
+      brandId,
+      code: statusUpdateError.code,
+    });
+  }
+  const next = alreadyReady
+    ? new URLSearchParams({ brandId, step: "preview" })
+    : new URLSearchParams({ brandId, step: "creating" });
   next.set("returnTo", "/app");
   redirect(`/app/onboarding?${next.toString()}`);
 }

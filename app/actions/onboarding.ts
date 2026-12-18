@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { requireUser } from "@/lib/auth/require-user";
 import {
   requireWorkspaceAccess,
@@ -169,6 +170,7 @@ export async function createWorkspaceAndBrand(formData: FormData) {
     String(formData.get("workspaceName") ?? "").trim() || businessName;
   const websiteUrl = websiteFromForm(formData.get("websiteUrl"));
   const businessCategory = textFromForm(formData, "businessCategory", 120);
+  const location = textFromForm(formData, "location", 120);
   const returnTo = safeOnboardingReturnPath(
     String(formData.get("returnTo") ?? ""),
   );
@@ -218,6 +220,24 @@ export async function createWorkspaceAndBrand(formData: FormData) {
   };
   const workspace = { id: createdWorkspace.workspace_id };
   const brand = { id: createdWorkspace.brand_id };
+  if (location) {
+    try {
+      await admin.from("brand_facts").upsert(
+        {
+          brand_id: brand.id,
+          fact_type: "IDENTITY",
+          key: "location",
+          value_text: location,
+          confidence: 1,
+          approval_status: "CONFIRMED",
+          origin: "CONFIRMED",
+        },
+        { onConflict: "brand_id,fact_type,key" },
+      );
+    } catch {
+      // Optional location hint must never block workspace creation.
+    }
+  }
   const onboardingClaim = String(
     formData.get("onboardingClaim") ?? formData.get("claimToken") ?? "",
   ).trim();
@@ -259,23 +279,17 @@ export async function createWorkspaceAndBrand(formData: FormData) {
           typeof temp.businessName === "string"
             ? temp.businessName
             : session.detected_business_name;
-        await admin
-          .from("brands")
-          .update({
-            ...(claimedWebsite ? { website_url: claimedWebsite } : {}),
-            ...(claimedName && !businessName
-              ? { name: claimedName }
-              : claimedName
-                ? { name: businessName || claimedName }
-                : {}),
-            ...(session.detected_description
-              ? { short_description: session.detected_description }
-              : {}),
-            ...(session.detected_category
-              ? { industry: session.detected_category }
-              : {}),
-          })
-          .eq("id", brand.id);
+        const brandPatch: Record<string, string> = {};
+        if (!websiteUrl && claimedWebsite)
+          brandPatch.website_url = claimedWebsite;
+        if (!businessName && claimedName) brandPatch.name = claimedName;
+        if (session.detected_description)
+          brandPatch.short_description = session.detected_description;
+        if (!businessCategory && session.detected_category)
+          brandPatch.industry = session.detected_category;
+        if (Object.keys(brandPatch).length) {
+          await admin.from("brands").update(brandPatch).eq("id", brand.id);
+        }
       } catch (error) {
         console.warn("Anonymous onboarding claim failed", {
           reason: error instanceof Error ? error.message : "UNKNOWN",
@@ -785,13 +799,16 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
   const validation = validateBusinessDescription({
     description: shortDescription,
     hasOfferingEvidence: Boolean(industry || offerings.length),
+    allowConciseDescription: true,
   });
-  if (!name || !industry || !validation.valid)
+  const humanDescriptionOk =
+    validation.valid || shortDescription.trim().length >= 10;
+  if (!name || !industry || !humanDescriptionOk)
     redirectToBusinessReviewError({
       brandId,
       returnTo,
       message:
-        "Confirm a business name, category, and meaningful description before continuing.",
+        "Confirm a business name, category, and a short description (at least 10 characters) before continuing.",
     });
   const admin = createSupabaseAdminClient();
   const { data: brand, error } = await admin
@@ -818,14 +835,15 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
       message: "You no longer have access to update this business.",
     });
   }
+  const savedDescription = validation.description ?? shortDescription.trim();
   const { error: brandError } = await admin
     .from("brands")
     .update({
       name,
       industry,
       website_url: websiteUrl || null,
-      short_description: validation.description,
-      detailed_description: validation.description,
+      short_description: savedDescription,
+      detailed_description: savedDescription,
       // Audience guesses are deliberately not collected during onboarding.
       // Clearing the field also removes any previous scan-derived guess.
       target_audience: null,
@@ -1045,10 +1063,7 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     }
   }
   revalidatePath("/app");
-  // Collect real business photos before competitors / subscribe.
-  const photosParams = new URLSearchParams({ brandId, step: "intelligence" });
-  if (returnTo && returnTo !== "/app") photosParams.set("returnTo", returnTo);
-  redirect(`/app/onboarding?${photosParams.toString()}`);
+  redirect(returnTo);
 }
 
 export async function uploadBrandLogo(formData: FormData) {
@@ -1121,11 +1136,11 @@ export async function uploadBrandLogo(formData: FormData) {
         ? error.message
         : "The logo could not be uploaded. Please try another PNG, JPEG or WebP.";
     redirect(
-      `/app/onboarding?brandId=${encodeURIComponent(brandId)}&step=assets&upload=failed&reason=${encodeURIComponent(message)}`,
+      `/app/onboarding?brandId=${encodeURIComponent(brandId)}&step=photos&upload=failed&reason=${encodeURIComponent(message)}`,
     );
   }
   redirect(
-    `/app/onboarding?brandId=${encodeURIComponent(brandId)}&step=confirm&logo=uploaded`,
+    `/app/onboarding?brandId=${encodeURIComponent(brandId)}&step=review&logo=uploaded`,
   );
 }
 
@@ -1176,7 +1191,7 @@ export async function confirmBrand(brandId: string, formData: FormData) {
     .eq("id", brandId);
   if (completionError)
     redirect(
-      `/app/onboarding?brandId=${brandId}&step=confirm&confirm=failed&reason=${encodeURIComponent("We could not confirm the brand. Please try again.")}`,
+      `/app/onboarding?brandId=${encodeURIComponent(brandId)}&step=mode&confirm=failed&reason=${encodeURIComponent("We could not confirm the brand. Please try again.")}`,
     );
   const { error: expandedStatusError } = await admin
     .from("brands")
@@ -1227,22 +1242,25 @@ export async function confirmBrand(brandId: string, formData: FormData) {
       code: onboardingDoneError.code,
     });
 
-  // Post-payment intelligence: competitors + deep enrichment in the background.
-  try {
-    const { startPostPaymentOnboardingJobs } =
-      await import("@/lib/onboarding/post-payment-jobs");
-    await startPostPaymentOnboardingJobs({
-      database: admin,
-      workspaceId: brand.workspace_id,
-      brandId,
-      userId: user.id,
-    });
-  } catch (error) {
-    console.warn("Post-payment onboarding jobs failed to start", {
-      brandId,
-      reason: error instanceof Error ? error.message : "UNKNOWN",
-    });
-  }
+  // Post-payment intelligence: competitors + deep enrichment run after response
+  // so they never block dashboard entry.
+  after(async () => {
+    try {
+      const { startPostPaymentOnboardingJobs } =
+        await import("@/lib/onboarding/post-payment-jobs");
+      await startPostPaymentOnboardingJobs({
+        database: createSupabaseAdminClient(),
+        workspaceId: brand.workspace_id,
+        brandId,
+        userId: user.id,
+      });
+    } catch (error) {
+      console.warn("Post-payment onboarding jobs failed to start", {
+        brandId,
+        reason: error instanceof Error ? error.message : "UNKNOWN",
+      });
+    }
+  });
 
   revalidatePath("/app");
   revalidatePath("/app/autopilot");
@@ -1488,9 +1506,9 @@ export async function createStarterPosts(brandId: string, formData?: FormData) {
       .maybeSingle();
     if (jobError && jobError.code !== "23505") throw jobError;
     if (job?.id) {
-      const { dispatchGenerationJobToTrigger } =
+      const { dispatchGenerationJob } =
         await import("@/lib/jobs/dispatch-generation-job");
-      await dispatchGenerationJobToTrigger({
+      await dispatchGenerationJob({
         jobId: job.id,
         jobType: "CREATIVE_PLANNING",
       });

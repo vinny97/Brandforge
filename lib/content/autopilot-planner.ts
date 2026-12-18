@@ -18,6 +18,11 @@ import {
   type PlanVarietyAssignment,
   type VarietyCandidate,
 } from "@/lib/creatives/strategy";
+import {
+  isReelCapableProvider,
+  resolveAutopilotReelsPerWeek,
+  selectReelSlotIndices,
+} from "@/lib/brandforge/video/autopilot-reel-service";
 
 const providers = [
   "INSTAGRAM",
@@ -42,6 +47,7 @@ type AutopilotPlan = {
   timezone: string;
   approval_required: boolean;
   brand_voice_override: string | null;
+  content_preferences?: unknown;
 };
 
 export type AutopilotPlannerResult = {
@@ -119,6 +125,7 @@ async function createContentSet(input: {
   varietyAssignment?: PlanVarietyAssignment;
   evidenceOpportunity: AutopilotEvidenceOpportunity;
   approvedAssetCount: number;
+  isReel?: boolean;
 }) {
   const admin = createSupabaseAdminClient();
   const slotKey = input.slot.toISOString().slice(0, 10);
@@ -139,6 +146,7 @@ async function createContentSet(input: {
     assignment: varietyAssignment,
     evidence: input.evidenceOpportunity,
   });
+  const isReel = Boolean(input.isReel);
   const title = `${objective}: ${input.brand.name}`.slice(0, 160);
   const strategy = {
     businessType: input.plan.business_type,
@@ -146,6 +154,7 @@ async function createContentSet(input: {
     voice: input.plan.brand_voice_override,
     objective,
     audience,
+    isReel,
     evidence: {
       opportunityId: input.evidenceOpportunity.id,
       source: input.evidenceOpportunity.source,
@@ -233,13 +242,21 @@ async function createContentSet(input: {
     const label = providerLabel(provider);
     const headline = input.evidenceOpportunity.headline.slice(0, 90);
     const caption = input.evidenceOpportunity.captionSeed.slice(0, 2200);
-    const platformOutputFormat =
-      provider === "INSTAGRAM" &&
-      varietyAssignment?.platformOutputFormat === "instagram_carousel"
+    const providerUsesReel = isReel && isReelCapableProvider(provider);
+    const platformOutputFormat = providerUsesReel
+      ? "short_reel"
+      : provider === "INSTAGRAM" &&
+          varietyAssignment?.platformOutputFormat === "instagram_carousel"
         ? "instagram_carousel"
         : "single_image";
-    const creativeType =
-      platformOutputFormat === "instagram_carousel" ? "CAROUSEL" : "IMAGE_POST";
+    const creativeType = providerUsesReel
+      ? "SHORT_REEL"
+      : platformOutputFormat === "instagram_carousel"
+        ? "CAROUSEL"
+        : "IMAGE_POST";
+    const outputFormat = providerUsesReel
+      ? "INSTAGRAM_STORY"
+      : formatFor(provider);
     const { data: project, error: projectError } = await admin
       .from("creative_projects")
       .insert({
@@ -264,7 +281,7 @@ async function createContentSet(input: {
         ]
           .filter(Boolean)
           .join(" "),
-        output_format: formatFor(provider),
+        output_format: outputFormat,
         creative_type: creativeType,
         platform: provider,
         status: "QUEUED",
@@ -450,7 +467,7 @@ export async function planAutopilotPlan(
       .eq("plan_id", plan.id),
     admin
       .from("autopilot_content_sets")
-      .select("scheduled_for")
+      .select("scheduled_for,strategy")
       .eq("plan_id", plan.id)
       .gte("scheduled_for", now.toISOString()),
     admin
@@ -595,6 +612,29 @@ export async function planAutopilotPlan(
         `BrandForge could not create a varied weekly plan: ${mix.issues.join(", ")}.`,
       );
   }
+  const hasReelCapableConnection = connections.some((c) =>
+    isReelCapableProvider(c.provider),
+  );
+  const desiredReels = hasReelCapableConnection
+    ? resolveAutopilotReelsPerWeek({
+        postsPerWeek: plan.posts_per_week,
+        contentPreferences: plan.content_preferences,
+      })
+    : 0;
+  const existingReels = (existing ?? []).filter((item) => {
+    const strat = (item as { strategy?: unknown }).strategy;
+    return (
+      Boolean(strat) &&
+      typeof strat === "object" &&
+      (strat as { isReel?: unknown }).isReel === true
+    );
+  }).length;
+  const missingReels = Math.max(0, Math.min(missing, desiredReels - existingReels));
+  const reelSlotIndices = selectReelSlotIndices({
+    totalNewSlots: missing,
+    reelsToSchedule: missingReels,
+  });
+
   let created = 0;
   const selectedTopics: string[] = [];
   for (let index = 0; index < missing; index += 1) {
@@ -626,6 +666,7 @@ export async function planAutopilotPlan(
         varietyAssignment: varietyAssignments[index],
         evidenceOpportunity,
         approvedAssetCount: approvedAssetCount ?? 0,
+        isReel: reelSlotIndices.has(index),
       })
     )
       created += 1;

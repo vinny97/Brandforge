@@ -37,7 +37,7 @@ export function InstagramPostMockup({
     "Created from what we learned about your brand.";
 
   return (
-    <div className="mx-auto flex w-full max-w-[340px] flex-col overflow-hidden rounded-[22px] border border-[#ddd7dc] bg-white shadow-[0_16px_40px_rgba(35,25,37,.12)]">
+    <div className="mx-auto flex w-full max-w-[360px] flex-col overflow-hidden rounded-[22px] border border-[#ddd7dc] bg-white shadow-[0_16px_40px_rgba(35,25,37,.12)] sm:max-w-[340px]">
       <div className="flex items-center justify-between px-3.5 py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#f6bd4b] via-[#e94d79] to-[#8157c8] p-[2px]">

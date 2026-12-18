@@ -11,7 +11,7 @@ import {
 } from "@/lib/billing/credits";
 import type { CreditAction } from "@/lib/billing/credit-costs";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
-import { RemotionVideoCreativeRenderer } from "@/lib/brandforge/video/renderer";
+import { createVideoCreativeRenderer } from "@/lib/brandforge/video/factory";
 import {
   createRunwayImageToVideo,
   retrieveRunwayTask,
@@ -257,7 +257,7 @@ async function completeAiVideoJob(job: AiVideoJob, outputUrl: string) {
       ]);
     if (brandError || projectError || !brand)
       throw brandError ?? projectError ?? new Error("The video brand was not found.");
-    const rendered = await new RemotionVideoCreativeRenderer().renderAiVideoReel({
+    const rendered = await createVideoCreativeRenderer().renderAiVideoReel({
       clipUrl: await storage.createSignedUrl({ path: clip.path, expiresIn: 60 * 60 }),
       durationSeconds: job.duration_seconds,
       fps: 30,

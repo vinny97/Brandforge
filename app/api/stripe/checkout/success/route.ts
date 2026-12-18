@@ -53,7 +53,8 @@ export async function GET(request: NextRequest) {
       await admin
         .from("workspace_onboarding")
         .update({
-          status: "SUBSCRIPTION_ACTIVE",
+          status: "CORE_COMPLETE",
+          core_completed_at: new Date().toISOString(),
           brand_id: brandId,
         })
         .eq("workspace_id", workspaceId)

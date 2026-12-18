@@ -51,7 +51,8 @@ const web = startProcess("web", [nextCli, "start"]);
 function startWorker() {
   if (stopping) return;
   const worker = startProcess("embedded worker", [
-    "--conditions=react-server",
+    "--import",
+    resolve("workers/server-only-loader.mjs"),
     "--import",
     "tsx",
     workerEntry,

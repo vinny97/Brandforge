@@ -1,8 +1,10 @@
 import type { NextConfig } from "next";
 
 const isCloudflareBuild = process.env.BRANDFORGE_CLOUDFLARE_BUILD === "true";
+const isCloudRunBuild = process.env.BRANDFORGE_CLOUD_RUN_BUILD === "true";
 
 const nextConfig: NextConfig = {
+  ...(isCloudRunBuild ? { output: "standalone" as const } : {}),
   async headers() {
     // Baseline browser protections for every route. CSP is intentionally
     // compatibility-first while third-party integrations are still optional;
@@ -56,6 +58,10 @@ const nextConfig: NextConfig = {
     // Prefer lower peak memory during production builds when available.
     webpackMemoryOptimizations: true,
     cpus: 1,
+    // Onboarding photo uploads allow up to 8 images of 12 MB each in one form submit.
+    serverActions: {
+      bodySizeLimit: "100mb",
+    },
   },
   turbopack: {
     root: process.cwd(),

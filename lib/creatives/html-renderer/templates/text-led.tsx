@@ -46,7 +46,7 @@ h1 { position: relative; z-index: 2; margin: 0; max-width: 900px; font-family: v
 .process-notes-01::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 19px; background: var(--accent); }
 .process-notes-01 .heading { display: grid; gap: 24px; }
 .process-notes-01 h1 { max-width: 880px; font-size: 72px; }
-.process-notes-01 .notes { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-self: stretch; min-height: 0; }
+.process-notes-01 .notes { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; align-self: stretch; min-height: 0; }
 .process-notes-01 .note { display: grid; grid-template-rows: auto 1fr; align-content: start; gap: 28px; min-width: 0; padding: 34px 30px; border: 2px solid color-mix(in srgb, var(--ink) 12%, transparent); border-radius: 26px; background: color-mix(in srgb, white 58%, var(--surface)); box-shadow: 0 18px 45px color-mix(in srgb, var(--ink) 8%, transparent); }
 .process-notes-01 .number { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; color: var(--surface); background: var(--primary); font-size: 21px; font-weight: 800; }
 .process-notes-01 .note p { margin: 0; font-size: 24px; font-weight: 620; line-height: 1.35; overflow-wrap: anywhere; }

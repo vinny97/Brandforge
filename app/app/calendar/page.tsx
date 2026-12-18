@@ -84,13 +84,8 @@ export default async function CalendarPage({
   const today = formatDateKey(new Date(), timezone);
   const calendarPath = `/app/calendar?month=${String(year)}-${String(monthIndex + 1).padStart(2, "0")}`;
   return (
-    <div className="lg:h-full">
-      {membership && (
-        <div className="px-5 pt-4">
-          <PlannedIdeasCalendarPanel workspaceId={membership.workspace_id} />
-        </div>
-      )}
-      <div className="overflow-x-auto bg-white lg:flex lg:h-full lg:flex-col">
+    <div className="space-y-6">
+      <div className="overflow-x-auto rounded-2xl border border-[#e4e1da] bg-white lg:flex lg:min-h-[calc(100dvh-7.5rem)] lg:flex-col">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e4e1da] px-5 py-4">
           <div className="flex items-center gap-2">
             <Link
@@ -225,6 +220,9 @@ export default async function CalendarPage({
           })}
         </div>
       </div>
+      {membership && (
+        <PlannedIdeasCalendarPanel workspaceId={membership.workspace_id} />
+      )}
     </div>
   );
 }

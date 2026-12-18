@@ -5,11 +5,10 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/require-user";
 import { uploadBrandAssetForUser } from "@/lib/assets/upload-service";
 import { isBrandAssetLibraryCategory } from "@/lib/assets/library-categories";
-
-function safeReturnTo(value: string | null) {
-  if (!value || !value.startsWith("/")) return undefined;
-  return value;
-}
+import {
+  prePaymentOnboardingSteps,
+  safeOnboardingReturnPath,
+} from "@/lib/onboarding/state";
 
 /**
  * Multi-photo upload during onboarding, then continue to the next wizard step.
@@ -19,11 +18,15 @@ export async function uploadOnboardingPhotos(formData: FormData) {
   const user = await requireUser();
   const brandId = String(formData.get("brandId") ?? "");
   if (!brandId) throw new Error("Missing brand.");
-  const nextStep = String(formData.get("nextStep") ?? "preferences").trim();
+  const requestedStep = String(formData.get("nextStep") ?? "preferences").trim();
+  const nextStep = prePaymentOnboardingSteps.has(requestedStep)
+    ? requestedStep
+    : "preferences";
   const runId = String(formData.get("runId") ?? "")
     .trim()
     .slice(0, 80);
-  const returnTo = safeReturnTo(String(formData.get("returnTo") ?? ""));
+  const rawReturnTo = String(formData.get("returnTo") ?? "").trim();
+  const returnTo = rawReturnTo ? safeOnboardingReturnPath(rawReturnTo) : undefined;
   const rawCategory = String(formData.get("category") ?? "LIFESTYLE");
   const category = isBrandAssetLibraryCategory(rawCategory)
     ? rawCategory
@@ -53,10 +56,10 @@ export async function uploadOnboardingPhotos(formData: FormData) {
 
   const params = new URLSearchParams({
     brandId,
-    step: nextStep || "preferences",
+    step: nextStep,
   });
   if (files.length) params.set("photos", "uploaded");
   if (runId) params.set("runId", runId);
-  if (returnTo) params.set("returnTo", returnTo);
+  if (returnTo && returnTo !== "/app") params.set("returnTo", returnTo);
   redirect(`/app/onboarding?${params.toString()}`);
 }

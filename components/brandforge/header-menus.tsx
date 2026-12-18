@@ -140,7 +140,7 @@ export function AccountMenu({
         <span className="max-w-28 truncate">{label}</span>
         <ChevronDown size={14} className="transition group-open:rotate-180" />
       </summary>
-      <div className="absolute right-0 z-[70] mt-3 w-64 rounded-2xl border border-[#e7e4eb] bg-white p-2 shadow-[0_24px_70px_rgba(25,19,50,.18)]">
+      <div className="absolute bottom-full left-0 z-[70] mb-3 w-64 rounded-2xl border border-[#e7e4eb] bg-white p-2 shadow-[0_24px_70px_rgba(25,19,50,.18)]">
         <div className="border-b border-[#efedf3] px-3 py-2.5">
           <p className="truncate text-sm font-semibold text-[#29252f]">
             {label}

@@ -20,9 +20,9 @@ export default function TermsPage() {
       <section className="bf-content-body">
         <div className="marketing-shell bf-prose">
           <p>
-            These terms govern access to BrandForge, including three-day trials,
-            paid subscriptions, credit purchases, generated content and
-            connected social publishing.
+            These terms govern access to BrandForge, including paid
+            subscriptions, credit purchases, generated content and connected
+            social publishing.
           </p>
           <h2>Accounts</h2>
           <p>
@@ -30,21 +30,27 @@ export default function TermsPage() {
             details secure and use BrandForge only for businesses and social
             accounts you are authorised to manage.
           </p>
-          <h2>Trials and generation credits</h2>
+          <h2>Subscriptions and generation credits</h2>
           <p>
-            Starter and Growth trials require a payment method through Stripe.
-            You will not be charged during the three-day trial; cancel before it
-            ends to avoid the first subscription charge. Monthly credits reset
-            and do not roll over. Purchased top-up credits do not expire and are
-            used only after monthly credits are exhausted.
+            Starter and Growth plans require an active subscription paid through
+            Stripe. Monthly credits reset each billing cycle and do not roll
+            over. Purchased top-up credits do not expire and are used only after
+            plan credits are exhausted.
           </p>
           <h2>Paid subscriptions and cancellation</h2>
           <p>
-            Starter and Growth subscriptions begin when a trial ends and renew
-            monthly until cancelled. You can cancel at any time from your
-            account. Cancellation takes effect at the end of the current paid
-            billing period unless the checkout terms state otherwise. Purchased
-            credits remain available after a subscription ends.
+            Starter and Growth subscriptions begin immediately upon checkout and
+            renew automatically on the billing interval you selected at checkout
+            — either monthly (Starter £11.99/month, Growth £24.99/month) or
+            annually (Starter £115.10/year, Growth £239.90/year) — until
+            cancelled. Early customers who subscribe to Starter at the
+            £11.99/month (or £115.10/year) founding rate keep that rate locked
+            for as long as their subscription remains continuously active; if a
+            subscription is cancelled and later restarted, standard published
+            pricing applies. You can cancel at any time from your billing
+            settings. Cancellation stops future renewals and takes effect at the
+            end of the current paid billing period. Purchased top-up credits
+            remain available after a subscription ends.
           </p>
           <h2>Credit purchases and usage</h2>
           <p>
@@ -67,9 +73,9 @@ export default function TermsPage() {
           </p>
           <h2>Social platform connections</h2>
           <p>
-            Instagram and TikTok access is also subject to each platform&apos;s
-            terms and availability. Platform changes, account restrictions or
-            outages may interrupt publishing.
+            Instagram, TikTok and other connected social accounts are also
+            subject to each platform&apos;s terms and availability. Platform
+            changes, account restrictions or outages may interrupt publishing.
           </p>
           <h2>Acceptable use</h2>
           <p>
@@ -78,18 +84,14 @@ export default function TermsPage() {
             customer&apos;s data or attempt to bypass usage and security
             controls.
           </p>
-          <h2>Availability and liability</h2>
+          <h2>Availability, governing law and contact</h2>
           <p>
-            BrandForge is provided with reasonable care but uninterrupted
-            service is not guaranteed. Any liability limits, governing law and
-            consumer rights wording must be confirmed for the business entity
-            operating the service.
-          </p>
-          <h2>Terms status</h2>
-          <p>
-            These launch terms require review by qualified legal counsel before
-            public release. Company identity, contact information, pricing,
-            refund rights, governing law and jurisdiction must be completed.
+            BrandForge is provided with reasonable care, though uninterrupted
+            availability is not guaranteed. These terms are governed by the laws
+            of England and Wales, without affecting mandatory consumer rights.
+            For billing or legal enquiries, contact{" "}
+            <a href="mailto:hello@brand-forge.co.uk">hello@brand-forge.co.uk</a>
+            .
           </p>
         </div>
       </section>

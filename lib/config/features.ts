@@ -1,3 +1,7 @@
+export function isAutopilotEnabled() {
+  return process.env.FEATURE_AUTOPILOT !== "false";
+}
+
 export function isBrandKnowledgeV2Enabled() {
   return process.env.FEATURE_BRAND_KNOWLEDGE_V2 === "true";
 }
@@ -423,39 +427,57 @@ export function isCreativeEditorEnabled() {
   return process.env.FEATURE_CREATIVE_EDITOR === "true";
 }
 
-/** Reserved for E3. Exposed server-side so hidden controls cannot be enabled by clients. */
+/** Exposed server-side so hidden controls cannot be enabled by clients. */
 export function isCreativeEditorDirectManipulationEnabled() {
-  return process.env.FEATURE_CREATIVE_EDITOR_DIRECT_MANIPULATION === "true";
+  return (
+    isCreativeEditorEnabled() &&
+    process.env.FEATURE_CREATIVE_EDITOR_DIRECT_MANIPULATION !== "false"
+  );
 }
 
-/** Reserved for E4. */
+/** Enables working-draft autosave inside the creative editor. */
 export function isCreativeEditorAutosaveEnabled() {
-  return process.env.FEATURE_CREATIVE_EDITOR_AUTOSAVE === "true";
+  return (
+    isCreativeEditorEnabled() &&
+    process.env.FEATURE_CREATIVE_EDITOR_AUTOSAVE !== "false"
+  );
 }
 
-/** Reserved for E5. */
+/** Enables deterministic PNG/version saves from the creative editor. */
 export function isCreativeEditorSaveEnabled() {
-  return process.env.FEATURE_CREATIVE_EDITOR_SAVE === "true";
+  return (
+    isCreativeEditorEnabled() &&
+    process.env.FEATURE_CREATIVE_EDITOR_SAVE !== "false"
+  );
 }
 
-/** Reserved for E6. */
+/** Enables local + cheap text-LLM structured chat edits (no image-gen cost). */
 export function isCreativeEditorAiChatEnabled() {
-  return process.env.FEATURE_CREATIVE_EDITOR_AI_CHAT === "true";
+  return (
+    isCreativeEditorEnabled() &&
+    process.env.FEATURE_CREATIVE_EDITOR_AI_CHAT !== "false"
+  );
 }
 
-/** Reserved for E7. */
+/** Paid pixel-inpainting remains opt-in so image-gen costs stay gated. */
 export function isCreativeEditorLocalizedImageEditEnabled() {
   return process.env.FEATURE_CREATIVE_EDITOR_LOCALIZED_IMAGE_EDIT === "true";
 }
 
-/** Reserved for E5/E8. */
+/** Enables saved version history inside the creative editor. */
 export function isCreativeEditorVersionHistoryEnabled() {
-  return process.env.FEATURE_CREATIVE_EDITOR_VERSION_HISTORY === "true";
+  return (
+    isCreativeEditorEnabled() &&
+    process.env.FEATURE_CREATIVE_EDITOR_VERSION_HISTORY !== "false"
+  );
 }
 
-/** Reserved for E8. */
+/** Enables editor entry points across Projects, Library, Campaigns, and Calendar. */
 export function isCreativeEditorProductIntegrationEnabled() {
-  return process.env.FEATURE_CREATIVE_EDITOR_PRODUCT_INTEGRATION === "true";
+  return (
+    isCreativeEditorEnabled() &&
+    process.env.FEATURE_CREATIVE_EDITOR_PRODUCT_INTEGRATION !== "false"
+  );
 }
 
 /** Reserved for E9. */

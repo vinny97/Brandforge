@@ -139,7 +139,39 @@ export class MockCreativeIntelligenceProvider implements CreativeIntelligencePro
     input: Parameters<CreativeIntelligenceProvider["generateContentIdeas"]>[0],
   ) {
     const count = Math.max(3, Math.min(12, input.count ?? 6));
-    const base = [
+    const adaptive = input.adaptiveContext;
+    const adaptiveEntries: Array<
+      readonly [string, string, string, string, string]
+    > = [];
+    if (adaptive?.sportsTriggers.length) {
+      adaptiveEntries.push([
+        "Matchday live on the big screens",
+        adaptive.sportsTriggers[0],
+        "image_post",
+        "matchday_fixture",
+        "Events",
+      ] as const);
+    }
+    if (adaptive?.weatherTriggers.length) {
+      adaptiveEntries.push([
+        "Today's weather calls for this",
+        adaptive.weatherTriggers[0],
+        "story",
+        "weather_spotlight",
+        "Seasonal",
+      ] as const);
+    }
+    if (adaptive?.seasonalTriggers.length) {
+      adaptiveEntries.push([
+        "Seasonal spotlight from our menu",
+        adaptive.seasonalTriggers[0],
+        "carousel",
+        "seasonal_special",
+        "Seasonal",
+      ] as const);
+    }
+    const base: Array<readonly [string, string, string, string, string]> = [
+      ...adaptiveEntries,
       [
         "Your morning, made properly",
         "A product-first image that turns the daily coffee ritual into a clear reason to visit.",

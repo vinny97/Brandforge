@@ -70,7 +70,7 @@ export async function publishSocialPost(postId: string) {
   const { data: post, error } = await admin
     .from("social_posts")
     .select(
-      "*, social_connections(id,provider,status,account_external_id,composio_connected_account_id,metadata), creative_projects(creative_type,platform,title), creative_versions(id,final_asset_id,output_asset_ids,assets!creative_versions_final_asset_id_fkey(storage_path))",
+      "*, social_connections(id,provider,status,account_external_id,composio_connected_account_id,metadata), creative_projects(creative_type,platform,title), creative_versions(id,final_asset_id,output_asset_ids,assets!creative_versions_final_asset_id_fkey(storage_path,mime_type))",
     )
     .eq("id", postId)
     .single();
@@ -181,6 +181,7 @@ export async function publishSocialPost(postId: string) {
       project?.creative_type === "TIKTOK_SLIDESHOW" ||
       project?.creative_type === "CAROUSEL" ||
       (project?.platform === "TIKTOK" &&
+        project?.creative_type !== "SHORT_REEL" &&
         directMedia?.mediaType !== "VIDEO" &&
         !directMedia);
 
@@ -446,25 +447,34 @@ export async function publishSocialPost(postId: string) {
           caption,
         });
       } else if (project?.creative_type === "SHORT_REEL") {
-        const { data: videoJob, error: videoJobError } = await admin
-          .from("ai_video_jobs")
-          .select(
-            "status,assets!ai_video_jobs_output_asset_id_fkey(storage_path)",
-          )
-          .eq("project_id", post.project_id)
-          .eq("product_type", "REEL")
-          .eq("status", "SUCCEEDED")
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (videoJobError) throw videoJobError;
-        const videoAsset = Array.isArray(videoJob?.assets)
-          ? videoJob.assets[0]
-          : videoJob?.assets;
-        if (!videoAsset?.storage_path)
+        let videoStoragePath =
+          asset?.storage_path &&
+          (asset.mime_type?.startsWith("video/") ||
+            asset.storage_path.endsWith(".mp4"))
+            ? asset.storage_path
+            : null;
+        if (!videoStoragePath) {
+          const { data: videoJob, error: videoJobError } = await admin
+            .from("ai_video_jobs")
+            .select(
+              "status,assets!ai_video_jobs_output_asset_id_fkey(storage_path)",
+            )
+            .eq("project_id", post.project_id)
+            .eq("product_type", "REEL")
+            .eq("status", "SUCCEEDED")
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (videoJobError) throw videoJobError;
+          const videoAsset = Array.isArray(videoJob?.assets)
+            ? videoJob.assets[0]
+            : videoJob?.assets;
+          videoStoragePath = videoAsset?.storage_path ?? null;
+        }
+        if (!videoStoragePath)
           throw new Error("This Reel does not have a finished video.");
         const videoUrl = await new SupabaseAssetStorage().createSignedUrl({
-          path: videoAsset.storage_path,
+          path: videoStoragePath,
           expiresIn: 60 * 60,
         });
         containerId = await createInstagramReelContainer({

@@ -94,50 +94,48 @@ export async function ActivationHomeStrip({
   const rendered = cards.filter((card) => card.imageUrl).length;
 
   return (
-    <section className="mt-6 rounded-[28px] border border-[#e5d9ee] bg-gradient-to-br from-[#fff8f5] to-[#f5edfb] p-6 sm:p-8">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <div className="flex items-center gap-2 text-[#8255a5]">
-            <Sparkles size={17} />
-            <p className="text-xs font-bold uppercase tracking-[.16em]">
-              Your first week
+    <section className="rounded-xl border border-[#e4e1d9] bg-white p-4">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[#75479a]">
+            <Sparkles size={13} />
+            <p className="text-[11px] font-semibold uppercase tracking-[.12em]">
+              Ready from onboarding
             </p>
           </div>
-          <h2 className="mt-3 text-3xl font-semibold tracking-[-.05em]">
-            Content ready to review
-          </h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#625d68]">
+          <h2 className="mt-0.5 text-sm font-semibold text-[#1c1b18]">
             {rendered
-              ? `${rendered} finished posts from onboarding.`
-              : "Your onboarding posts are finishing."}{" "}
-            {customerCopyForPlannedIdeas(plannedCount, 0)} Connect channels
-            once, then approve and schedule from the calendar—BrandForge adapts
-            each post for the network you choose.
+              ? `${rendered} finished post${rendered === 1 ? "" : "s"} ready to review`
+              : "Your onboarding posts are finishing"}
+          </h2>
+          <p className="mt-0.5 text-xs text-[#6d6961]">
+            {customerCopyForPlannedIdeas(plannedCount, 0)}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href="/app/calendar"
-            className="inline-flex h-11 items-center gap-2 rounded-full bg-[#201f29] px-5 text-sm font-semibold text-white"
-          >
-            <CalendarDays size={16} /> Open calendar
-          </Link>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Link
             href={`/app/onboarding?brandId=${brand.id}&step=preview`}
-            className="inline-flex h-11 items-center gap-2 rounded-full border border-[#d8d0d8] bg-white px-5 text-sm font-semibold"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#dedad1] bg-white px-3 text-xs font-semibold text-[#2d2b27] transition hover:bg-[#f7f5f0]"
           >
-            View previews <ArrowRight size={16} />
+            View previews <ArrowRight size={13} />
+          </Link>
+          <Link
+            href="/app/calendar"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#181816] px-3 text-xs font-semibold text-white transition hover:bg-[#2f2e29]"
+          >
+            <CalendarDays size={13} /> Open calendar
           </Link>
         </div>
       </div>
       {cards.length > 0 && (
-        <div className="mt-6 grid gap-3 sm:grid-cols-3">
+        <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
           {cards.map((card) => (
-            <div
+            <Link
               key={card.id}
-              className="overflow-hidden rounded-2xl border border-white/80 bg-white shadow-sm"
+              href={`/app/onboarding?brandId=${brand.id}&step=preview`}
+              className="group flex items-center gap-3 rounded-lg border border-[#ece9e2] bg-[#faf9f6] p-2 transition hover:border-[#d5d0c5] hover:bg-white"
             >
-              <div className="relative aspect-[4/5] bg-[#2c2633]">
+              <div className="relative size-12 shrink-0 overflow-hidden rounded-md bg-[#2c2633]">
                 {card.imageUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -146,15 +144,15 @@ export async function ActivationHomeStrip({
                     className="size-full object-cover"
                   />
                 ) : (
-                  <div className="flex size-full items-end p-4 text-sm font-semibold text-white/80">
-                    Rendering…
+                  <div className="flex size-full items-center justify-center text-[10px] font-medium text-white/75">
+                    …
                   </div>
                 )}
               </div>
-              <p className="p-3 text-sm font-semibold leading-5 text-[#302b34]">
+              <p className="line-clamp-2 text-xs font-medium leading-4 text-[#2d2b27] group-hover:text-[#181816]">
                 {card.title}
               </p>
-            </div>
+            </Link>
           ))}
         </div>
       )}

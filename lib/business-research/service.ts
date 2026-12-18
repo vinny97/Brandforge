@@ -19,14 +19,56 @@ import {
   assertBusinessResearchRequest,
   businessResearchPageBudgets,
   type BusinessResearchProviderName,
+  type BusinessResearchRequest,
   type BusinessResearchResult,
 } from "./contracts";
+import { BusinessResearchError } from "./errors";
 import { extractCreativeEvidence } from "./creative-evidence-extractor";
 import { persistFirstPartyKnowledge } from "./first-party-knowledge";
 // source-priority is used by synthesis; deep-scan offerings never overwrite CONFIRMED.
 
 const scanVersion = "business-research-v3";
 const pageSelectionVersion = "business-type-pages-v2";
+
+const FIRECRAWL_FALLBACK_CODES = new Set([
+  "FIRECRAWL_TIMEOUT",
+  "FIRECRAWL_UNAVAILABLE",
+  "FIRECRAWL_RATE_LIMITED",
+  "FIRECRAWL_QUOTA_EXCEEDED",
+]);
+
+async function runScanWithCrawlerFallback(
+  providerName: BusinessResearchProviderName,
+  mode: "FAST_SCAN" | "DEEP_SCAN",
+  request: BusinessResearchRequest,
+): Promise<BusinessResearchResult> {
+  const provider = getBusinessResearchProvider(providerName);
+  try {
+    return mode === "FAST_SCAN"
+      ? await provider.runFastScan(request)
+      : await provider.runDeepScan(request);
+  } catch (error) {
+    if (
+      providerName === "FIRECRAWL" &&
+      error instanceof BusinessResearchError &&
+      FIRECRAWL_FALLBACK_CODES.has(error.code)
+    ) {
+      const fallback = getBusinessResearchProvider("LEGACY_ANALYZER");
+      const result =
+        mode === "FAST_SCAN"
+          ? await fallback.runFastScan(request)
+          : await fallback.runDeepScan(request);
+      return {
+        ...result,
+        warnings: [
+          ...result.warnings,
+          `FIRECRAWL_FALLBACK_LEGACY_ANALYZER:${error.code}`,
+        ],
+      };
+    }
+    throw error;
+  }
+}
 
 function buildResearchResultSummary(result: BusinessResearchResult) {
   return {
@@ -202,9 +244,9 @@ export class BusinessResearchService {
       .single();
     if (jobError) throw jobError;
     if (job?.id) {
-      const { dispatchGenerationJobToTrigger } =
+      const { dispatchGenerationJob } =
         await import("@/lib/jobs/dispatch-generation-job");
-      await dispatchGenerationJobToTrigger({
+      await dispatchGenerationJob({
         jobId: job.id,
         jobType: "BUSINESS_FAST_SCAN",
       });
@@ -243,9 +285,11 @@ export class BusinessResearchService {
           run.page_selection_version ?? pageSelectionVersion,
         idempotencyKey: run.idempotency_key,
       });
-      const result = await getBusinessResearchProvider(
+      const result = await runScanWithCrawlerFallback(
         domainProviderFromPersistence(run.provider),
-      ).runFastScan(request);
+        "FAST_SCAN",
+        request,
+      );
       const persistenceWarnings = await this.persist(run, result);
       if (isVisualFingerprintEnabled()) {
         try {
@@ -297,9 +341,9 @@ export class BusinessResearchService {
           .single();
       if (synthesisJobError) throw synthesisJobError;
       if (synthesisJob?.id) {
-        const { dispatchGenerationJobToTrigger } =
+        const { dispatchGenerationJob } =
           await import("@/lib/jobs/dispatch-generation-job");
-        await dispatchGenerationJobToTrigger({
+        await dispatchGenerationJob({
           jobId: synthesisJob.id,
           jobType: "BUSINESS_PROFILE_SYNTHESIS",
         });
@@ -419,9 +463,9 @@ export class BusinessResearchService {
       .single();
     if (jobError) throw jobError;
     if (job?.id) {
-      const { dispatchGenerationJobToTrigger } =
+      const { dispatchGenerationJob } =
         await import("@/lib/jobs/dispatch-generation-job");
-      await dispatchGenerationJobToTrigger({
+      await dispatchGenerationJob({
         jobId: job.id,
         jobType: "BUSINESS_DEEP_SCAN",
       });
@@ -524,9 +568,11 @@ export class BusinessResearchService {
           run.page_selection_version ?? pageSelectionVersion,
         idempotencyKey: run.idempotency_key,
       });
-      const result = await getBusinessResearchProvider(
+      const result = await runScanWithCrawlerFallback(
         domainProviderFromPersistence(run.provider),
-      ).runDeepScan(request);
+        "DEEP_SCAN",
+        request,
+      );
       const persistenceWarnings = await this.persist(run, result);
       await this.database
         .from("business_research_runs")

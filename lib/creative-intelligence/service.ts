@@ -1700,10 +1700,10 @@ export async function queueCreativeJob(input: {
     .maybeSingle();
   if (error) throw error;
   if (data?.id) {
-    const { dispatchGenerationJobToTrigger } = await import(
+    const { dispatchGenerationJob } = await import(
       "@/lib/jobs/dispatch-generation-job"
     );
-    await dispatchGenerationJobToTrigger({
+    await dispatchGenerationJob({
       jobId: data.id,
       jobType: input.jobType,
     });

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CheckCircle2, ChevronLeft, Zap } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronLeft, Zap } from "lucide-react";
 import { FaLinkedinIn } from "react-icons/fa6";
 import {
   SiFacebook,
@@ -31,6 +31,7 @@ import {
 import { Card } from "@/components/ui/card";
 import { OnboardingSubmitButton } from "@/components/onboarding/onboarding-submit-button";
 import { ActivateAutopilotForm } from "@/components/autopilot/activate-autopilot-form";
+import { CadenceSelector } from "@/components/autopilot/cadence-selector";
 import { ConnectedAccountAvatar } from "@/components/social/connected-account-avatar";
 
 const businessTypes = [
@@ -81,7 +82,7 @@ function businessModelLabel(model: string) {
 export default async function AutopilotSetupPage({
   searchParams,
 }: {
-  searchParams: Promise<{ plan?: string; step?: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const user = await requireUser();
   const params = await searchParams;
@@ -102,15 +103,59 @@ export default async function AutopilotSetupPage({
   const admin = createSupabaseAdminClient();
   const { data: plan, error } = await admin
     .from("autopilot_plans")
-    .select("*,brands(id,name)")
+    .select("*,brands(id,name,onboarding_status)")
     .eq("id", params.plan)
-    .single();
+    .maybeSingle();
   if (error) throw error;
+  if (!plan)
+    return (
+      <div className="mx-auto max-w-2xl py-12 text-center">
+        <h1 className="text-3xl font-semibold">
+          We couldn&apos;t find that Weekly Plan.
+        </h1>
+        <p className="mt-3 text-sm text-[#6c6962]">
+          It may have been removed or belongs to another workspace.
+        </p>
+        <Link
+          href="/app/autopilot"
+          className="mt-5 inline-flex font-semibold text-[#75479a]"
+        >
+          Back to Autopilot
+        </Link>
+      </div>
+    );
   await requireWorkspaceAccess(user.id, plan.workspace_id, [
     "OWNER",
     "ADMIN",
     "EDITOR",
   ]);
+  const brandRecord = plan.brands as {
+    id: string;
+    name: string;
+    onboarding_status?: string;
+  } | null;
+  if (
+    brandRecord?.onboarding_status &&
+    !["REVIEW_REQUIRED", "COMPLETE"].includes(brandRecord.onboarding_status)
+  ) {
+    return (
+      <div className="mx-auto max-w-2xl py-12 text-center">
+        <h1 className="text-3xl font-semibold">
+          Complete your brand profile first.
+        </h1>
+        <p className="mt-3 text-sm text-[#6c6962]">
+          BrandForge needs a completed brand profile for {brandRecord.name}{" "}
+          before Autopilot can be configured.
+        </p>
+        <Link
+          href={`/app/onboarding?brandId=${encodeURIComponent(brandRecord.id)}`}
+          className="mt-6 inline-flex rounded-full bg-[#201f29] px-6 py-3 text-sm font-semibold text-white"
+        >
+          Complete brand profile
+        </Link>
+      </div>
+    );
+  }
   if (plan.state === "ACTIVE")
     return (
       <div className="mx-auto max-w-2xl py-12 text-center">
@@ -126,6 +171,17 @@ export default async function AutopilotSetupPage({
       </div>
     );
   const step = stepNumber(params.step);
+  const failedChannel = channels.find(
+    ({ slug }) =>
+      params[slug] === "failed" || params[slug] === "configuration",
+  );
+  const errorMessage =
+    params.error ||
+    (failedChannel
+      ? params[failedChannel.slug] === "configuration"
+        ? `${providerLabels[failedChannel.provider]} connection is not configured in this environment yet.`
+        : `We couldn't connect ${providerLabels[failedChannel.provider]}. Please try again or check your account permissions.`
+      : null);
   const adaptiveOnboardingEnabled = isAdaptiveOnboardingEnabled();
   const adaptiveAutopilotPolicyEnabled = isAdaptiveAutopilotPolicyEnabled();
   const [{ data: connections }, { data: selectedPlatforms }, classification] =
@@ -183,6 +239,18 @@ export default async function AutopilotSetupPage({
           />
         ))}
       </div>
+      {errorMessage && (
+        <div
+          role="alert"
+          className="mb-6 flex items-start gap-3 rounded-2xl border border-[#f2c6bb] bg-[#fff5f2] px-5 py-4 text-sm text-[#8a2f1b]"
+        >
+          <AlertCircle size={18} className="mt-0.5 shrink-0" />
+          <div className="space-y-1">
+            <p className="font-semibold">Autopilot couldn&apos;t continue</p>
+            <p className="leading-5">{errorMessage}</p>
+          </div>
+        </div>
+      )}
       {step === 1 && (
         <section className="text-center">
           <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#fff0eb] text-[#ff5c35]">
@@ -289,59 +357,7 @@ export default async function AutopilotSetupPage({
               action={savePlanCadence.bind(null, plan.id)}
               className="grid gap-3"
             >
-              {[
-                [3, "Light", "Recommended for most businesses"],
-                [5, "Growth", "Stay consistently visible"],
-                [7, "Daily", "Maximum visibility"],
-              ].map(([value, title, detail]) => (
-                <label
-                  key={String(value)}
-                  className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#ded9e1] p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4]"
-                >
-                  <span>
-                    <strong className="block text-lg">{title}</strong>
-                    <span className="mt-1 block text-sm text-[#6c6962]">
-                      {detail}
-                    </span>
-                  </span>
-                  <span className="text-right">
-                    <input
-                      className="accent-[#ff5c35]"
-                      type="radio"
-                      name="postsPerWeek"
-                      value={String(value)}
-                      defaultChecked={plan.posts_per_week === value}
-                    />
-                    <span className="ml-2 text-sm font-semibold">
-                      {value} posts/week
-                    </span>
-                  </span>
-                </label>
-              ))}
-              <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#ded9e1] p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:bg-[#fff7f4]">
-                <span>
-                  <strong className="block text-lg">Custom</strong>
-                  <span className="mt-1 block text-sm text-[#6c6962]">
-                    Choose the pace that fits your business.
-                  </span>
-                </span>
-                <select
-                  name="postsPerWeek"
-                  defaultValue={
-                    ![3, 5, 7].includes(plan.posts_per_week)
-                      ? String(plan.posts_per_week)
-                      : ""
-                  }
-                  className="h-10 rounded-lg border border-[#d9d4df] bg-white px-3"
-                >
-                  <option value="">Choose</option>
-                  {[1, 2, 3, 4, 5, 6, 7].map((count) => (
-                    <option key={count} value={count}>
-                      {count} posts/week
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <CadenceSelector defaultPostsPerWeek={plan.posts_per_week} />
               <OnboardingSubmitButton
                 label="Choose platforms"
                 pendingLabel="Saving your plan…"
@@ -360,10 +376,7 @@ export default async function AutopilotSetupPage({
             every content opportunity.
           </p>
           <Card className="mt-8 p-6 text-left sm:p-8">
-            <form
-              action={savePlanPlatforms.bind(null, plan.id)}
-              className="grid gap-3"
-            >
+            <div className="grid gap-3">
               {channels.map(({ provider, slug, Icon }) => {
                 const connection = (connections ?? []).find(
                   (item) =>
@@ -377,6 +390,7 @@ export default async function AutopilotSetupPage({
                     <label className="flex cursor-pointer items-center gap-4">
                       <input
                         className="accent-[#ff5c35]"
+                        form="autopilot-platforms-form"
                         type="checkbox"
                         name="providers"
                         value={provider}
@@ -407,14 +421,17 @@ export default async function AutopilotSetupPage({
                         <CheckCircle2 size={14} /> Connected
                       </span>
                     ) : (
-                      <button
-                        type="submit"
-                        formAction={`/app/settings/connections/${slug}/start?returnTo=autopilot&planId=${encodeURIComponent(plan.id)}&workspaceId=${encodeURIComponent(plan.workspace_id)}`}
-                        formMethod="post"
-                        className="h-10 rounded-full border border-[#d9d4df] px-4 text-sm font-semibold"
+                      <form
+                        action={`/app/settings/connections/${slug}/start?returnTo=autopilot&planId=${encodeURIComponent(plan.id)}&workspaceId=${encodeURIComponent(plan.workspace_id)}`}
+                        method="post"
                       >
-                        Connect
-                      </button>
+                        <button
+                          type="submit"
+                          className="h-10 rounded-full border border-[#d9d4df] px-4 text-sm font-semibold"
+                        >
+                          Connect
+                        </button>
+                      </form>
                     )}
                   </div>
                 );
@@ -423,11 +440,16 @@ export default async function AutopilotSetupPage({
                 At least one selected account must be connected. You can add
                 more later.
               </p>
-              <OnboardingSubmitButton
-                label="Continue"
-                pendingLabel="Saving your platforms…"
-              />
-            </form>
+              <form
+                id="autopilot-platforms-form"
+                action={savePlanPlatforms.bind(null, plan.id)}
+              >
+                <OnboardingSubmitButton
+                  label="Continue"
+                  pendingLabel="Saving your platforms…"
+                />
+              </form>
+            </div>
           </Card>
         </section>
       )}

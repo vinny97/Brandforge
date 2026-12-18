@@ -113,22 +113,24 @@ export async function getPlanHealth(
   const approvals = planPosts.filter(
     (post) => post.status === "NEEDS_APPROVAL",
   );
-  const scheduled = planPosts.filter(
-    (post) =>
-      post.scheduled_for &&
-      ["NEEDS_APPROVAL", "SCHEDULED", "PUBLISHING"].includes(post.status),
-  );
+  const scheduled = planPosts
+    .filter(
+      (post) =>
+        post.scheduled_for &&
+        ["NEEDS_APPROVAL", "SCHEDULED", "PUBLISHING"].includes(post.status),
+    )
+    .sort(
+      (a, b) =>
+        new Date(a.scheduled_for!).getTime() -
+        new Date(b.scheduled_for!).getTime(),
+    );
   const generating = planPosts.some((post) =>
     ["QUEUED", "PROCESSING"].includes(post.generationStatus ?? ""),
   );
   const nextPublish =
-    scheduled
-      .filter((post) => new Date(post.scheduled_for!).getTime() >= Date.now())
-      .sort(
-        (a, b) =>
-          new Date(a.scheduled_for!).getTime() -
-          new Date(b.scheduled_for!).getTime(),
-      )[0] ?? null;
+    scheduled.find(
+      (post) => new Date(post.scheduled_for!).getTime() >= Date.now(),
+    ) ?? null;
   let nextGeneration: Date | null = null;
   if (plan.state === "ACTIVE") {
     try {
@@ -150,12 +152,20 @@ export async function getPlanHealth(
         : generating
           ? "Preparing"
           : "Healthy";
+  let scheduledUntilLabel = "";
+  if (scheduled.length) {
+    try {
+      scheduledUntilLabel = `Everything scheduled until ${formatInTimeZone(scheduled[scheduled.length - 1].scheduled_for!, plan.timezone, { weekday: "long" })}.`;
+    } catch {
+      scheduledUntilLabel = `${scheduled.length} post${scheduled.length === 1 ? "" : "s"} scheduled.`;
+    }
+  }
   const detail = disconnected.length
     ? `${disconnected.map((item) => providerLabels[item.provider]).join(", ")} needs reconnecting.`
     : failed.length
       ? `${failed.length} item${failed.length === 1 ? " needs" : "s need"} attention.`
       : scheduled.length
-        ? `Everything scheduled until ${formatInTimeZone(scheduled[scheduled.length - 1].scheduled_for!, plan.timezone, { weekday: "long" })}.`
+        ? scheduledUntilLabel
         : "We are preparing your first content.";
   return {
     status,

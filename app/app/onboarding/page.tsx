@@ -598,6 +598,7 @@ export default async function OnboardingPage({
           .eq("version", 1)
           .maybeSingle();
         if (!existingBatch) {
+          let reviewRedirectUrl: string | null = null;
           try {
             const { OnboardingPreviewService } =
               await import("@/lib/onboarding/preview-service");
@@ -608,13 +609,50 @@ export default async function OnboardingPage({
               .order("created_at", { ascending: false })
               .limit(1)
               .maybeSingle();
-            await new OnboardingPreviewService(admin).prepare({
+            const preparation = await new OnboardingPreviewService(
+              admin,
+            ).prepare({
               runId: params.runId ?? latestRun?.id ?? result.data.id,
               workspaceId: result.data.workspace_id,
               brandId: result.data.id,
             });
+            const waitingOnDeepScan =
+              preparation.readinessReasons?.includes("DEEP_RESEARCH_PENDING") ??
+              false;
+            if (
+              !preparation.brandReady &&
+              preparation.deferred &&
+              !waitingOnDeepScan &&
+              (preparation.quickCheckFields?.length ?? 0) > 0
+            ) {
+              await admin
+                .from("workspace_onboarding")
+                .update({
+                  status: "REVIEW_REQUIRED",
+                  brand_id: result.data.id,
+                })
+                .eq("workspace_id", result.data.workspace_id);
+              const reason = preparation.quickCheckFields?.includes(
+                "description",
+              )
+                ? "Add a short description of what your business does (at least 10 characters) so we can create your first posts."
+                : "Please confirm your business details so we can create your first posts.";
+              const reviewParams = new URLSearchParams({
+                brandId: String(result.data.id),
+                step: "review",
+                profile: "invalid",
+                reason,
+              });
+              if (params.returnTo) reviewParams.set("returnTo", params.returnTo);
+              if (params.runId) reviewParams.set("runId", params.runId);
+              reviewRedirectUrl = `/app/onboarding?${reviewParams.toString()}`;
+            }
           } catch {
             // best-effort; progressive UI still shows
+          }
+          if (reviewRedirectUrl) {
+            const { redirect } = await import("next/navigation");
+            redirect(reviewRedirectUrl);
           }
         }
       }
@@ -690,6 +728,17 @@ export default async function OnboardingPage({
         websiteAssetCount: websiteAssetsResult.count ?? 0,
         hasInstagram: (socialResult.count ?? 0) > 0,
       };
+    }
+
+    if (step === "photos") {
+      const { count } = await admin
+        .from("assets")
+        .select("id", { count: "exact", head: true })
+        .eq("workspace_id", result.data.workspace_id)
+        .eq("brand_id", result.data.id)
+        .eq("source", "UPLOAD")
+        .in("type", ["REFERENCE_IMAGE", "PRODUCT_IMAGE"]);
+      uploadedPhotoCount = count ?? 0;
     }
 
     if (step === "preferences") {
@@ -856,21 +905,21 @@ export default async function OnboardingPage({
                   />
                 </FormField>
               </div>
-              <details className="rounded-xl bg-[#f7f5f0] p-4">
-                <summary className="cursor-pointer text-sm font-semibold">
+              <details className="rounded-xl bg-[#f7f5f0] p-3.5 sm:p-4">
+                <summary className="flex min-h-9 cursor-pointer items-center text-sm font-semibold sm:min-h-0">
                   Add public profiles (optional)
                 </summary>
                 <p className="mt-2 text-xs leading-5 text-[#777382]">
                   Just add your handle — we’ll build the profile link for you.
                 </p>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="mt-3.5 grid gap-3 sm:mt-4 sm:grid-cols-2">
                   {publicProfileFields.map((profile) => (
                     <label key={profile.field} className="grid gap-1.5">
                       <span className="text-xs font-semibold text-[#5f5b55]">
                         {profile.label}
                       </span>
                       <div className="flex h-12 overflow-hidden rounded-xl border border-[#d9d7d0] bg-white focus-within:border-[#171716] focus-within:ring-2 focus-within:ring-[#171716]/10">
-                        <span className="flex shrink-0 items-center border-r border-[#e5e2da] bg-[#f7f5f0] px-3 text-xs text-[#77736b]">
+                        <span className="flex max-w-[46%] shrink-0 items-center truncate border-r border-[#e5e2da] bg-[#f7f5f0] px-2.5 text-[11px] text-[#77736b] sm:max-w-none sm:px-3 sm:text-xs">
                           {profile.prefix}
                         </span>
                         <Input
@@ -879,6 +928,7 @@ export default async function OnboardingPage({
                           type="text"
                           autoCapitalize="none"
                           autoCorrect="off"
+                          spellCheck={false}
                           className="h-full min-w-0 rounded-none border-0 px-3 shadow-none focus:ring-0"
                           placeholder={profile.placeholder}
                         />
@@ -1014,7 +1064,7 @@ export default async function OnboardingPage({
                       name="brandVoice"
                       required
                       defaultValue={String(brand.brand_voice || "Friendly")}
-                      className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
+                      className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4 text-base sm:text-[15px]"
                     >
                       {voices.map((voice) => (
                         <option key={voice}>{voice}</option>
@@ -1055,7 +1105,7 @@ export default async function OnboardingPage({
                       defaultValue={String(
                         brand.visual_style || "Clean and minimal",
                       )}
-                      className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
+                      className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4 text-base sm:text-[15px]"
                     >
                       {styles.map((style) => (
                         <option key={style}>{style}</option>
@@ -1107,7 +1157,7 @@ export default async function OnboardingPage({
           returnTo={params.returnTo}
           runId={params.runId}
           nextStep="preferences"
-          existingCount={0}
+          existingCount={uploadedPhotoCount}
         />
       )}
 
@@ -1129,15 +1179,45 @@ export default async function OnboardingPage({
       {step === "preferences" && brand && (
         <PersonalisationPreferences
           brandId={String(brand.id)}
+          brand={{
+            name: typeof brand.name === "string" ? brand.name : null,
+            industry:
+              typeof brand.industry === "string" ? brand.industry : null,
+            primaryColour:
+              typeof brand.primary_colour === "string"
+                ? brand.primary_colour
+                : null,
+            secondaryColour:
+              typeof brand.secondary_colour === "string"
+                ? brand.secondary_colour
+                : null,
+            accentColour:
+              typeof brand.accent_colour === "string"
+                ? brand.accent_colour
+                : null,
+            headingFont:
+              typeof brand.heading_font === "string"
+                ? brand.heading_font
+                : null,
+            bodyFont:
+              typeof brand.body_font === "string" ? brand.body_font : null,
+            visualStyle:
+              typeof brand.visual_style === "string"
+                ? brand.visual_style
+                : null,
+          }}
           returnTo={params.returnTo}
           runId={params.runId}
           uploadedPhotoCount={uploadedPhotoCount}
           offerings={confirmedOfferings}
+          errorMessage={params.reason ?? null}
           defaults={{
             mainGoal: onboardingPrefs?.main_goal_preference,
             primaryOffer: onboardingPrefs?.primary_offer_preference,
             audienceFocus: onboardingPrefs?.audience_focus_preference,
             visualPreference: onboardingPrefs?.visual_preference,
+            brandVoice:
+              typeof brand.brand_voice === "string" ? brand.brand_voice : null,
             notes: onboardingPrefs?.notes_preference,
           }}
         />
@@ -1146,6 +1226,33 @@ export default async function OnboardingPage({
       {step === "creating" && brand && (
         <ProgressiveDiscoveries
           brandId={String(brand.id)}
+          brand={{
+            name: typeof brand.name === "string" ? brand.name : null,
+            industry:
+              typeof brand.industry === "string" ? brand.industry : null,
+            primaryColour:
+              typeof brand.primary_colour === "string"
+                ? brand.primary_colour
+                : null,
+            secondaryColour:
+              typeof brand.secondary_colour === "string"
+                ? brand.secondary_colour
+                : null,
+            accentColour:
+              typeof brand.accent_colour === "string"
+                ? brand.accent_colour
+                : null,
+            headingFont:
+              typeof brand.heading_font === "string"
+                ? brand.heading_font
+                : null,
+            bodyFont:
+              typeof brand.body_font === "string" ? brand.body_font : null,
+            visualStyle:
+              typeof brand.visual_style === "string"
+                ? brand.visual_style
+                : null,
+          }}
           runId={params.runId}
           returnTo={params.returnTo}
           continueHref={`/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=preview${params.returnTo ? `&returnTo=${encodeURIComponent(params.returnTo)}` : ""}`}
@@ -1190,16 +1297,16 @@ export default async function OnboardingPage({
                 return (
                   <div
                     key={provider}
-                    className="flex flex-col gap-4 rounded-2xl border border-[#e4e0e7] bg-white p-5 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3.5 rounded-2xl border border-[#e4e0e7] bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-5"
                   >
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-3.5 sm:gap-4">
                       <ConnectedAccountAvatar
                         accountName={active?.account_name}
                         metadata={active?.metadata}
                         fallback={<Icon size={21} />}
                         className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#f5f2f7] text-[#332e38]"
                       />
-                      <div>
+                      <div className="min-w-0">
                         <p className="font-semibold">{label}</p>
                         <p className="mt-1 text-xs text-[#777382]">{detail}</p>
                         {result === "configuration" && (
@@ -1226,6 +1333,7 @@ export default async function OnboardingPage({
                       <form
                         action={`/app/settings/connections/${slug}/start?returnTo=onboarding&brandId=${encodeURIComponent(String(brand.id))}&workspaceId=${encodeURIComponent(String(brand.workspace_id))}`}
                         method="post"
+                        className="w-full sm:w-auto"
                       >
                         <ConnectChannelButton
                           label={`Connect ${label}`}
@@ -1239,14 +1347,14 @@ export default async function OnboardingPage({
             )}
           </div>
 
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-4">
+          <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row sm:flex-wrap sm:gap-4">
             <Link
               href={`/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=mode`}
-              className="inline-flex h-12 items-center gap-2 rounded-full bg-[#201f29] px-6 font-semibold text-white"
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#201f29] px-6 font-semibold text-white sm:w-auto"
             >
               Choose automation mode <ArrowRight size={17} />
             </Link>
-            <span className="text-xs text-[#777382]">
+            <span className="text-center text-xs text-[#777382]">
               You can add or change accounts later.
             </span>
           </div>
@@ -1255,49 +1363,59 @@ export default async function OnboardingPage({
 
       {step === "mode" && brand && (
         <div>
-          <Card className="p-6 shadow-[0_12px_40px_rgba(35,31,49,.06)] sm:p-8">
+          <Card className="p-4 shadow-[0_12px_40px_rgba(35,31,49,.06)] sm:p-8">
+            {params.reason ? (
+              <p
+                role="alert"
+                className="mb-5 rounded-2xl border border-[#f4c5b8] bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
+              >
+                {params.reason}
+              </p>
+            ) : null}
             <form
               action={confirmBrand.bind(null, String(brand.id))}
-              className="grid gap-6"
+              className="grid gap-5 sm:gap-6"
             >
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="cursor-pointer rounded-2xl border border-[#d9d7d0] bg-white p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:ring-2 has-[:checked]:ring-[#ff5c35]/15">
+              <div className="grid gap-3.5 sm:grid-cols-2 sm:gap-4">
+                <label className="cursor-pointer rounded-2xl border border-[#d9d7d0] bg-white p-4 has-[:checked]:border-[#ff5c35] has-[:checked]:ring-2 has-[:checked]:ring-[#ff5c35]/15 sm:p-5">
                   <input
-                    className="accent-[#ff5c35]"
+                    className="size-4 accent-[#ff5c35]"
                     type="radio"
                     name="autopilotEnabled"
                     value="false"
                     defaultChecked
                   />
-                  <strong className="mt-4 block text-lg">Review first</strong>
-                  <span className="mt-2 block text-sm leading-6 text-[#6c6962]">
+                  <strong className="mt-3 block text-base sm:mt-4 sm:text-lg">
+                    Review first
+                  </strong>
+                  <span className="mt-1.5 block text-sm leading-6 text-[#6c6962] sm:mt-2">
                     BrandForge creates the posts. You approve and schedule each
                     one.
                   </span>
                 </label>
-                <label className="cursor-pointer rounded-2xl border border-[#d9d7d0] bg-white p-5 has-[:checked]:border-[#ff5c35] has-[:checked]:ring-2 has-[:checked]:ring-[#ff5c35]/15">
+                <label className="cursor-pointer rounded-2xl border border-[#d9d7d0] bg-white p-4 has-[:checked]:border-[#ff5c35] has-[:checked]:ring-2 has-[:checked]:ring-[#ff5c35]/15 sm:p-5">
                   <input
-                    className="accent-[#ff5c35]"
+                    className="size-4 accent-[#ff5c35]"
                     type="radio"
                     name="autopilotEnabled"
                     value="true"
                   />
-                  <strong className="mt-4 flex items-center gap-2 text-lg">
+                  <strong className="mt-3 flex items-center gap-2 text-base sm:mt-4 sm:text-lg">
                     <Zap size={18} className="text-[#ff5c35]" /> Autopilot
                   </strong>
-                  <span className="mt-2 block text-sm leading-6 text-[#6c6962]">
+                  <span className="mt-1.5 block text-sm leading-6 text-[#6c6962] sm:mt-2">
                     BrandForge keeps your content calendar filled automatically.
                   </span>
                 </label>
               </div>
 
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-2 sm:gap-5">
                 <FormField label="Posts per week" htmlFor="postsPerWeek">
                   <select
                     id="postsPerWeek"
                     name="postsPerWeek"
                     defaultValue="3"
-                    className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4"
+                    className="h-12 rounded-xl border border-[#d9d7d0] bg-white px-4 text-base sm:text-[15px]"
                   >
                     {[1, 2, 3, 4, 5, 6, 7].map((count) => (
                       <option key={count} value={count}>
@@ -1316,9 +1434,9 @@ export default async function OnboardingPage({
                 </FormField>
               </div>
 
-              <label className="flex items-start gap-3 rounded-2xl bg-[#f7f5f9] p-4 text-sm">
+              <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-[#f7f5f9] p-4 text-sm">
                 <input
-                  className="mt-1 accent-[#ff5c35]"
+                  className="mt-0.5 size-4 shrink-0 accent-[#ff5c35]"
                   type="checkbox"
                   name="approvalRequired"
                   defaultChecked
@@ -1342,6 +1460,53 @@ export default async function OnboardingPage({
           </Card>
         </div>
       )}
+
+      {step !== "workspace" &&
+        (!brand ||
+          (step === "scan" &&
+            (!params.runId ||
+              !isPostRegistrationOnboardingEnabled() ||
+              (!isFirecrawlBusinessScanEnabled() &&
+                !(
+                  isFastDeepBusinessScanEnabled() &&
+                  isOnboardingVisualScanEnabled()
+                )))) ||
+          ![
+            "analyse",
+            "scan",
+            "review",
+            "photos",
+            "intelligence",
+            "preferences",
+            "creating",
+            "generate",
+            "preview",
+            "channels",
+            "mode",
+          ].includes(step)) && (
+          <Card className="mx-auto max-w-lg p-6 text-center shadow-[0_12px_40px_rgba(35,31,49,.06)] sm:p-8">
+            <h2 className="text-xl font-semibold tracking-[-.035em] text-[#171716]">
+              Let&apos;s get you back on track
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-[#6c6962]">
+              This setup link is missing some context. Continue from your saved
+              business details below.
+            </p>
+            <div className="mt-6 flex justify-center">
+              <Link
+                href={
+                  brand
+                    ? `/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=review${params.returnTo ? `&returnTo=${encodeURIComponent(params.returnTo)}` : ""}`
+                    : "/app/onboarding"
+                }
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-6 text-sm font-semibold text-white"
+              >
+                {brand ? "Continue to review" : "Return to setup"}{" "}
+                <ArrowRight size={16} />
+              </Link>
+            </div>
+          </Card>
+        )}
     </OnboardingShell>
   );
 }

@@ -2,7 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Coins, Plus, Search, SlidersHorizontal } from "lucide-react";
+import {
+  Coins,
+  MagnifyingGlass,
+  Plus,
+  SlidersHorizontal,
+} from "@phosphor-icons/react";
 import { signOut } from "@/app/actions/auth";
 import { BrandMark } from "./brand-mark";
 import { Button } from "@/components/ui/button";
@@ -26,6 +31,7 @@ export function AppShell({
   credits,
   notifications,
   isInternalTestAdmin = false,
+  isAdmin = false,
   intelligenceEnabled = false,
   creativeIntelligenceEnabled = false,
   currentWorkspaceId,
@@ -45,6 +51,7 @@ export function AppShell({
   credits?: number;
   notifications?: HeaderNotification[];
   isInternalTestAdmin?: boolean;
+  isAdmin?: boolean;
   intelligenceEnabled?: boolean;
   creativeIntelligenceEnabled?: boolean;
   currentWorkspaceId?: string;
@@ -72,10 +79,13 @@ export function AppShell({
         resultsEnabled={quickCreateResultsEnabled}
         followUpEnabled={quickCreateFollowUpEnabled}
         workspaceId={currentWorkspaceId}
+        isAdmin={isAdmin}
       >
         <div
-          className={`relative flex h-dvh max-h-dvh flex-col overflow-hidden text-[#171716] ${
-            isOnboarding ? "bg-transparent" : "bg-[#faf9f5]"
+          className={`relative flex min-h-dvh flex-col text-[#171716] ${
+            isOnboarding
+              ? "bg-transparent sm:h-dvh sm:max-h-dvh sm:overflow-hidden"
+              : "bg-[#faf9f5]"
           }`}
         >
           {isOnboarding ? (
@@ -94,22 +104,26 @@ export function AppShell({
             </>
           ) : null}
           {/* Single thin top bar — logo + sign out only (no second logo in step shell) */}
-          <header className="relative z-[1] shrink-0 px-4 py-2 sm:px-6">
+          <header className="relative z-[1] shrink-0 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-6">
             <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
               <BrandMark href="/app/onboarding" />
               <form action={signOut}>
                 <Button
                   variant="ghost"
                   type="submit"
-                  className="h-8 px-2.5 text-xs font-semibold text-[#6c6962]"
+                  className="h-10 px-3 text-xs font-semibold text-[#6c6962] sm:h-8 sm:px-2.5"
                 >
                   Sign out
                 </Button>
               </form>
             </div>
           </header>
-          {/* Fill remaining viewport so OnboardingShell can centre content */}
-          <main className="relative z-[1] flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-3 pt-0 sm:px-6 sm:pb-4">
+          {/* Natural scroll on mobile and checkout; desktop onboarding delegates scroll to OnboardingShell */}
+          <main
+            className={`relative z-[1] flex min-h-0 flex-1 flex-col px-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-0 sm:px-6 sm:pb-4 ${
+              isOnboarding ? "sm:overflow-hidden" : ""
+            }`}
+          >
             {children}
           </main>
         </div>
@@ -125,11 +139,12 @@ export function AppShell({
       resultsEnabled={quickCreateResultsEnabled}
       followUpEnabled={quickCreateFollowUpEnabled}
       workspaceId={currentWorkspaceId}
+      isAdmin={isAdmin}
     >
       <div className="dashboard-shell min-h-screen lg:h-screen lg:overflow-hidden">
-        <div className="min-h-screen bg-white lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[252px_minmax(0,1fr)]">
-          <aside className="sticky top-0 hidden h-dvh min-h-0 overflow-hidden border-r border-[#e4e1d9] bg-[#fbfaf6] p-5 lg:flex lg:flex-col">
-            <div className="shrink-0">
+        <div className="min-h-screen bg-[#FAF9F7] lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[248px_minmax(0,1fr)]">
+          <aside className="sticky top-0 z-40 hidden h-dvh min-h-0 overflow-visible border-r border-[#18181B]/[0.08] bg-[#F3F1EC] px-4 py-5 lg:flex lg:flex-col">
+            <div className="shrink-0 px-1">
               <BrandMark href="/app" />
               {isInternalTestAdmin && (
                 <WorkspaceSwitcher
@@ -138,14 +153,14 @@ export function AppShell({
                 />
               )}
             </div>
-            <div className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
+            <div className="-mr-1 min-h-0 flex-1 overflow-y-auto pr-1">
               <AppNavigation
                 isInternalTestAdmin={isInternalTestAdmin}
                 intelligenceEnabled={intelligenceEnabled}
                 creativeIntelligenceEnabled={creativeIntelligenceEnabled}
               />
             </div>
-            <div className="shrink-0 bg-[#fbfaf6] pt-3">
+            <div className="shrink-0 pt-3">
               {typeof credits === "number" && (
                 <Link
                   href={
@@ -153,18 +168,20 @@ export function AppShell({
                       ? "/app/testing"
                       : "/app/settings/billing"
                   }
-                  className="flex items-center justify-between rounded-2xl border border-[#ffd1c4] bg-[#fff4f0] px-4 py-3 text-sm font-semibold text-[#a43d25]"
+                  className="flex items-center justify-between rounded-xl border border-[#18181B]/[0.08] bg-white px-3.5 py-2.5 text-[13px] font-medium text-[#18181B] transition-colors hover:border-[#18181B]/20"
                 >
-                  <span className="flex items-center gap-2">
-                    <Coins size={17} />
+                  <span className="flex items-center gap-2 text-[#52525B]">
+                    <Coins size={16} weight="duotone" className="text-[#EA5837]" />
                     {isCurrentWorkspaceInternalTest
                       ? "Test credits"
                       : "Credits"}
                   </span>
-                  <strong>{credits}</strong>
+                  <span className="font-semibold tabular-nums text-[#18181B]">
+                    {credits}
+                  </span>
                 </Link>
               )}
-              <div className="mt-3 border-t border-[#e4e1d9] pt-3">
+              <div className="mt-3 border-t border-[#18181B]/[0.08] pt-3">
                 <AccountMenu
                   displayName={displayName}
                   userEmail={userEmail}
@@ -173,45 +190,24 @@ export function AppShell({
               </div>
             </div>
           </aside>
-          <div className="min-w-0 bg-[#faf9f5] lg:flex lg:h-screen lg:min-h-0 lg:flex-col">
-            <header className="relative z-50 hidden h-[72px] shrink-0 items-center justify-between overflow-visible border-b border-[#e4e1d9] bg-[#fbfaf6]/90 px-6 backdrop-blur lg:flex">
-              <div className="flex w-full max-w-xl items-center gap-3 rounded-full bg-[#f1f0eb] px-4 py-3 text-sm text-[#77736b]">
-                <Search size={18} />
-                <span className="flex-1">Search workspace</span>
-                <kbd className="rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-[#625f58]">
-                  ⌘ K
+          <div className="min-w-0 bg-[#FAF9F7] lg:flex lg:h-screen lg:min-h-0 lg:flex-col">
+            <header className="relative z-50 hidden h-16 shrink-0 items-center justify-between overflow-visible border-b border-[#18181B]/[0.08] bg-[#FAF9F7] px-6 lg:flex">
+              <div className="flex w-full max-w-md items-center gap-2.5 rounded-lg border border-[#18181B]/[0.09] bg-white px-3 py-2 text-sm text-[#71717A]">
+                <MagnifyingGlass size={16} />
+                <span className="flex-1 text-[13px]">Search</span>
+                <kbd className="rounded border border-[#18181B]/10 bg-[#FAF9F7] px-1.5 py-0.5 text-[11px] font-medium text-[#71717A]">
+                  ⌘K
                 </kbd>
               </div>
               <div className="ml-6 flex items-center gap-2">
-                {typeof credits === "number" && (
-                  <Link
-                    href={
-                      isCurrentWorkspaceInternalTest
-                        ? "/app/testing"
-                        : "/app/settings/billing"
-                    }
-                    className="inline-flex items-center gap-2 rounded-full bg-[#fff0eb] px-3 py-2 text-sm font-semibold text-[#a43d25]"
-                  >
-                    <Coins size={16} />
-                    {credits}{" "}
-                    {isCurrentWorkspaceInternalTest
-                      ? "test credits"
-                      : "credits"}
-                  </Link>
-                )}
                 <Link
                   href="/app/settings"
-                  className="grid size-10 place-items-center rounded-full bg-[#f1f0eb] text-[#35332e]"
+                  className="grid size-9 place-items-center rounded-lg border border-[#18181B]/[0.09] bg-white text-[#52525B] transition-colors hover:text-[#18181B]"
                   aria-label="Workspace settings"
                 >
-                  <SlidersHorizontal size={18} />
+                  <SlidersHorizontal size={16} />
                 </Link>
                 <NotificationsMenu notifications={notifications ?? []} />
-                <AccountMenu
-                  displayName={displayName}
-                  userEmail={userEmail}
-                  canManageWorkspace={canManageWorkspace}
-                />
                 {hasConfirmedBrand &&
                 quickCreateEnabled &&
                 currentWorkspaceId ? (
@@ -220,22 +216,22 @@ export function AppShell({
                       workspaceId: currentWorkspaceId,
                       source: "HEADER",
                     }}
-                    className="ml-2 inline-flex items-center gap-2 rounded-full bg-[#ff5c35] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_8px_18px_rgba(231,69,31,.22)] transition hover:bg-[#e7451f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff5c35]"
+                    className="ml-1 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#EA5837] px-3.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#D44828] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA5837]"
                   >
-                    <Plus size={16} /> Create post
+                    <Plus size={15} weight="bold" /> Create post
                   </QuickCreateTrigger>
                 ) : (
                   <Link
                     href={hasConfirmedBrand ? "/app/create" : "/app/onboarding"}
-                    className="ml-2 inline-flex items-center gap-2 rounded-full bg-[#ff5c35] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_8px_18px_rgba(231,69,31,.22)] transition hover:bg-[#e7451f]"
+                    className="ml-1 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#EA5837] px-3.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#D44828]"
                   >
-                    <Plus size={16} />{" "}
+                    <Plus size={15} weight="bold" />{" "}
                     {hasConfirmedBrand ? "Create post" : "Complete setup"}
                   </Link>
                 )}
               </div>
             </header>
-            <header className="flex h-16 items-center justify-between border-b border-[#dedcd5] bg-[#f6f5f0]/95 px-4 lg:hidden">
+            <header className="flex h-14 items-center justify-between border-b border-[#18181B]/[0.08] bg-[#FAF9F7] px-4 lg:hidden">
               <BrandMark href="/app" />
               {hasConfirmedBrand && quickCreateEnabled && currentWorkspaceId ? (
                 <QuickCreateTrigger
@@ -243,20 +239,21 @@ export function AppShell({
                     workspaceId: currentWorkspaceId,
                     source: "HEADER",
                   }}
-                  className="rounded-full bg-[#171716] px-4 py-2 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff5c35]"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#EA5837] px-3.5 text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA5837]"
                 >
-                  Create post
+                  <Plus size={14} weight="bold" /> Create post
                 </QuickCreateTrigger>
               ) : (
                 <Link
                   href={hasConfirmedBrand ? "/app/create" : "/app/onboarding"}
-                  className="rounded-full bg-[#171716] px-4 py-2 text-sm font-semibold text-white"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#EA5837] px-3.5 text-xs font-semibold text-white"
                 >
+                  <Plus size={14} weight="bold" />{" "}
                   {hasConfirmedBrand ? "Create post" : "Setup"}
                 </Link>
               )}
             </header>
-            <div className="border-b border-[#dedcd5] bg-white px-3 py-2 lg:hidden">
+            <div className="border-b border-[#18181B]/[0.08] bg-white px-3 py-2 lg:hidden">
               <AppNavigation
                 mobile
                 isInternalTestAdmin={isInternalTestAdmin}

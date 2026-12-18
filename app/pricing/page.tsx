@@ -7,7 +7,7 @@ import { FadeInSection } from "@/components/marketing/public/fade-in-section";
 export const metadata: Metadata = {
   title: "Pricing",
   description:
-    "Choose BrandForge Starter or Growth and begin with a free trial. Simple plans for founders and small businesses.",
+    "Choose BrandForge Starter or Growth to unlock your content calendar, scheduling and publishing. Simple plans for founders and small businesses.",
   alternates: {
     canonical: "/pricing",
   },
@@ -16,8 +16,7 @@ export const metadata: Metadata = {
 export default function PricingPage() {
   return (
     <PublicShell>
-      <section className="relative overflow-hidden pb-10 pt-14 sm:pt-20">
-        <div className="pub-hero-scene opacity-50" aria-hidden="true" />
+      <section className="relative overflow-hidden bg-gradient-to-b from-[#fff2e8] via-[#fff8f3] to-[#fff8f3] pb-10 pt-14 sm:pt-20">
         <div className="pub-shell relative z-10">
           <FadeInSection className="mx-auto max-w-2xl text-center">
             <span className="pub-badge">Pricing</span>
@@ -26,9 +25,9 @@ export default function PricingPage() {
               <em className="italic text-[#F36A4A]">smarter publishing</em>
             </h1>
             <p className="mt-4 text-base leading-7 text-[#74606A] sm:text-lg">
-              Start with 2 free posts from your website. Choose Starter or
-              Growth to unlock +20 more ideas, schedule, publish and keep
-              generating on a 3-day trial.
+              Start with 2 free preview posts from your website. Subscribe to
+              Starter or Growth to unlock +20 more ideas, scheduling,
+              publishing and ongoing generation.
             </p>
           </FadeInSection>
           <div className="mt-10 flex flex-col items-center">
