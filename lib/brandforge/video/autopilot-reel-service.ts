@@ -182,14 +182,7 @@ export async function runAutopilotReelGeneration(input: {
       .eq("brand_id", project.brand_id)
       .eq("do_not_use", false)
       .like("mime_type", "image/%")
-      .in("source", [
-        "WEBSITE",
-        "WEBSITE_ASSET",
-        "WEBSITE_IMPORT",
-        "UPLOAD",
-        "CUSTOMER_ASSET",
-        "SCREENSHOT",
-      ])
+      .in("source", ["WEBSITE_IMPORT", "UPLOAD"])
       .order("is_preferred", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(24),

@@ -1179,6 +1179,33 @@ export default async function OnboardingPage({
       {step === "preferences" && brand && (
         <PersonalisationPreferences
           brandId={String(brand.id)}
+          brand={{
+            name: typeof brand.name === "string" ? brand.name : null,
+            industry:
+              typeof brand.industry === "string" ? brand.industry : null,
+            primaryColour:
+              typeof brand.primary_colour === "string"
+                ? brand.primary_colour
+                : null,
+            secondaryColour:
+              typeof brand.secondary_colour === "string"
+                ? brand.secondary_colour
+                : null,
+            accentColour:
+              typeof brand.accent_colour === "string"
+                ? brand.accent_colour
+                : null,
+            headingFont:
+              typeof brand.heading_font === "string"
+                ? brand.heading_font
+                : null,
+            bodyFont:
+              typeof brand.body_font === "string" ? brand.body_font : null,
+            visualStyle:
+              typeof brand.visual_style === "string"
+                ? brand.visual_style
+                : null,
+          }}
           returnTo={params.returnTo}
           runId={params.runId}
           uploadedPhotoCount={uploadedPhotoCount}
@@ -1189,6 +1216,8 @@ export default async function OnboardingPage({
             primaryOffer: onboardingPrefs?.primary_offer_preference,
             audienceFocus: onboardingPrefs?.audience_focus_preference,
             visualPreference: onboardingPrefs?.visual_preference,
+            brandVoice:
+              typeof brand.brand_voice === "string" ? brand.brand_voice : null,
             notes: onboardingPrefs?.notes_preference,
           }}
         />
@@ -1197,6 +1226,33 @@ export default async function OnboardingPage({
       {step === "creating" && brand && (
         <ProgressiveDiscoveries
           brandId={String(brand.id)}
+          brand={{
+            name: typeof brand.name === "string" ? brand.name : null,
+            industry:
+              typeof brand.industry === "string" ? brand.industry : null,
+            primaryColour:
+              typeof brand.primary_colour === "string"
+                ? brand.primary_colour
+                : null,
+            secondaryColour:
+              typeof brand.secondary_colour === "string"
+                ? brand.secondary_colour
+                : null,
+            accentColour:
+              typeof brand.accent_colour === "string"
+                ? brand.accent_colour
+                : null,
+            headingFont:
+              typeof brand.heading_font === "string"
+                ? brand.heading_font
+                : null,
+            bodyFont:
+              typeof brand.body_font === "string" ? brand.body_font : null,
+            visualStyle:
+              typeof brand.visual_style === "string"
+                ? brand.visual_style
+                : null,
+          }}
           runId={params.runId}
           returnTo={params.returnTo}
           continueHref={`/app/onboarding?brandId=${encodeURIComponent(String(brand.id))}&step=preview${params.returnTo ? `&returnTo=${encodeURIComponent(params.returnTo)}` : ""}`}

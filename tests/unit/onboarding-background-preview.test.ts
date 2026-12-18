@@ -105,19 +105,15 @@ describe("background onboarding preview", () => {
     expect(subscribe).not.toContain("<SubscribePreviewRefresh");
   });
 
-  it("asks onboarding preferences one question at a time", () => {
+  it("asks onboarding preferences one question at a time with brand scenes and early background kickoff", () => {
     const preferences = source(
       "components/onboarding/personalisation-preferences.tsx",
     );
-    expect(preferences).toContain("Question ${number} of 5");
-    expect(preferences).toContain('"processing-goal"');
-    expect(preferences).toContain('"processing-offer"');
-    expect(preferences).toContain('"processing-audience"');
-    expect(preferences).toContain(
-      "Reviewing ${uploadedPhotoCount} uploaded photo",
-    );
-    expect(preferences).toContain("Continue now");
-    expect(preferences).not.toContain("Preview building in the background");
+    expect(preferences).toContain("Question ${number} of ${TOTAL_QUESTIONS}");
+    expect(preferences).toContain('"scene-palette"');
+    expect(preferences).toContain('"scene-style"');
+    expect(preferences).toContain("/api/onboarding/kickoff-preview");
+    expect(preferences).not.toContain("Continue now");
   });
 
   it("does not label a slow-but-pending render as a failed post", () => {
@@ -125,7 +121,7 @@ describe("background onboarding preview", () => {
       "components/onboarding/progressive-discoveries.tsx",
     );
     expect(discoveries).toContain(
-      "const takingLongerThanExpected = hardTimeout && !showRecovery && !ready",
+      "const takingLonger = hardTimeout && !showRecovery && !ready",
     );
     expect(discoveries).not.toContain(
       "const showRecovery = hardTimeout || allFailed || someFailed || hungWithNone",

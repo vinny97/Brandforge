@@ -156,6 +156,10 @@ export function OnboardingShell({
           0% { background-position: 200% 0; }
           100% { background-position: -200% 0; }
         }
+        @keyframes onboarding-progress-fill {
+          from { transform: scaleX(0); }
+          to { transform: scaleX(1); }
+        }
       `}</style>
     </div>
   );

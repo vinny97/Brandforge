@@ -3,12 +3,16 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Check, LoaderCircle } from "lucide-react";
 import { retryOnboardingPreview } from "@/app/actions/onboarding-preview";
 import {
-  DiscoveryList,
-  type DiscoveryItem,
-} from "@/components/onboarding/discovery-list";
-import { WaitingExperience, type WaitingTip } from "./waiting-experience";
+  BrandStyleScene,
+  PaletteExtractionScene,
+  PostArtboardsScene,
+  type BrandVisualContext,
+} from "@/components/onboarding/brand-craft-scenes";
+import { FREE_PREVIEW_READY_THRESHOLD } from "@/lib/onboarding/conversion/free-preview-policy";
+import { cn } from "@/lib/utils";
 
 type PreviewStatus = {
   ready: boolean;
@@ -26,35 +30,46 @@ type PreviewStatus = {
   quickCheckFields?: string[];
 };
 
-const tips: WaitingTip[] = [
-  {
-    title: "control",
-    body: "✓ Nothing is published until you approve it.",
-  },
-  {
-    title: "photos",
-    body: "🖼 Real photos beat stock — we use what you confirmed.",
-  },
-  {
-    title: "voice",
-    body: "✨ Every post is written to sound like your brand.",
-  },
-];
+const SOFT_TIMEOUT_MS = 100_000;
+const HARD_TIMEOUT_MS = 190_000;
+const SCENE_ROTATION_MS = 5_200;
 
-const SOFT_TIMEOUT_MS = 90_000;
-const HARD_TIMEOUT_MS = 180_000;
+const frequencyOptions = [
+  { value: "THREE_PER_WEEK", label: "2–3 times a week" },
+  { value: "DAILY", label: "Every day" },
+  { value: "WEEKLY", label: "Once a week" },
+  { value: "MANUAL_ONLY", label: "Only when I approve" },
+] as const;
+
+const priorityOptions = [
+  "Product spotlights",
+  "Customer proof",
+  "Offers & launches",
+  "Behind the scenes",
+  "Quick tips",
+] as const;
+
+const ctaOptions = [
+  "Learn more",
+  "Book now",
+  "Visit our site",
+  "Send us a message",
+] as const;
 
 /**
- * Final pre-checkout state. The cards stay hidden until both free posts have
- * finished and passed the server-side quality gate.
+ * Interactive Brand Studio experience while the worker finishes generating
+ * the first preview posts. Cycles through bespoke brand-craft animations and
+ * gathers helpful extra preferences so the user never sits staring at a spinner.
  */
 export function ProgressiveDiscoveries({
   brandId,
+  brand,
   runId,
   continueHref,
   returnTo,
 }: {
   brandId: string;
+  brand?: BrandVisualContext;
   runId?: string | null;
   continueHref: string;
   returnTo?: string;
@@ -64,33 +79,19 @@ export function ProgressiveDiscoveries({
   const [startedAt] = useState(() => Date.now());
   const [elapsedMs, setElapsedMs] = useState(0);
   const [retryCount, setRetryCount] = useState(0);
+  const [sceneIndex, setSceneIndex] = useState(0);
   const [previewStatus, setPreviewStatus] = useState<PreviewStatus | null>(
     null,
   );
-  const [discoveries, setDiscoveries] = useState<DiscoveryItem[]>([
-    {
-      id: "brand",
-      label: "Using your confirmed brand",
-      detail: "Profile and offerings",
-      status: "active",
-    },
-    {
-      id: "plan",
-      label: "Planning your first posts",
-      detail: "Choosing useful angles…",
-      status: "pending",
-    },
-    {
-      id: "visuals",
-      label: "Selecting your best visuals",
-      status: "pending",
-    },
-    {
-      id: "posts",
-      label: "Creating your first posts",
-      status: "pending",
-    },
-  ]);
+
+  // Interactive bonus questions while worker finishes in background
+  const [bonusStep, setBonusStep] = useState<0 | 1 | 2 | 3>(0);
+  const [selectedFrequency, setSelectedFrequency] = useState<string | null>(
+    null,
+  );
+  const [selectedPriorities, setSelectedPriorities] = useState<string[]>([]);
+  const [selectedCta, setSelectedCta] = useState<string | null>(null);
+  const [savingBonus, setSavingBonus] = useState(false);
 
   useEffect(() => {
     const tick = window.setInterval(() => {
@@ -100,72 +101,18 @@ export function ProgressiveDiscoveries({
   }, [startedAt]);
 
   useEffect(() => {
-    let stopped = false;
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    if (reduced) return;
+    const timer = window.setInterval(() => {
+      setSceneIndex((current) => (current + 1) % 3);
+    }, SCENE_ROTATION_MS);
+    return () => window.clearInterval(timer);
+  }, []);
 
-    const applyProgress = (status: PreviewStatus) => {
-      const researchStillRunning =
-        status.freeCount === 0 &&
-        (status.researchStatus === "QUEUED" ||
-          status.researchStatus === "RUNNING");
-      setDiscoveries([
-        {
-          id: "brand",
-          label: "Using your confirmed brand",
-          detail: "Profile loaded",
-          status: "done",
-        },
-        {
-          id: "plan",
-          label: researchStillRunning
-            ? "Finishing your website research"
-            : "Planning your first posts",
-          detail:
-            status.freeCount > 0
-              ? "First-week directions selected"
-              : researchStillRunning
-                ? status.researchPagesProcessed
-                  ? `${status.researchPagesProcessed} useful pages reviewed…`
-                  : "Reading your most useful pages…"
-                : "Choosing useful angles…",
-          status: status.freeCount > 0 ? "done" : "active",
-        },
-        {
-          id: "visuals",
-          label: "Selecting your best visuals",
-          detail:
-            status.readyCount > 0
-              ? "Brand style applied"
-              : status.freeCount > 0
-                ? "Matching photos and brand cues…"
-                : undefined,
-          status:
-            status.readyCount > 0
-              ? "done"
-              : status.freeCount > 0
-                ? "active"
-                : "pending",
-        },
-        {
-          id: "posts",
-          label:
-            status.readyCount > 0
-              ? `${status.readyCount} of 2 posts ready`
-              : "Creating your first posts",
-          detail: status.ready
-            ? "Your first posts are ready"
-            : status.failedCount >= 1
-              ? `${status.failedCount} need another attempt`
-              : status.freeCount > 0
-                ? "Designing each post…"
-                : undefined,
-          status: status.ready
-            ? "done"
-            : status.readyCount > 0 || status.freeCount > 0
-              ? "active"
-              : "pending",
-        },
-      ]);
-    };
+  useEffect(() => {
+    let stopped = false;
 
     const pollPreview = async () => {
       try {
@@ -177,10 +124,9 @@ export function ProgressiveDiscoveries({
         const data = (await response.json()) as PreviewStatus;
         if (stopped) return;
         setPreviewStatus(data);
-        applyProgress(data);
-        // Checkout is the reveal. Never send the customer there while either
-        // creative is still planned, rendering, failed, or missing final copy.
+
         if (data.ready) {
+          stopped = true;
           router.replace(continueHref);
           return;
         }
@@ -200,7 +146,7 @@ export function ProgressiveDiscoveries({
           router.replace(`/app/onboarding?${reviewParams.toString()}`);
         }
       } catch {
-        // ignore poll errors
+        // ignore transient poll errors
       }
     };
 
@@ -215,28 +161,73 @@ export function ProgressiveDiscoveries({
     };
   }, [brandId, continueHref, returnTo, router, runId]);
 
-  const doneCount = discoveries.filter((item) => item.status === "done").length;
-  const active = discoveries.find((item) => item.status === "active");
+  const targetCount = Math.max(
+    FREE_PREVIEW_READY_THRESHOLD,
+    previewStatus?.freeCount ?? FREE_PREVIEW_READY_THRESHOLD,
+  );
+  const readyCount = Math.min(targetCount, previewStatus?.readyCount ?? 0);
+  const failedCount = previewStatus?.failedCount ?? 0;
+  const ready = Boolean(previewStatus?.ready);
+
   const progress = useMemo(() => {
-    if (previewStatus?.ready) return 100;
-    const base = Math.round((doneCount / discoveries.length) * 100);
-    const renderBoost = Math.min(30, (previewStatus?.readyCount ?? 0) * 15);
-    return Math.min(96, Math.max(base, 18 + renderBoost));
-  }, [doneCount, discoveries.length, previewStatus]);
+    if (ready) return 100;
+    const postRatio = (readyCount / targetCount) * 74;
+    const elapsedEase = Math.min(18, Math.round(elapsedMs / 3500));
+    return Math.min(96, Math.max(14, Math.round(14 + postRatio + elapsedEase)));
+  }, [elapsedMs, ready, readyCount, targetCount]);
 
   const hardTimeout = elapsedMs >= HARD_TIMEOUT_MS;
   const softTimeout = elapsedMs >= SOFT_TIMEOUT_MS;
-  const allFailed =
-    (previewStatus?.failedCount ?? 0) >= 2 &&
-    (previewStatus?.readyCount ?? 0) === 0;
-  const someFailed =
-    (previewStatus?.failedCount ?? 0) >= 1 &&
-    (previewStatus?.readyCount ?? 0) < 2;
-  const hungWithNone = softTimeout && (previewStatus?.readyCount ?? 0) === 0;
-  const showRecovery = allFailed || someFailed || hungWithNone;
-  const ready = Boolean(previewStatus?.ready);
-  const takingLongerThanExpected = hardTimeout && !showRecovery && !ready;
+  const allFailed = failedCount >= targetCount && readyCount === 0;
+  const someFailed = failedCount >= 1 && readyCount < targetCount;
+  const hungWithNone = softTimeout && readyCount === 0;
+  const showRecovery = !ready && (allFailed || someFailed || hungWithNone);
+  const takingLonger = hardTimeout && !showRecovery && !ready;
   const showSupport = showRecovery && retryCount >= 2;
+
+  const saveBonusPayload = async (payload: Record<string, unknown>) => {
+    setSavingBonus(true);
+    try {
+      await fetch("/api/onboarding/bonus-preferences", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ brandId, ...payload }),
+      });
+    } catch {
+      // Best-effort; never interrupt studio progress
+    } finally {
+      setSavingBonus(false);
+    }
+  };
+
+  const handleSelectFrequency = (value: string) => {
+    setSelectedFrequency(value);
+    void saveBonusPayload({ postingFrequency: value });
+    setBonusStep(1);
+  };
+
+  const togglePriority = (label: string) => {
+    setSelectedPriorities((prev) =>
+      prev.includes(label)
+        ? prev.filter((item) => item !== label)
+        : prev.length < 3
+          ? [...prev, label]
+          : prev,
+    );
+  };
+
+  const handleSavePriorities = () => {
+    if (selectedPriorities.length > 0) {
+      void saveBonusPayload({ contentPriorities: selectedPriorities });
+    }
+    setBonusStep(2);
+  };
+
+  const handleSelectCta = (cta: string) => {
+    setSelectedCta(cta);
+    void saveBonusPayload({ defaultCta: cta });
+    setBonusStep(3);
+  };
 
   const runRecovery = (mode: "failed_only" | "all") => {
     const formData = new FormData();
@@ -249,43 +240,127 @@ export function ProgressiveDiscoveries({
     });
   };
 
+  const stageLabel = ready
+    ? "Your first posts are ready"
+    : sceneIndex === 0
+      ? "Designing your first posts"
+      : sceneIndex === 1
+        ? "Applying your brand palette"
+        : "Refining your brand style";
+
+  const stageSubline = ready
+    ? "Opening your preview…"
+    : takingLonger || softTimeout
+      ? "Still polishing your visuals — almost there."
+      : `Post ${Math.min(readyCount + 1, targetCount)} of ${targetCount} in progress · ${readyCount} of ${targetCount} ready`;
+
   return (
-    <WaitingExperience
-      title={
-        ready
-          ? "Your first posts are ready"
-          : showRecovery
+    <div className="mx-auto w-full max-w-3xl animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none">
+      {/* Crisp editorial header */}
+      <div className="text-center">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#e85d35]">
+          {ready ? "Studio complete" : "BrandForge Studio"}
+        </p>
+        <h1 className="mt-1.5 text-[1.45rem] font-semibold tracking-[-0.04em] text-[#171716] sm:text-[1.85rem]">
+          {showRecovery
             ? "We hit a snag creating your posts"
-            : "Creating your first posts"
-      }
-      subtitle={
-        ready
-          ? "Opening your preview…"
-          : showRecovery
-            ? "Retry failed posts first. You stay in onboarding — payment unlocks only after two valid posts."
-            : takingLongerThanExpected || softTimeout
-              ? "This is taking a little longer than usual. We’re still working."
-              : "Using your website, brand and content goals."
-      }
-      estimate={
-        !ready && !showRecovery ? "Usually takes 1–2 minutes" : undefined
-      }
-      statusTitle={active?.label ?? "Working…"}
-      statusDetail={active?.detail ?? undefined}
-      progress={progress}
-      tips={tips}
-      done={ready}
-      failed={showRecovery && allFailed}
-      action={
-        <div className="flex w-full flex-col items-center gap-2.5">
+            : stageLabel}
+        </h1>
+        <p className="mx-auto mt-1.5 max-w-lg text-sm leading-6 text-[#6c6760]">
+          {showRecovery
+            ? "Retry the failed post below — your completed posts stay saved."
+            : stageSubline}
+        </p>
+      </div>
+
+      {/* Unified progress bar */}
+      <div className="mx-auto mt-5 max-w-xl">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#eae4dc]">
+          <div
+            className={cn(
+              "h-full rounded-full transition-[width] duration-700 ease-out",
+              showRecovery && allFailed
+                ? "bg-[#c84b28]"
+                : ready
+                  ? "bg-[#246b45]"
+                  : "bg-[#171716]",
+            )}
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+        <div className="mt-2 flex items-center justify-between text-[11px] font-medium text-[#7c766f]">
+          <span className="inline-flex items-center gap-1.5">
+            {ready ? (
+              <Check size={12} className="text-[#246b45]" strokeWidth={3} />
+            ) : (
+              <LoaderCircle size={12} className="animate-spin text-[#e85d35]" />
+            )}
+            {ready
+              ? `All ${targetCount} posts verified`
+              : `${readyCount} of ${targetCount} posts ready`}
+          </span>
+          <span>Nothing publishes without your approval</span>
+        </div>
+      </div>
+
+      {/* Main two-column studio layout on desktop, stacked cleanly on mobile */}
+      <div className="mt-6 grid gap-4 md:grid-cols-[1.1fr_0.9fr] md:items-start">
+        {/* Left: Live animated craft showcase */}
+        <div className="rounded-3xl border border-[#e7e2da] bg-white/95 p-5 shadow-[0_16px_42px_rgba(23,23,22,0.05)]">
+          <div className="mb-4 flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#847e77]">
+              Live Studio View
+            </span>
+            <div className="flex items-center gap-1.5" aria-hidden="true">
+              {[0, 1, 2].map((dot) => (
+                <button
+                  key={dot}
+                  type="button"
+                  onClick={() => setSceneIndex(dot)}
+                  className={cn(
+                    "h-1.5 rounded-full transition-all",
+                    sceneIndex === dot
+                      ? "w-5 bg-[#171716]"
+                      : "w-1.5 bg-[#dcd6cc] hover:bg-[#bfb6a8]",
+                  )}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div
+            key={sceneIndex}
+            className="animate-[onboarding-fade-in_320ms_ease-out] motion-reduce:animate-none"
+          >
+            {sceneIndex === 0 ? (
+              <PostArtboardsScene
+                brand={brand}
+                readyCount={readyCount}
+                totalCount={targetCount}
+              />
+            ) : sceneIndex === 1 ? (
+              <PaletteExtractionScene brand={brand} compact />
+            ) : (
+              <BrandStyleScene brand={brand} />
+            )}
+          </div>
+
+          <p className="mt-4 text-center text-xs text-[#7c766f]">
+            {sceneIndex === 0
+              ? "Each post is checked for legibility, brand fit, and clean layout before you see it."
+              : sceneIndex === 1
+                ? "Using your confirmed brand colours with balanced contrast across every post."
+                : "Locking in typography, spacing, and visual hierarchy for your feed."}
+          </p>
+
           {showRecovery ? (
-            <>
+            <div className="mt-4 flex flex-col gap-2 border-t border-[#efeae2] pt-4">
               <button
                 type="button"
                 disabled={pending}
                 aria-busy={pending || undefined}
                 onClick={() => runRecovery("failed_only")}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-70"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white transition hover:bg-black disabled:cursor-wait disabled:opacity-70"
               >
                 {pending ? "Retrying failed posts…" : "Retry failed posts"}
               </button>
@@ -294,44 +369,171 @@ export function ProgressiveDiscoveries({
                 disabled={pending}
                 aria-busy={pending || undefined}
                 onClick={() => runRecovery("all")}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-[#d9d4df] bg-white px-5 text-sm font-semibold text-[#302b34] disabled:cursor-wait disabled:opacity-70"
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#dcd6cc] bg-white px-5 text-xs font-semibold text-[#171716] transition hover:bg-[#faf8f5] disabled:cursor-wait disabled:opacity-70"
               >
-                {pending ? "Regenerating preview…" : "Regenerate preview"}
+                {pending ? "Regenerating…" : "Regenerate all posts"}
               </button>
-            </>
+              {showSupport ? (
+                <a
+                  href="mailto:hello@brand-forge.co.uk?subject=Onboarding%20preview%20stuck"
+                  className="mt-1 text-center text-xs font-medium text-[#75706a] underline underline-offset-2 hover:text-[#171716]"
+                >
+                  Contact support
+                </a>
+              ) : null}
+            </div>
+          ) : ready ? (
+            <div className="mt-4 border-t border-[#efeae2] pt-4">
+              <Link
+                href={continueHref}
+                className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#171716] px-5 text-sm font-semibold text-white transition hover:bg-black"
+              >
+                See your first posts →
+              </Link>
+            </div>
           ) : null}
-
-          {ready ? (
-            <Link
-              href={continueHref}
-              className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
-            >
-              See your first posts →
-            </Link>
-          ) : null}
-
-          {showSupport ? (
-            <a
-              href="mailto:hello@brand-forge.co.uk?subject=Onboarding%20preview%20stuck"
-              className="text-xs font-semibold text-[#6c6962] underline-offset-2 hover:underline"
-            >
-              Contact support
-            </a>
-          ) : null}
-
-          <p className="text-center text-[11px] text-[#8a8490]">
-            {previewStatus
-              ? `${previewStatus.readyCount} of 2 posts ready${
-                  previewStatus.failedCount
-                    ? ` · ${previewStatus.failedCount} need retry`
-                    : ""
-                }`
-              : "Planning your content…"}
-          </p>
         </div>
-      }
-    >
-      <DiscoveryList items={discoveries} />
-    </WaitingExperience>
+
+        {/* Right: Quick optional questions so the user stays engaged while posts finish */}
+        <div className="rounded-3xl border border-[#e7e2da] bg-[#fbfaf7] p-5 text-left">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#847e77]">
+              While we finish
+            </span>
+            {savingBonus ? (
+              <span className="text-[11px] text-[#7c766f]">Saving…</span>
+            ) : bonusStep < 3 ? (
+              <span className="text-[11px] text-[#7c766f]">
+                {bonusStep + 1} of 3 · Optional
+              </span>
+            ) : null}
+          </div>
+
+          {bonusStep === 0 ? (
+            <div className="mt-3 animate-[onboarding-fade-in_240ms_ease-out] motion-reduce:animate-none">
+              <h2 className="text-base font-semibold tracking-[-0.02em] text-[#171716]">
+                How often would you like to post?
+              </h2>
+              <p className="mt-1 text-xs leading-5 text-[#6c6760]">
+                We’ll use this to pace your weekly content calendar.
+              </p>
+              <div className="mt-3.5 grid gap-2">
+                {frequencyOptions.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => handleSelectFrequency(option.value)}
+                    className={cn(
+                      "flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition",
+                      selectedFrequency === option.value
+                        ? "border-[#171716] bg-[#171716] text-white"
+                        : "border-[#e7e2da] bg-white text-[#1e1d1b] hover:border-[#cfc7bc]",
+                    )}
+                  >
+                    <span>{option.label}</span>
+                    <Check
+                      size={13}
+                      className={
+                        selectedFrequency === option.value
+                          ? "opacity-100"
+                          : "opacity-0"
+                      }
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {bonusStep === 1 ? (
+            <div className="mt-3 animate-[onboarding-fade-in_240ms_ease-out] motion-reduce:animate-none">
+              <h2 className="text-base font-semibold tracking-[-0.02em] text-[#171716]">
+                Which angles do you want more of?
+              </h2>
+              <p className="mt-1 text-xs leading-5 text-[#6c6760]">
+                Pick up to 3 themes for your upcoming weeks.
+              </p>
+              <div className="mt-3.5 flex flex-wrap gap-2">
+                {priorityOptions.map((option) => {
+                  const active = selectedPriorities.includes(option);
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => togglePriority(option)}
+                      className={cn(
+                        "rounded-full border px-3 py-1.5 text-xs font-semibold transition",
+                        active
+                          ? "border-[#171716] bg-[#171716] text-white"
+                          : "border-[#e2dcd3] bg-white text-[#2a2825] hover:border-[#bfb6a8]",
+                      )}
+                    >
+                      {option}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={handleSavePriorities}
+                className="mt-4 inline-flex h-9 w-full items-center justify-center rounded-full bg-[#171716] px-4 text-xs font-semibold text-white transition hover:bg-black"
+              >
+                {selectedPriorities.length > 0 ? "Save & next" : "Skip"}
+              </button>
+            </div>
+          ) : null}
+
+          {bonusStep === 2 ? (
+            <div className="mt-3 animate-[onboarding-fade-in_240ms_ease-out] motion-reduce:animate-none">
+              <h2 className="text-base font-semibold tracking-[-0.02em] text-[#171716]">
+                What should your default call-to-action be?
+              </h2>
+              <p className="mt-1 text-xs leading-5 text-[#6c6760]">
+                You can still customise the CTA on any individual post.
+              </p>
+              <div className="mt-3.5 grid gap-2">
+                {ctaOptions.map((cta) => (
+                  <button
+                    key={cta}
+                    type="button"
+                    onClick={() => handleSelectCta(cta)}
+                    className={cn(
+                      "flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition",
+                      selectedCta === cta
+                        ? "border-[#171716] bg-[#171716] text-white"
+                        : "border-[#e7e2da] bg-white text-[#1e1d1b] hover:border-[#cfc7bc]",
+                    )}
+                  >
+                    <span>{cta}</span>
+                    <Check
+                      size={13}
+                      className={
+                        selectedCta === cta ? "opacity-100" : "opacity-0"
+                      }
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {bonusStep === 3 ? (
+            <div className="mt-3 animate-[onboarding-fade-in_240ms_ease-out] motion-reduce:animate-none">
+              <div className="inline-flex size-9 items-center justify-center rounded-full bg-[#eaf6ee] text-[#246b45]">
+                <Check size={17} strokeWidth={2.75} />
+              </div>
+              <h2 className="mt-3 text-base font-semibold tracking-[-0.02em] text-[#171716]">
+                All set — your preferences are saved
+              </h2>
+              <p className="mt-1 text-xs leading-5 text-[#6c6760]">
+                Your weekly plan will follow this cadence and CTA automatically.
+                We’ll open your first {targetCount} posts the moment they finish
+                quality review.
+              </p>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
   );
 }
