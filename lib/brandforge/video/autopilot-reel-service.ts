@@ -381,6 +381,12 @@ export async function runAutopilotReelGeneration(input: {
         call_to_action: callToAction,
         caption: project.offer ?? brand.short_description ?? project.title,
         hashtags: [],
+        creative_brief: {
+          provider: "hyperframes",
+          headline: beats[0]?.headline ?? project.title,
+          callToAction,
+          source: "autopilot-reel",
+        },
         final_asset_id: outputAssetId,
         output_asset_ids: [outputAssetId],
         generation_provider: "hyperframes",
