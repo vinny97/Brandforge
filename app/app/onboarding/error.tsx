@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
+import { useSearchParams } from "next/navigation";
 
 import { toastError } from "@/lib/notifications/toast";
 
@@ -11,6 +12,13 @@ export default function OnboardingError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const searchParams = useSearchParams();
+  const manualSetupHref = useMemo(() => {
+    const brandId = searchParams.get("brandId");
+    if (!brandId) return "/app";
+    return `/app/onboarding?brandId=${encodeURIComponent(brandId)}&step=review&profile=invalid&reason=${encodeURIComponent("We could not load the previous setup step. Please enter or review your business details manually.")}`;
+  }, [searchParams]);
+
   useEffect(() => {
     toastError(error, "onboarding-load");
   }, [error]);
@@ -25,8 +33,8 @@ export default function OnboardingError({
           We couldn’t load this step.
         </h1>
         <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-[#6c6962]">
-          Your progress is safe. Try loading the step again, or return to the
-          start of setup if the problem continues.
+          Your saved details are safe. Try again, continue with manual setup, or
+          return to your dashboard.
         </p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">
           <button
@@ -37,10 +45,16 @@ export default function OnboardingError({
             Try again
           </button>
           <a
-            href="/app/onboarding"
+            href={manualSetupHref}
             className="rounded-full border border-[#d9d4cc] bg-white px-5 py-3 text-sm font-semibold text-[#302e2a]"
           >
-            Return to setup
+            Continue manually
+          </a>
+          <a
+            href="/app"
+            className="rounded-full border border-[#d9d4cc] bg-white px-5 py-3 text-sm font-semibold text-[#302e2a]"
+          >
+            Go to dashboard
           </a>
         </div>
       </div>

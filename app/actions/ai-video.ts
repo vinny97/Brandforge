@@ -9,10 +9,12 @@ import {
   createAiVideoJob,
   type AiVideoProduct,
   type AiVideoQualityTier,
+  type OpenRouterVideoModel,
 } from "@/lib/ai-video/ai-video-service";
 
 export async function requestAiVideo(
   projectId: string,
+  model: OpenRouterVideoModel,
   qualityTier: AiVideoQualityTier,
   productType: AiVideoProduct,
 ) {
@@ -51,6 +53,7 @@ export async function requestAiVideo(
       "Preserve the product identity, avoid unreadable text, and use gentle camera motion.",
     ].join(" "),
     qualityTier,
+    model,
     productType,
     idempotencyKey: `ai-video:${project.id}:${randomUUID()}`,
   });

@@ -61,6 +61,9 @@ const serverEnvironmentSchema = z.object({
   RUNWAY_VIDEO_RATIO: z.literal("720:1280").default("720:1280"),
   RUNWAY_MAX_CLIPS_PER_REEL: z.coerce.number().int().min(1).max(2).default(2),
   RUNWAY_JOB_CONCURRENCY: z.coerce.number().int().min(1).max(2).default(1),
+  OPENROUTER_VIDEO_DURATION_SECONDS: z.coerce.number().int().min(2).max(6).default(5),
+  OPENROUTER_WAN_3_COST_PER_SECOND: z.coerce.number().positive().default(0.06),
+  OPENROUTER_WAN_3_PRIME_COST_PER_SECOND: z.coerce.number().positive().default(0.098),
   OPENAI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
   OPENAI_REQUEST_TIMEOUT_MS: z.coerce
     .number()
@@ -68,7 +71,10 @@ const serverEnvironmentSchema = z.object({
     .min(5_000)
     .max(300_000)
     .default(120_000),
-  IMAGE_PROVIDER: z.enum(["auto", "openai", "openrouter"]).default("auto"),
+  IMAGE_PROVIDER: z.enum(["auto", "openai", "openrouter", "comfyui"]).default("auto"),
+  COMFYUI_API_URL: z.string().url().optional(),
+  COMFYUI_API_TOKEN: z.string().min(1).optional(),
+  COMFYUI_WORKFLOW_ID: z.string().min(1).optional(),
   OPENROUTER_API_KEY: z.preprocess((value) => {
     if (typeof value !== "string") return value;
     const trimmed = value.trim();
@@ -427,6 +433,16 @@ export function getServerEnvironment(): ServerEnvironment {
   ) {
     throw new Error(
       "OPENROUTER_API_KEY is required when IMAGE_PROVIDER is openrouter.",
+    );
+  }
+
+  if (
+    parsed.data.AI_MOCK_MODE === "false" &&
+    parsed.data.IMAGE_PROVIDER === "comfyui" &&
+    !parsed.data.COMFYUI_API_URL
+  ) {
+    throw new Error(
+      "COMFYUI_API_URL is required when IMAGE_PROVIDER is comfyui.",
     );
   }
 

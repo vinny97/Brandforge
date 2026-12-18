@@ -141,7 +141,7 @@ export default async function ProjectPage({
     admin
       .from("ai_video_jobs")
       .select(
-        "id,status,quality_tier,product_type,safe_failure_code,created_at,assets!ai_video_jobs_output_asset_id_fkey(storage_path)",
+        "id,status,quality_tier,product_type,provider_model,safe_failure_code,created_at,assets!ai_video_jobs_output_asset_id_fkey(storage_path)",
       )
       .eq("project_id", project.id)
       .order("created_at", { ascending: false })
@@ -439,6 +439,7 @@ export default async function ProjectPage({
                 action={requestAiVideo.bind(
                   null,
                   project.id,
+                  "WAN_3_0",
                   "STANDARD",
                   "CLIP",
                 )}
@@ -449,7 +450,7 @@ export default async function ProjectPage({
                   className="h-auto w-full justify-between px-4 py-4 text-left"
                 >
                   <span>
-                    <span className="block">Standard AI video</span>
+                    <span className="block">Wan 3.0 video</span>
                     <span className="mt-1 block text-xs font-normal text-[#77736b]">
                       One vertical clip
                     </span>
@@ -461,6 +462,7 @@ export default async function ProjectPage({
                 action={requestAiVideo.bind(
                   null,
                   project.id,
+                  "WAN_3_0",
                   "STANDARD",
                   "REEL",
                 )}
@@ -471,7 +473,7 @@ export default async function ProjectPage({
                   className="h-auto w-full justify-between px-4 py-4 text-left"
                 >
                   <span>
-                    <span className="block">Standard AI Reel</span>
+                    <span className="block">Wan 3.0 Reel</span>
                     <span className="mt-1 block text-xs font-normal text-[#77736b]">
                       Branded clip, captions and CTA
                     </span>
@@ -480,7 +482,7 @@ export default async function ProjectPage({
                 </Button>
               </form>
               <form
-                action={requestAiVideo.bind(null, project.id, "BETTER", "CLIP")}
+                action={requestAiVideo.bind(null, project.id, "WAN_3_0_PRIME", "BETTER", "CLIP")}
               >
                 <Button
                   type="submit"
@@ -488,7 +490,7 @@ export default async function ProjectPage({
                   className="h-auto w-full justify-between px-4 py-4 text-left"
                 >
                   <span>
-                    <span className="block">Better quality</span>
+                    <span className="block">Wan 3.0 Prime video</span>
                     <span className="mt-1 block text-xs font-normal text-[#77736b]">
                       One vertical clip
                     </span>
@@ -497,7 +499,7 @@ export default async function ProjectPage({
                 </Button>
               </form>
               <form
-                action={requestAiVideo.bind(null, project.id, "BETTER", "REEL")}
+                action={requestAiVideo.bind(null, project.id, "WAN_3_0_PRIME", "BETTER", "REEL")}
               >
                 <Button
                   type="submit"
@@ -505,7 +507,7 @@ export default async function ProjectPage({
                   className="h-auto w-full justify-between px-4 py-4 text-left"
                 >
                   <span>
-                    <span className="block">Better quality Reel</span>
+                    <span className="block">Wan 3.0 Prime Reel</span>
                     <span className="mt-1 block text-xs font-normal text-[#77736b]">
                       Branded clip, captions and CTA
                     </span>
@@ -522,9 +524,13 @@ export default async function ProjectPage({
                     className="rounded-2xl border border-[#e5e2da] p-4"
                   >
                     <p className="text-sm font-semibold">
-                      {video.quality_tier === "BETTER"
-                        ? "Better quality"
-                        : "Standard AI video"}{" "}
+                      {video.provider_model === "alibaba/wan-3.0-prime"
+                        ? "Wan 3.0 Prime"
+                        : video.provider_model === "alibaba/wan-3.0"
+                          ? "Wan 3.0"
+                          : video.quality_tier === "BETTER"
+                            ? "Better quality"
+                            : "Standard AI video"}{" "}
                       · {video.product_type === "REEL" ? "Reel" : "Clip"}
                     </p>
                     <p className="mt-1 text-xs text-[#77736b]">

@@ -7,9 +7,7 @@ import {
   isConversionOnboardingEnabledForWorkspace,
   isConversionOnboardingV1Enabled,
 } from "@/lib/config/features";
-import {
-  customerCopyForPlannedIdeas,
-} from "@/lib/onboarding/conversion/copy";
+import { customerCopyForPlannedIdeas } from "@/lib/onboarding/conversion/copy";
 import {
   canShowAsPremiumPreview,
   evaluateOnboardingPreviewQuality,
@@ -31,25 +29,22 @@ describe("conversion onboarding Phase G smoke", () => {
       "/app/onboarding?onboardingClaim=abc123_TOKEN-x",
     );
     expect(buildOnboardingClaimNextPath("bad token!")).toBe("/app/onboarding");
-    expect(
-      extractOnboardingClaim({ onboardingClaim: "tok_1" }),
-    ).toBe("tok_1");
+    expect(extractOnboardingClaim({ onboardingClaim: "tok_1" })).toBe("tok_1");
     expect(
       extractOnboardingClaim(new URLSearchParams("claimToken=tok_2")),
     ).toBe("tok_2");
     expect(extractOnboardingClaim({})).toBeNull();
   });
 
-  it("applies workspace allowlist only when set", () => {
+  it("requires an explicit workspace allowlist", () => {
     process.env.FEATURE_CONVERSION_ONBOARDING_V1 = "true";
     process.env.CONVERSION_ONBOARDING_WORKSPACE_ALLOWLIST = "";
     expect(isConversionOnboardingV1Enabled()).toBe(true);
-    expect(
-      isConversionOnboardingEnabledForWorkspace("any-workspace"),
-    ).toBe(true);
+    expect(isConversionOnboardingEnabledForWorkspace("any-workspace")).toBe(
+      false,
+    );
 
-    process.env.CONVERSION_ONBOARDING_WORKSPACE_ALLOWLIST =
-      "ws-a, ws-b";
+    process.env.CONVERSION_ONBOARDING_WORKSPACE_ALLOWLIST = "ws-a, ws-b";
     expect(isConversionOnboardingEnabledForWorkspace("ws-a")).toBe(true);
     expect(isConversionOnboardingEnabledForWorkspace("ws-c")).toBe(false);
     expect(isConversionOnboardingEnabledForWorkspace(null)).toBe(false);
@@ -58,11 +53,11 @@ describe("conversion onboarding Phase G smoke", () => {
     expect(isConversionOnboardingEnabledForWorkspace("ws-a")).toBe(false);
   });
 
-  it("auto-enables conversion when post-registration + Firecrawl are on", () => {
+  it("does not auto-enable conversion when related services are on", () => {
     delete process.env.FEATURE_CONVERSION_ONBOARDING_V1;
     process.env.FEATURE_POST_REGISTRATION_ONBOARDING = "true";
     process.env.FEATURE_FIRECRAWL_BUSINESS_SCAN = "true";
-    expect(isConversionOnboardingV1Enabled()).toBe(true);
+    expect(isConversionOnboardingV1Enabled()).toBe(false);
 
     process.env.FEATURE_CONVERSION_ONBOARDING_V1 = "false";
     expect(isConversionOnboardingV1Enabled()).toBe(false);
@@ -106,7 +101,9 @@ describe("conversion onboarding Phase G smoke", () => {
       cta: "Book a table",
       includeLocked: true,
     });
-    const free = plan.items.filter((item) => item.accessState === "FREE_PREVIEW");
+    const free = plan.items.filter(
+      (item) => item.accessState === "FREE_PREVIEW",
+    );
     expect(free).toHaveLength(2);
     const duo = selectPremiumPreviewTrio(plan.items);
     expect(duo.selected.map((item) => item.premiumRole)).toEqual([

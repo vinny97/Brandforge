@@ -248,23 +248,17 @@ export function isWebsiteAssetApprovalEnabled() {
  * Conversion-focused onboarding: pre-signup domain scan, quality-gated
  * three premium posts, planned concepts, progressive strategy session.
  *
- * Explicit true/false always wins. When unset, auto-enable if value-first
- * onboarding + Firecrawl are already on in production (avoids a silent no-op
- * when operators enable the rest of the stack but miss this one flag).
+ * This is deliberately opt-in. A website scan being enabled must never expose
+ * an experimental customer journey by accident.
  */
 export function isConversionOnboardingV1Enabled() {
-  if (process.env.FEATURE_CONVERSION_ONBOARDING_V1 === "false") return false;
-  if (process.env.FEATURE_CONVERSION_ONBOARDING_V1 === "true") return true;
-  return (
-    process.env.FEATURE_POST_REGISTRATION_ONBOARDING === "true" &&
-    process.env.FEATURE_FIRECRAWL_BUSINESS_SCAN === "true"
-  );
+  return process.env.FEATURE_CONVERSION_ONBOARDING_V1 === "true";
 }
 
 /**
- * Optional staged rollout: when allowlist is non-empty, only listed workspace IDs
- * get in-app conversion behaviour. Empty allowlist = all workspaces (global flag).
- * Landing domain CTA uses the same server enablement via DomainOnboardingEntry.
+ * Staged rollout for a customer-facing experimental journey. Both the feature
+ * flag and an explicit workspace allowlist are required. This prevents a
+ * missing environment variable from rolling it out to real customers.
  */
 export function isConversionOnboardingEnabledForWorkspace(
   workspaceId?: string | null,
@@ -276,7 +270,7 @@ export function isConversionOnboardingEnabledForWorkspace(
     .split(",")
     .map((value) => value.trim())
     .filter(Boolean);
-  if (!allowlist.length) return true;
+  if (!allowlist.length) return false;
   if (!workspaceId) return false;
   return allowlist.includes(workspaceId);
 }

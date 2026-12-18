@@ -16,8 +16,8 @@ export async function generateTikTokSlideAiSource(input: {
   creativeStrategyId: string;
   slide: TikTokSlideshowSlideStrategy;
   idempotencyKey: string;
-  primaryProvider: "riverflow" | "openai" | "gemini";
-  fallbackProvider?: "riverflow" | "openai" | "gemini";
+  primaryProvider: "riverflow" | "openai" | "gemini" | "comfyui";
+  fallbackProvider?: "riverflow" | "openai" | "gemini" | "comfyui";
 }) {
   const admin = createSupabaseAdminClient();
   const [primary, ...fallbacks] = resolveProductionImageProviderChain({
@@ -32,6 +32,7 @@ export async function generateTikTokSlideAiSource(input: {
     openRouterApiKey: process.env.OPENROUTER_API_KEY,
     openAiApiKey: process.env.OPENAI_API_KEY,
     geminiApiKey: process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY,
+    comfyUiApiUrl: process.env.COMFYUI_API_URL,
   });
   const { data: existingAsset, error: existingAssetError } = await admin
     .from("assets")

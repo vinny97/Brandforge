@@ -28,5 +28,7 @@ describe("onboarding customer-facing errors", () => {
     expect(reviewSource).toContain("errorMessage");
     expect(errorSource).toContain("We couldn’t load this step.");
     expect(errorSource).toContain("Try again");
+    expect(errorSource).toContain("Continue manually");
+    expect(errorSource).toContain("Go to dashboard");
   });
 });

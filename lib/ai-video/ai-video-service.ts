@@ -13,15 +13,22 @@ import type { CreditAction } from "@/lib/billing/credit-costs";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import { createVideoCreativeRenderer } from "@/lib/brandforge/video/factory";
 import {
-  createRunwayImageToVideo,
   retrieveRunwayTask,
-  runwayVideoSettings,
   safeRunwayFailureCode,
   type AiVideoProduct,
   type AiVideoQualityTier,
 } from "./runway-provider";
+import {
+  createOpenRouterImageToVideo,
+  downloadOpenRouterVideo,
+  estimatedOpenRouterVideoCost,
+  retrieveOpenRouterVideoTask,
+  safeOpenRouterVideoFailureCode,
+  type OpenRouterVideoModel,
+} from "./openrouter-provider";
 
 export type { AiVideoProduct, AiVideoQualityTier } from "./runway-provider";
+export type { OpenRouterVideoModel } from "./openrouter-provider";
 
 type AiVideoJob = {
   id: string;
@@ -29,7 +36,10 @@ type AiVideoJob = {
   brand_id: string;
   project_id: string | null;
   source_asset_id: string | null;
+  provider: "RUNWAY" | "OPENROUTER";
+  provider_model: string;
   provider_task_id: string | null;
+  provider_task_url: string | null;
   quality_tier: AiVideoQualityTier;
   product_type: AiVideoProduct;
   prompt_text: string;
@@ -50,10 +60,6 @@ function creditActionFor(input: {
   return input.productType === "REEL"
     ? "AI_VIDEO_STANDARD_REEL"
     : "AI_VIDEO_STANDARD_CLIP";
-}
-
-function estimatedProviderCost(qualityTier: AiVideoQualityTier) {
-  return qualityTier === "BETTER" ? 0.6 : 0.25;
 }
 
 async function failJob(
@@ -86,8 +92,9 @@ async function submitAiVideoJob(job: AiVideoJob) {
   if (!claimed) return job;
 
   try {
-    const created = await createRunwayImageToVideo({
-      qualityTier: job.quality_tier,
+    const model: OpenRouterVideoModel = job.provider_model === "alibaba/wan-3.0-prime" ? "WAN_3_0_PRIME" : "WAN_3_0";
+    const created = await createOpenRouterImageToVideo({
+      model,
       sourceImageUrl: await sourceImageUrl(job),
       promptText: job.prompt_text,
     });
@@ -95,7 +102,9 @@ async function submitAiVideoJob(job: AiVideoJob) {
       .from("ai_video_jobs")
       .update({
         status: "PROCESSING",
+        provider: "OPENROUTER",
         provider_task_id: created.taskId,
+        provider_task_url: created.taskUrl,
         provider_model: created.model,
         duration_seconds: created.durationSeconds,
         ratio: created.ratio,
@@ -109,7 +118,7 @@ async function submitAiVideoJob(job: AiVideoJob) {
   } catch (error) {
     await failJob(
       job,
-      safeRunwayFailureCode(error),
+      safeOpenRouterVideoFailureCode(error),
       "AI video generation could not be started.",
     );
     throw error;
@@ -141,9 +150,14 @@ export async function createAiVideoJob(input: {
   userId: string;
   promptText: string;
   qualityTier: AiVideoQualityTier;
+  model: OpenRouterVideoModel;
   productType: AiVideoProduct;
   idempotencyKey?: string;
 }) {
+  const modelMatchesTier =
+    (input.model === "WAN_3_0" && input.qualityTier === "STANDARD") ||
+    (input.model === "WAN_3_0_PRIME" && input.qualityTier === "BETTER");
+  if (!modelMatchesTier) throw new Error("Choose a valid Wan video model and credit tier.");
   const admin = createSupabaseAdminClient();
   const idempotencyKey = input.idempotencyKey ?? `ai-video:${randomUUID()}`;
   const { data: existing, error: existingError } = await admin
@@ -164,7 +178,10 @@ export async function createAiVideoJob(input: {
   if ((count ?? 0) >= getServerEnvironment().RUNWAY_JOB_CONCURRENCY)
     throw new Error("An AI video is already being prepared. Please wait for it to finish.");
 
-  const settings = runwayVideoSettings(input.qualityTier);
+  const env = getServerEnvironment();
+  if (!env.OPENROUTER_API_KEY)
+    throw new Error("AI video is not configured. Add OPENROUTER_API_KEY before requesting a Wan video.");
+  const durationSeconds = env.OPENROUTER_VIDEO_DURATION_SECONDS;
   await reserveCredits({
     workspaceId: input.workspaceId,
     userId: input.userId,
@@ -172,8 +189,9 @@ export async function createAiVideoJob(input: {
     idempotencyKey,
     contentItemId: input.projectId ?? null,
     metadata: {
-      provider: "RUNWAY",
+      provider: "OPENROUTER",
       qualityTier: input.qualityTier,
+      model: input.model,
       productType: input.productType,
     },
   });
@@ -184,15 +202,15 @@ export async function createAiVideoJob(input: {
       brand_id: input.brandId,
       project_id: input.projectId ?? null,
       source_asset_id: input.sourceAssetId,
-      provider: "RUNWAY",
+      provider: "OPENROUTER",
       quality_tier: input.qualityTier,
       product_type: input.productType,
-      provider_model: settings.model,
+      provider_model: input.model === "WAN_3_0" ? "alibaba/wan-3.0" : "alibaba/wan-3.0-prime",
       source_image_url: "stored-source-asset",
       prompt_text: input.promptText,
-      duration_seconds: settings.durationSeconds,
-      ratio: settings.ratio,
-      estimated_provider_cost: estimatedProviderCost(input.qualityTier),
+      duration_seconds: durationSeconds,
+      ratio: "720:1280",
+      estimated_provider_cost: estimatedOpenRouterVideoCost(input.model, durationSeconds),
       credit_reservation_key: idempotencyKey,
     })
     .select("*")
@@ -206,9 +224,13 @@ export async function createAiVideoJob(input: {
 
 async function completeAiVideoJob(job: AiVideoJob, outputUrl: string) {
   const admin = createSupabaseAdminClient();
-  const response = await fetch(outputUrl);
-  if (!response.ok) throw new Error("The finished video could not be downloaded.");
-  const bytes = Buffer.from(await response.arrayBuffer());
+  const bytes = job.provider === "OPENROUTER"
+    ? await downloadOpenRouterVideo(outputUrl)
+    : await (async () => {
+        const response = await fetch(outputUrl);
+        if (!response.ok) throw new Error("The finished video could not be downloaded.");
+        return Buffer.from(await response.arrayBuffer());
+      })();
   if (!bytes.byteLength) throw new Error("The finished video was empty.");
 
   const storage = new SupabaseAssetStorage();
@@ -233,7 +255,7 @@ async function completeAiVideoJob(job: AiVideoJob, outputUrl: string) {
     storage_path: clip.path,
     mime_type: "video/mp4",
     file_size_bytes: bytes.byteLength,
-    metadata: { provider: "RUNWAY", jobId: job.id },
+    metadata: { provider: job.provider, model: job.provider_model, jobId: job.id },
   });
   if (clipError) throw clipError;
 
@@ -336,8 +358,24 @@ export async function pollAiVideoJobs() {
   for (const rawJob of data ?? []) {
     const job = rawJob as AiVideoJob;
     try {
-      const task = await retrieveRunwayTask(job.provider_task_id!);
-      if (task.status === "SUCCEEDED") {
+      let succeeded = false;
+      let failed = false;
+      let outputUrl: string | undefined;
+      let failureReason: unknown;
+      if (job.provider === "OPENROUTER") {
+        const task = await retrieveOpenRouterVideoTask(job.provider_task_url!);
+        succeeded = task.status === "completed";
+        failed = ["failed", "cancelled", "expired"].includes(task.status);
+        outputUrl = task.urls?.[0] ?? task.unsigned_urls?.[0];
+        failureReason = task.error ?? task.status;
+      } else {
+        const task = await retrieveRunwayTask(job.provider_task_id!);
+        succeeded = task.status === "SUCCEEDED";
+        failed = ["FAILED", "CANCELLED"].includes(task.status);
+        outputUrl = task.output?.[0];
+        failureReason = task.status === "FAILED" ? task.failureCode ?? task.failure : "cancelled";
+      }
+      if (succeeded) {
         const { data: claimed, error: claimError } = await admin
           .from("ai_video_jobs")
           .update({ status: "FINALIZING" })
@@ -347,21 +385,24 @@ export async function pollAiVideoJobs() {
           .maybeSingle();
         if (claimError) throw claimError;
         if (!claimed) continue;
-        const outputUrl = task.output?.[0];
         if (!outputUrl) throw new Error("The video provider returned no output.");
         await completeAiVideoJob(job, outputUrl);
         results.push({ id: job.id, status: "SUCCEEDED" });
-      } else if (task.status === "FAILED" || task.status === "CANCELLED") {
-        const code = safeRunwayFailureCode(
-          task.status === "FAILED" ? task.failureCode ?? task.failure : "cancelled",
-        );
+      } else if (failed) {
+        const code = job.provider === "OPENROUTER"
+          ? safeOpenRouterVideoFailureCode(failureReason)
+          : safeRunwayFailureCode(failureReason);
         await failJob(job, code, "AI video generation did not complete.");
         results.push({ id: job.id, status: code === "CONTENT_NOT_ELIGIBLE" ? "MODERATED" : "FAILED" });
       } else {
         results.push({ id: job.id, status: "PROCESSING" });
       }
     } catch (error) {
-      await failJob(job, safeRunwayFailureCode(error), "AI video generation did not complete.");
+      await failJob(
+        job,
+        job.provider === "OPENROUTER" ? safeOpenRouterVideoFailureCode(error) : safeRunwayFailureCode(error),
+        "AI video generation did not complete.",
+      );
       results.push({ id: job.id, status: "FAILED" });
     }
   }

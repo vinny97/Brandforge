@@ -487,6 +487,7 @@ export async function getQuickCreateGenerationStatus(input: {
           ].join(" "),
           qualityTier:
             adminVideoModel === "runway:BETTER" ? "BETTER" : "STANDARD",
+          model: "WAN_3_0",
           productType: "REEL",
           idempotencyKey: `quick-create-reel:${input.proposalId}`,
         });

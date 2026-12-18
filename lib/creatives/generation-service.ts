@@ -342,6 +342,7 @@ async function generateAndStoreSupportingBackground(input: {
       openRouterApiKey: environment.OPENROUTER_API_KEY,
       openAiApiKey: environment.OPENAI_API_KEY,
       geminiApiKey: environment.GOOGLE_API_KEY || environment.GEMINI_API_KEY,
+      comfyUiApiUrl: environment.COMFYUI_API_URL,
     });
     generated = await generateProductionImage({
       request: {

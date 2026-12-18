@@ -328,7 +328,7 @@ export class MockCreativeImageProvider implements CreativeImageProvider {
   }
 }
 
-/** OpenRouter Riverflow → Google Vertex image → OpenAI (when configured). */
+/** ComfyUI (when selected) or OpenRouter Riverflow → Google Vertex → OpenAI. */
 export class CascadingCreativeImageProvider implements CreativeImageProvider {
   async generateImage({
     brief,
@@ -346,7 +346,7 @@ export class CascadingCreativeImageProvider implements CreativeImageProvider {
       const height =
         format === "FACEBOOK_LANDSCAPE" ? 1024 : portrait ? 1536 : 1024;
       const environment = process.env;
-      // Auto chain: OpenRouter Riverflow → Google image → OpenAI
+      // IMAGE_PROVIDER=comfyui makes ComfyUI primary; otherwise use the auto chain.
       const [primary, ...fallbacks] = resolveProductionImageProviderChain({
         environment,
       });
@@ -358,6 +358,7 @@ export class CascadingCreativeImageProvider implements CreativeImageProvider {
         openRouterApiKey: environment.OPENROUTER_API_KEY,
         openAiApiKey: environment.OPENAI_API_KEY,
         geminiApiKey: environment.GOOGLE_API_KEY || environment.GEMINI_API_KEY,
+        comfyUiApiUrl: environment.COMFYUI_API_URL,
       });
       const generated = await generateProductionImage({
         request: {
@@ -534,7 +535,7 @@ export function resolveImageProviderName() {
   const env = getServerEnvironment();
   if (env.IMAGE_PROVIDER === "openai") return "openai" as const;
   if (env.IMAGE_PROVIDER === "openrouter") return "openrouter" as const;
-  // Default production path: OpenRouter Riverflow → OpenAI → (optional Gemini).
+  // Cascading resolves ComfyUI when selected, or the default provider chain.
   return "cascading" as const;
 }
 

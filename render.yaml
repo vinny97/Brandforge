@@ -115,7 +115,13 @@ services:
       - key: FEATURE_FIRECRAWL_BUSINESS_SCAN
         value: "true"
       - key: FEATURE_POST_REGISTRATION_ONBOARDING
-        value: "true"
+        # Keep new customers on the stable app flow until onboarding has been
+        # explicitly enabled for a controlled internal rollout.
+        value: "false"
+      - key: FEATURE_CONVERSION_ONBOARDING_V1
+        value: "false"
+      - key: CONVERSION_ONBOARDING_WORKSPACE_ALLOWLIST
+        value: ""
       - key: FEATURE_FAST_DEEP_BUSINESS_SCAN
         value: "true"
       - key: FIRECRAWL_API_KEY
