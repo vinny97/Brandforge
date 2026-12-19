@@ -47,6 +47,12 @@ export async function saveOnboardingPreferences(formData: FormData) {
   const notes = String(formData.get("notes") ?? "")
     .trim()
     .slice(0, 1000);
+  const brandVoice = String(formData.get("brandVoice") ?? "")
+    .trim()
+    .slice(0, 120);
+  const postingFrequency = String(formData.get("postingFrequency") ?? "")
+    .trim()
+    .slice(0, 60);
 
   const admin = createSupabaseAdminClient();
   const { data: brand, error } = await admin
@@ -61,6 +67,13 @@ export async function saveOnboardingPreferences(formData: FormData) {
     "EDITOR",
   ]);
 
+  if (brandVoice) {
+    await admin
+      .from("brands")
+      .update({ brand_voice: brandVoice })
+      .eq("id", brandId);
+  }
+
   const { error: prefsUpdateError } = await admin
     .from("workspace_onboarding")
     .update({
@@ -70,8 +83,7 @@ export async function saveOnboardingPreferences(formData: FormData) {
       audience_focus_preference: audienceFocus || null,
       visual_preference: visualPreference,
       notes_preference: notes || null,
-      // Retained for older readers; cadence belongs after the free preview.
-      posting_frequency_preference: "UNDECIDED",
+      posting_frequency_preference: postingFrequency || "UNDECIDED",
       approval_preference: "REVIEW_EVERYTHING",
       brand_id: brandId,
       onboarding_brand_brief: {
@@ -83,6 +95,8 @@ export async function saveOnboardingPreferences(formData: FormData) {
             : "GENERAL_BRAND",
         audienceFocus: audienceFocus || "NEW_CUSTOMERS",
         visualDirection: visualPreference,
+        brandVoice: brandVoice || null,
+        postingFrequency: postingFrequency || null,
         timelyContext: notes || null,
         firstWeekMix: ["conversion", "authority", "proof_or_offer"],
         savedAt: new Date().toISOString(),
@@ -207,15 +221,29 @@ export async function saveOnboardingPreferences(formData: FormData) {
     redirect(`/app/onboarding?${reviewParams.toString()}`);
   }
 
-  // The payment reveal is only useful once both free creatives are finished.
-  // Keep generation in the background throughout photos/preferences, then use
-  // the short finishing step as the final quality gate before checkout.
+  // Check if early background kickoff already completed all required previews.
+  let alreadyReady = false;
+  try {
+    const previewService = new OnboardingPreviewService(admin);
+    await previewService.ensurePremiumPreviewReady({
+      workspaceId: brand.workspace_id,
+      brandId,
+      userId: user.id,
+    });
+    const status = await previewService.getPreviewGenerationStatus({ brandId });
+    alreadyReady = status.ready;
+  } catch {
+    // Fall through to creating step.
+  }
+
   const { error: statusUpdateError } = await admin
     .from("workspace_onboarding")
     .update({
-      status: previewQueued
-        ? "GENERATING_PREVIEW_POSTS"
-        : "CREATING_CONTENT_PLAN",
+      status: alreadyReady
+        ? "PREVIEW_READY"
+        : previewQueued
+          ? "GENERATING_PREVIEW_POSTS"
+          : "CREATING_CONTENT_PLAN",
       brand_id: brandId,
     })
     .eq("workspace_id", brand.workspace_id);
@@ -225,7 +253,9 @@ export async function saveOnboardingPreferences(formData: FormData) {
       code: statusUpdateError.code,
     });
   }
-  const next = new URLSearchParams({ brandId, step: "creating" });
+  const next = alreadyReady
+    ? new URLSearchParams({ brandId, step: "preview" })
+    : new URLSearchParams({ brandId, step: "creating" });
   next.set("returnTo", "/app");
   redirect(`/app/onboarding?${next.toString()}`);
 }

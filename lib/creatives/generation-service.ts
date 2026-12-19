@@ -116,7 +116,10 @@ import {
   type HtmlSocialTemplateId,
 } from "@/lib/creatives/html-renderer/types";
 import { prepareOnboardingVisualSources } from "@/lib/onboarding/source-priority";
-import { generateCompleteOnboardingAiPost } from "@/lib/onboarding/complete-ai-post";
+import {
+  generateCleanOnboardingBackground,
+  generateCompleteOnboardingAiPost,
+} from "@/lib/onboarding/complete-ai-post";
 import {
   createOnboardingEditorDocument,
   onboardingEditorDocumentRow,
@@ -293,7 +296,7 @@ async function generateAndStoreSupportingBackground(input: {
       idempotencyKey: input.idempotencyKey,
     });
     generated = {
-      imageBuffer: aiMediaResult.bytes,
+      imageBuffer: aiMediaResult.imageBuffer,
       mimeType: aiMediaResult.mimeType,
       width: aiMediaResult.width || dimensions.width,
       height: aiMediaResult.height || dimensions.height,
@@ -302,7 +305,7 @@ async function generateAndStoreSupportingBackground(input: {
       latencyMs: Date.now() - startedAt,
       metadata: {
         adminModelOverride: input.requestedImageModel,
-        estimatedCostUsd: aiMediaResult.estimatedCostUsd,
+        actualCostUsd: aiMediaResult.actualCostUsd,
       },
     };
   } else {
@@ -339,6 +342,7 @@ async function generateAndStoreSupportingBackground(input: {
       openRouterApiKey: environment.OPENROUTER_API_KEY,
       openAiApiKey: environment.OPENAI_API_KEY,
       geminiApiKey: environment.GOOGLE_API_KEY || environment.GEMINI_API_KEY,
+      comfyUiApiUrl: environment.COMFYUI_API_URL,
     });
     generated = await generateProductionImage({
       request: {
@@ -1391,7 +1395,11 @@ export async function runCreativeGeneration(input: {
         : input.mode === "INITIAL" || input.mode === "REGENERATE_ALL"
           ? "FULL_GENERATION"
           : null;
-  if (eventType) await enforceGenerationLimit(project.workspace_id, eventType);
+  // Free onboarding previews are a fixed, system-managed set of posts. They must
+  // never consume (or be blocked by) the customer's daily generation allowance.
+  const countsTowardDailyLimit = Boolean(eventType) && !isFreeOnboardingPreview;
+  if (eventType && countsTowardDailyLimit)
+    await enforceGenerationLimit(project.workspace_id, eventType);
 
   const idempotencyKey =
     input.idempotencyKey ?? `${project.id}:${input.mode}:${randomUUID()}`;
@@ -2132,75 +2140,206 @@ export async function runCreativeGeneration(input: {
         brief,
         referenceImage,
       });
-      const aiAssetId = randomUUID();
-      const storage = new SupabaseAssetStorage();
-      const stored = await storage.upload({
-        workspaceId: project.workspace_id,
-        projectId: project.id,
-        assetId: aiAssetId,
-        kind: "generated",
-        bytes: generated.bytes,
-        mimeType: "image/png",
-        fileName: ".png",
-      });
-      const { error: generatedAssetError } = await admin.from("assets").insert({
-        id: aiAssetId,
-        workspace_id: project.workspace_id,
-        brand_id: brand.id,
-        type: "GENERATED_IMAGE",
-        source: "AI_GENERATED",
-        storage_bucket: stored.bucket,
-        storage_path: stored.path,
-        mime_type: "image/png",
-        width: generated.width,
-        height: generated.height,
-        file_size_bytes: generated.bytes.byteLength,
-        approval_status: "APPROVED",
-        eligibility_status: "READY_TO_USE",
-        metadata: {
-          provider: "openrouter",
+
+      if (!generated.qaPassed) {
+        console.warn("onboarding_ai_qa_failed_using_renderer_correction", {
+          projectId: project.id,
           model: generated.model,
-          promptVersion: "onboarding-complete-post-v3",
+          reasons: generated.review.reasons,
+        });
+        const assetMap = new Map<string, Uint8Array>();
+        let fallbackPrimaryAsset:
+          | { id: string; width: number; height: number }
+          | undefined;
+        if (referenceAsset && referenceImage) {
+          const refMeta = await sharp(referenceImage.bytes).metadata();
+          assetMap.set(referenceAsset.id, referenceImage.bytes);
+          sourceAssetId = referenceAsset.id;
+          fallbackPrimaryAsset = {
+            id: referenceAsset.id,
+            width: refMeta.width ?? 1080,
+            height: refMeta.height ?? 1350,
+          };
+        } else {
+          const cleanBg = await generateCleanOnboardingBackground({
+            outputFormat: project.output_format,
+            brand: {
+              name: brand.name,
+              visualStyle: brand.visual_style,
+              primaryColour: brand.primary_colour,
+              accentColour: brand.accent_colour,
+            },
+            brief,
+            referenceImage,
+          });
+          const bgAssetId = randomUUID();
+          const storage = new SupabaseAssetStorage();
+          const storedBg = await storage.upload({
+            workspaceId: project.workspace_id,
+            projectId: project.id,
+            assetId: bgAssetId,
+            kind: "generated",
+            bytes: cleanBg.bytes,
+            mimeType: "image/png",
+            fileName: ".png",
+          });
+          const { error: bgInsertError } = await admin.from("assets").insert({
+            id: bgAssetId,
+            workspace_id: project.workspace_id,
+            brand_id: brand.id,
+            type: "GENERATED_IMAGE",
+            source: "AI_GENERATED",
+            storage_bucket: storedBg.bucket,
+            storage_path: storedBg.path,
+            mime_type: "image/png",
+            width: cleanBg.width,
+            height: cleanBg.height,
+            file_size_bytes: cleanBg.bytes.byteLength,
+            approval_status: "APPROVED",
+            eligibility_status: "READY_TO_USE",
+            metadata: {
+              provider: cleanBg.provider,
+              model: cleanBg.model,
+              role: "onboarding-qa-correction-background",
+            },
+          });
+          if (bgInsertError) throw bgInsertError;
+          assetMap.set(bgAssetId, cleanBg.bytes);
+          sourceAssetId = bgAssetId;
+          aiGeneratedSourceAsset = {
+            id: bgAssetId,
+            width: cleanBg.width,
+            height: cleanBg.height,
+          };
+          fallbackPrimaryAsset = aiGeneratedSourceAsset;
+        }
+        const templateKey = READY_TO_USE_STORED_TEMPLATES[0].templateKey;
+        const corrected = await renderStoredLayeredTemplate({
+          templateKey,
+          format: project.output_format as OutputFormat,
+          brand: {
+            name: brand.name,
+            primaryColour: brand.primary_colour,
+            accentColour: brand.accent_colour,
+            backgroundColour: brand.dark_background_colour,
+            foregroundColour: brand.light_background_colour,
+          },
+          copy: {
+            headline: brief.headline,
+            supportingText: brief.supportingCopy ?? undefined,
+            cta: brief.callToAction,
+          },
+          primaryAsset: fallbackPrimaryAsset,
+          documentId: randomUUID(),
+          workspaceId: project.workspace_id,
+          brandId: brand.id,
+          projectId: project.id,
+          creativeVersionId: randomUUID(),
+          createdBy: input.userId,
+          assets: assetMap,
+          output: "png",
+        });
+        rendered = {
+          bytes: corrected.rendered.bytes,
+          mimeType: corrected.rendered.mimeType,
+          width: corrected.rendered.width,
+          height: corrected.rendered.height,
+        };
+        forcedStoredLayeredDocument = corrected.document;
+        imageProvider = "brandforge-stored-layered";
+        imageModel = templateKey;
+        templateRenderMetadata = {
+          rendererVersion: "onboarding-qa-renderer-correction-v1",
+          tier,
+          templateKey,
+          aiAttemptModel: generated.model,
           visualQualityReview: generated.review,
-          referenceAssetId,
-          referenceSource: onboardingVisualSourcePlan?.kind ?? "NONE",
-        },
-      });
-      if (generatedAssetError) throw generatedAssetError;
-      sourceAssetId = aiAssetId;
-      aiGeneratedSourceAsset = {
-        id: aiAssetId,
-        width: generated.width,
-        height: generated.height,
-      };
-      rendered = {
-        bytes: generated.bytes,
-        mimeType: "image/png",
-        width: generated.width,
-        height: generated.height,
-      };
-      imageProvider = "openrouter";
-      imageModel = generated.model;
-      templateRenderMetadata = {
-        rendererVersion: "onboarding-complete-ai-post-v3",
-        tier,
-        visualQualityReview: generated.review,
-      };
-      renderRecipeContext = {
-        onboardingVisualSource: onboardingVisualSourcePlan?.kind ?? "NONE",
-        onboardingVisualTier: tier,
-        sourceSelection: {
-          type: "ai_complete_post",
+        };
+        renderRecipeContext = {
+          onboardingVisualSource: onboardingVisualSourcePlan?.kind ?? "NONE",
+          onboardingVisualTier: tier,
+          sourceSelection: {
+            type: "renderer_qa_correction",
+            assetId: sourceAssetId,
+            referenceAssetId,
+            aiAttemptModel: generated.model,
+          },
+          finishingLayer: "stored-layered-correction",
+          visualQualityReview: generated.review,
+          aiUsage: generated.usage,
+        };
+        organicFallbackApplied = true;
+      } else {
+        const aiAssetId = randomUUID();
+        const storage = new SupabaseAssetStorage();
+        const stored = await storage.upload({
+          workspaceId: project.workspace_id,
+          projectId: project.id,
           assetId: aiAssetId,
-          referenceAssetId,
-          provider: "openrouter",
-          model: generated.model,
-        },
-        finishingLayer: "ai-complete-post",
-        visualQualityReview: generated.review,
-        aiUsage: generated.usage,
-      };
-      organicFallbackApplied = true;
+          kind: "generated",
+          bytes: generated.bytes,
+          mimeType: "image/png",
+          fileName: ".png",
+        });
+        const { error: generatedAssetError } = await admin.from("assets").insert({
+          id: aiAssetId,
+          workspace_id: project.workspace_id,
+          brand_id: brand.id,
+          type: "GENERATED_IMAGE",
+          source: "AI_GENERATED",
+          storage_bucket: stored.bucket,
+          storage_path: stored.path,
+          mime_type: "image/png",
+          width: generated.width,
+          height: generated.height,
+          file_size_bytes: generated.bytes.byteLength,
+          approval_status: "APPROVED",
+          eligibility_status: "READY_TO_USE",
+          metadata: {
+            provider: generated.usage.provider,
+            model: generated.model,
+            promptVersion: "onboarding-complete-post-v4",
+            visualQualityReview: generated.review,
+            referenceAssetId,
+            referenceSource: onboardingVisualSourcePlan?.kind ?? "NONE",
+          },
+        });
+        if (generatedAssetError) throw generatedAssetError;
+        sourceAssetId = aiAssetId;
+        aiGeneratedSourceAsset = {
+          id: aiAssetId,
+          width: generated.width,
+          height: generated.height,
+        };
+        rendered = {
+          bytes: generated.bytes,
+          mimeType: "image/png",
+          width: generated.width,
+          height: generated.height,
+        };
+        imageProvider = generated.usage.provider;
+        imageModel = generated.model;
+        templateRenderMetadata = {
+          rendererVersion: "onboarding-complete-ai-post-v4",
+          tier,
+          visualQualityReview: generated.review,
+        };
+        renderRecipeContext = {
+          onboardingVisualSource: onboardingVisualSourcePlan?.kind ?? "NONE",
+          onboardingVisualTier: tier,
+          sourceSelection: {
+            type: "ai_complete_post",
+            assetId: aiAssetId,
+            referenceAssetId,
+            provider: generated.usage.provider,
+            model: generated.model,
+          },
+          finishingLayer: "ai-complete-post",
+          visualQualityReview: generated.review,
+          aiUsage: generated.usage,
+        };
+        organicFallbackApplied = true;
+      }
     }
     // Never let the legacy Sharp/SVG compositor create a free onboarding
     // preview. It depends on worker-installed fonts, which can turn normal
@@ -3886,7 +4025,7 @@ export async function runCreativeGeneration(input: {
       });
     }
 
-    if (eventType)
+    if (eventType && countsTowardDailyLimit)
       await admin.from("usage_events").insert({
         workspace_id: project.workspace_id,
         user_id: input.userId,

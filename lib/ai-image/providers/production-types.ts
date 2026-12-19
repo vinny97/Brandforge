@@ -2,6 +2,7 @@ export const IMAGE_GENERATION_PROVIDERS = [
   "riverflow",
   "openai",
   "gemini",
+  "comfyui",
 ] as const;
 export type ImageGenerationProviderName =
   (typeof IMAGE_GENERATION_PROVIDERS)[number];

@@ -846,9 +846,16 @@ export class OnboardingPreviewService {
               ]
                 .filter(Boolean)
                 .join(" "),
-              output_format: "INSTAGRAM_PORTRAIT",
+              output_format:
+                item.format === "SHORT_REEL"
+                  ? "INSTAGRAM_STORY"
+                  : "INSTAGRAM_PORTRAIT",
               creative_type:
-                item.format === "CAROUSEL" ? "CAROUSEL" : "IMAGE_POST",
+                item.format === "SHORT_REEL"
+                  ? "SHORT_REEL"
+                  : item.format === "CAROUSEL"
+                    ? "CAROUSEL"
+                    : "IMAGE_POST",
               platform: item.platform,
               status: "QUEUED",
               content_fingerprint: fingerprint,

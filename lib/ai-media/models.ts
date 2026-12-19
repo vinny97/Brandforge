@@ -19,6 +19,62 @@ export const IMAGE_GENERATION_MODELS: Record<
   ImageGenerationModelKey,
   ImageModelCatalogEntry
 > = {
+  "riverflow-v2.5-fast": {
+    key: "riverflow-v2.5-fast",
+    label: "Riverflow v2.5 Fast",
+    purpose:
+      "Primary production: branded social visuals, product scenes, and reference-image work via OpenRouter",
+    defaultProvider: "openrouter",
+    supportedProviders: ["openrouter"],
+    supportedAspectRatios: ["1:1", "4:5", "9:16", "16:9"],
+    supportedQualities: ["standard", "high"],
+    creditAction: "AI_MEDIA_IMAGE_STANDARD",
+    estimatedCostUsdByProvider: {
+      openrouter: 0.019,
+    },
+  },
+  "flux-3-1-image": {
+    key: "flux-3-1-image",
+    label: "FLUX 3.1 Image",
+    purpose:
+      "Cheap draft generator: generate several fast visual directions before selecting one via OpenRouter",
+    defaultProvider: "openrouter",
+    supportedProviders: ["openrouter"],
+    supportedAspectRatios: ["1:1", "4:5", "9:16", "16:9"],
+    supportedQualities: ["standard"],
+    creditAction: "AI_MEDIA_IMAGE_TURBO",
+    estimatedCostUsdByProvider: {
+      openrouter: 0.0075,
+    },
+  },
+  "recraft-v4.1-flash-v2": {
+    key: "recraft-v4.1-flash-v2",
+    label: "Recraft v4.1 Flash v2",
+    purpose:
+      "Graphic/offer creative: clean marketing graphics, colour-controlled visuals, simple ad concepts via OpenRouter",
+    defaultProvider: "openrouter",
+    supportedProviders: ["openrouter"],
+    supportedAspectRatios: ["1:1", "4:5", "9:16", "16:9"],
+    supportedQualities: ["standard", "high"],
+    creditAction: "AI_MEDIA_IMAGE_STANDARD",
+    estimatedCostUsdByProvider: {
+      openrouter: 0.007,
+    },
+  },
+  "seedream-5-0-flash": {
+    key: "seedream-5-0-flash",
+    label: "Seedream 5.0 Flash",
+    purpose:
+      "Image editing fallback: rework customer photos, references, or improve a near-miss generation via OpenRouter",
+    defaultProvider: "openrouter",
+    supportedProviders: ["openrouter"],
+    supportedAspectRatios: ["1:1", "4:5", "9:16", "16:9"],
+    supportedQualities: ["standard", "high"],
+    creditAction: "AI_MEDIA_IMAGE_STANDARD",
+    estimatedCostUsdByProvider: {
+      openrouter: 0.018,
+    },
+  },
   "qwen-image-3": {
     key: "qwen-image-3",
     label: "Qwen Image 3",
@@ -41,14 +97,16 @@ export const IMAGE_GENERATION_MODELS: Record<
   "qwen-image-3-pro": {
     key: "qwen-image-3-pro",
     label: "Qwen Image 3 Pro",
-    purpose: "Premium image generation via Qwen Cloud",
+    purpose:
+      "Premium text/detail mode: detailed promotional art or when text inside the image is important (Qwen Cloud / OpenRouter)",
     defaultProvider: "qwen-cloud",
-    supportedProviders: ["qwen-cloud"],
+    supportedProviders: ["qwen-cloud", "openrouter"],
     supportedAspectRatios: ["1:1", "4:5", "9:16", "16:9"],
     supportedQualities: ["high", "premium"],
     creditAction: "AI_MEDIA_IMAGE_PREMIUM",
     estimatedCostUsdByProvider: {
       "qwen-cloud": 0.055,
+      openrouter: 0.04,
     },
   },
   "qwen-image-2.1-turbo": {

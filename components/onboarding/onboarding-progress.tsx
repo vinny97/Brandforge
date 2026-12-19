@@ -33,12 +33,12 @@ export function OnboardingProgress({
     >
       <div
         className={cn(
-          "w-full overflow-hidden rounded-full bg-[#ebe6ea]/90",
-          compact ? "h-1" : "h-1",
+          "w-full overflow-hidden rounded-full bg-[#e9e4dc]",
+          compact ? "h-1" : "h-1.5",
         )}
       >
         <div
-          className="h-full rounded-full bg-gradient-to-r from-[#f36a4a] to-[#c96bff] transition-[width] duration-500 ease-out motion-reduce:transition-none"
+          className="h-full rounded-full bg-[#171716] transition-[width] duration-500 ease-out motion-reduce:transition-none"
           style={{ width: `${Math.min(100, Math.max(10, percent))}%` }}
         />
       </div>

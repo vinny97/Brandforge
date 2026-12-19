@@ -30,7 +30,7 @@ type OpenRouterImageAdapterConfig = {
 
 type OpenRouterImagePayload = {
   id?: string;
-  data?: Array<{ url?: string; b64_json?: string }>;
+  data?: Array<{ url?: string; b64_json?: string; media_type?: string }>;
   choices?: Array<{
     message?: {
       images?: Array<{
@@ -75,20 +75,41 @@ export class OpenRouterAiImageAdapter implements ImageGenerationAdapter {
   }
 
   supportsModel(modelKey: ImageGenerationModelKey): boolean {
-    return modelKey === "qwen-image-3" || modelKey === "qwen-image-2.1-turbo";
+    return (
+      modelKey === "riverflow-v2.5-fast" ||
+      modelKey === "flux-3-1-image" ||
+      modelKey === "recraft-v4.1-flash-v2" ||
+      modelKey === "seedream-5-0-flash" ||
+      modelKey === "qwen-image-3" ||
+      modelKey === "qwen-image-3-pro" ||
+      modelKey === "qwen-image-2.1-turbo"
+    );
   }
 
   resolveProviderModelId(modelKey: ImageGenerationModelKey): string {
+    const env = getServerEnvironment();
+    if (modelKey === "riverflow-v2.5-fast") {
+      return env.OPENROUTER_RIVERFLOW_V25_FAST_MODEL;
+    }
+    if (modelKey === "flux-3-1-image") {
+      return env.OPENROUTER_FLUX_31_MODEL;
+    }
+    if (modelKey === "recraft-v4.1-flash-v2") {
+      return env.OPENROUTER_RECRAFT_V41_FLASH_MODEL;
+    }
+    if (modelKey === "seedream-5-0-flash") {
+      return env.OPENROUTER_SEEDREAM_50_FLASH_MODEL;
+    }
     if (modelKey === "qwen-image-3") {
-      return (
-        this.config.qwenImage3Model ??
-        getServerEnvironment().OPENROUTER_QWEN_IMAGE_3_MODEL
-      );
+      return this.config.qwenImage3Model ?? env.OPENROUTER_QWEN_IMAGE_3_MODEL;
+    }
+    if (modelKey === "qwen-image-3-pro") {
+      return env.OPENROUTER_QWEN_IMAGE_3_PRO_MODEL;
     }
     if (modelKey === "qwen-image-2.1-turbo") {
       return (
         this.config.qwenImage21TurboModel ??
-        getServerEnvironment().OPENROUTER_QWEN_IMAGE_21_TURBO_MODEL
+        env.OPENROUTER_QWEN_IMAGE_21_TURBO_MODEL
       );
     }
     throw new AiMediaProviderError({
@@ -137,42 +158,64 @@ export class OpenRouterAiImageAdapter implements ImageGenerationAdapter {
     };
     if (siteUrl) headers["HTTP-Referer"] = siteUrl;
 
+    const promptText = request.negativePrompt
+      ? `${request.prompt}\n\nAvoid: ${request.negativePrompt}`
+      : request.prompt;
+
+    // OpenRouter unified Image Generation API (POST /api/v1/images).
+    // Dedicated image models like qwen/qwen-image-3-pro reject /chat/completions.
+    const body: Record<string, unknown> = {
+      model: request.providerModelId,
+      prompt: promptText,
+      aspect_ratio: request.aspectRatio,
+    };
+
+    if (request.modelKey !== "recraft-v4.1-flash-v2") {
+      body.resolution =
+        request.width >= 1600 || request.height >= 1600 ? "2K" : "1K";
+    }
+
+    // black-forest-labs/flux-3-1-image strictly accepts "low" or "high" (400 for "standard").
+    if (request.modelKey === "flux-3-1-image") {
+      body.quality = request.quality === "high" ? "high" : "low";
+    }
+
+    if (request.referenceImage) {
+      body.input_references = [
+        {
+          type: "image_url",
+          image_url: {
+            url: `data:${request.referenceImage.mimeType};base64,${Buffer.from(request.referenceImage.bytes).toString("base64")}`,
+          },
+        },
+      ];
+    }
+
     const { data, headers: responseHeaders } =
       await fetchJsonWithTimeout<OpenRouterImagePayload>({
         provider: this.provider,
-        url: `${OPENROUTER_BASE_URL}/chat/completions`,
+        url: `${OPENROUTER_BASE_URL}/images`,
         timeoutMs: this.getTimeoutMs(),
         fetchImpl: this.config.fetchImpl,
         init: {
           method: "POST",
           headers,
-          body: JSON.stringify({
-            model: request.providerModelId,
-            modalities: ["image", "text"],
-            messages: [
-              {
-                role: "user",
-                content: request.negativePrompt
-                  ? `${request.prompt}\n\nAvoid: ${request.negativePrompt}`
-                  : request.prompt,
-              },
-            ],
-            image_config: {
-              aspect_ratio: request.aspectRatio,
-              quality: request.quality,
-            },
-          }),
+          body: JSON.stringify(body),
         },
       });
 
     const imageRef = extractOpenRouterImageRef(data);
+    const providerRequestId =
+      data.id ??
+      responseHeaders.get("x-generation-id") ??
+      responseHeaders.get("x-request-id") ??
+      undefined;
     if (!imageRef) {
       throw new AiMediaProviderError({
         code: "FAILED",
         provider: this.provider,
         message: "OpenRouter response did not include a generated image.",
-        providerRequestId:
-          data.id ?? responseHeaders.get("x-request-id") ?? undefined,
+        providerRequestId,
         retryable: false,
         fallbackEligible: true,
       });
@@ -202,11 +245,10 @@ export class OpenRouterAiImageAdapter implements ImageGenerationAdapter {
       modelKey: request.modelKey,
       providerModelId: request.providerModelId,
       imageBuffer: decoded.buffer,
-      mimeType: decoded.mimeType || "image/png",
+      mimeType: data.data?.[0]?.media_type || decoded.mimeType || "image/png",
       width: request.width,
       height: request.height,
-      providerRequestId:
-        data.id ?? responseHeaders.get("x-request-id") ?? undefined,
+      providerRequestId,
       actualCostUsd: reportedCost ?? estimated,
       costIsFinal: typeof reportedCost === "number",
       latencyMs: Date.now() - startedAt,

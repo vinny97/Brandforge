@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
   DiscoveryList,
@@ -212,6 +213,7 @@ export function FastScanProgress({
   brandId: string;
   returnTo?: string;
 }) {
+  const router = useRouter();
   const [scan, setScan] = useState<Scan | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [pollWarning, setPollWarning] = useState(false);
@@ -287,9 +289,6 @@ export function FastScanProgress({
     return Math.max(0, elapsedSeconds - EXPECTED_SCAN_SECONDS);
   })();
 
-  // The profile is based on the same scan that is still collecting offerings.
-  // Do not let a time limit turn partial discoveries into a reviewable profile.
-  const canContinue = complete || failed;
   const softSlow =
     !complete && !failed && elapsedSeconds >= EXPECTED_SCAN_SECONDS;
 
@@ -388,6 +387,14 @@ export function FastScanProgress({
           ? "We’re still working. Keep this tab open."
           : "You can keep this tab open — we’ll update as we learn more.";
 
+  useEffect(() => {
+    if (!complete) return;
+    const timer = window.setTimeout(() => {
+      router.replace(reviewUrl);
+    }, 1_100);
+    return () => window.clearTimeout(timer);
+  }, [complete, reviewUrl, router]);
+
   return (
     <WaitingExperience
       title={
@@ -405,7 +412,7 @@ export function FastScanProgress({
             ? "Review what we found and add anything the website did not explain clearly."
             : "You can continue manually and refine details yourself."
           : complete
-            ? "We found enough information to create your content."
+            ? "Taking you to your business review…"
             : "We’re finding the details needed to create useful content for your brand."
       }
       estimate={
@@ -418,14 +425,12 @@ export function FastScanProgress({
       done={complete}
       failed={failed}
       action={
-        canContinue ? (
+        failed ? (
           <Link
-            href={failed ? failedReviewUrl : reviewUrl}
+            href={failedReviewUrl}
             className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#171716] px-5 text-sm font-semibold text-white transition hover:bg-black"
           >
-            {complete
-              ? "Review my business →"
-              : "Continue with available information →"}
+            Continue with available information →
           </Link>
         ) : null
       }

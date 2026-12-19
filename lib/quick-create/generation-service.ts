@@ -449,7 +449,7 @@ export async function getQuickCreateGenerationStatus(input: {
           status: "FAILED" as const,
           stage: "Reel generation stopped",
           message:
-            polled.generation.user_error_message ||
+            polled.generation.error_message ||
             "BrandForge could not complete this Reel. Try another model or image.",
         };
       if (polled.generation.status !== "SUCCEEDED" || !polled.signedUrl)
@@ -487,6 +487,7 @@ export async function getQuickCreateGenerationStatus(input: {
           ].join(" "),
           qualityTier:
             adminVideoModel === "runway:BETTER" ? "BETTER" : "STANDARD",
+          model: "WAN_3_0",
           productType: "REEL",
           idempotencyKey: `quick-create-reel:${input.proposalId}`,
         });

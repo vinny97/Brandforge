@@ -80,19 +80,19 @@ export function WaitingExperience({
         </p>
       ) : null}
       {estimate && !done && !failed ? (
-        <p className="mt-1 text-xs font-medium text-[#9161b0]">{estimate}</p>
+        <p className="mt-1 text-xs font-medium text-[#75706a]">{estimate}</p>
       ) : null}
 
       {/* Primary working content (discoveries / posts) */}
       {children ? <div className="mt-3.5 w-full">{children}</div> : null}
 
       {/* Slim progress + status */}
-      <div className="mt-3.5 w-full overflow-hidden rounded-2xl border border-[#ebe6df] bg-white/90 shadow-[0_10px_28px_rgba(90,60,40,0.06)] backdrop-blur-sm">
-        <div className="h-1 bg-[#f0ebe3]">
+      <div className="mt-3.5 w-full overflow-hidden rounded-2xl border border-[#e7e2da] bg-white/95 shadow-[0_12px_32px_rgba(23,23,22,0.06)] backdrop-blur-sm">
+        <div className="h-1 bg-[#ede8e0]">
           <div
             className={cn(
               "h-full rounded-r-full transition-[width] duration-700 ease-out",
-              failed ? "bg-[#d97757]" : done ? "bg-[#2f7046]" : "bg-[#f0a050]",
+              failed ? "bg-[#c84b28]" : done ? "bg-[#246b45]" : "bg-[#171716]",
             )}
             style={{ width: `${safeProgress}%` }}
           />

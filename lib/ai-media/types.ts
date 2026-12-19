@@ -42,6 +42,10 @@ export const VIDEO_ASPECT_RATIOS = ["16:9", "9:16", "1:1"] as const;
 export type VideoAspectRatio = (typeof VIDEO_ASPECT_RATIOS)[number];
 
 export const IMAGE_GENERATION_MODEL_KEYS = [
+  "riverflow-v2.5-fast",
+  "flux-3-1-image",
+  "recraft-v4.1-flash-v2",
+  "seedream-5-0-flash",
   "qwen-image-3",
   "qwen-image-3-pro",
   "qwen-image-2.1-turbo",
@@ -156,6 +160,10 @@ export type ImageGenerationProviderRequest = {
   providerModelId: string;
   prompt: string;
   negativePrompt?: string;
+  referenceImage?: {
+    bytes: Uint8Array;
+    mimeType: string;
+  };
   aspectRatio: ImageAspectRatio;
   width: number;
   height: number;

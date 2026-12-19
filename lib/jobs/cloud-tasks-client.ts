@@ -238,7 +238,7 @@ export async function enqueueCloudTask(
     taskBody.scheduleTime = input.scheduleTime.toISOString();
   }
 
-  const response = await fetchFn(endpoint, {
+  const createTask = () => fetchFn(endpoint, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -246,6 +246,15 @@ export async function enqueueCloudTask(
     },
     body: JSON.stringify({ task: taskBody }),
   });
+
+  let response = await createTask();
+  // Retry an explicit quota rejection once. An ambiguous timeout could
+  // represent a task that was already accepted.
+  if (response.status === 429) {
+    await response.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    response = await createTask();
+  }
 
   if (!response.ok) {
     const detail = await response.text().catch(() => "");

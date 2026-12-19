@@ -13,6 +13,7 @@ export function validateProductionImageProviderConfig(input: {
   openRouterApiKey?: string;
   openAiApiKey?: string;
   geminiApiKey?: string;
+  comfyUiApiUrl?: string;
 }) {
   const chain = input.providers?.length
     ? input.providers
@@ -34,6 +35,11 @@ export function validateProductionImageProviderConfig(input: {
     throw new ProductionImageProviderError(
       "CONFIGURATION",
       "Google image production requires GOOGLE_API_KEY (Vertex) or GEMINI_API_KEY.",
+    );
+  if (chain.includes("comfyui") && !input.comfyUiApiUrl)
+    throw new ProductionImageProviderError(
+      "CONFIGURATION",
+      "COMFYUI_API_URL is required for ComfyUI production.",
     );
   if (input.fallback && input.fallback === input.primary)
     throw new ProductionImageProviderError(

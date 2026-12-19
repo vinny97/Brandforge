@@ -61,6 +61,9 @@ const serverEnvironmentSchema = z.object({
   RUNWAY_VIDEO_RATIO: z.literal("720:1280").default("720:1280"),
   RUNWAY_MAX_CLIPS_PER_REEL: z.coerce.number().int().min(1).max(2).default(2),
   RUNWAY_JOB_CONCURRENCY: z.coerce.number().int().min(1).max(2).default(1),
+  OPENROUTER_VIDEO_DURATION_SECONDS: z.coerce.number().int().min(2).max(6).default(5),
+  OPENROUTER_WAN_3_COST_PER_SECOND: z.coerce.number().positive().default(0.06),
+  OPENROUTER_WAN_3_PRIME_COST_PER_SECOND: z.coerce.number().positive().default(0.098),
   OPENAI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
   OPENAI_REQUEST_TIMEOUT_MS: z.coerce
     .number()
@@ -68,7 +71,10 @@ const serverEnvironmentSchema = z.object({
     .min(5_000)
     .max(300_000)
     .default(120_000),
-  IMAGE_PROVIDER: z.enum(["auto", "openai", "openrouter"]).default("auto"),
+  IMAGE_PROVIDER: z.enum(["auto", "openai", "openrouter", "comfyui"]).default("auto"),
+  COMFYUI_API_URL: z.string().url().optional(),
+  COMFYUI_API_TOKEN: z.string().min(1).optional(),
+  COMFYUI_WORKFLOW_ID: z.string().min(1).optional(),
   OPENROUTER_API_KEY: z.preprocess((value) => {
     if (typeof value !== "string") return value;
     const trimmed = value.trim();
@@ -285,10 +291,30 @@ const serverEnvironmentSchema = z.object({
   QWEN_IMAGE_3_PRO_MODEL: z.string().min(2).default("qwen-image-3-pro"),
   QWEN_IMAGE_3_PRO_ENABLED: z.enum(["true", "false"]).default("false"),
   OPENROUTER_QWEN_IMAGE_3_MODEL: z.string().min(2).default("qwen/qwen-image-3"),
+  OPENROUTER_QWEN_IMAGE_3_PRO_MODEL: z
+    .string()
+    .min(2)
+    .default("qwen/qwen-image-3-pro"),
   OPENROUTER_QWEN_IMAGE_21_TURBO_MODEL: z
     .string()
     .min(2)
     .default("qwen/qwen-image-2.1-turbo"),
+  OPENROUTER_RIVERFLOW_V25_FAST_MODEL: z
+    .string()
+    .min(2)
+    .default("sourceful/riverflow-v2.5-fast"),
+  OPENROUTER_FLUX_31_MODEL: z
+    .string()
+    .min(2)
+    .default("black-forest-labs/flux-3-1-image"),
+  OPENROUTER_RECRAFT_V41_FLASH_MODEL: z
+    .string()
+    .min(2)
+    .default("recraft/recraft-v4.1-flash-v2"),
+  OPENROUTER_SEEDREAM_50_FLASH_MODEL: z
+    .string()
+    .min(2)
+    .default("bytedance-seed/seedream-5-0-flash"),
   RUNPOD_API_KEY: z.preprocess((value) => {
     if (typeof value !== "string") return value;
     const trimmed = value.trim();
@@ -404,7 +430,14 @@ export function resetServerEnvironmentCache() {
 export function getServerEnvironment(): ServerEnvironment {
   if (cachedEnvironment) return cachedEnvironment;
 
-  const parsed = serverEnvironmentSchema.safeParse(process.env);
+  // Deployment templates often leave unused provider settings blank.
+  const environment = { ...process.env };
+  for (const [name, field] of Object.entries(serverEnvironmentSchema.shape)) {
+    if (environment[name]?.trim() === "" && field instanceof z.ZodOptional) {
+      delete environment[name];
+    }
+  }
+  const parsed = serverEnvironmentSchema.safeParse(environment);
   if (!parsed.success) {
     const missing = parsed.error.issues
       .map((issue) => issue.path.join("."))
@@ -437,6 +470,16 @@ export function getServerEnvironment(): ServerEnvironment {
   ) {
     throw new Error(
       "OPENROUTER_API_KEY is required when IMAGE_PROVIDER is openrouter.",
+    );
+  }
+
+  if (
+    parsed.data.AI_MOCK_MODE === "false" &&
+    parsed.data.IMAGE_PROVIDER === "comfyui" &&
+    !parsed.data.COMFYUI_API_URL
+  ) {
+    throw new Error(
+      "COMFYUI_API_URL is required when IMAGE_PROVIDER is comfyui.",
     );
   }
 

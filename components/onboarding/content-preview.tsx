@@ -191,13 +191,27 @@ function FreePreviewCard({
           <span>{item.platform.replaceAll("_", " ")}</span>
           <span>{item.format.replaceAll("_", " ")}</span>
         </div>
-        <div className="relative mt-3 aspect-[4/5] overflow-hidden rounded-2xl bg-[#2c2633] text-white">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={item.image_url}
-            alt={`Preview for ${item.headline ?? item.topic}`}
-            className="size-full object-cover"
-          />
+        <div
+          className={`relative mt-3 ${
+            item.format === "SHORT_REEL" ? "aspect-[9/16]" : "aspect-[4/5]"
+          } overflow-hidden rounded-2xl bg-[#2c2633] text-white`}
+        >
+          {item.format === "SHORT_REEL" || /\.mp4(\?|$)/i.test(item.image_url) ? (
+            <video
+              src={item.image_url}
+              controls
+              playsInline
+              loop
+              className="size-full object-cover"
+            />
+          ) : (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={item.image_url}
+              alt={`Preview for ${item.headline ?? item.topic}`}
+              className="size-full object-cover"
+            />
+          )}
         </div>
         {item.headline ? (
           <p className="mt-3 text-sm font-semibold leading-snug text-[#2a2430]">

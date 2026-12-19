@@ -6,6 +6,7 @@ import sharp from "sharp";
 import { generateGeminiImage } from "@/lib/ai/gemini-client";
 import { RiverflowProviderError } from "../errors";
 import { createRiverflowOpenRouterProvider } from "./riverflow-openrouter-provider";
+import { createComfyUiProductionAdapter } from "./comfyui-adapter";
 import {
   ProductionImageProviderError,
   type ImageGenerationProviderName,
@@ -215,6 +216,7 @@ export function createProductionImageAdapter(
   name: ImageGenerationProviderName,
   environment: NodeJS.ProcessEnv = process.env,
 ): ProductionImageProvider {
+  if (name === "comfyui") return createComfyUiProductionAdapter(environment);
   if (name === "openai") return createOpenAiProductionAdapter(environment);
   if (name === "gemini") return createGeminiProductionAdapter(environment);
   return createRiverflowProductionAdapter(environment);
@@ -225,6 +227,9 @@ export function createProductionImageAdapter(
  * 1. OpenRouter Riverflow (`OPENROUTER_API_KEY` + `RIVERFLOW_STANDARD_MODEL`)
  * 2. Google Vertex / Studio image (`GOOGLE_API_KEY` + project, or `GEMINI_API_KEY`)
  * 3. OpenAI (optional last resort)
+ *
+ * Set IMAGE_PROVIDER=comfyui to make the configured ComfyUI workflow gateway
+ * the primary provider, with any other configured providers retained as fallbacks.
  */
 export function resolveProductionImageProviderChain(input: {
   primary?: string | null;
@@ -237,13 +242,17 @@ export function resolveProductionImageProviderChain(input: {
     environment.OPENROUTER_API_KEY?.trim() &&
       environment.RIVERFLOW_STANDARD_MODEL,
   );
+  const configuredImageProvider = normaliseProviderName(
+    environment.IMAGE_PROVIDER,
+  );
 
   // Explicit overrides still win for the first hop(s); auto fill rest as
   // riverflow → gemini → openai without promoting Vertex/Google to primary.
   let preferred: ImageGenerationProviderName[];
-  if (input.primary || input.fallback) {
+  if (input.primary || input.fallback || configuredImageProvider) {
     const preferredPrimary =
       normaliseProviderName(input.primary) ??
+      configuredImageProvider ??
       (openRouterReady ? "riverflow" : googleReady ? "gemini" : "openai");
     const preferredFallback = normaliseProviderName(input.fallback);
     preferred = [preferredPrimary];
@@ -276,6 +285,7 @@ function isImageProviderConfigured(
   name: ImageGenerationProviderName,
   environment: NodeJS.ProcessEnv,
 ) {
+  if (name === "comfyui") return Boolean(environment.COMFYUI_API_URL?.trim());
   if (name === "riverflow")
     return Boolean(
       environment.OPENROUTER_API_KEY && environment.RIVERFLOW_STANDARD_MODEL,
@@ -288,6 +298,7 @@ function isImageProviderConfigured(
 function normaliseProviderName(
   value?: string | null,
 ): ImageGenerationProviderName | undefined {
+  if (value === "comfyui") return "comfyui";
   if (value === "openai" || value === "riverflow" || value === "gemini")
     return value;
   return undefined;

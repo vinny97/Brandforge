@@ -48,7 +48,7 @@ describe("onboarding progress steps", () => {
       resolve(process.cwd(), "components/onboarding/fast-scan-progress.tsx"),
       "utf8",
     );
-    expect(progressSource).toContain("Review my business");
+    expect(progressSource).toContain("router.replace(reviewUrl)");
     expect(progressSource).toContain('params.set("returnTo", returnTo)');
     expect(progressSource).toContain("EXPECTED_SCAN_SECONDS");
     expect(progressSource).toContain("DiscoveryList");

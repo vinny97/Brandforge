@@ -165,6 +165,10 @@ export class CentralAiMediaRouter {
     preferredProvider?: ImageGenerationProviderId;
     prompt: string;
     negativePrompt?: string;
+    referenceImage?: {
+      bytes: Uint8Array;
+      mimeType: string;
+    };
     aspectRatio: ImageAspectRatio;
     quality?: ImageQuality;
     idempotencyKey: string;
@@ -195,13 +199,15 @@ export class CentralAiMediaRouter {
           : !adapter.isConfigured()
             ? `Provider ${providerId} is not configured.`
             : `Provider ${providerId} does not support ${input.modelKey}.`;
-        lastError = new AiMediaProviderError({
+        const skipError = new AiMediaProviderError({
           code: "CONFIGURATION",
           provider: providerId,
           message: reason,
           retryable: false,
           fallbackEligible: true,
         });
+        // Never let a "provider skipped" error mask a real provider failure.
+        if (!lastError) lastError = skipError;
         if (index < chain.length - 1) {
           fallbackReason = reason;
           continue;
@@ -220,6 +226,7 @@ export class CentralAiMediaRouter {
               providerModelId,
               prompt: input.prompt,
               negativePrompt: input.negativePrompt,
+              referenceImage: input.referenceImage,
               aspectRatio: input.aspectRatio,
               width: dimensions.width,
               height: dimensions.height,
@@ -239,6 +246,7 @@ export class CentralAiMediaRouter {
           retryCount: totalRetries,
         };
       } catch (error) {
+        console.error("Image provider failed", { provider: providerId, model: input.modelKey, error: error instanceof Error ? error.message : String(error) });
         lastError = error;
         const canFallback =
           index < chain.length - 1 &&
