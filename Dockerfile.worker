@@ -20,9 +20,23 @@ RUN apt-get update -qq \
   && test -d node_modules/@fontsource-variable/manrope \
   && test -d node_modules/@fontsource-variable/playfair-display \
   && test -d node_modules/@fontsource-variable/fraunces \
+  && test -f node_modules/hyperframes/bin/hyperframes.mjs \
   && rm -rf /var/lib/apt/lists/* /root/.npm
 
+# Bake the pinned HyperFrames browser (chrome-headless-shell) into the image so
+# reel renders never download anything at request time. HYPERFRAMES_CACHE_DIR
+# keeps build-time and runtime resolution identical.
+ENV HYPERFRAMES_CACHE_DIR=/opt/hyperframes-cache
+RUN mkdir -p "$HYPERFRAMES_CACHE_DIR" \
+  && chmod 700 "$HYPERFRAMES_CACHE_DIR" \
+  && node node_modules/hyperframes/bin/hyperframes.mjs browser ensure \
+  && test -d "$HYPERFRAMES_CACHE_DIR/chrome"
+
 ENV NODE_ENV=production
+ENV HYPERFRAMES_FFMPEG_PATH=/usr/bin/ffmpeg
+ENV HYPERFRAMES_FFPROBE_PATH=/usr/bin/ffprobe
+ENV HYPERFRAMES_NO_TELEMETRY=1
+ENV HYPERFRAMES_NO_UPDATE_CHECK=1
 
 # Copy runtime source required by the worker.
 COPY tsconfig.json ./

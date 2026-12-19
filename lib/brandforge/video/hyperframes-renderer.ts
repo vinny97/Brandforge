@@ -1,8 +1,9 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { extname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { promisify } from "node:util";
 import { BrandForgeError } from "../errors";
 import {
@@ -81,10 +82,34 @@ async function stageAsset(
 }
 
 export interface HyperframesRendererOptions {
-  /** Override CLI command (defaults to npx hyperframes). */
+  /** Override CLI command (defaults to the pinned local install, else npx). */
   command?: string;
-  /** Render timeout in milliseconds (defaults to 180s). */
+  /** Render timeout in milliseconds (defaults to 180s, env-overridable). */
   timeoutMs?: number;
+}
+
+/**
+ * Prefer the pinned hyperframes dependency so rendering never depends on the
+ * npm registry at request time. The worker image bakes this in (plus the
+ * chrome-headless-shell browser); local dev gets it from node_modules too.
+ */
+function resolveLocalHyperframesScript(): string | null {
+  try {
+    const require = createRequire(import.meta.url);
+    const packageJsonPath = require.resolve("hyperframes/package.json");
+    const binPath = join(dirname(packageJsonPath), "bin", "hyperframes.mjs");
+    return binPath;
+  } catch {
+    return null;
+  }
+}
+
+function resolveRenderTimeoutMs(explicit?: number): number {
+  if (explicit !== undefined && Number.isFinite(explicit) && explicit > 0)
+    return explicit;
+  const fromEnv = Number(process.env.HYPERFRAMES_RENDER_TIMEOUT_MS);
+  if (Number.isFinite(fromEnv) && fromEnv > 0) return fromEnv;
+  return 180_000;
 }
 
 /**
@@ -93,11 +118,18 @@ export interface HyperframesRendererOptions {
  */
 export class HyperframesVideoCreativeRenderer implements VideoCreativeRenderer {
   private readonly command: string;
+  private readonly localScript: string | null;
   private readonly timeoutMs: number;
 
   constructor(options: HyperframesRendererOptions = {}) {
-    this.command = options.command ?? process.env.HYPERFRAMES_BIN ?? "npx";
-    this.timeoutMs = options.timeoutMs ?? 180_000;
+    const localScript = resolveLocalHyperframesScript();
+    this.localScript =
+      !options.command && !process.env.HYPERFRAMES_BIN ? localScript : null;
+    this.command =
+      options.command ??
+      process.env.HYPERFRAMES_BIN ??
+      (localScript ? process.execPath : "npx");
+    this.timeoutMs = resolveRenderTimeoutMs(options.timeoutMs);
   }
 
   private async runHyperframesRender(
@@ -105,10 +137,13 @@ export class HyperframesVideoCreativeRenderer implements VideoCreativeRenderer {
     outputPath: string,
     fps: number,
   ): Promise<void> {
+    const renderArgs = ["render", "--fps", String(fps), "-o", outputPath];
     const args =
       this.command === "npx"
-        ? ["-y", "hyperframes", "render", "--fps", String(fps), "-o", outputPath]
-        : ["render", "--fps", String(fps), "-o", outputPath];
+        ? ["-y", "hyperframes", ...renderArgs]
+        : this.localScript
+          ? [this.localScript, ...renderArgs]
+          : renderArgs;
 
     await execFileAsync(this.command, args, {
       cwd: projectDir,
@@ -117,6 +152,8 @@ export class HyperframesVideoCreativeRenderer implements VideoCreativeRenderer {
       env: {
         ...process.env,
         HYPERFRAMES_SKIP_SKILLS: "1",
+        HYPERFRAMES_NO_TELEMETRY: "1",
+        HYPERFRAMES_NO_UPDATE_CHECK: "1",
       },
     });
   }

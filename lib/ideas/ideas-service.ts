@@ -7,6 +7,33 @@ import { ContextService } from "@/lib/context-hub/context-service";
 import { buildAdaptiveIdeasContext, type AdaptiveIdeasContext } from "./adaptive-context";
 import { dissectBusiness } from "./business-dissection";
 
+/** Expands an inclusive month range (1-12) into a month list, handling year wrap. */
+export function activeMonthsForRange(
+  startMonth: number | null,
+  endMonth: number | null,
+): number[] {
+  if (
+    startMonth === null ||
+    endMonth === null ||
+    !Number.isInteger(startMonth) ||
+    !Number.isInteger(endMonth) ||
+    startMonth < 1 ||
+    startMonth > 12 ||
+    endMonth < 1 ||
+    endMonth > 12
+  ) {
+    return [];
+  }
+  const months: number[] = [];
+  let month = startMonth;
+  for (let guard = 0; guard <= 12; guard += 1) {
+    months.push(month);
+    if (month === endMonth) break;
+    month = month === 12 ? 1 : month + 1;
+  }
+  return months;
+}
+
 export async function loadAdaptiveIdeasContext(input: {
   database: SupabaseClient;
   workspaceId: string;
@@ -43,9 +70,10 @@ export async function loadAdaptiveIdeasContext(input: {
       .eq("is_active", true)
       .limit(40),
     input.database
-      .from("seasonal_products")
-      .select("product_name,season_or_event,active_months")
+      .from("brand_seasonal_products")
+      .select("product_name,start_month,end_month,description")
       .eq("brand_id", input.brandId)
+      .eq("active", true)
       .limit(20),
     input.database
       .from("brand_facts")
@@ -54,8 +82,8 @@ export async function loadAdaptiveIdeasContext(input: {
       .neq("approval_status", "REJECTED")
       .limit(30),
     input.database
-      .from("brand_context_locations")
-      .select("context_locations(country_code)")
+      .from("context_locations")
+      .select("country_code")
       .eq("brand_id", input.brandId)
       .limit(1)
       .maybeSingle(),
@@ -93,12 +121,9 @@ export async function loadAdaptiveIdeasContext(input: {
       .limit(5),
   ]);
 
-  const locationRecord = locationResult.data as
-    | { context_locations?: { country_code?: string | null } | Array<{ country_code?: string | null }> | null }
-    | null;
-  const nestedLocation = Array.isArray(locationRecord?.context_locations)
-    ? locationRecord?.context_locations[0]
-    : locationRecord?.context_locations;
+  const locationRecord = locationResult.data as {
+    country_code?: string | null;
+  } | null;
 
   const brand = brandResult.data;
   const dissection = dissectBusiness({
@@ -108,7 +133,7 @@ export async function loadAdaptiveIdeasContext(input: {
       shortDescription: brand?.short_description ?? null,
       detailedDescription: brand?.detailed_description ?? null,
       websiteUrl: brand?.website_url ?? null,
-      countryCode: nestedLocation?.country_code ?? null,
+      countryCode: locationRecord?.country_code ?? null,
     },
     products: (productsResult.data ?? []).map((item) => ({
       name: item.name,
@@ -118,8 +143,8 @@ export async function loadAdaptiveIdeasContext(input: {
     })),
     seasonalProducts: (seasonalResult.data ?? []).map((item) => ({
       productName: item.product_name,
-      seasonOrEvent: item.season_or_event,
-      activeMonths: item.active_months ?? [],
+      seasonOrEvent: item.description ?? null,
+      activeMonths: activeMonthsForRange(item.start_month, item.end_month),
     })),
     facts: (factsResult.data ?? []).map((fact) => ({
       key: fact.fact_key,
