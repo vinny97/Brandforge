@@ -58,7 +58,7 @@ async function stageAsset(
       const localPath = new URL(urlOrPath).pathname;
       const ext = inferExtension(localPath);
       const filename = `${stem}${ext}`;
-      await copyFile(localPath, join(assetsDir, filename));
+      await copyFile(localPath, join(/*turbopackIgnore: true*/ assetsDir, filename));
       return `assets/${filename}`;
     }
 
@@ -70,7 +70,7 @@ async function stageAsset(
       const buffer = Buffer.from(await response.arrayBuffer());
       const ext = inferExtension(urlOrPath, response.headers.get("content-type"));
       const filename = `${stem}${ext}`;
-      await writeFile(join(assetsDir, filename), buffer);
+      await writeFile(join(/*turbopackIgnore: true*/ assetsDir, filename), buffer);
       return `assets/${filename}`;
     }
 

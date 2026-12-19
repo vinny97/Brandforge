@@ -372,7 +372,7 @@ export async function pollAiVideoJobs() {
         const task = await retrieveRunwayTask(job.provider_task_id!);
         succeeded = task.status === "SUCCEEDED";
         failed = ["FAILED", "CANCELLED"].includes(task.status);
-        outputUrl = task.output?.[0];
+        outputUrl = task.status === "SUCCEEDED" ? task.output?.[0] : undefined;
         failureReason = task.status === "FAILED" ? task.failureCode ?? task.failure : "cancelled";
       }
       if (succeeded) {
