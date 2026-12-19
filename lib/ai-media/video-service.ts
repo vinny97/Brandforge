@@ -176,6 +176,8 @@ export async function createAiMediaVideo(input: {
   try {
     const submitted = await router.submitVideo({
       modelKey: input.modelKey,
+      gpuContext: { workspaceId: input.workspaceId, brandId: input.brandId, userId: input.userId },
+      sourceAssetId: input.sourceAssetId ?? undefined,
       mode: input.mode,
       prompt: optimizedPrompt,
       aspectRatio,
@@ -282,7 +284,7 @@ export async function pollAiMediaVideoGeneration(input: {
     return { generation: record, signedUrl: null };
   }
 
-  if (record.provider !== "google-veo" && record.provider !== "runpod") {
+  if (record.provider !== "google-veo" && record.provider !== "runpod" && record.provider !== "modal") {
     return { generation: record, signedUrl: null };
   }
 

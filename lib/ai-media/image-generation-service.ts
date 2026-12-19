@@ -112,6 +112,7 @@ export async function generateAiMediaImage(input: {
     const result = await router.generateImage({
       modelKey: input.modelKey,
       preferredProvider: input.preferredProvider,
+      gpuContext: { workspaceId: input.workspaceId, brandId: input.brandId, userId: input.userId },
       prompt: input.prompt,
       negativePrompt: input.negativePrompt,
       aspectRatio: input.aspectRatio,

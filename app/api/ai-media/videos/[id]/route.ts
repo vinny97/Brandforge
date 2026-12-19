@@ -1,3 +1,4 @@
+import { findGpuJobForWorkspace } from "@/lib/gpu/service";
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/require-user";
 import {
@@ -26,6 +27,10 @@ export async function GET(
       );
     }
 
+    if (process.env.MODAL_ENABLED === "true") {
+      const generation = await findGpuJobForWorkspace(id, membership.workspace_id);
+      if (generation) return NextResponse.json({ generation, signedUrl: generation.signedUrl });
+    }
     const result = await pollAiMediaVideoGeneration({
       generationId: id,
       workspaceId: membership.workspace_id,

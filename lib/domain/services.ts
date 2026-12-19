@@ -98,6 +98,8 @@ export interface CreativeIntelligenceProvider {
 
 export interface CreativeImageProvider {
   generateImage(input: {
+    gpuContext?: { workspaceId: string; brandId: string; userId?: string };
+    idempotencyKey?: string;
     brief: GeneratedCreativeBrief;
     format: string;
     colours: string[];

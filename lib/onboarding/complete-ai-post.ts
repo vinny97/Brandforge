@@ -7,6 +7,7 @@ import { getServerEnvironment } from "@/lib/config/env";
 import { CentralAiMediaRouter } from "@/lib/ai-media/router";
 import type {
   ImageAspectRatio,
+  GpuOwnershipContext,
   ImageGenerationModelKey,
 } from "@/lib/ai-media/types";
 import type { GeneratedCreativeBrief, OutputFormat } from "@/lib/domain/types";
@@ -20,6 +21,7 @@ import {
 
 function onboardingImageRoute(modelKey: ImageGenerationModelKey, hasReference: boolean) {
   const env = getServerEnvironment();
+  if (!hasReference && env.MODAL_ENABLED === "true" && env.IMAGE_PROVIDER === "modal") return { modelKey: "qwen-image-modal", preferredProvider: "modal" } as const;
   // Direct Qwen generation accepts text only. Preserve reference-image routes.
   if (!hasReference && !env.OPENROUTER_API_KEY && env.QWEN_CLOUD_API_KEY) {
     const usePro = modelKey === "qwen-image-3-pro" && env.QWEN_IMAGE_3_PRO_ENABLED === "true";
@@ -126,6 +128,8 @@ async function prepareReferenceImage(referenceImage?: {
 }
 
 export async function generateCleanOnboardingBackground(input: {
+  gpuContext?: GpuOwnershipContext;
+  idempotencyKey?: string;
   outputFormat: OutputFormat;
   brand: {
     name: string;
@@ -150,12 +154,13 @@ export async function generateCleanOnboardingBackground(input: {
     .join(" ");
 
   const generated = await router.generateImage({
+      gpuContext: input.gpuContext,
     ...onboardingImageRoute("riverflow-v2.5-fast", Boolean(preparedRef)),
     prompt,
     referenceImage: preparedRef,
     aspectRatio,
     quality: "standard",
-    idempotencyKey: `onboarding-fallback-bg:${randomUUID()}`,
+    idempotencyKey: input.idempotencyKey ?? `onboarding-fallback-bg:${randomUUID()}`,
   });
   const bytes = await sharp(generated.imageBuffer).png().toBuffer();
   const metadata = await sharp(bytes).metadata();
@@ -169,6 +174,8 @@ export async function generateCleanOnboardingBackground(input: {
 }
 
 export async function generateCompleteOnboardingAiPost(input: {
+  gpuContext?: GpuOwnershipContext;
+  idempotencyKey?: string;
   tier: "PRIMARY" | "SECONDARY";
   outputFormat: OutputFormat;
   brand: {
@@ -220,7 +227,7 @@ export async function generateCompleteOnboardingAiPost(input: {
           quality: "high",
           sourceImageBuffer: preparedRef.bytes,
           sourceMimeType: preparedRef.mimeType,
-          idempotencyKey: `onboarding-preview:${randomUUID()}`,
+          idempotencyKey: input.idempotencyKey ?? `onboarding-preview:${randomUUID()}`,
         },
       });
       imageBuffer = edited.imageBuffer;
@@ -237,13 +244,14 @@ export async function generateCompleteOnboardingAiPost(input: {
         { error: error instanceof Error ? error.message : "UNKNOWN" },
       );
       const fallback = await router.generateImage({
+      gpuContext: input.gpuContext,
         modelKey: "riverflow-v2.5-fast",
         preferredProvider: "openrouter",
         prompt,
         referenceImage: preparedRef,
         aspectRatio,
         quality: "high",
-        idempotencyKey: `onboarding-preview:${randomUUID()}`,
+        idempotencyKey: input.idempotencyKey ?? `onboarding-preview:${randomUUID()}`,
       });
       imageBuffer = fallback.imageBuffer;
       providerModelId = fallback.providerModelId;
@@ -261,12 +269,13 @@ export async function generateCompleteOnboardingAiPost(input: {
         ? "qwen-image-3-pro"
         : "riverflow-v2.5-fast";
     const generated = await router.generateImage({
+      gpuContext: input.gpuContext,
       ...onboardingImageRoute(targetModel, Boolean(preparedRef)),
       prompt,
       referenceImage: preparedRef,
       aspectRatio,
       quality: input.tier === "PRIMARY" ? "high" : "standard",
-      idempotencyKey: `onboarding-preview:${randomUUID()}`,
+      idempotencyKey: input.idempotencyKey ?? `onboarding-preview:${randomUUID()}`,
     });
     imageBuffer = generated.imageBuffer;
     providerModelId = generated.providerModelId;

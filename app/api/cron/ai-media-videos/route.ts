@@ -1,3 +1,4 @@
+import { reconcileGpuJobs } from "@/lib/gpu/service";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerEnvironment } from "@/lib/config/env";
 import { pollPendingAiMediaVideos } from "@/lib/ai-media/video-service";
@@ -13,6 +14,7 @@ export async function POST(request: NextRequest) {
   if (!isAuthorized(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (process.env.MODAL_ENABLED === "true") await reconcileGpuJobs();
   const results = await pollPendingAiMediaVideos(25);
   return NextResponse.json({ polled: results.length, results });
 }

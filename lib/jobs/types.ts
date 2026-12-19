@@ -9,6 +9,7 @@ export type ClaimedGenerationJob = {
 };
 
 export const GENERATION_JOB_TYPES = [
+  "GPU_GENERATION",
   "CREATIVE_PLANNING",
   "WEBSITE_ANALYSIS",
   "BUSINESS_FAST_SCAN",

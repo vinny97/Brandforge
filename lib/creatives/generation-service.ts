@@ -1,3 +1,4 @@
+import { withGpuUser } from "@/lib/gpu/context";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import sharp from "sharp";
@@ -275,7 +276,7 @@ async function generateAndStoreSupportingBackground(input: {
     const preferredProvider =
       rawProvider === "qwen-cloud" ||
       rawProvider === "openrouter" ||
-      rawProvider === "runpod"
+      rawProvider === "runpod" || rawProvider === "modal"
         ? rawProvider
         : undefined;
     const aspectRatio: ImageAspectRatio =
@@ -288,6 +289,7 @@ async function generateAndStoreSupportingBackground(input: {
             : "1:1";
     const startedAt = Date.now();
     const aiMediaResult = await new CentralAiMediaRouter().generateImage({
+      gpuContext: { workspaceId: input.workspaceId, brandId: input.brandId },
       modelKey,
       preferredProvider,
       prompt: `${prompt} ${restrictions.join(" ")}`.trim(),
@@ -1308,7 +1310,7 @@ async function persistCarouselSlides(input: {
   return outputAssetIds;
 }
 
-export async function runCreativeGeneration(input: {
+async function runCreativeGenerationInternal(input: {
   projectId: string;
   userId: string;
   mode: GenerateMode;
@@ -2023,6 +2025,8 @@ export async function runCreativeGeneration(input: {
             }
           : undefined;
         const generated = await generateCompleteOnboardingAiPost({
+          gpuContext: { workspaceId: project.workspace_id, brandId: brand.id, userId: input.userId },
+          idempotencyKey: `onboarding:${job.id}:generateCompleteOnboardingAiPost`,
           tier: "PRIMARY",
           outputFormat: project.output_format,
           brand: {
@@ -2129,6 +2133,8 @@ export async function runCreativeGeneration(input: {
           }
         : undefined;
       const generated = await generateCompleteOnboardingAiPost({
+          gpuContext: { workspaceId: project.workspace_id, brandId: brand.id, userId: input.userId },
+          idempotencyKey: `onboarding:${job.id}:generateCompleteOnboardingAiPost`,
         tier,
         outputFormat: project.output_format,
         brand: {
@@ -2162,6 +2168,8 @@ export async function runCreativeGeneration(input: {
           };
         } else {
           const cleanBg = await generateCleanOnboardingBackground({
+          gpuContext: { workspaceId: project.workspace_id, brandId: brand.id, userId: input.userId },
+          idempotencyKey: `onboarding:${job.id}:generateCleanOnboardingBackground`,
             outputFormat: project.output_format,
             brand: {
               name: brand.name,
@@ -3305,6 +3313,8 @@ export async function runCreativeGeneration(input: {
         .update({ status: "GENERATING_IMAGE" })
         .eq("id", project.id);
       const generated = await providers.image.generateImage({
+        gpuContext: { workspaceId: project.workspace_id, brandId: project.brand_id, userId: input.userId },
+        idempotencyKey: `creative:${job.id}:image`,
         brief,
         format: project.output_format,
         colours: [brand.primary_colour, brand.accent_colour],
@@ -4159,4 +4169,8 @@ export async function runCreativeGeneration(input: {
         .eq("id", job.id);
     throw error;
   }
+}
+
+export async function runCreativeGeneration(input: Parameters<typeof runCreativeGenerationInternal>[0]) {
+  return withGpuUser(input.userId, () => runCreativeGenerationInternal(input));
 }

@@ -71,7 +71,7 @@ const serverEnvironmentSchema = z.object({
     .min(5_000)
     .max(300_000)
     .default(120_000),
-  IMAGE_PROVIDER: z.enum(["auto", "openai", "openrouter", "comfyui"]).default("auto"),
+  IMAGE_PROVIDER: z.enum(["auto", "openai", "openrouter", "comfyui", "modal"]).default("auto"),
   COMFYUI_API_URL: z.string().url().optional(),
   COMFYUI_API_TOKEN: z.string().min(1).optional(),
   COMFYUI_WORKFLOW_ID: z.string().min(1).optional(),
@@ -386,6 +386,8 @@ const serverEnvironmentSchema = z.object({
     .max(300_000)
     .default(90_000),
   AI_MEDIA_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
+  MODAL_TRANSPORT: z.enum(["http", "sdk"]).default("http"),
+  MODAL_SDK_PYTHON: z.string().default("python3"),
   MODAL_ENABLED: z.enum(["true", "false"]).default("false"),
   MODAL_TOKEN_ID: z.preprocess((value) => {
     if (typeof value !== "string") return value;
@@ -397,25 +399,19 @@ const serverEnvironmentSchema = z.object({
     const trimmed = value.trim();
     return trimmed.length ? trimmed : undefined;
   }, z.string().min(4).optional()),
-  MODAL_API_TOKEN: z.preprocess((value) => {
-    if (typeof value !== "string") return value;
-    const trimmed = value.trim();
-    return trimmed.length ? trimmed : undefined;
-  }, z.string().min(8).optional()),
   MODAL_ENVIRONMENT: z.string().min(1).default("main"),
-  MODAL_IMAGE_APP: z.string().min(2).default("brandforge-images"),
-  MODAL_VIDEO_APP: z.string().min(2).default("brandforge-videos"),
-  MODAL_IMAGE_ENDPOINT_URL: z.preprocess((value) => {
-    if (typeof value !== "string") return value;
-    const trimmed = value.trim();
-    return trimmed.length ? trimmed : undefined;
-  }, z.string().url().optional()),
-  MODAL_VIDEO_ENDPOINT_URL: z.preprocess((value) => {
-    if (typeof value !== "string") return value;
-    const trimmed = value.trim();
-    return trimmed.length ? trimmed : undefined;
-  }, z.string().url().optional()),
-  MODAL_MAX_CONCURRENT_JOBS: z.coerce.number().int().min(1).max(100).default(10),
+  MODAL_PROXY_TOKEN_ID: z.preprocess(v => typeof v === "string" ? v.trim() || undefined : v, z.string().optional()),
+  MODAL_PROXY_TOKEN_SECRET: z.preprocess(v => typeof v === "string" ? v.trim() || undefined : v, z.string().optional()),
+  MODAL_QWEN_IMAGE_URL: z.preprocess(v => typeof v === "string" ? v.trim() || undefined : v, z.string().url().default("https://varinder--brandforge-qwen-image-qwenimage-generate-http.us-east.modal.run")),
+  MODAL_LTX_VIDEO_URL: z.preprocess(v => typeof v === "string" ? v.trim() || undefined : v, z.string().url().optional()),
+  MODAL_WAN_I2V_URL: z.preprocess(v => typeof v === "string" ? v.trim() || undefined : v, z.string().url().optional()),
+  MODAL_WAN_A14B_URL: z.preprocess(v => typeof v === "string" ? v.trim() || undefined : v, z.string().url().optional()),
+  MODAL_WAN_A14B_FP8_URL: z.preprocess(v => typeof v === "string" ? v.trim() || undefined : v, z.string().url().optional()),
+  MODAL_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(3600000).default(1200000),
+  MODAL_MAX_CONCURRENT_JOBS: z.coerce.number().int().min(1).max(100).default(3),
+  MODAL_MAX_USER_JOBS: z.coerce.number().int().min(1).max(10).default(1),
+  MODAL_ESTIMATED_GPU_COST_PER_SECOND: z.coerce.number().min(0).default(0.0015),
+
 });
 
 export type ServerEnvironment = z.infer<typeof serverEnvironmentSchema>;

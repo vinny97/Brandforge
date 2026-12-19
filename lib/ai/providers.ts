@@ -333,10 +333,14 @@ export class CascadingCreativeImageProvider implements CreativeImageProvider {
   async generateImage({
     brief,
     format,
+    gpuContext,
+    idempotencyKey,
   }: {
     brief: GeneratedCreativeBrief;
     format: string;
     colours: string[];
+    gpuContext?: { workspaceId: string; brandId: string; userId?: string };
+    idempotencyKey?: string;
   }) {
     try {
       const portrait =
@@ -362,15 +366,16 @@ export class CascadingCreativeImageProvider implements CreativeImageProvider {
       });
       const generated = await generateProductionImage({
         request: {
-          workspaceId: "workspace",
-          brandId: "brand",
+          workspaceId: gpuContext?.workspaceId ?? "workspace",
+          brandId: gpuContext?.brandId ?? "brand",
+          userId: gpuContext?.userId,
           prompt: brief.imagePrompt,
           restrictions: brief.exclusions ?? [],
           width,
           height,
           aspectRatio: `${width}:${height}`,
           purpose: "supporting_scene",
-          idempotencyKey: `creative-image:${brief.headline.slice(0, 40)}:${width}x${height}`,
+          idempotencyKey: idempotencyKey ?? `creative-image:${brief.headline.slice(0, 40)}:${width}x${height}`,
         },
         primary,
         fallbacks,

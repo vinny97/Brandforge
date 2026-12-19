@@ -3,10 +3,12 @@ export const IMAGE_GENERATION_PROVIDERS = [
   "openai",
   "gemini",
   "comfyui",
+  "modal",
 ] as const;
 export type ImageGenerationProviderName =
   (typeof IMAGE_GENERATION_PROVIDERS)[number];
 export type ProductionImageRequest = {
+  userId?: string;
   workspaceId: string;
   brandId: string;
   prompt: string;

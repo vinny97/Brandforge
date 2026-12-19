@@ -1,3 +1,5 @@
+import { listGpuJobs } from "@/lib/gpu/service";
+import { getServerEnvironment } from "@/lib/config/env";
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/require-user";
 import {
@@ -29,5 +31,6 @@ export async function GET(request: NextRequest) {
     limit,
   });
 
-  return NextResponse.json({ generations });
+  const gpu = getServerEnvironment().MODAL_ENABLED === "true" ? await listGpuJobs(membership.workspace_id, "image") : [];
+  return NextResponse.json({ generations: [...generations, ...gpu].sort((a,b) => b.created_at.localeCompare(a.created_at)).slice(0, limit) });
 }

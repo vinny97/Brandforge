@@ -21,6 +21,7 @@ import { RunPodImageAdapter } from "./providers/runpod-image";
 import { RunPodVideoAdapter } from "./providers/runpod-video";
 import type {
   AiMediaProviderId,
+  GpuOwnershipContext,
   ImageAspectRatio,
   ImageEditAdapter,
   ImageEditModelKey,
@@ -85,10 +86,10 @@ export class CentralAiMediaRouter {
     sleep?: (ms: number) => Promise<void>;
   }) {
     const defaultImageAdapters: ImageGenerationAdapter[] = input?.imageAdapters ?? [
+      new ModalImageAdapter(),
       new QwenCloudImageAdapter(),
       new OpenRouterAiImageAdapter(),
       new RunPodImageAdapter(),
-      new ModalImageAdapter(),
     ];
     this.imageAdapters = new Map(
       defaultImageAdapters.map((adapter) => [adapter.provider, adapter]),
@@ -161,6 +162,8 @@ export class CentralAiMediaRouter {
   }
 
   async generateImage(input: {
+    gpuContext?: GpuOwnershipContext;
+    seed?: number;
     modelKey: ImageGenerationModelKey;
     preferredProvider?: ImageGenerationProviderId;
     prompt: string;
@@ -222,6 +225,8 @@ export class CentralAiMediaRouter {
           sleep: this.sleep,
           operation: () =>
             adapter.generate({
+              gpuContext: input.gpuContext,
+              seed: input.seed,
               modelKey: input.modelKey,
               providerModelId,
               prompt: input.prompt,
@@ -353,6 +358,8 @@ export class CentralAiMediaRouter {
   }
 
   async submitVideo(input: {
+    gpuContext?: GpuOwnershipContext;
+    sourceAssetId?: string;
     modelKey: VideoGenerationModelKey;
     mode: VideoMode;
     prompt: string;
@@ -412,6 +419,8 @@ export class CentralAiMediaRouter {
       sleep: this.sleep,
       operation: () =>
         adapter.submit({
+          gpuContext: input.gpuContext,
+          sourceAssetId: input.sourceAssetId,
           modelKey: input.modelKey,
           providerModelId,
           mode: input.mode,
@@ -435,7 +444,7 @@ export class CentralAiMediaRouter {
   }
 
   async pollVideo(input: {
-    provider: "google-veo" | "runpod";
+    provider: "google-veo" | "runpod" | "modal";
     modelKey: VideoGenerationModelKey;
     providerModelId: string;
     providerJobId: string;

@@ -1,4 +1,5 @@
 export const ADMIN_IMAGE_MODEL_OPTIONS = [
+  { value: "ai-media:qwen-image-modal:modal", label: "Qwen Image · Modal GPU", group: "GPU" },
   {
     value: "auto",
     label: "Default (Production routing)",

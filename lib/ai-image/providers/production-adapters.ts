@@ -1,3 +1,4 @@
+import { createModalProductionAdapter } from "./modal-adapter";
 import "server-only";
 
 import OpenAI from "openai";
@@ -216,6 +217,7 @@ export function createProductionImageAdapter(
   name: ImageGenerationProviderName,
   environment: NodeJS.ProcessEnv = process.env,
 ): ProductionImageProvider {
+  if (name === "modal") return createModalProductionAdapter();
   if (name === "comfyui") return createComfyUiProductionAdapter(environment);
   if (name === "openai") return createOpenAiProductionAdapter(environment);
   if (name === "gemini") return createGeminiProductionAdapter(environment);
@@ -285,6 +287,7 @@ function isImageProviderConfigured(
   name: ImageGenerationProviderName,
   environment: NodeJS.ProcessEnv,
 ) {
+  if (name === "modal") return environment.MODAL_ENABLED === "true" && Boolean(environment.MODAL_QWEN_IMAGE_URL && environment.MODAL_PROXY_TOKEN_ID && environment.MODAL_PROXY_TOKEN_SECRET);
   if (name === "comfyui") return Boolean(environment.COMFYUI_API_URL?.trim());
   if (name === "riverflow")
     return Boolean(
@@ -298,6 +301,7 @@ function isImageProviderConfigured(
 function normaliseProviderName(
   value?: string | null,
 ): ImageGenerationProviderName | undefined {
+  if (value === "modal") return "modal";
   if (value === "comfyui") return "comfyui";
   if (value === "openai" || value === "riverflow" || value === "gemini")
     return value;

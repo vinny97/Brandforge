@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Film,
   History,
@@ -75,6 +75,8 @@ type EditVersionItem = {
 };
 
 export function AiMediaStudio() {
+  const imageRequestKey = useRef<string | null>(null);
+  const videoRequestKey = useRef<string | null>(null);
   const [activeTab, setActiveTab] = useState<"images" | "edit" | "video">(
     "images",
   );
@@ -84,7 +86,7 @@ export function AiMediaStudio() {
   // Image Generation state
   const [imgPrompt, setImgPrompt] = useState("");
   const [imgModel, setImgModel] = useState("qwen-image-3");
-  const [imgAspect, setImgAspect] = useState("1:1");
+  const [imgAspect, setImgAspect] = useState("4:5");
   const [imgQuality, setImgQuality] = useState("standard");
   const [imgLoading, setImgLoading] = useState(false);
   const [imgHistory, setImgHistory] = useState<GenerationItem[]>([]);
@@ -134,6 +136,37 @@ export function AiMediaStudio() {
     void loadHistory();
   }, [loadHistory]);
 
+  useEffect(() => {
+    if (!catalog) return;
+    const selectedImage = catalog.imageGenerationModels.find((model) => model.key === imgModel);
+    if (!selectedImage?.available) {
+      const available = catalog.imageGenerationModels.find((model) => model.available);
+      if (available) setImgModel(available.key);
+    }
+    const selectedVideo = catalog.videoGenerationModels.find((model) => model.key === videoModel);
+    if (!selectedVideo?.available) {
+      const available = catalog.videoGenerationModels.find((model) => model.available);
+      if (available) setVideoModel(available.key);
+    }
+  }, [catalog, imgModel, videoModel]);
+
+  useEffect(() => {
+    const selected = catalog?.videoGenerationModels.find((model) => model.key === videoModel);
+    if (!selected) return;
+    if (!selected.supportedDurationsSeconds.includes(videoDuration)) {
+      setVideoDuration(selected.defaultDurationSeconds);
+    }
+    if (!selected.supportedAspectRatios.includes(videoAspect)) {
+      setVideoAspect(selected.supportedAspectRatios[0] ?? "9:16");
+    }
+  }, [catalog, videoModel, videoDuration, videoAspect]);
+
+  useEffect(() => {
+    if (![...imgHistory, ...videoHistory].some(item => ["QUEUED", "PROCESSING"].includes(item.status))) return;
+    const timer = setInterval(() => { void loadHistory(); }, 5000);
+    return () => clearInterval(timer);
+  }, [imgHistory, videoHistory, loadHistory]);
+
   const loadVersions = useCallback(async (rootAssetId: string) => {
     if (!rootAssetId) return;
     const res = await fetch(
@@ -155,6 +188,7 @@ export function AiMediaStudio() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           modelKey: imgModel,
+          idempotencyKey: imageRequestKey.current ??= crypto.randomUUID(),
           prompt: imgPrompt,
           aspectRatio: imgAspect,
           quality: imgQuality,
@@ -164,6 +198,7 @@ export function AiMediaStudio() {
       if (!res.ok) {
         setError(data.error ?? "Image generation failed.");
       } else {
+        imageRequestKey.current = null;
         setImgPrompt("");
         await loadHistory();
       }
@@ -247,6 +282,7 @@ export function AiMediaStudio() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           modelKey: videoModel,
+          idempotencyKey: videoRequestKey.current ??= crypto.randomUUID(),
           mode: videoMode,
           prompt: videoPrompt,
           aspectRatio: videoAspect,
@@ -260,6 +296,7 @@ export function AiMediaStudio() {
       if (!res.ok) {
         setError(data.error ?? "Video generation failed.");
       } else {
+        videoRequestKey.current = null;
         setVideoPrompt("");
         await loadHistory();
       }

@@ -42,6 +42,7 @@ export const VIDEO_ASPECT_RATIOS = ["16:9", "9:16", "1:1"] as const;
 export type VideoAspectRatio = (typeof VIDEO_ASPECT_RATIOS)[number];
 
 export const IMAGE_GENERATION_MODEL_KEYS = [
+  "qwen-image-modal",
   "riverflow-v2.5-fast",
   "flux-3-1-image",
   "recraft-v4.1-flash-v2",
@@ -63,6 +64,7 @@ export const IMAGE_EDIT_MODEL_KEYS = [
 export type ImageEditModelKey = (typeof IMAGE_EDIT_MODEL_KEYS)[number];
 
 export const VIDEO_GENERATION_MODEL_KEYS = [
+  "ltx-video-modal", "wan-i2v-modal", "wan-a14b-modal",
   "veo-3.1-lite",
   "veo-3.1-fast",
   "veo-3.1-standard",
@@ -155,7 +157,11 @@ export type VideoModelCatalogEntry = {
   enabled?: boolean;
 };
 
+export type GpuOwnershipContext = { workspaceId: string; brandId: string; userId?: string };
+
 export type ImageGenerationProviderRequest = {
+  gpuContext?: GpuOwnershipContext;
+  seed?: number;
   modelKey: ImageGenerationModelKey;
   providerModelId: string;
   prompt: string;
@@ -235,6 +241,8 @@ export interface ImageEditAdapter {
 }
 
 export type VideoGenerationProviderRequest = {
+  gpuContext?: GpuOwnershipContext;
+  sourceAssetId?: string;
   modelKey: VideoGenerationModelKey;
   providerModelId: string;
   mode: VideoMode;

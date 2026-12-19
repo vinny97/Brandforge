@@ -1,3 +1,4 @@
+import { processGpuJob } from "@/lib/gpu/service";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { runCreativeGeneration } from "@/lib/creatives/generation-service";
@@ -280,7 +281,11 @@ export async function processClaimedGenerationJob(input: {
 
   try {
     let result: Record<string, unknown>;
-    if (job.job_type === "CREATIVE_PLANNING" && job.project_id) {
+    if (job.job_type === "GPU_GENERATION") {
+      const payload = z.object({ gpuJobId: z.string().uuid() }).parse(job.input_payload);
+      const output = await processGpuJob(payload.gpuJobId);
+      result = { assetId: output.assetId };
+    } else if (job.job_type === "CREATIVE_PLANNING" && job.project_id) {
       const payload = creativeJobSchema.parse(job.input_payload);
       const { data: creativeProject } = await database
         .from("creative_projects")

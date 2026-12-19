@@ -1,3 +1,5 @@
+import { gpuConfigured } from "@/lib/gpu/service";
+import { isGpuModel } from "@/lib/gpu/registry";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/require-user";
 import { creditCost } from "@/lib/billing/credit-costs";
@@ -16,9 +18,7 @@ export async function GET() {
     "qwen-cloud": Boolean(env.QWEN_CLOUD_API_KEY),
     openrouter: Boolean(env.OPENROUTER_API_KEY),
     runpod: Boolean(env.RUNPOD_API_KEY),
-    modal:
-      env.MODAL_ENABLED === "true" &&
-      Boolean(env.MODAL_IMAGE_ENDPOINT_URL || env.MODAL_VIDEO_ENDPOINT_URL),
+    modal: gpuConfigured("qwen-image-modal"),
     ideogram:
       Boolean(env.IDEOGRAM_API_KEY) &&
       env.IDEOGRAM_COMMERCIAL_LICENSE_APPROVED === "true",
@@ -35,7 +35,7 @@ export async function GET() {
         ...model,
         creditCost: creditCost(model.creditAction),
         available:
-          model.key === "qwen-image-3-pro"
+          isGpuModel(model.key) ? gpuConfigured(model.key) : model.key === "qwen-image-3-pro"
             ? providerStatus["qwen-cloud"] &&
               env.QWEN_IMAGE_3_PRO_ENABLED === "true"
             : model.supportedProviders.some((p) => providerStatus[p]),
@@ -50,7 +50,7 @@ export async function GET() {
       (model) => ({
         ...model,
         creditCost: creditCost(model.creditAction),
-        available: providerStatus[model.provider],
+        available: isGpuModel(model.key) ? gpuConfigured(model.key) : providerStatus[model.provider],
       }),
     ),
   });

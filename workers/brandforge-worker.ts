@@ -1,3 +1,4 @@
+import { reconcileGpuJobs } from "../lib/gpu/service";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
@@ -57,6 +58,13 @@ async function processJob(job: Awaited<ReturnType<typeof claimNextGenerationJob>
 }
 
 async function workerLoop() {
+  let reconciling = false;
+  const reconcile = setInterval(() => {
+    if (reconciling || process.env.MODAL_ENABLED !== "true") return;
+    reconciling = true;
+    void reconcileGpuJobs().catch(error => console.error("GPU reconciliation failed", error)).finally(() => { reconciling = false; });
+  }, 60_000);
+  reconcile.unref();
   await recordWorkerHeartbeat();
   while (!stopping) {
     try {

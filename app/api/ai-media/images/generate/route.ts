@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { enqueueGpuJob } from "@/lib/gpu/service";
+import { isGpuModel } from "@/lib/gpu/registry";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/require-user";
@@ -19,11 +22,12 @@ const generateImageSchema = z.object({
   workspaceId: z.string().uuid().optional(),
   brandId: z.string().uuid().optional(),
   modelKey: z.enum(IMAGE_GENERATION_MODEL_KEYS).default("qwen-image-3"),
-  preferredProvider: z.enum(["qwen-cloud", "openrouter", "runpod"]).optional(),
+  preferredProvider: z.enum(["qwen-cloud", "openrouter", "runpod", "modal"]).optional(),
   prompt: z.string().trim().min(3).max(4000),
   negativePrompt: z.string().trim().max(1000).optional(),
   aspectRatio: z.enum(IMAGE_ASPECT_RATIOS).default("1:1"),
   quality: z.enum(IMAGE_QUALITIES).default("standard"),
+  seed: z.number().int().min(0).max(4294967295).optional(),
   idempotencyKey: z.string().trim().min(8).max(160).optional(),
 });
 
@@ -71,6 +75,16 @@ export async function POST(request: NextRequest) {
       resolvedBrandId = String(brand.id);
     }
 
+    if (isGpuModel(parsed.data.modelKey)) {
+      if (parsed.data.negativePrompt) return NextResponse.json({ error: "Qwen does not accept a separate negative prompt." }, { status: 400 });
+      const generation = await enqueueGpuJob({
+        workspaceId: membership.workspace_id, brandId: resolvedBrandId, userId: user.id,
+        modelKey: parsed.data.modelKey, prompt: parsed.data.prompt, aspectRatio: parsed.data.aspectRatio,
+        seed: parsed.data.seed,
+        idempotencyKey: parsed.data.idempotencyKey ?? `gpu:${randomUUID()}`,
+      });
+      return NextResponse.json({ generation }, { status: 202 });
+    }
     const result = await generateAiMediaImage({
       workspaceId: membership.workspace_id,
       brandId: resolvedBrandId,
