@@ -137,6 +137,21 @@ export function normalizeHttpError(input: {
     });
   }
 
+  // A missing/misconfigured model on this provider is not a request defect —
+  // another provider in the chain may well serve the same model key, so the
+  // router must be allowed to fall through instead of killing the job.
+  if (/model[^\n]*(not[ _-]?exist|not[ _-]?found|does not exist)|invalid[^\n]*model/i.test(baseMessage)) {
+    return new AiMediaProviderError({
+      code: "INVALID_REQUEST",
+      provider: input.provider,
+      status: input.status,
+      message: `${input.provider} does not recognize the configured model: ${baseMessage}`,
+      retryable: false,
+      fallbackEligible: true,
+      providerRequestId: input.providerRequestId,
+    });
+  }
+
   return new AiMediaProviderError({
     code: "INVALID_REQUEST",
     provider: input.provider,

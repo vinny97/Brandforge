@@ -287,8 +287,10 @@ const serverEnvironmentSchema = z.object({
     .string()
     .url()
     .default("https://dashscope-intl.aliyuncs.com/api/v1"),
-  QWEN_IMAGE_3_MODEL: z.string().min(2).default("qwen-image-3"),
-  QWEN_IMAGE_3_PRO_MODEL: z.string().min(2).default("qwen-image-3-pro"),
+  // DashScope's real model IDs carry the ".0" suffix; plain "qwen-image-3"
+  // is rejected with InvalidParameter "Model not exist."
+  QWEN_IMAGE_3_MODEL: z.string().min(2).default("qwen-image-3.0"),
+  QWEN_IMAGE_3_PRO_MODEL: z.string().min(2).default("qwen-image-3.0-pro"),
   QWEN_IMAGE_3_PRO_ENABLED: z.enum(["true", "false"]).default("false"),
   OPENROUTER_QWEN_IMAGE_3_MODEL: z.string().min(2).default("qwen/qwen-image-3"),
   OPENROUTER_QWEN_IMAGE_3_PRO_MODEL: z
