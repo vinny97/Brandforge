@@ -57,6 +57,7 @@ import {
 } from "@/lib/ai-image/providers/production-router";
 import { resolveProductionImageProviderChain } from "@/lib/ai-image/providers/production-adapters";
 import { CentralAiMediaRouter } from "@/lib/ai-media/router";
+import { GPU_MODELS, isGpuModel } from "@/lib/gpu/registry";
 import {
   IMAGE_GENERATION_MODEL_KEYS,
   type ImageAspectRatio,
@@ -256,16 +257,18 @@ async function generateAndStoreSupportingBackground(input: {
     });
   const restrictions = input.restrictions ?? nonFactualBackgroundRestrictions;
 
-  let generated: {
-    imageBuffer: Buffer;
-    mimeType: string;
-    width: number;
-    height: number;
-    provider: string;
-    providerModel: string;
-    latencyMs: number;
-    metadata: Record<string, unknown>;
-  };
+  let generated:
+    | {
+        imageBuffer: Buffer;
+        mimeType: string;
+        width: number;
+        height: number;
+        provider: string;
+        providerModel: string;
+        latencyMs: number;
+        metadata: Record<string, unknown>;
+      }
+    | undefined;
 
   if (input.requestedImageModel?.startsWith("ai-media:")) {
     const [, rawModelKey, rawProvider] = input.requestedImageModel.split(":");
@@ -287,30 +290,52 @@ async function generateAndStoreSupportingBackground(input: {
           : dimensions.width > dimensions.height
             ? "16:9"
             : "1:1";
+    const overridePrompt = `${prompt} ${restrictions.join(" ")}`.trim();
+    // GPU deployments enforce a hard prompt cap; truncate instead of failing
+    // the whole generation over a long brief.
+    const gpuPromptLimit = isGpuModel(modelKey)
+      ? GPU_MODELS[modelKey].promptLimit
+      : undefined;
     const startedAt = Date.now();
-    const aiMediaResult = await new CentralAiMediaRouter().generateImage({
-      gpuContext: { workspaceId: input.workspaceId, brandId: input.brandId },
-      modelKey,
-      preferredProvider,
-      prompt: `${prompt} ${restrictions.join(" ")}`.trim(),
-      aspectRatio,
-      quality: "standard",
-      idempotencyKey: input.idempotencyKey,
-    });
-    generated = {
-      imageBuffer: aiMediaResult.imageBuffer,
-      mimeType: aiMediaResult.mimeType,
-      width: aiMediaResult.width || dimensions.width,
-      height: aiMediaResult.height || dimensions.height,
-      provider: aiMediaResult.provider,
-      providerModel: aiMediaResult.providerModelId,
-      latencyMs: Date.now() - startedAt,
-      metadata: {
-        adminModelOverride: input.requestedImageModel,
-        actualCostUsd: aiMediaResult.actualCostUsd,
-      },
-    };
-  } else {
+    try {
+      const aiMediaResult = await new CentralAiMediaRouter().generateImage({
+        gpuContext: { workspaceId: input.workspaceId, brandId: input.brandId },
+        modelKey,
+        preferredProvider,
+        prompt: gpuPromptLimit
+          ? overridePrompt.slice(0, gpuPromptLimit)
+          : overridePrompt,
+        aspectRatio,
+        quality: "standard",
+        idempotencyKey: input.idempotencyKey,
+      });
+      generated = {
+        imageBuffer: aiMediaResult.imageBuffer,
+        mimeType: aiMediaResult.mimeType,
+        width: aiMediaResult.width || dimensions.width,
+        height: aiMediaResult.height || dimensions.height,
+        provider: aiMediaResult.provider,
+        providerModel: aiMediaResult.providerModelId,
+        latencyMs: Date.now() - startedAt,
+        metadata: {
+          adminModelOverride: input.requestedImageModel,
+          actualCostUsd: aiMediaResult.actualCostUsd,
+        },
+      };
+    } catch (error) {
+      // Batch resilience: a failed override provider (e.g. a GPU outage) must
+      // never block the content pack. Fall through to the configured API
+      // chain and record the fallback in the asset metadata.
+      console.error("AI Media override failed; using the production image chain", {
+        workspaceId: input.workspaceId,
+        projectId: input.projectId,
+        modelKey,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      generated = undefined;
+    }
+  }
+  if (!generated) {
     const overrideModel = input.requestedImageModel;
     const isRiverflowOverride = overrideModel?.startsWith("openrouter:");
     const riverflowModelOverride = isRiverflowOverride
@@ -3928,7 +3953,7 @@ async function runCreativeGenerationInternal(input: {
         project.creative_type !== "IMAGE_POST" ||
         (creativeStrategy &&
           (evidenceRequirementForStrategy(creativeStrategy) !== "none" ||
-            (["riverflow", "openai"].includes(imageProvider) &&
+            (["riverflow", "openai", "modal"].includes(imageProvider) &&
               productionSettings.ai_visual_mode !== "autopilot_allowed"))),
       );
       const result = await ensureCampaignSocialPostForVersion({
@@ -3953,7 +3978,7 @@ async function runCreativeGenerationInternal(input: {
           project.creative_type !== "IMAGE_POST" ||
           (creativeStrategy &&
             (evidenceRequirementForStrategy(creativeStrategy) !== "none" ||
-              (["riverflow", "openai"].includes(imageProvider) &&
+              (["riverflow", "openai", "modal"].includes(imageProvider) &&
                 productionSettings.ai_visual_mode !== "autopilot_allowed"))),
         ),
       });

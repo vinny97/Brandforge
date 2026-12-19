@@ -2,7 +2,11 @@ import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { reserveAndQueueAutopilotGeneration } from "@/lib/content/autopilot-generation-job";
 import { planAutopilotSlotConcepts } from "@/lib/content-generation";
-import { isAutopilotMultiConceptSelectionEnabled } from "@/lib/config/features";
+import {
+  isAutopilotMultiConceptSelectionEnabled,
+  isAutopilotGpuVisualsEnabled,
+} from "@/lib/config/features";
+import { gpuConfigured } from "@/lib/gpu/service";
 import { nextScheduleSlot } from "@/lib/content/scheduling";
 import { scheduleDaysForFrequency } from "@/lib/content/post-service";
 import { isCreativePlanVarietyEnabled } from "@/lib/config/features";
@@ -33,6 +37,19 @@ const providers = [
   "FACEBOOK",
 ] as const;
 type Provider = (typeof providers)[number];
+
+/**
+ * Backend batch policy: Autopilot visuals are rendered on the Modal GPU fleet
+ * (never selectable by end users). Consumed by generateAndStoreSupportingBackground
+ * via the "ai-media:<model>:<provider>" override contract.
+ */
+const AUTPILOT_BATCH_IMAGE_MODEL = "ai-media:qwen-image-modal:modal";
+
+function autopilotVisualInstruction(gpuVisualsEnabled: boolean) {
+  return gpuVisualsEnabled
+    ? "AI supporting visuals for this Autopilot slot are generated on BrandForge's own GPU fleet. Prefer approved real assets; use an AI supporting visual only when no approved asset fits the post."
+    : "AI supporting visuals are disabled for this Autopilot slot. Prefer approved real assets; otherwise use a deterministic typography, checklist or process layout.";
+}
 
 type AutopilotPlan = {
   id: string;
@@ -147,6 +164,10 @@ async function createContentSet(input: {
     evidence: input.evidenceOpportunity,
   });
   const isReel = Boolean(input.isReel);
+  // Batch GPU policy: when the flag is on and the fleet is configured, this
+  // slot's supporting visuals are rendered on Modal instead of staying off.
+  const gpuVisualsEnabled =
+    isAutopilotGpuVisualsEnabled() && gpuConfigured("qwen-image-modal");
   const title = `${objective}: ${input.brand.name}`.slice(0, 160);
   const strategy = {
     businessType: input.plan.business_type,
@@ -182,7 +203,7 @@ async function createContentSet(input: {
           ? `First-party sources: ${input.evidenceOpportunity.sourceUrls.join(", ")}.`
           : "The source is the approved BrandForge business profile. Do not add unsupported details.",
         "Use only the supplied evidence. Never invent prices, offers, statistics, testimonials, customer results, products, people, premises or UI states.",
-        "AI supporting visuals are disabled for this Autopilot slot. Prefer approved real assets; otherwise use a deterministic typography, checklist or process layout.",
+        autopilotVisualInstruction(gpuVisualsEnabled),
         "Do not use unconfirmed audience guesses stored on the brand profile.",
         varietyAssignment
           ? `Creative variety assignment: format=${varietyAssignment.creativeFormat}; pillar=${varietyAssignment.contentPillar}; hook=${varietyAssignment.hookStyle}; cta=${varietyAssignment.ctaType}; narrative=${varietyAssignment.narrativeType}; output=${varietyAssignment.platformOutputFormat}.`
@@ -273,7 +294,7 @@ async function createContentSet(input: {
             ? `First-party sources: ${input.evidenceOpportunity.sourceUrls.join(", ")}.`
             : "Use only the approved business profile; do not infer missing facts.",
           "Write naturally for the platform, but do not introduce facts beyond the supplied evidence.",
-          "AI supporting visuals are disabled for this Autopilot slot. Prefer approved real assets; otherwise use a deterministic typography, checklist or process layout.",
+          autopilotVisualInstruction(gpuVisualsEnabled),
           "Do not use unconfirmed audience guesses stored on the brand profile.",
           varietyAssignment
             ? `Creative variety assignment: format=${varietyAssignment.creativeFormat}; pillar=${varietyAssignment.contentPillar}; hook=${varietyAssignment.hookStyle}; cta=${varietyAssignment.ctaType}; narrative=${varietyAssignment.narrativeType}; output=${platformOutputFormat}.`
@@ -397,6 +418,9 @@ async function createContentSet(input: {
       planId: input.plan.id,
       provider,
       postIdempotencyKey: postKey,
+      requestedImageModel: gpuVisualsEnabled
+        ? AUTPILOT_BATCH_IMAGE_MODEL
+        : undefined,
     });
     if (queued.status === "CREDIT_BLOCKED") {
       const failureReason =

@@ -18,6 +18,12 @@ export async function reserveAndQueueAutopilotGeneration(input: {
   planId: string;
   provider: string;
   postIdempotencyKey: string;
+  /**
+   * Backend-set image model override for the batch (never user-facing).
+   * Autopilot passes the Modal GPU model so weekly batch visuals are
+   * generated on our own GPU fleet. See lib/ai-media/auto-routing.ts.
+   */
+  requestedImageModel?: string;
 }) {
   const idempotencyKey = autopilotGenerationJobKey(input.postIdempotencyKey);
   try {
@@ -57,6 +63,9 @@ export async function reserveAndQueueAutopilotGeneration(input: {
         mode: "INITIAL",
         autopilotPlanId: input.planId,
         provider: input.provider,
+        ...(input.requestedImageModel
+          ? { requestedImageModel: input.requestedImageModel }
+          : {}),
       },
       next_attempt_at: new Date().toISOString(),
     });

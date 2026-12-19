@@ -137,6 +137,16 @@ export function isAiCreativeEnabled() {
   return process.env.AI_CREATIVE_ENABLED === "true";
 }
 
+/**
+ * Routes Autopilot batch supporting visuals to the Modal GPU fleet instead of
+ * the hosted API chain (GPU policy: batch work runs on our own GPUs). Opt-in;
+ * the planner keeps its current no-AI-visuals instruction whenever the flag
+ * is off or the GPU fleet is not configured.
+ */
+export function isAutopilotGpuVisualsEnabled() {
+  return process.env.AUTOPILOT_GPU_VISUALS_V1 === "true";
+}
+
 /** Routes production source choice through the shared scored resolver. */
 export function isCreativeSourceResolverProductionEnabled() {
   return process.env.CREATIVE_SOURCE_RESOLVER_PRODUCTION_ENABLED === "true";
