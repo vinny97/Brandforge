@@ -21,6 +21,7 @@ import { CentralAiMediaRouter } from "./router";
 import type {
   ImageAspectRatio,
   ImageGenerationModelKey,
+  ImageGenerationProviderId,
   ImageQuality,
 } from "./types";
 
@@ -35,7 +36,7 @@ export async function generateAiMediaImage(input: {
   brandId: string;
   userId: string;
   modelKey: ImageGenerationModelKey;
-  preferredProvider?: "qwen-cloud" | "openrouter" | "runpod";
+  preferredProvider?: ImageGenerationProviderId;
   prompt: string;
   negativePrompt?: string;
   aspectRatio: ImageAspectRatio;

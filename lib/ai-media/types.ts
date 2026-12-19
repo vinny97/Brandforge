@@ -4,6 +4,7 @@ export const AI_MEDIA_PROVIDERS = [
   "qwen-cloud",
   "openrouter",
   "runpod",
+  "modal",
   "ideogram",
   "google",
   "google-veo",
@@ -82,16 +83,28 @@ export type ImageDimensions = {
   orientation: "square" | "portrait" | "landscape";
 };
 
+export type ImageGenerationProviderId =
+  | "qwen-cloud"
+  | "openrouter"
+  | "runpod"
+  | "modal";
+
+export type VideoGenerationProviderId = "google-veo" | "runpod" | "modal";
+
 export type ImageModelCatalogEntry = {
   key: ImageGenerationModelKey;
   label: string;
   purpose: string;
-  defaultProvider: "qwen-cloud" | "openrouter" | "runpod";
-  supportedProviders: ReadonlyArray<"qwen-cloud" | "openrouter" | "runpod">;
+  defaultProvider: ImageGenerationProviderId;
+  supportedProviders: ReadonlyArray<ImageGenerationProviderId>;
   supportedAspectRatios: ReadonlyArray<ImageAspectRatio>;
   supportedQualities: ReadonlyArray<ImageQuality>;
   creditAction: CreditAction;
   estimatedCostUsdByProvider: Partial<Record<AiMediaProviderId, number>>;
+  gpu?: string;
+  timeoutSeconds?: number;
+  commercialUseApproved?: boolean;
+  enabled?: boolean;
 };
 
 export type ImageEditTaskType =
@@ -123,7 +136,8 @@ export type VideoModelCatalogEntry = {
   key: VideoGenerationModelKey;
   label: string;
   purpose: string;
-  provider: "google-veo" | "runpod";
+  provider: VideoGenerationProviderId;
+  supportedProviders?: ReadonlyArray<VideoGenerationProviderId>;
   supportedModes: ReadonlyArray<VideoMode>;
   supportedDurationsSeconds: ReadonlyArray<number>;
   defaultDurationSeconds: number;
@@ -131,6 +145,10 @@ export type VideoModelCatalogEntry = {
   creditAction: CreditAction;
   estimatedCostUsdPerSecond: number;
   endpointCapabilitiesVerified: boolean;
+  gpu?: string;
+  timeoutSeconds?: number;
+  commercialUseApproved?: boolean;
+  enabled?: boolean;
 };
 
 export type ImageGenerationProviderRequest = {
@@ -161,7 +179,7 @@ export type ImageGenerationProviderResult = {
 };
 
 export interface ImageGenerationAdapter {
-  readonly provider: "qwen-cloud" | "openrouter" | "runpod";
+  readonly provider: ImageGenerationProviderId;
   isConfigured(): boolean;
   supportsModel(modelKey: ImageGenerationModelKey): boolean;
   resolveProviderModelId(modelKey: ImageGenerationModelKey): string;
@@ -222,7 +240,7 @@ export type VideoGenerationProviderRequest = {
 };
 
 export type VideoGenerationSubmitResult = {
-  provider: "google-veo" | "runpod";
+  provider: VideoGenerationProviderId;
   modelKey: VideoGenerationModelKey;
   providerModelId: string;
   providerJobId: string;
@@ -252,7 +270,7 @@ export type VideoGenerationPollResult = {
 };
 
 export interface VideoGenerationAdapter {
-  readonly provider: "google-veo" | "runpod";
+  readonly provider: VideoGenerationProviderId;
   isConfigured(): boolean;
   supportsModel(modelKey: VideoGenerationModelKey): boolean;
   resolveProviderModelId(modelKey: VideoGenerationModelKey): string;

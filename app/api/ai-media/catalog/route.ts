@@ -16,6 +16,9 @@ export async function GET() {
     "qwen-cloud": Boolean(env.QWEN_CLOUD_API_KEY),
     openrouter: Boolean(env.OPENROUTER_API_KEY),
     runpod: Boolean(env.RUNPOD_API_KEY),
+    modal:
+      env.MODAL_ENABLED === "true" &&
+      Boolean(env.MODAL_IMAGE_ENDPOINT_URL || env.MODAL_VIDEO_ENDPOINT_URL),
     ideogram:
       Boolean(env.IDEOGRAM_API_KEY) &&
       env.IDEOGRAM_COMMERCIAL_LICENSE_APPROVED === "true",

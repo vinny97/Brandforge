@@ -12,6 +12,8 @@ import {
 import { GoogleNanoBananaEditAdapter } from "./providers/google-nano-banana";
 import { GoogleVeoVideoAdapter } from "./providers/google-veo";
 import { IdeogramEditAdapter } from "./providers/ideogram-edit";
+import { ModalImageAdapter } from "./providers/modal-image";
+import { ModalVideoAdapter } from "./providers/modal-video";
 import { OpenRouterAiImageAdapter } from "./providers/openrouter-image";
 import { QwenCloudImageAdapter } from "./providers/qwen-cloud";
 import { RunPodImageEditAdapter } from "./providers/runpod-edit";
@@ -26,12 +28,14 @@ import type {
   ImageEditProviderResult,
   ImageGenerationAdapter,
   ImageGenerationModelKey,
+  ImageGenerationProviderId,
   ImageGenerationProviderResult,
   ImageQuality,
   VideoAspectRatio,
   VideoGenerationAdapter,
   VideoGenerationModelKey,
   VideoGenerationPollResult,
+  VideoGenerationProviderId,
   VideoGenerationSubmitResult,
   VideoMode,
 } from "./types";
@@ -59,7 +63,7 @@ export type RoutedVideoSubmitResult = VideoGenerationSubmitResult & {
 
 export class CentralAiMediaRouter {
   private readonly imageAdapters: Map<
-    "qwen-cloud" | "openrouter" | "runpod",
+    ImageGenerationProviderId,
     ImageGenerationAdapter
   >;
   private readonly editAdapters: Map<
@@ -67,7 +71,7 @@ export class CentralAiMediaRouter {
     ImageEditAdapter
   >;
   private readonly videoAdapters: Map<
-    "google-veo" | "runpod",
+    VideoGenerationProviderId,
     VideoGenerationAdapter
   >;
   private readonly maxRetries: number;
@@ -84,6 +88,7 @@ export class CentralAiMediaRouter {
       new QwenCloudImageAdapter(),
       new OpenRouterAiImageAdapter(),
       new RunPodImageAdapter(),
+      new ModalImageAdapter(),
     ];
     this.imageAdapters = new Map(
       defaultImageAdapters.map((adapter) => [adapter.provider, adapter]),
@@ -100,6 +105,7 @@ export class CentralAiMediaRouter {
       input?.videoAdapters ?? [
         new GoogleVeoVideoAdapter(),
         new RunPodVideoAdapter(),
+        new ModalVideoAdapter(),
       ];
     this.videoAdapters = new Map(
       defaultVideoAdapters.map((adapter) => [adapter.provider, adapter]),
@@ -119,8 +125,8 @@ export class CentralAiMediaRouter {
 
   resolveImageProviderChain(
     modelKey: ImageGenerationModelKey,
-    preferredProvider?: "qwen-cloud" | "openrouter" | "runpod",
-  ): Array<"qwen-cloud" | "openrouter" | "runpod"> {
+    preferredProvider?: ImageGenerationProviderId,
+  ): Array<ImageGenerationProviderId> {
     const catalog = IMAGE_GENERATION_MODELS[modelKey];
     if (!catalog) {
       throw new AiMediaProviderError({
@@ -131,7 +137,7 @@ export class CentralAiMediaRouter {
       });
     }
 
-    const ordered: Array<"qwen-cloud" | "openrouter" | "runpod"> = [];
+    const ordered: Array<ImageGenerationProviderId> = [];
     if (preferredProvider) {
       if (!catalog.supportedProviders.includes(preferredProvider)) {
         throw new AiMediaProviderError({
@@ -156,7 +162,7 @@ export class CentralAiMediaRouter {
 
   async generateImage(input: {
     modelKey: ImageGenerationModelKey;
-    preferredProvider?: "qwen-cloud" | "openrouter" | "runpod";
+    preferredProvider?: ImageGenerationProviderId;
     prompt: string;
     negativePrompt?: string;
     aspectRatio: ImageAspectRatio;

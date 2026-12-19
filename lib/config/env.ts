@@ -360,6 +360,36 @@ const serverEnvironmentSchema = z.object({
     .max(300_000)
     .default(90_000),
   AI_MEDIA_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
+  MODAL_ENABLED: z.enum(["true", "false"]).default("false"),
+  MODAL_TOKEN_ID: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed.length ? trimmed : undefined;
+  }, z.string().min(4).optional()),
+  MODAL_TOKEN_SECRET: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed.length ? trimmed : undefined;
+  }, z.string().min(4).optional()),
+  MODAL_API_TOKEN: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed.length ? trimmed : undefined;
+  }, z.string().min(8).optional()),
+  MODAL_ENVIRONMENT: z.string().min(1).default("main"),
+  MODAL_IMAGE_APP: z.string().min(2).default("brandforge-images"),
+  MODAL_VIDEO_APP: z.string().min(2).default("brandforge-videos"),
+  MODAL_IMAGE_ENDPOINT_URL: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed.length ? trimmed : undefined;
+  }, z.string().url().optional()),
+  MODAL_VIDEO_ENDPOINT_URL: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed.length ? trimmed : undefined;
+  }, z.string().url().optional()),
+  MODAL_MAX_CONCURRENT_JOBS: z.coerce.number().int().min(1).max(100).default(10),
 });
 
 export type ServerEnvironment = z.infer<typeof serverEnvironmentSchema>;
