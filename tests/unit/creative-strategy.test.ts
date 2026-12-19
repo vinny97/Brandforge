@@ -126,4 +126,30 @@ describe("creative strategy foundation", () => {
       ),
     ).toThrow(/factual claim/i);
   });
+
+  it("downgrades an evidence-restricted AI visual subject instead of failing", () => {
+    // "engage" goals default to ai_supporting_visual, but a restricted
+    // subject (customer stories) must never be represented by an AI visual.
+    const strategy = createDeterministicCreativeStrategy({
+      ...input,
+      objective: "Engage the community with a question",
+      offer: "Share a customer story",
+    });
+    expect(strategy.creativeFormat).toBe("process");
+    expect(strategy.aiGeneration.allowed).toBe(false);
+    expect(canUseAiSupportingVisual(strategy)).toBe(false);
+  });
+
+  it("downgrades a factual subject from an AI visual instead of failing validation", () => {
+    const strategy = createDeterministicCreativeStrategy({
+      ...input,
+      objective: "Engage the community with a question",
+      offer: "Summer sale discount",
+    });
+    expect(strategy.creativeFormat).toBe("process");
+    expect(strategy.aiGeneration.allowed).toBe(false);
+    expect(evidenceRequirementForStrategy(strategy)).toBe(
+      "brand_source_required",
+    );
+  });
 });

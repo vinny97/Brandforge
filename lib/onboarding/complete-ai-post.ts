@@ -4,11 +4,15 @@ import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 
 import { getServerEnvironment } from "@/lib/config/env";
-import { CentralAiMediaRouter } from "@/lib/ai-media/router";
+import {
+  CentralAiMediaRouter,
+  type RoutedImageGenerationResult,
+} from "@/lib/ai-media/router";
 import type {
   ImageAspectRatio,
   GpuOwnershipContext,
   ImageGenerationModelKey,
+  ImageQuality,
 } from "@/lib/ai-media/types";
 import type { GeneratedCreativeBrief, OutputFormat } from "@/lib/domain/types";
 import { outputDimensions } from "@/lib/domain/types";
@@ -39,6 +43,44 @@ function aspectRatioForOutputFormat(format: OutputFormat): ImageAspectRatio {
   if (dims.width > dims.height) return "16:9";
   if (dims.height / dims.width >= 1.6) return "9:16";
   return "4:5";
+}
+
+/**
+ * Last-resort provider chain for onboarding visuals. Most onboarding models
+ * (riverflow-v2.5-fast, qwen-image-3-pro via OpenRouter) have a single
+ * provider, so an OpenRouter timeout or outage fails the whole post. When the
+ * preferred route fails, retry through qwen-image-3, whose chain starts with
+ * the direct Qwen Cloud API — independent infrastructure. The last resort is
+ * text-only: the Qwen Cloud direct endpoint cannot accept reference images,
+ * so callers must pass a prompt without reference-image instructions.
+ */
+async function generateWithLastResort(input: {
+  router: CentralAiMediaRouter;
+  attempt: () => Promise<RoutedImageGenerationResult>;
+  gpuContext?: GpuOwnershipContext;
+  prompt: string;
+  aspectRatio: ImageAspectRatio;
+  quality: ImageQuality;
+  idempotencyKey: string;
+}): Promise<RoutedImageGenerationResult> {
+  try {
+    return await input.attempt();
+  } catch (error) {
+    console.warn(
+      "Onboarding image route failed; retrying through the last-resort provider chain",
+      {
+        error: error instanceof Error ? error.message : String(error),
+      },
+    );
+    return input.router.generateImage({
+      gpuContext: input.gpuContext,
+      modelKey: "qwen-image-3",
+      prompt: input.prompt,
+      aspectRatio: input.aspectRatio,
+      quality: input.quality,
+      idempotencyKey: `${input.idempotencyKey}:last-resort`,
+    });
+  }
 }
 
 function isCopyHeavyPromotionalPost(brief: GeneratedCreativeBrief): boolean {
@@ -153,11 +195,22 @@ export async function generateCleanOnboardingBackground(input: {
     .filter(Boolean)
     .join(" ");
 
-  const generated = await router.generateImage({
-      gpuContext: input.gpuContext,
-    ...onboardingImageRoute("riverflow-v2.5-fast", Boolean(preparedRef)),
+  const generated = await generateWithLastResort({
+    router,
+    gpuContext: input.gpuContext,
+    attempt: () =>
+      router.generateImage({
+        gpuContext: input.gpuContext,
+        ...onboardingImageRoute("riverflow-v2.5-fast", Boolean(preparedRef)),
+        prompt,
+        referenceImage: preparedRef,
+        aspectRatio,
+        quality: "standard",
+        idempotencyKey: input.idempotencyKey ?? `onboarding-fallback-bg:${randomUUID()}`,
+      }),
+    // The clean-background prompt never references the customer image, so the
+    // same prompt is safe for the text-only last resort.
     prompt,
-    referenceImage: preparedRef,
     aspectRatio,
     quality: "standard",
     idempotencyKey: input.idempotencyKey ?? `onboarding-fallback-bg:${randomUUID()}`,
@@ -189,13 +242,22 @@ export async function generateCompleteOnboardingAiPost(input: {
   referenceImage?: { bytes: Uint8Array; mimeType: string };
 }) {
   const preparedRef = await prepareReferenceImage(input.referenceImage);
-  const prompt = completePostPrompt({
+  const promptInputs = {
     businessName: input.brand.name,
     visualStyle: input.brand.visualStyle,
     primaryColour: input.brand.primaryColour,
     accentColour: input.brand.accentColour,
     brief: input.brief,
+  };
+  const prompt = completePostPrompt({
+    ...promptInputs,
     hasReferenceImage: Boolean(preparedRef),
+  });
+  // The last-resort chain is text-only (the direct Qwen Cloud endpoint cannot
+  // accept reference images), so it uses the reference-free prompt variant.
+  const textOnlyPrompt = completePostPrompt({
+    ...promptInputs,
+    hasReferenceImage: false,
   });
 
   const router = new CentralAiMediaRouter();
@@ -243,12 +305,21 @@ export async function generateCompleteOnboardingAiPost(input: {
         "Onboarding Nano Banana edit unavailable, falling back to Riverflow V2.5 Fast with reference image",
         { error: error instanceof Error ? error.message : "UNKNOWN" },
       );
-      const fallback = await router.generateImage({
-      gpuContext: input.gpuContext,
-        modelKey: "riverflow-v2.5-fast",
-        preferredProvider: "openrouter",
-        prompt,
-        referenceImage: preparedRef,
+      const fallback = await generateWithLastResort({
+        router,
+        gpuContext: input.gpuContext,
+        attempt: () =>
+          router.generateImage({
+            gpuContext: input.gpuContext,
+            modelKey: "riverflow-v2.5-fast",
+            preferredProvider: "openrouter",
+            prompt,
+            referenceImage: preparedRef,
+            aspectRatio,
+            quality: "high",
+            idempotencyKey: input.idempotencyKey ?? `onboarding-preview:${randomUUID()}`,
+          }),
+        prompt: textOnlyPrompt,
         aspectRatio,
         quality: "high",
         idempotencyKey: input.idempotencyKey ?? `onboarding-preview:${randomUUID()}`,
@@ -268,13 +339,24 @@ export async function generateCompleteOnboardingAiPost(input: {
       selectedRoute === "qwen-image-3-pro"
         ? "qwen-image-3-pro"
         : "riverflow-v2.5-fast";
-    const generated = await router.generateImage({
+    const quality: ImageQuality =
+      input.tier === "PRIMARY" ? "high" : "standard";
+    const generated = await generateWithLastResort({
+      router,
       gpuContext: input.gpuContext,
-      ...onboardingImageRoute(targetModel, Boolean(preparedRef)),
-      prompt,
-      referenceImage: preparedRef,
+      attempt: () =>
+        router.generateImage({
+          gpuContext: input.gpuContext,
+          ...onboardingImageRoute(targetModel, Boolean(preparedRef)),
+          prompt,
+          referenceImage: preparedRef,
+          aspectRatio,
+          quality,
+          idempotencyKey: input.idempotencyKey ?? `onboarding-preview:${randomUUID()}`,
+        }),
+      prompt: textOnlyPrompt,
       aspectRatio,
-      quality: input.tier === "PRIMARY" ? "high" : "standard",
+      quality,
       idempotencyKey: input.idempotencyKey ?? `onboarding-preview:${randomUUID()}`,
     });
     imageBuffer = generated.imageBuffer;
@@ -310,7 +392,22 @@ export async function generateCompleteOnboardingAiPost(input: {
       qaPassed = false;
       review = error.review;
     } else {
-      throw error;
+      // QA infrastructure failure (reviewer down, unreadable response) must
+      // not kill an otherwise generated visual. Route it through the
+      // deterministic renderer correction instead of failing the whole post.
+      console.warn("Onboarding visual QA unavailable; applying renderer correction", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      qaPassed = false;
+      review = {
+        approved: false,
+        score: 0,
+        textReadable: false,
+        textMatchesBrief: false,
+        hasVisualArtifact: false,
+        hasUnsupportedClaim: false,
+        reasons: ["Visual QA was unavailable."],
+      };
     }
   }
 

@@ -3,6 +3,7 @@ import "server-only";
 import { completeStructuredJson } from "@/lib/ai/structured-completion";
 import { getServerEnvironment } from "@/lib/config/env";
 import { creativeStrategyLlmSchema } from "./schema";
+import { canUseAiSupportingVisual } from "./evidence-policy";
 import { defaultFormatForGoal, formatFallbacks } from "./format-policy";
 import { validateCreativeStrategy } from "./validate-strategy";
 import type {
@@ -172,6 +173,34 @@ export function createDeterministicCreativeStrategy(
     fallbackFormats: formatFallbacks[creativeFormat],
     confidence: 0.55,
   };
+  // An AI supporting visual is only valid for evidence-free, unrestricted
+  // subjects. When the objective/offer is evidence-bound or contains a
+  // restricted subject (customers, results, reviews, UI…), downgrade to an
+  // evidence-neutral layout instead of failing validation and killing the
+  // whole generation job. resolveProductionStrategy adjusts further later.
+  if (
+    strategy.creativeFormat === "ai_supporting_visual" &&
+    !canUseAiSupportingVisual(strategy)
+  ) {
+    const downgraded: CreativeStrategy = {
+      ...strategy,
+      creativeFormat: "process",
+      visualConcept: `A clear process treatment for ${input.objective}.`,
+      formatReasoning: `${strategy.formatReasoning} Downgraded from ai_supporting_visual because the subject is evidence-bound or restricted.`,
+      aiGeneration: {
+        allowed: false,
+        role: "none",
+        restrictions: ["Use approved real evidence for factual claims."],
+      },
+      layoutRequirements: {
+        ...strategy.layoutRequirements,
+        assetCountMin: 0,
+        requiresAnnotations: false,
+      },
+      fallbackFormats: formatFallbacks.process,
+    };
+    return validateCreativeStrategy(downgraded, input.aiVisualPolicy);
+  }
   return validateCreativeStrategy(strategy, input.aiVisualPolicy);
 }
 
