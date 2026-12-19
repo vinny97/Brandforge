@@ -10,6 +10,10 @@ export const venueArchetypes = [
   "bakery_cafe",
   "restaurant",
   "hospitality_other",
+  "salon_beauty",
+  "retail_fashion",
+  "electronics",
+  "fitness_wellness",
   "non_hospitality",
 ] as const;
 
@@ -119,6 +123,18 @@ const BAR_GENERAL_PATTERN = /\b(?:bar|tavern|lounge|nightlife|taproom)\b/i;
 
 const RESTAURANT_PATTERN =
   /\b(?:restaurant|bistro|trattoria|kitchen|dining|dinner\s+menu|tasting\s+menu)\b/i;
+
+const SALON_BEAUTY_PATTERN =
+  /\b(?:hair\s+salon|hairdresser|hair\s+stylist|barber(?:ing)?|nail\s+(?:bar|studio|tech(?:nician)?)|manicure|pedicure|beauty\s+(?:salon|studio|therapy)|eyelash|lash\s+(?:extensions?|tech(?:nician)?)|brow\s+(?:shaping|studio|laminat)|aesthetics|esthetician|hair\s+and\s+beauty|unisex\s+salon)\b/i;
+
+const RETAIL_FASHION_PATTERN =
+  /\b(?:clothing|fashion\s+(?:boutique|store|retail)|boutique|apparel|streetwear|vintage\s+clothes|clothes?\s+shop|outfit|dress\s+shop)\b/i;
+
+const ELECTRONICS_PATTERN =
+  /\b(?:consumer\s+electronics|electronics\s+(?:store|shop|retail)|tech\s+store|mobile\s+phone\s+shop|phone\s+accessories|laptop(?:s)?\s+(?:sales?|repair)|computer\s+shop|gadget|smartphone\s+dealer)\b/i;
+
+const FITNESS_WELLNESS_PATTERN =
+  /\b(?:gym|fitness\s+(?:studio|centre|center|class)|health\s+(?:club|centre|center)|yoga|pilates|crossfit|personal\s+train(?:ing|er)|fitness\s+coach|martial\s+arts|dance\s+studio|wellness\s+studio)\b/i;
 
 export function normalizeCountryCode(
   value: string | null | undefined,
@@ -317,6 +333,10 @@ export function dissectBusiness(input: DissectionInput): BusinessDissection {
   const hasBarSignals =
     BAR_GENERAL_PATTERN.test(corpus) || alcoholItems.length > 0;
   const hasRestaurantSignals = RESTAURANT_PATTERN.test(corpus);
+  const hasSalonSignals = SALON_BEAUTY_PATTERN.test(corpus);
+  const hasFashionSignals = RETAIL_FASHION_PATTERN.test(corpus);
+  const hasElectronicsSignals = ELECTRONICS_PATTERN.test(corpus);
+  const hasFitnessSignals = FITNESS_WELLNESS_PATTERN.test(corpus);
 
   const isHospitalityModel =
     input.classification?.businessModel === "hospitality" ||
@@ -361,6 +381,18 @@ export function dissectBusiness(input: DissectionInput): BusinessDissection {
       venueArchetype = "hospitality_other";
       evidence.push("Classified as hospitality venue.");
     }
+  } else if (hasSalonSignals) {
+    venueArchetype = "salon_beauty";
+    evidence.push("Detected hair/beauty salon signals.");
+  } else if (hasFashionSignals) {
+    venueArchetype = "retail_fashion";
+    evidence.push("Detected clothing/fashion retail signals.");
+  } else if (hasElectronicsSignals) {
+    venueArchetype = "electronics";
+    evidence.push("Detected electronics retail signals.");
+  } else if (hasFitnessSignals) {
+    venueArchetype = "fitness_wellness";
+    evidence.push("Detected fitness/wellness studio signals.");
   }
 
   const isBar =

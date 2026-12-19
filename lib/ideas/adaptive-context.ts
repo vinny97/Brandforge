@@ -223,6 +223,57 @@ export function buildSeasonalAndWeatherTriggers(input: {
     );
   }
 
+  // Vertical playbooks for non-hospitality businesses (salon, fashion,
+  // electronics, fitness). An evergreen rhythm angle keeps the feed active
+  // between seasonal peaks; peak triggers fire in the relevant months.
+  const isJanuary = month === 1;
+  switch (dissection.venueArchetype) {
+    case "salon_beauty":
+      if (isDecember) {
+        seasonalTriggers.push(
+          "Festive beauty season: plan party-glam nails, festive hair colour and gift-card posts (only feature services the business actually offers).",
+        );
+      }
+      seasonalTriggers.push(
+        "Salon rhythm: before/after transformations, aftercare tips and booking-led posts keep the chair full between seasonal peaks.",
+      );
+      break;
+    case "retail_fashion":
+      if (isDecember) {
+        seasonalTriggers.push(
+          "Festive wardrobe: party outfits, gift guides and new arrivals (only feature stock the business actually carries).",
+        );
+      }
+      seasonalTriggers.push(
+        "Fashion rhythm: styling tips, capsule-wardrobe angles and new-drop announcements built around verified pieces.",
+      );
+      break;
+    case "electronics":
+      if (isDecember) {
+        seasonalTriggers.push(
+          "Festive tech: gift guides for verified product categories and trade-in/upgrade angles (never invent prices, deals or stock).",
+        );
+      }
+      seasonalTriggers.push(
+        "Electronics rhythm: honest comparisons, setup tips and use-case demos grounded in the catalogue actually sold.",
+      );
+      break;
+    case "fitness_wellness":
+      if (isDecember || isJanuary) {
+        seasonalTriggers.push(
+          isJanuary
+            ? "New Year resolve season: challenge sign-ups, beginner-friendly plans and membership posts peak now."
+            : "Festive fitness: 'stay active through the holidays' challenge ideas and January resolve prep posts.",
+        );
+      }
+      seasonalTriggers.push(
+        "Fitness rhythm: class highlights, member milestones and achievable training tips (no body-transformation claims without consent).",
+      );
+      break;
+    default:
+      break;
+  }
+
   for (const signal of signals
     .filter((s) => s.type === "HOLIDAY" || s.type === "SEASON" || s.type === "MARKETING_MOMENT")
     .slice(0, 3)) {
@@ -293,6 +344,26 @@ export function buildAdaptiveIdeasContext(input: {
   if (input.dissection.isBar && !input.dissection.isSportsVenue) {
     groundingRules.push(
       "This bar is not classified as a sports bar — do not suggest live sports screening posts unless sports signals are explicitly present.",
+    );
+  }
+  if (input.dissection.venueArchetype === "salon_beauty") {
+    groundingRules.push(
+      "Only reference beauty services the business verifiably offers — never invent treatments, prices, or results.",
+    );
+  }
+  if (input.dissection.venueArchetype === "retail_fashion") {
+    groundingRules.push(
+      "Only feature clothing and stock the business verifiably carries — never invent brands, prices, or drops.",
+    );
+  }
+  if (input.dissection.venueArchetype === "electronics") {
+    groundingRules.push(
+      "Only reference products, prices and deals the business verifiably sells — never invent specifications or stock.",
+    );
+  }
+  if (input.dissection.venueArchetype === "fitness_wellness") {
+    groundingRules.push(
+      "Never promise body transformations or medical outcomes — keep claims to classes, coaching and community.",
     );
   }
 
