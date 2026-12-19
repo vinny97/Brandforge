@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 type CatalogResponse = {
+  isAdmin?: boolean;
   imageGenerationModels: Array<{
     key: string;
     label: string;
@@ -82,6 +83,8 @@ export function AiMediaStudio() {
   );
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Model selection is admin-only; regular users are auto-routed server-side.
+  const isAdmin = catalog?.isAdmin ?? false;
 
   // Image Generation state
   const [imgPrompt, setImgPrompt] = useState("");
@@ -394,18 +397,24 @@ export function AiMediaStudio() {
               <label className="text-xs font-medium text-[#64615a]">
                 Model
               </label>
-              <select
-                value={imgModel}
-                onChange={(e) => setImgModel(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-black/15 p-2.5 text-sm"
-              >
-                {(catalog?.imageGenerationModels ?? []).map((m) => (
-                  <option key={m.key} value={m.key} disabled={!m.available}>
-                    {m.label} ({m.creditCost} cr)
-                    {!m.available ? " — unavailable" : ""}
-                  </option>
-                ))}
-              </select>
+              {isAdmin ? (
+                <select
+                  value={imgModel}
+                  onChange={(e) => setImgModel(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-black/15 p-2.5 text-sm"
+                >
+                  {(catalog?.imageGenerationModels ?? []).map((m) => (
+                    <option key={m.key} value={m.key} disabled={!m.available}>
+                      {m.label} ({m.creditCost} cr)
+                      {!m.available ? " — unavailable" : ""}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="mt-1 rounded-xl border border-black/10 bg-[#faf9f5] px-3 py-2.5 text-sm text-[#64615a]">
+                  Auto-selected by BrandForge for the best result.
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -609,24 +618,26 @@ export function AiMediaStudio() {
               </div>
             </div>
 
-            <div>
-              <label className="text-xs font-medium text-[#64615a]">
-                Model (optional — auto-selected by task &amp; quality)
-              </label>
-              <select
-                value={editModel}
-                onChange={(e) => setEditModel(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-black/15 p-2 text-xs"
-              >
-                <option value="">Auto-select best model</option>
-                {(catalog?.imageEditModels ?? []).map((m) => (
-                  <option key={m.key} value={m.key} disabled={!m.available}>
-                    {m.label} ({m.creditCost} cr)
-                    {!m.available ? " — unavailable" : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {isAdmin ? (
+              <div>
+                <label className="text-xs font-medium text-[#64615a]">
+                  Model (optional — auto-selected by task &amp; quality)
+                </label>
+                <select
+                  value={editModel}
+                  onChange={(e) => setEditModel(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-black/15 p-2 text-xs"
+                >
+                  <option value="">Auto-select best model</option>
+                  {(catalog?.imageEditModels ?? []).map((m) => (
+                    <option key={m.key} value={m.key} disabled={!m.available}>
+                      {m.label} ({m.creditCost} cr)
+                      {!m.available ? " — unavailable" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
 
             <label className="flex items-center gap-2 text-xs text-[#171716]">
               <input
@@ -791,18 +802,24 @@ export function AiMediaStudio() {
               <label className="text-xs font-medium text-[#64615a]">
                 Video Model
               </label>
-              <select
-                value={videoModel}
-                onChange={(e) => setVideoModel(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-black/15 p-2.5 text-xs"
-              >
-                {(catalog?.videoGenerationModels ?? []).map((m) => (
-                  <option key={m.key} value={m.key} disabled={!m.available}>
-                    {m.label} ({m.creditCost} cr)
-                    {!m.available ? " — unavailable" : ""}
-                  </option>
-                ))}
-              </select>
+              {isAdmin ? (
+                <select
+                  value={videoModel}
+                  onChange={(e) => setVideoModel(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-black/15 p-2.5 text-xs"
+                >
+                  {(catalog?.videoGenerationModels ?? []).map((m) => (
+                    <option key={m.key} value={m.key} disabled={!m.available}>
+                      {m.label} ({m.creditCost} cr)
+                      {!m.available ? " — unavailable" : ""}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="mt-1 rounded-xl border border-black/10 bg-[#faf9f5] px-3 py-2 text-xs text-[#64615a]">
+                  Auto-selected by BrandForge for the best result.
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">

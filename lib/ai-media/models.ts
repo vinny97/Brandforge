@@ -122,65 +122,17 @@ export const IMAGE_GENERATION_MODELS: Record<
       openrouter: 0.012,
     },
   },
-  "seedream-4.0-t2i": {
-    key: "seedream-4.0-t2i",
-    label: "Seedream 4.0 T2I",
-    purpose: "Alternative text-to-image generation via RunPod Model API",
-    defaultProvider: "runpod",
-    supportedProviders: ["runpod"],
-    supportedAspectRatios: ["1:1", "4:5", "9:16", "16:9"],
-    supportedQualities: ["standard", "high"],
-    creditAction: "AI_MEDIA_IMAGE_STANDARD",
-    estimatedCostUsdByProvider: {
-      runpod: 0.028,
-    },
-  },
 };
 
 /**
  * Approved Image Editing Catalog.
  * Ideogram must remain hosted API only (never self-hosted) and requires commercial license approval.
+ * RunPod-based editors (Seedream 4.0 Edit, Qwen Image Edit 2511) were removed; Nano Banana is the default editor.
  */
 export const IMAGE_EDIT_MODELS: Record<
   ImageEditModelKey,
   ImageEditModelCatalogEntry
 > = {
-  "seedream-4.0-edit": {
-    key: "seedream-4.0-edit",
-    label: "Seedream 4.0 Edit",
-    purpose: "General image editing via RunPod Model API",
-    provider: "runpod",
-    supportedTaskTypes: [
-      "general",
-      "background_change",
-      "product_replace",
-      "object_removal",
-      "object_addition",
-      "color_change",
-      "lighting_improvement",
-      "style_transfer",
-    ],
-    supportsQualitySelection: true,
-    creditAction: "AI_MEDIA_EDIT_STANDARD",
-    estimatedCostUsd: 0.032,
-  },
-  "qwen-image-edit-2511": {
-    key: "qwen-image-edit-2511",
-    label: "Qwen Image Edit 2511",
-    purpose: "Affordable image editing via RunPod Model API",
-    provider: "runpod",
-    supportedTaskTypes: [
-      "general",
-      "background_change",
-      "color_change",
-      "lighting_improvement",
-      "object_removal",
-      "style_transfer",
-    ],
-    supportsQualitySelection: false,
-    creditAction: "AI_MEDIA_EDIT_AFFORDABLE",
-    estimatedCostUsd: 0.016,
-  },
   "ideogram-4.6-precise-edit": {
     key: "ideogram-4.6-precise-edit",
     label: "Ideogram 4.6 Precise Edit",
@@ -223,7 +175,8 @@ export const IMAGE_EDIT_MODELS: Record<
 
 /**
  * Approved Video Generation Catalog.
- * Google Veo 3.1 (Lite, Fast, Standard) + RunPod (MiniMax Hailuo 02, Wan 2.2/2.5/2.6, Seedance 1.5 Pro).
+ * Google Veo 3.1 (Lite, Fast, Standard) + Modal GPU deployments (LTX, Wan 5B, Wan A14B).
+ * RunPod video models (MiniMax Hailuo 02, Wan 2.2/2.5/2.6, Seedance 1.5 Pro) were removed.
  */
 export const VIDEO_GENERATION_MODELS: Record<
   VideoGenerationModelKey,
@@ -286,76 +239,6 @@ export const VIDEO_GENERATION_MODELS: Record<
     estimatedCostUsdPerSecond: 0.2,
     endpointCapabilitiesVerified: true,
   },
-  "minimax-hailuo-02": {
-    key: "minimax-hailuo-02",
-    label: "MiniMax Hailuo 02",
-    purpose: "Cinematic image-to-video and text-to-video via RunPod",
-    provider: "runpod",
-    supportedModes: ["image_to_video", "text_to_video"],
-    supportedDurationsSeconds: [6, 10],
-    defaultDurationSeconds: 6,
-    supportedAspectRatios: ["16:9", "9:16", "1:1"],
-    creditAction: "AI_MEDIA_VIDEO_FAST",
-    estimatedCostUsdPerSecond: 0.045,
-    endpointCapabilitiesVerified: true,
-  },
-  "wan-2.2": {
-    key: "wan-2.2",
-    label: "Wan 2.2",
-    purpose: "Affordable video generation via RunPod or Modal",
-    provider: "runpod",
-    supportedProviders: ["runpod"],
-    supportedModes: ["image_to_video", "text_to_video"],
-    supportedDurationsSeconds: [5],
-    defaultDurationSeconds: 5,
-    supportedAspectRatios: ["16:9", "9:16", "1:1"],
-    creditAction: "AI_MEDIA_VIDEO_LITE",
-    estimatedCostUsdPerSecond: 0.03,
-    endpointCapabilitiesVerified: true,
-    gpu: "A100-80GB",
-    timeoutSeconds: 600,
-    commercialUseApproved: true,
-    enabled: true,
-  },
-  "wan-2.5": {
-    key: "wan-2.5",
-    label: "Wan 2.5",
-    purpose: "Balanced motion and quality video generation via RunPod",
-    provider: "runpod",
-    supportedModes: ["image_to_video", "text_to_video"],
-    supportedDurationsSeconds: [5, 10],
-    defaultDurationSeconds: 5,
-    supportedAspectRatios: ["16:9", "9:16", "1:1"],
-    creditAction: "AI_MEDIA_VIDEO_FAST",
-    estimatedCostUsdPerSecond: 0.045,
-    endpointCapabilitiesVerified: true,
-  },
-  "wan-2.6": {
-    key: "wan-2.6",
-    label: "Wan 2.6",
-    purpose: "Latest Wan video model with enhanced fidelity via RunPod",
-    provider: "runpod",
-    supportedModes: ["image_to_video", "text_to_video"],
-    supportedDurationsSeconds: [5, 10],
-    defaultDurationSeconds: 5,
-    supportedAspectRatios: ["16:9", "9:16", "1:1"],
-    creditAction: "AI_MEDIA_VIDEO_STANDARD",
-    estimatedCostUsdPerSecond: 0.06,
-    endpointCapabilitiesVerified: true,
-  },
-  "seedance-1.5-pro": {
-    key: "seedance-1.5-pro",
-    label: "Seedance 1.5 Pro",
-    purpose: "High-motion commercial video generation via RunPod",
-    provider: "runpod",
-    supportedModes: ["image_to_video", "text_to_video"],
-    supportedDurationsSeconds: [5, 10],
-    defaultDurationSeconds: 5,
-    supportedAspectRatios: ["16:9", "9:16", "1:1"],
-    creditAction: "AI_MEDIA_VIDEO_PRO",
-    estimatedCostUsdPerSecond: 0.075,
-    endpointCapabilitiesVerified: true,
-  },
 };
 
 export function resolveImageDimensions(
@@ -396,7 +279,9 @@ export function resolveImageDimensions(
 }
 
 /**
- * Recommends the best approved image-editing model based on task type & quality tier.
+ * Recommends the best approved image-editing model.
+ * Nano Banana (Google Gemini) is the default editor; Ideogram 4.6 is used for
+ * text/logo-preserving work when its API key and commercial license are approved.
  */
 export function selectRecommendedEditModel(input: {
   taskType: ImageEditTaskType;
@@ -404,24 +289,8 @@ export function selectRecommendedEditModel(input: {
   preserveTextAndLogos?: boolean;
   ideogramAvailable?: boolean;
 }): ImageEditModelKey {
-  if (input.quality === "standard" && !input.preserveTextAndLogos) {
-    if (
-      input.taskType === "color_change" ||
-      input.taskType === "lighting_improvement" ||
-      input.taskType === "background_change"
-    ) {
-      return "qwen-image-edit-2511";
-    }
-    return "seedream-4.0-edit";
-  }
-
   if (input.preserveTextAndLogos || input.taskType === "text_logo_preserving") {
     return input.ideogramAvailable ? "ideogram-4.6-precise-edit" : "nano-banana";
   }
-
-  if (input.quality === "premium") {
-    return "nano-banana";
-  }
-
-  return "seedream-4.0-edit";
+  return "nano-banana";
 }

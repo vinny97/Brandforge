@@ -3,7 +3,6 @@ import type { CreditAction } from "@/lib/billing/credit-costs";
 export const AI_MEDIA_PROVIDERS = [
   "qwen-cloud",
   "openrouter",
-  "runpod",
   "modal",
   "ideogram",
   "google",
@@ -50,14 +49,11 @@ export const IMAGE_GENERATION_MODEL_KEYS = [
   "qwen-image-3",
   "qwen-image-3-pro",
   "qwen-image-2.1-turbo",
-  "seedream-4.0-t2i",
 ] as const;
 export type ImageGenerationModelKey =
   (typeof IMAGE_GENERATION_MODEL_KEYS)[number];
 
 export const IMAGE_EDIT_MODEL_KEYS = [
-  "seedream-4.0-edit",
-  "qwen-image-edit-2511",
   "ideogram-4.6-precise-edit",
   "nano-banana",
 ] as const;
@@ -68,11 +64,6 @@ export const VIDEO_GENERATION_MODEL_KEYS = [
   "veo-3.1-lite",
   "veo-3.1-fast",
   "veo-3.1-standard",
-  "minimax-hailuo-02",
-  "wan-2.2",
-  "wan-2.5",
-  "wan-2.6",
-  "seedance-1.5-pro",
 ] as const;
 export type VideoGenerationModelKey =
   (typeof VIDEO_GENERATION_MODEL_KEYS)[number];
@@ -92,10 +83,9 @@ export type ImageDimensions = {
 export type ImageGenerationProviderId =
   | "qwen-cloud"
   | "openrouter"
-  | "runpod"
   | "modal";
 
-export type VideoGenerationProviderId = "google-veo" | "runpod" | "modal";
+export type VideoGenerationProviderId = "google-veo" | "modal";
 
 export type ImageModelCatalogEntry = {
   key: ImageGenerationModelKey;
@@ -128,7 +118,7 @@ export type ImageEditModelCatalogEntry = {
   key: ImageEditModelKey;
   label: string;
   purpose: string;
-  provider: "runpod" | "ideogram" | "google";
+  provider: "ideogram" | "google";
   supportedTaskTypes: ReadonlyArray<ImageEditTaskType>;
   supportsQualitySelection: boolean;
   requiresCommercialLicenseApproval?: boolean;
@@ -218,7 +208,7 @@ export type ImageEditProviderRequest = {
 };
 
 export type ImageEditProviderResult = {
-  provider: "runpod" | "ideogram" | "google";
+  provider: "ideogram" | "google";
   modelKey: ImageEditModelKey;
   providerModelId: string;
   imageBuffer: Buffer;
@@ -233,7 +223,7 @@ export type ImageEditProviderResult = {
 };
 
 export interface ImageEditAdapter {
-  readonly provider: "runpod" | "ideogram" | "google";
+  readonly provider: "ideogram" | "google";
   isConfigured(): boolean;
   supportsModel(modelKey: ImageEditModelKey): boolean;
   resolveProviderModelId(modelKey: ImageEditModelKey): string;

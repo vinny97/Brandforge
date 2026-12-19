@@ -276,7 +276,7 @@ async function generateAndStoreSupportingBackground(input: {
     const preferredProvider =
       rawProvider === "qwen-cloud" ||
       rawProvider === "openrouter" ||
-      rawProvider === "runpod" || rawProvider === "modal"
+      rawProvider === "modal"
         ? rawProvider
         : undefined;
     const aspectRatio: ImageAspectRatio =

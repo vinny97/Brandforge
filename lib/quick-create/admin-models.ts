@@ -51,11 +51,6 @@ export const ADMIN_IMAGE_MODEL_OPTIONS = [
     group: "Qwen / AI Media",
   },
   {
-    value: "ai-media:seedream-4.0-t2i:runpod",
-    label: "Seedream 4.0 T2I · RunPod",
-    group: "RunPod",
-  },
-  {
     value: "openrouter:sourceful/riverflow-v2.5-fast",
     label: "Riverflow v2.5 Fast · OpenRouter",
     group: "OpenRouter Riverflow",
@@ -122,29 +117,19 @@ export const ADMIN_VIDEO_MODEL_OPTIONS = [
     group: "Google Veo",
   },
   {
-    value: "ai-media:minimax-hailuo-02",
-    label: "MiniMax Hailuo 02 · RunPod",
-    group: "RunPod Video",
+    value: "ai-media:ltx-video-modal",
+    label: "LTX Video · Modal GPU",
+    group: "GPU",
   },
   {
-    value: "ai-media:wan-2.2",
-    label: "Wan 2.2 · RunPod",
-    group: "RunPod Video",
+    value: "ai-media:wan-i2v-modal",
+    label: "Wan 2.2 5B · Modal GPU",
+    group: "GPU",
   },
   {
-    value: "ai-media:wan-2.5",
-    label: "Wan 2.5 · RunPod",
-    group: "RunPod Video",
-  },
-  {
-    value: "ai-media:wan-2.6",
-    label: "Wan 2.6 · RunPod",
-    group: "RunPod Video",
-  },
-  {
-    value: "ai-media:seedance-1.5-pro",
-    label: "Seedance 1.5 Pro · RunPod",
-    group: "RunPod Video",
+    value: "ai-media:wan-a14b-modal",
+    label: "Wan 2.2 A14B · Modal GPU",
+    group: "GPU",
   },
 ] as const;
 

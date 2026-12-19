@@ -12,6 +12,7 @@ import {
   editAiMediaImage,
   uploadSourceImageForEdit,
 } from "@/lib/ai-media/image-edit-service";
+import { isInternalAdminEmail } from "@/lib/brandforge/page-context";
 import {
   IMAGE_EDIT_MODEL_KEYS,
   IMAGE_QUALITIES,
@@ -187,6 +188,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Only internal admins may pick an editing model; everyone else is routed
+    // through the backend's task-aware recommendation (Nano Banana).
+    const resolvedModelKey = isInternalAdminEmail(user.email)
+      ? modelKey
+      : undefined;
+
     const result = await editAiMediaImage({
       workspaceId: membership.workspace_id,
       brandId: resolvedBrandId,
@@ -198,7 +205,7 @@ export async function POST(request: NextRequest) {
       taskType,
       preserveTextAndLogos,
       quality,
-      modelKey,
+      modelKey: resolvedModelKey,
       idempotencyKey,
     });
 

@@ -16,9 +16,6 @@ import { ModalImageAdapter } from "./providers/modal-image";
 import { ModalVideoAdapter } from "./providers/modal-video";
 import { OpenRouterAiImageAdapter } from "./providers/openrouter-image";
 import { QwenCloudImageAdapter } from "./providers/qwen-cloud";
-import { RunPodImageEditAdapter } from "./providers/runpod-edit";
-import { RunPodImageAdapter } from "./providers/runpod-image";
-import { RunPodVideoAdapter } from "./providers/runpod-video";
 import type {
   AiMediaProviderId,
   GpuOwnershipContext,
@@ -68,7 +65,7 @@ export class CentralAiMediaRouter {
     ImageGenerationAdapter
   >;
   private readonly editAdapters: Map<
-    "runpod" | "ideogram" | "google",
+    "ideogram" | "google",
     ImageEditAdapter
   >;
   private readonly videoAdapters: Map<
@@ -89,13 +86,11 @@ export class CentralAiMediaRouter {
       new ModalImageAdapter(),
       new QwenCloudImageAdapter(),
       new OpenRouterAiImageAdapter(),
-      new RunPodImageAdapter(),
     ];
     this.imageAdapters = new Map(
       defaultImageAdapters.map((adapter) => [adapter.provider, adapter]),
     );
     const defaultEditAdapters: ImageEditAdapter[] = input?.editAdapters ?? [
-      new RunPodImageEditAdapter(),
       new IdeogramEditAdapter(),
       new GoogleNanoBananaEditAdapter(),
     ];
@@ -105,7 +100,6 @@ export class CentralAiMediaRouter {
     const defaultVideoAdapters: VideoGenerationAdapter[] =
       input?.videoAdapters ?? [
         new GoogleVeoVideoAdapter(),
-        new RunPodVideoAdapter(),
         new ModalVideoAdapter(),
       ];
     this.videoAdapters = new Map(
@@ -444,7 +438,7 @@ export class CentralAiMediaRouter {
   }
 
   async pollVideo(input: {
-    provider: "google-veo" | "runpod" | "modal";
+    provider: VideoGenerationProviderId;
     modelKey: VideoGenerationModelKey;
     providerModelId: string;
     providerJobId: string;

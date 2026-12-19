@@ -15,6 +15,8 @@ import { isInternalTestWorkspace } from "@/lib/internal-testing/billing";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { AiMediaProviderError } from "@/lib/ai-media/errors";
 import { createAiMediaVideo } from "@/lib/ai-media/video-service";
+import { AUTO_ROUTED_VIDEO_MODEL } from "@/lib/ai-media/auto-routing";
+import { isInternalAdminEmail } from "@/lib/brandforge/page-context";
 import {
   VIDEO_ASPECT_RATIOS,
   VIDEO_GENERATION_MODEL_KEYS,
@@ -57,6 +59,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Only internal admins may pick a model; everyone else is auto-routed
+    // by the backend (see lib/ai-media/auto-routing.ts).
+    const modelKey = isInternalAdminEmail(user.email)
+      ? parsed.data.modelKey
+      : AUTO_ROUTED_VIDEO_MODEL;
+
     // Respect existing BrandForge subscription plan entitlements
     const isTestWs = await isInternalTestWorkspace(membership.workspace_id);
     if (!isTestWs) {
@@ -95,11 +103,11 @@ export async function POST(request: NextRequest) {
       brandName = typeof brand.name === "string" ? brand.name : undefined;
     }
 
-    if (isGpuModel(parsed.data.modelKey)) {
+    if (isGpuModel(modelKey)) {
       if (parsed.data.mode !== "image_to_video") return NextResponse.json({ error: "This deployment supports image-to-video only." }, { status: 400 });
       const generation = await enqueueGpuJob({
         workspaceId: membership.workspace_id, brandId: resolvedBrandId, userId: user.id,
-        modelKey: parsed.data.modelKey, prompt: parsed.data.prompt, aspectRatio: parsed.data.aspectRatio,
+        modelKey, prompt: parsed.data.prompt, aspectRatio: parsed.data.aspectRatio,
         seed: parsed.data.seed,
         sourceAssetId: parsed.data.sourceAssetId, durationSeconds: parsed.data.durationSeconds,
         idempotencyKey: parsed.data.idempotencyKey ?? `gpu:${randomUUID()}`,
@@ -110,7 +118,7 @@ export async function POST(request: NextRequest) {
       workspaceId: membership.workspace_id,
       brandId: resolvedBrandId,
       userId: user.id,
-      modelKey: parsed.data.modelKey,
+      modelKey,
       mode: parsed.data.mode,
       prompt: parsed.data.prompt,
       aspectRatio: parsed.data.aspectRatio,

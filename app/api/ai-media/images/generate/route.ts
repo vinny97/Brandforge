@@ -12,6 +12,8 @@ import { InsufficientCreditsError } from "@/lib/billing/credits";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { AiMediaProviderError } from "@/lib/ai-media/errors";
 import { generateAiMediaImage } from "@/lib/ai-media/image-generation-service";
+import { AUTO_ROUTED_IMAGE_MODEL } from "@/lib/ai-media/auto-routing";
+import { isInternalAdminEmail } from "@/lib/brandforge/page-context";
 import {
   IMAGE_ASPECT_RATIOS,
   IMAGE_GENERATION_MODEL_KEYS,
@@ -22,7 +24,7 @@ const generateImageSchema = z.object({
   workspaceId: z.string().uuid().optional(),
   brandId: z.string().uuid().optional(),
   modelKey: z.enum(IMAGE_GENERATION_MODEL_KEYS).default("qwen-image-3"),
-  preferredProvider: z.enum(["qwen-cloud", "openrouter", "runpod", "modal"]).optional(),
+  preferredProvider: z.enum(["qwen-cloud", "openrouter", "modal"]).optional(),
   prompt: z.string().trim().min(3).max(4000),
   negativePrompt: z.string().trim().max(1000).optional(),
   aspectRatio: z.enum(IMAGE_ASPECT_RATIOS).default("1:1"),
@@ -56,6 +58,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Only internal admins may pick a model or provider; everyone else is
+    // auto-routed by the backend (see lib/ai-media/auto-routing.ts).
+    const isAdmin = isInternalAdminEmail(user.email);
+    const modelKey = isAdmin
+      ? parsed.data.modelKey
+      : AUTO_ROUTED_IMAGE_MODEL;
+    const preferredProvider = isAdmin
+      ? parsed.data.preferredProvider
+      : undefined;
+
     const admin = createSupabaseAdminClient();
     let resolvedBrandId = parsed.data.brandId;
     if (!resolvedBrandId) {
@@ -75,11 +87,11 @@ export async function POST(request: NextRequest) {
       resolvedBrandId = String(brand.id);
     }
 
-    if (isGpuModel(parsed.data.modelKey)) {
+    if (isGpuModel(modelKey)) {
       if (parsed.data.negativePrompt) return NextResponse.json({ error: "Qwen does not accept a separate negative prompt." }, { status: 400 });
       const generation = await enqueueGpuJob({
         workspaceId: membership.workspace_id, brandId: resolvedBrandId, userId: user.id,
-        modelKey: parsed.data.modelKey, prompt: parsed.data.prompt, aspectRatio: parsed.data.aspectRatio,
+        modelKey, prompt: parsed.data.prompt, aspectRatio: parsed.data.aspectRatio,
         seed: parsed.data.seed,
         idempotencyKey: parsed.data.idempotencyKey ?? `gpu:${randomUUID()}`,
       });
@@ -89,8 +101,8 @@ export async function POST(request: NextRequest) {
       workspaceId: membership.workspace_id,
       brandId: resolvedBrandId,
       userId: user.id,
-      modelKey: parsed.data.modelKey,
-      preferredProvider: parsed.data.preferredProvider,
+      modelKey,
+      preferredProvider,
       prompt: parsed.data.prompt,
       negativePrompt: parsed.data.negativePrompt,
       aspectRatio: parsed.data.aspectRatio,

@@ -315,35 +315,6 @@ const serverEnvironmentSchema = z.object({
     .string()
     .min(2)
     .default("bytedance-seed/seedream-5-0-flash"),
-  RUNPOD_API_KEY: z.preprocess((value) => {
-    if (typeof value !== "string") return value;
-    const trimmed = value.trim();
-    return trimmed.length ? trimmed : undefined;
-  }, z.string().min(10).optional()),
-  RUNPOD_API_BASE_URL: z.string().url().default("https://api.runpod.ai/v2"),
-  RUNPOD_SEEDREAM_4_T2I_ENDPOINT: z
-    .string()
-    .min(2)
-    .default("seedream-v4-t2i"),
-  RUNPOD_SEEDREAM_4_EDIT_ENDPOINT: z
-    .string()
-    .min(2)
-    .default("seedream-v4-edit"),
-  RUNPOD_QWEN_EDIT_2511_ENDPOINT: z
-    .string()
-    .min(2)
-    .default("qwen-image-edit-2511"),
-  RUNPOD_MINIMAX_HAILUO_02_ENDPOINT: z
-    .string()
-    .min(2)
-    .default("minimax-hailuo-02"),
-  RUNPOD_WAN_22_ENDPOINT: z.string().min(2).default("wan-2-2"),
-  RUNPOD_WAN_25_ENDPOINT: z.string().min(2).default("wan-2-5"),
-  RUNPOD_WAN_26_ENDPOINT: z.string().min(2).default("wan-2-6"),
-  RUNPOD_SEEDANCE_15_PRO_ENDPOINT: z
-    .string()
-    .min(2)
-    .default("seedance-1-5-pro"),
   IDEOGRAM_API_KEY: z.preprocess((value) => {
     if (typeof value !== "string") return value;
     const trimmed = value.trim();

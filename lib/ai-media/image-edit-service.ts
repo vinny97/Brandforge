@@ -254,9 +254,7 @@ export async function editAiMediaImage(input: {
   const fallbackModelKey: ImageEditModelKey | undefined =
     selectedModelKey === "ideogram-4.6-precise-edit"
       ? "nano-banana"
-      : selectedModelKey === "nano-banana"
-        ? "seedream-4.0-edit"
-        : undefined;
+      : undefined;
 
   try {
     const result = await router.editImage({

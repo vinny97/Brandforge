@@ -284,7 +284,7 @@ export async function pollAiMediaVideoGeneration(input: {
     return { generation: record, signedUrl: null };
   }
 
-  if (record.provider !== "google-veo" && record.provider !== "runpod" && record.provider !== "modal") {
+  if (record.provider !== "google-veo" && record.provider !== "modal") {
     return { generation: record, signedUrl: null };
   }
 

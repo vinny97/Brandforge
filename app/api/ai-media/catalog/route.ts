@@ -2,6 +2,7 @@ import { gpuConfigured } from "@/lib/gpu/service";
 import { isGpuModel } from "@/lib/gpu/registry";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/require-user";
+import { isInternalAdminEmail } from "@/lib/brandforge/page-context";
 import { creditCost } from "@/lib/billing/credit-costs";
 import { getServerEnvironment } from "@/lib/config/env";
 import {
@@ -11,13 +12,12 @@ import {
 } from "@/lib/ai-media/models";
 
 export async function GET() {
-  await requireUser();
+  const user = await requireUser();
   const env = getServerEnvironment();
 
   const providerStatus = {
     "qwen-cloud": Boolean(env.QWEN_CLOUD_API_KEY),
     openrouter: Boolean(env.OPENROUTER_API_KEY),
-    runpod: Boolean(env.RUNPOD_API_KEY),
     modal: gpuConfigured("qwen-image-modal"),
     ideogram:
       Boolean(env.IDEOGRAM_API_KEY) &&
@@ -29,6 +29,7 @@ export async function GET() {
   };
 
   return NextResponse.json({
+    isAdmin: isInternalAdminEmail(user.email),
     providers: providerStatus,
     imageGenerationModels: Object.values(IMAGE_GENERATION_MODELS).map(
       (model) => ({
