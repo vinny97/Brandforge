@@ -5,10 +5,12 @@ import { buildPreviewContent, rankPreviewItems } from "./preview-content";
 import { relationOne } from "@/lib/supabase/relations";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import {
+  isContentSeasonalIntelligenceEnabled,
   isConversionOnboardingV1Enabled,
   isOnboardingProgressiveResultsEnabled,
   isPreviewPostRankingEnabled,
 } from "@/lib/config/features";
+import { loadAdaptiveIdeasContext } from "@/lib/ideas/ideas-service";
 import { persistOnboardingPlannedConcepts } from "@/lib/onboarding/conversion/planned-concepts";
 import {
   expandToPlannedConceptCount,
@@ -101,6 +103,38 @@ function prioritiseOffering(
 
 export class OnboardingPreviewService {
   constructor(private readonly database: SupabaseClient) {}
+
+  /**
+   * Backend vertical intelligence for onboarding previews: seasonal, sports
+   * and weather hints that make first-week previews reflect the real business
+   * (festive specials in December, matchdays for sports bars, and so on).
+   * Fails safe: flag off, load failure, or no hints all yield undefined and
+   * the classic evidence-only plan is used.
+   */
+  private async loadSeasonalPreviewHints(
+    workspaceId: string,
+    brandId: string,
+  ): Promise<string[] | undefined> {
+    if (!isContentSeasonalIntelligenceEnabled()) return undefined;
+    try {
+      const context = await loadAdaptiveIdeasContext({
+        database: this.database,
+        workspaceId,
+        brandId,
+      });
+      const hints = [...context.seasonalTriggers, ...context.sportsTriggers];
+      return hints.length ? hints.slice(0, 3) : undefined;
+    } catch (error) {
+      console.warn(
+        "Seasonal preview hints unavailable; continuing without them",
+        {
+          brandId,
+          error: error instanceof Error ? error.message : String(error),
+        },
+      );
+      return undefined;
+    }
+  }
 
   async prepare(input: {
     runId: string;
@@ -354,6 +388,10 @@ export class OnboardingPreviewService {
         .map((source) => [String(source.source_url), source.id] as const),
     );
     // Always include locked teaser items (7–10) for the conversion preview grid.
+    const seasonalHints = await this.loadSeasonalPreviewHints(
+      input.workspaceId,
+      input.brandId,
+    );
     const builtPlan = buildPreviewContent({
       name: brand.name,
       shortDescription: brand.short_description,
@@ -366,6 +404,7 @@ export class OnboardingPreviewService {
       includeLocked: true,
       contentOpportunities: research.contentOpportunities,
       primaryOffer,
+      seasonalHints,
     });
     const previewItems = builtPlan.items;
     const plan = isPreviewPostRankingEnabled()

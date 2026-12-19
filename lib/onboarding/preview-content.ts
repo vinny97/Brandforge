@@ -224,6 +224,114 @@ function opportunityPillar(type: WebsiteContentOpportunity["opportunityType"]) {
   return type === "SERVICE" ? "Service spotlight" : "Product spotlight";
 }
 
+/**
+ * Vertical-intelligence layer: backend seasonal/sports/weather triggers become
+ * curated, honest preview concepts. Copy is deliberately idea-framed (never
+ * presents an unverified special as a confirmed menu item or price).
+ */
+export type SeasonalPreviewCategory =
+  | "matchday"
+  | "festive"
+  | "autumn"
+  | "weather-warm"
+  | "weather-cold"
+  | "holiday"
+  | "generic";
+
+export function classifySeasonalHint(
+  hint: string,
+): SeasonalPreviewCategory {
+  const text = hint.toLowerCase();
+  if (/fixture|matchday|watch.party|live.screen|sports bar/.test(text))
+    return "matchday";
+  if (/christmas|festive|yule|winter drink|holiday drink/.test(text))
+    return "festive";
+  if (/autumn|pumpkin|spiced|fall/.test(text)) return "autumn";
+  if (/warm forecast/.test(text)) return "weather-warm";
+  if (/cold forecast/.test(text)) return "weather-cold";
+  if (/holiday|celebration|marketing moment|\d{4}-\d{2}-\d{2}/.test(text))
+    return "holiday";
+  return "generic";
+}
+
+const SEASONAL_COPY: Record<
+  SeasonalPreviewCategory,
+  (brandName: string) => { headline: string; caption: string }
+> = {
+  matchday: (name) => ({
+    headline: `Matchday idea for ${name}`,
+    caption:
+      "Big screens, the fixtures that matter, and a table worth booking early. We plan matchday content around the games your regulars care about — a timely idea for the next big kickoff.",
+  }),
+  festive: () => ({
+    headline: "A festive special in the making",
+    caption:
+      "The cosy season calls for something special. We're planning a festive, limited-time special for the holidays — here's a first idea for the direction. Tell us what you'd love to see.",
+  }),
+  autumn: () => ({
+    headline: "Cosy season, cosy special",
+    caption:
+      "Shorter days are an excuse for warmer drinks and comfort menus. We're planning an autumn special to match the season — spiced, cosy, and worth the detour.",
+  }),
+  "weather-warm": () => ({
+    headline: "A refreshing idea for warm days",
+    caption:
+      "When the temperature climbs, plans turn refreshing. A timely seasonal idea for the warm days ahead — and a reason to visit sooner.",
+  }),
+  "weather-cold": () => ({
+    headline: "Cold days, cosy plans",
+    caption:
+      "When it's cold outside, the best ideas are indoors — warm drinks, comfort menus, and a cosy spot with your name on it. A timely seasonal idea.",
+  }),
+  holiday: (name) => ({
+    headline: `A timely moment for ${name}`,
+    caption:
+      "There's a celebration on the horizon. We're planning a special to mark it — here's a first idea for the moment, made to feel unmistakably on-brand.",
+  }),
+  generic: (name) => ({
+    headline: `A seasonal idea for ${name}`,
+    caption:
+      "Every season brings a reason to gather. We're planning a timely special around it — here's a first look at the direction.",
+  }),
+};
+
+/** Triggers usually read "Context: detail" — prefer the detail as the topic. */
+function seasonalHintTopic(hint: string): string {
+  const match = hint.match(/^[^:]{0,60}:\s*(.+)$/);
+  const detail = (match ? match[1] : hint).trim();
+  return (detail || hint).slice(0, 120);
+}
+
+function seasonalPreviewItems(input: {
+  hints: string[];
+  businessType: PreviewBusinessType;
+  cta: string;
+  brandName: string;
+}): PreviewContentItem[] {
+  return input.hints.slice(0, 2).map((hint, index) => {
+    const category = classifySeasonalHint(hint);
+    const copy = SEASONAL_COPY[category](input.brandName);
+    return {
+      itemKey: `seasonal-promotion-${category}-${index + 1}`,
+      platform: platformFor(input.businessType, index),
+      format: "IMAGE_POST",
+      objective: `Create a timely seasonal-special post (${category}) grounded in the business's real offerings.`,
+      contentPillar: "Seasonal special",
+      topic: `${copy.headline} — ${seasonalHintTopic(hint)}`,
+      headline: copy.headline.slice(0, 180),
+      caption: `${copy.caption} ${input.cta}.`
+        .replace(/\s+/g, " ")
+        .slice(0, 500),
+      cta: input.cta,
+      rationale: `Backend seasonal intelligence suggested this angle: ${hint.slice(0, 220)} Curated seasonal concept — final copy must stay grounded in verified offerings.`,
+      recommendedDay: 1,
+      templateKey: "seasonal-special",
+      previewScore: 10.4,
+      accessState: "LOCKED",
+    } satisfies PreviewContentItem;
+  });
+}
+
 /** Turn Firecrawl findings into ranked concepts before generic planning seeds. */
 function evidenceOpportunityItems(input: {
   opportunities: WebsiteContentOpportunity[];
@@ -310,6 +418,11 @@ export function buildPreviewContent(input: {
   contentOpportunities?: WebsiteContentOpportunity[];
   /** A confirmed offer the customer wants these first posts to prioritise. */
   primaryOffer?: string | null;
+  /**
+   * Backend business-intelligence hints (seasonal / sports / weather triggers).
+   * Optional and fail-safe: absent hints produce the classic evidence-only plan.
+   */
+  seasonalHints?: string[];
 }): {
   businessType: PreviewBusinessType;
   businessModel: BusinessModel;
@@ -485,7 +598,9 @@ export function buildPreviewContent(input: {
 
   // Evidence-backed concepts outrank generic fallback angles. The fallback
   // menu remains available so a sparse site can still supply visual variety,
-  // but it must never displace a stronger, cited opportunity.
+  // but it must never displace a stronger, cited opportunity. Seasonal
+  // intelligence sits between them: curated timely concepts that outrank
+  // generic seeds but never displace cited, evidence-backed opportunities.
   const allItems = [
     ...evidenceOpportunityItems({
       opportunities: input.contentOpportunities ?? [],
@@ -493,6 +608,14 @@ export function buildPreviewContent(input: {
       cta,
       primaryOffer: input.primaryOffer,
     }),
+    ...(input.seasonalHints?.length
+      ? seasonalPreviewItems({
+          hints: input.seasonalHints,
+          businessType,
+          cta,
+          brandName: input.name,
+        })
+      : []),
     ...genericItems,
   ];
 
