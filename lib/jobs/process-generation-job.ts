@@ -206,11 +206,14 @@ async function recordTerminalCreativeFailure(
       generationStatus: "FAILED",
     });
     if (preview.updated) {
-      await database
-        .from("workspace_onboarding")
-        .update({ status: "AWAITING_UPGRADE" })
-        .eq("workspace_id", project.workspace_id)
-        .in("status", ["GENERATING_PREVIEW_POSTS", "CREATING_CONTENT_PLAN"]);
+      // Keep the workspace in the preview-generation states: the "creating"
+      // step owns the failure/retry UI (preview-status polling + retry action).
+      // Moving to AWAITING_UPGRADE here would route a client whose free posts
+      // just failed straight to the paywall.
+      console.warn("Onboarding preview item failed terminally", {
+        jobId: job.id,
+        workspaceId: project.workspace_id,
+      });
     }
   } catch (previewError) {
     console.error("Could not update failed onboarding preview", {

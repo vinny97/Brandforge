@@ -49,16 +49,23 @@ describe("onboarding preview content", () => {
     expect(plan.businessType).toBe("SAAS");
     expect(plan.businessModel).toBe("saas");
     expect(ranked).toHaveLength(12);
-    // Only two free rendered posts; the rest stay locked for upgrade.
-    expect(free).toHaveLength(2);
-    expect(new Set(free.map((item) => item.premiumRole)).size).toBe(2);
-    expect(new Set(free.map((item) => item.creativeFormat)).size).toBe(2);
-    expect(free.every((item) => item.format === "IMAGE_POST")).toBe(true);
-    // SaaS free pair: screenshot + educational carousel (no AI invent).
+    // Only three free rendered posts; the rest stay locked for upgrade.
+    expect(free).toHaveLength(3);
+    expect(new Set(free.map((item) => item.premiumRole)).size).toBe(3);
+    expect(new Set(free.map((item) => item.creativeFormat)).size).toBe(3);
+    // Two image posts plus the Hyperframes reel slot.
+    expect(free.map((item) => item.format)).toEqual([
+      "IMAGE_POST",
+      "IMAGE_POST",
+      "SHORT_REEL",
+    ]);
+    // SaaS free trio: screenshot + checklist + comparison (no AI invent).
     expect(free.map((item) => item.creativeFormat)).toEqual([
       "product_screenshot",
       "checklist",
+      "comparison",
     ]);
+    expect(free[2].templateKey).toBe("hyperframes-branded-reel");
     expect(free.every((item) => item.allowAiBackground === false)).toBe(true);
     expect(
       ranked.filter((item) => item.accessState === "LOCKED").length,
@@ -97,7 +104,7 @@ describe("onboarding preview content", () => {
     const free = plan.items.filter(
       (item) => item.accessState === "FREE_PREVIEW",
     );
-    expect(free).toHaveLength(2);
+    expect(free).toHaveLength(3);
     expect(free.map((item) => item.itemKey)).toEqual(
       expect.arrayContaining([
         expect.stringContaining("evidence-product"),
@@ -178,7 +185,7 @@ describe("onboarding preview content", () => {
       includeLocked: false,
     });
 
-    expect(plan.items).toHaveLength(2);
+    expect(plan.items).toHaveLength(3);
     expect(
       plan.items.every((item) => item.accessState === "FREE_PREVIEW"),
     ).toBe(true);

@@ -59,8 +59,8 @@ describe("conversion onboarding foundation", () => {
       offeringNames: ["Acme Tools"],
     });
     expect(strong.result).toBe("PASS");
-    expect(canShowAsPremiumPreview([strong, strong])).toBe(true);
-    expect(canShowAsPremiumPreview([strong, weak])).toBe(false);
+    expect(canShowAsPremiumPreview([strong, strong, strong])).toBe(true);
+    expect(canShowAsPremiumPreview([strong, strong, weak])).toBe(false);
     expect(canShowAsPremiumPreview([strong])).toBe(false);
   });
 
@@ -71,7 +71,7 @@ describe("conversion onboarding foundation", () => {
     expect(customerCopyForPlannedIdeas(20, 20)).toContain("ready to go");
   });
 
-  it("selects two variety-locked free roles from scored candidates", () => {
+  it("selects three variety-locked free roles from scored candidates", () => {
     const plan = buildPreviewContent({
       name: "Acme Tools",
       shortDescription: "Tools for builders",
@@ -85,13 +85,13 @@ describe("conversion onboarding foundation", () => {
     const free = plan.items.filter(
       (item) => item.accessState === "FREE_PREVIEW",
     );
-    expect(free).toHaveLength(2);
+    expect(free).toHaveLength(3);
     const templates = new Set(free.map((item) => item.templateKey));
-    expect(templates.size).toBe(2);
+    expect(templates.size).toBe(3);
 
     const duo = selectPremiumPreviewTrio(plan.items);
-    expect(duo.selected).toHaveLength(2);
-    expect(duo.selectionReasons.length).toBe(2);
+    expect(duo.selected).toHaveLength(3);
+    expect(duo.selectionReasons.length).toBe(3);
     expect(
       plan.items.filter((item) => item.accessState === "LOCKED").length,
     ).toBeGreaterThanOrEqual(1);
@@ -184,7 +184,7 @@ describe("conversion onboarding foundation", () => {
       ),
       "utf8",
     );
-    expect(policy).toContain("FREE_PREVIEW_RENDER_COUNT = 2");
+    expect(policy).toContain("FREE_PREVIEW_RENDER_COUNT = 3");
     expect(policy).toContain("LOCKED_PLAN_PLUS_COUNT = 20");
     expect(policy).toContain("LOCKED_PLAN_VISIBLE_COUNT = 8");
   });

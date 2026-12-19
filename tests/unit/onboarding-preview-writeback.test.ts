@@ -140,7 +140,7 @@ describe("quality gate on final creative", () => {
     expect(report.result).not.toBe("PASS");
   });
 
-  it("reaches 2 of 2 after final creative hydration", () => {
+  it("reaches 3 of 3 after final creative hydration", () => {
     const gate = canShowUpgradeMoment([
       {
         access_state: "FREE_PREVIEW",
@@ -162,9 +162,19 @@ describe("quality gate on final creative", () => {
         generation_status: "MEDIA_READY",
         is_final_copy: true,
       },
+      {
+        access_state: "FREE_PREVIEW",
+        image_url: "https://cdn.example/3.jpg",
+        headline: "Compare fees before you send",
+        caption: "See the full cost up front so there are never surprises.",
+        cta: "Start sending",
+        project_status: "READY",
+        generation_status: "MEDIA_READY",
+        is_final_copy: true,
+      },
     ]);
     expect(gate.ready).toBe(true);
-    expect(gate.renderedCount).toBe(2);
+    expect(gate.renderedCount).toBe(3);
   });
 
   it("queued project with no version is not ready", () => {

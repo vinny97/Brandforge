@@ -31,6 +31,11 @@ export function InstagramPostMockup({
   const name = brandName?.trim() || "Your brand";
   const initial = name.charAt(0).toLocaleUpperCase() || "B";
   const isCarousel = (format ?? "").toUpperCase().includes("CAROUSEL");
+  // The third free preview slot is a Hyperframes reel: the "image" URL is an
+  // mp4, which an <img> would render as a broken frame.
+  const isReel =
+    (format ?? "").toUpperCase().includes("REEL") ||
+    Boolean(imageUrl && /\.mp4(\?|$)/i.test(imageUrl));
   const body =
     caption?.trim() ||
     headline?.trim() ||
@@ -53,14 +58,32 @@ export function InstagramPostMockup({
         <MoreHorizontal size={18} className="shrink-0 text-[#4b464b]" />
       </div>
 
-      <div className="relative aspect-[4/5] overflow-hidden bg-[#f0ebe6]">
+      <div
+        className={`relative overflow-hidden bg-[#f0ebe6] ${
+          isReel ? "aspect-[9/16]" : "aspect-[4/5]"
+        }`}
+      >
         {imageUrl && state === "ready" ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={imageUrl}
-            alt={headline ? `${headline} on Instagram` : "Instagram post preview"}
-            className="size-full object-cover animate-[onboarding-fade-in_360ms_ease-out] motion-reduce:animate-none"
-          />
+          isReel ? (
+            <video
+              src={imageUrl}
+              controls
+              playsInline
+              loop
+              muted
+              aria-label={
+                headline ? `${headline} reel preview` : "Instagram reel preview"
+              }
+              className="size-full object-cover animate-[onboarding-fade-in_360ms_ease-out] motion-reduce:animate-none"
+            />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={imageUrl}
+              alt={headline ? `${headline} on Instagram` : "Instagram post preview"}
+              className="size-full object-cover animate-[onboarding-fade-in_360ms_ease-out] motion-reduce:animate-none"
+            />
+          )
         ) : null}
 
         {state === "loading" ? (

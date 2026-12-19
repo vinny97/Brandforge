@@ -208,7 +208,7 @@ export function canShowAsPremiumPreview(
 
 /**
  * UI / upgrade gate: free posts with real media and non-fallback *final* copy.
- * Threshold is {@link FREE_PREVIEW_READY_THRESHOLD} (currently 2).
+ * Threshold is {@link FREE_PREVIEW_READY_THRESHOLD} (currently 3).
  * Prefers write-back / version data when generation_status is MEDIA_READY.
  */
 export function canShowUpgradeMoment(items: Array<{

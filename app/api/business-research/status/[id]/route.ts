@@ -61,7 +61,7 @@ export async function GET(
       .maybeSingle(),
     database
       .from("generation_jobs")
-      .select("status,error_code")
+      .select("id,status,error_code,created_at")
       .eq("workspace_id", membership.workspace_id)
       .eq("job_type", "BUSINESS_PROFILE_SYNTHESIS")
       .contains("input_payload", { runId: id })
@@ -93,6 +93,25 @@ export async function GET(
   if (previewError) throw previewError;
   if (brandError) throw brandError;
   if (offeringsError) throw offeringsError;
+
+  // Self-heal a lost dispatch: the safety-net drain runs every 5 minutes, so
+  // a synthesis job that is still QUEUED after that window means the original
+  // Cloud Tasks dispatch never landed. Re-dispatch is idempotent — the claim
+  // RPC atomically flips QUEUED→PROCESSING, so a duplicate task is a no-op.
+  if (
+    synthesisJob?.status === "QUEUED" &&
+    synthesisJob.created_at &&
+    Date.now() - Date.parse(synthesisJob.created_at) > 5 * 60_000
+  ) {
+    const { dispatchGenerationJob } = await import(
+      "@/lib/jobs/dispatch-generation-job"
+    );
+    // Never throws: failures are logged and the row stays QUEUED for the drain.
+    await dispatchGenerationJob({
+      jobId: synthesisJob.id,
+      jobType: "BUSINESS_PROFILE_SYNTHESIS",
+    });
+  }
 
   const storage = new SupabaseAssetStorage(database);
   const previews = await Promise.all(

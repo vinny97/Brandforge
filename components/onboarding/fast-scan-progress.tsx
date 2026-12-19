@@ -46,6 +46,12 @@ type Scan = {
 
 /** Realistic expectation — fast scan + synthesis often lands here. */
 const EXPECTED_SCAN_SECONDS = 90;
+/**
+ * Beyond this, a completed scan with a queued synthesis means the dispatch was
+ * lost (the status route re-dispatches automatically). Show an honest stall
+ * state with a support escape hatch instead of polling silently forever.
+ */
+const SYNTHESIS_STALL_SECONDS = 240;
 /** Keep the discovery card calm even when the scan returns several facts at once. */
 // Give each confirmed finding enough time to register before revealing the next.
 const DISCOVERY_REVEAL_DELAY_MS = 2_400;
@@ -292,6 +298,14 @@ export function FastScanProgress({
   const softSlow =
     !complete && !failed && elapsedSeconds >= EXPECTED_SCAN_SECONDS;
 
+  // Scan done but profile synthesis never started/finished: the client would
+  // otherwise poll forever with no way out.
+  const synthesisStalled =
+    !complete &&
+    !failed &&
+    scanComplete &&
+    synthesisWaitSeconds >= SYNTHESIS_STALL_SECONDS;
+
   const progress = complete
     ? 100
     : failed
@@ -365,13 +379,15 @@ export function FastScanProgress({
       : "We couldn’t finish this step"
     : complete
       ? "Business profile ready"
-      : softSlow
-        ? "This is taking a little longer than usual"
-        : scanComplete
-          ? "Preparing your business profile"
-          : scan?.status === "QUEUED"
-            ? "Starting your scan"
-            : "Learning from your website";
+      : synthesisStalled
+        ? "Finishing your business profile"
+        : softSlow
+          ? "This is taking a little longer than usual"
+          : scanComplete
+            ? "Preparing your business profile"
+            : scan?.status === "QUEUED"
+              ? "Starting your scan"
+              : "Learning from your website";
 
   const statusDetail = failed
     ? needsManualInput
@@ -383,9 +399,11 @@ export function FastScanProgress({
       ? "Reconnecting automatically…"
       : complete
         ? "We found enough information to create your content."
-        : softSlow
-          ? "We’re still working. Keep this tab open."
-          : "You can keep this tab open — we’ll update as we learn more.";
+        : synthesisStalled
+          ? "The website scan finished; the final profile step is queued behind heavy demand and we are re-dispatching it automatically. This usually clears within a minute — if it doesn’t, email us and we’ll finish it for you."
+          : softSlow
+            ? "We’re still working. Keep this tab open."
+            : "You can keep this tab open — we’ll update as we learn more.";
 
   useEffect(() => {
     if (!complete) return;
@@ -416,7 +434,9 @@ export function FastScanProgress({
             : "We’re finding the details needed to create useful content for your brand."
       }
       estimate={
-        !complete && !failed ? "Usually takes around 1–2 minutes" : undefined
+        !complete && !failed && !synthesisStalled
+          ? "Usually takes around 1–2 minutes"
+          : undefined
       }
       statusTitle={statusTitle}
       statusDetail={statusDetail}
@@ -432,6 +452,13 @@ export function FastScanProgress({
           >
             Continue with available information →
           </Link>
+        ) : synthesisStalled ? (
+          <a
+            href="mailto:hello@brand-forge.co.uk?subject=Business%20scan%20stuck"
+            className="inline-flex h-11 w-full items-center justify-center rounded-full border border-white/20 px-5 text-sm font-semibold text-white/80 transition hover:bg-white/5"
+          >
+            Email us and we’ll finish it for you
+          </a>
         ) : null
       }
     >

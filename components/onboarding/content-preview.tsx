@@ -106,8 +106,11 @@ function freeCardState(item: PreviewItem): "ready" | "loading" | "failed" {
     item.is_final_copy === true ||
     generationStatus === "MEDIA_READY" ||
     generationStatus === "COMPLETE";
-  if (hasImage && finalCopy && projectStatus === "READY") return "ready";
   if (hasImage && finalCopy) return "ready";
+  // Generation finished (or the project is READY) but no image resolved —
+  // e.g. the signed URL / storage hydration failed. Showing "loading" forever
+  // is a dead end for the client; surface it as retryable instead.
+  if (!hasImage && (finalCopy || projectStatus === "READY")) return "failed";
   return "loading";
 }
 
@@ -362,17 +365,19 @@ export function ContentPreview({
         <div className="text-center">
           <Sparkles className="mx-auto text-[#8255a5]" size={28} />
           <h2 className="mt-3 text-xl font-semibold tracking-[-.05em] sm:text-2xl">
-            Building your two personalised posts
+            Building your three personalised posts
           </h2>
           <p className="mt-2 text-sm leading-6 text-[#6c6962]">
-            We&apos;re turning your confirmed business details into an image
-            post and a useful carousel. They will appear here automatically.
+            We&apos;re turning your confirmed business details into three
+            finished image posts for your first week of content. They will
+            appear here automatically.
           </p>
         </div>
-        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <div className="mt-6 grid gap-4 sm:grid-cols-3">
           {[
             "Your business, made clear",
             "Useful content for your audience",
+            "A reason to get in touch",
           ].map((label) => (
             <div
               key={label}

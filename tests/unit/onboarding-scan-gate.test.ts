@@ -13,7 +13,13 @@ const onboardingPage = readFileSync(
 
 describe("onboarding scan gate", () => {
   it("does not offer review while profile synthesis is still running", () => {
-    expect(scanProgress).toContain("const canContinue = complete || failed;");
+    // Review navigation is gated on full completion only: scan done AND the
+    // synthesized profile/content are both ready.
+    expect(scanProgress).toContain(
+      "scanComplete && scan?.profile_ready && scan?.content_ready",
+    );
+    expect(scanProgress).toContain("if (!complete) return;");
+    // A stalled synthesis shows a support escape hatch, never an auto-advance.
     expect(scanProgress).not.toContain("SYNTHESIS_ESCAPE_SECONDS");
   });
 

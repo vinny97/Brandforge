@@ -16,7 +16,7 @@ describe("onboarding upgrade gate", () => {
     ).toBe(true);
   });
 
-  it("requires two posts with media and non-fallback copy for upgrade", () => {
+  it("requires three posts with media and non-fallback copy for upgrade", () => {
     const weak = canShowUpgradeMoment([
       {
         access_state: "FREE_PREVIEW",
@@ -57,8 +57,18 @@ describe("onboarding upgrade gate", () => {
         project_status: "READY",
         generation_status: "MEDIA_READY",
       },
+      {
+        access_state: "FREE_PREVIEW",
+        image_url: "https://cdn.example/3.jpg",
+        headline: "Compare fees before you send",
+        caption:
+          "See the full cost up front so there are never any surprises on transfer day.",
+        cta: "Start sending",
+        project_status: "READY",
+        generation_status: "MEDIA_READY",
+      },
     ]);
     expect(ready.ready).toBe(true);
-    expect(ready.renderedCount).toBe(2);
+    expect(ready.renderedCount).toBe(3);
   });
 });
