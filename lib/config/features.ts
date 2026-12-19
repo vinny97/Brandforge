@@ -87,6 +87,15 @@ export function isOpportunityEngineV1Enabled() {
   return process.env.FEATURE_OPPORTUNITY_ENGINE_V1 === "true";
 }
 
+/**
+ * Injects backend business intelligence (seasonal, sports, weather, learning)
+ * into Autopilot generation prompts. Independent of FEATURE_CONTEXT_HUB so
+ * date-driven seasonal angles work before live signal providers are enabled.
+ */
+export function isContentSeasonalIntelligenceEnabled() {
+  return process.env.FEATURE_CONTENT_SEASONAL_V1 === "true";
+}
+
 /** The customer surface stays separately gated from the underlying services. */
 export function isBusinessIntelligenceMvpEnabled() {
   return process.env.FEATURE_BUSINESS_INTELLIGENCE_MVP === "true";

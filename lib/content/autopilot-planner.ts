@@ -22,6 +22,7 @@ import {
   type PlanVarietyAssignment,
   type VarietyCandidate,
 } from "@/lib/creatives/strategy";
+import { loadTimelyContextInstruction } from "@/lib/content/timely-context";
 import {
   isReelCapableProvider,
   resolveAutopilotReelsPerWeek,
@@ -143,6 +144,8 @@ async function createContentSet(input: {
   evidenceOpportunity: AutopilotEvidenceOpportunity;
   approvedAssetCount: number;
   isReel?: boolean;
+  /** Optional backend business-intelligence prompt addendum (seasonal/sports/weather/learning). */
+  timelyInstruction?: string | null;
 }) {
   const admin = createSupabaseAdminClient();
   const slotKey = input.slot.toISOString().slice(0, 10);
@@ -208,6 +211,7 @@ async function createContentSet(input: {
         varietyAssignment
           ? `Creative variety assignment: format=${varietyAssignment.creativeFormat}; pillar=${varietyAssignment.contentPillar}; hook=${varietyAssignment.hookStyle}; cta=${varietyAssignment.ctaType}; narrative=${varietyAssignment.narrativeType}; output=${varietyAssignment.platformOutputFormat}.`
           : "",
+        input.timelyInstruction ?? "",
       ]
         .filter(Boolean)
         .join(" "),
@@ -299,6 +303,7 @@ async function createContentSet(input: {
           varietyAssignment
             ? `Creative variety assignment: format=${varietyAssignment.creativeFormat}; pillar=${varietyAssignment.contentPillar}; hook=${varietyAssignment.hookStyle}; cta=${varietyAssignment.ctaType}; narrative=${varietyAssignment.narrativeType}; output=${platformOutputFormat}.`
             : "",
+          input.timelyInstruction ?? "",
         ]
           .filter(Boolean)
           .join(" "),
@@ -659,6 +664,19 @@ export async function planAutopilotPlan(
     reelsToSchedule: missingReels,
   });
 
+  // Backend business intelligence (seasonal / sports / weather / owner learning)
+  // is injected into generation prompts. Fails safe: flag off, load failure, or
+  // nothing meaningful all yield null, and the evidence-only prompt is used.
+  const timelyInstruction =
+    missing > 0
+      ? await loadTimelyContextInstruction({
+          database: admin,
+          workspaceId: plan.workspace_id,
+          brandId: plan.brand_id,
+          now,
+        })
+      : null;
+
   let created = 0;
   const selectedTopics: string[] = [];
   for (let index = 0; index < missing; index += 1) {
@@ -691,6 +709,7 @@ export async function planAutopilotPlan(
         evidenceOpportunity,
         approvedAssetCount: approvedAssetCount ?? 0,
         isReel: reelSlotIndices.has(index),
+        timelyInstruction,
       })
     )
       created += 1;
