@@ -576,3 +576,44 @@ export class ComposioSocialConnectionService implements SocialConnectionService 
     return verifyBasicConnection("facebook", input.connectedAccountId);
   }
 }
+
+/** Generic Composio tool execution for Inbox reads/sends. */
+export async function executeSocialTool(input: {
+  provider: "instagram" | "facebook";
+  workspaceId: string;
+  connectedAccountId: string;
+  tool: string;
+  arguments: Record<string, unknown>;
+  version?: string;
+}) {
+  const { client } = createComposioClient(input.provider);
+  return client.tools.execute(input.tool, {
+    userId: toComposioUserId(input.workspaceId),
+    connectedAccountId: input.connectedAccountId,
+    arguments: input.arguments,
+    ...(input.version ? { version: input.version } : {}),
+  });
+}
+
+/**
+ * Direct Graph API proxy through a verified Composio account. Used where the
+ * Graph response shape is simpler/more complete than a toolkit wrapper.
+ */
+export async function proxySocialGraph(input: {
+  provider: "instagram" | "facebook";
+  connectedAccountId: string;
+  endpoint: string;
+  method: "GET" | "POST";
+  parameters?: Array<{ in: "query"; name: string; value: string }>;
+  body?: Record<string, unknown>;
+}) {
+  const { client } = createComposioClient(input.provider);
+  const response = await client.tools.proxyExecute({
+    connectedAccountId: input.connectedAccountId,
+    endpoint: input.endpoint,
+    method: input.method,
+    ...(input.parameters ? { parameters: input.parameters } : {}),
+    ...(input.body ? { body: input.body } : {}),
+  });
+  return proxyData(response);
+}

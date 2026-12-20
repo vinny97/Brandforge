@@ -17,6 +17,7 @@ import {
   PlugsConnected,
   Stack,
   Swatches,
+  Tray,
   UserCircle,
   UsersThree,
 } from "@phosphor-icons/react";
@@ -37,6 +38,7 @@ const icons = {
   inspiration: Compass,
   account: UserCircle,
   templates: Layout,
+  inbox: Tray,
 };
 
 function isActive(pathname: string, href: string) {
@@ -54,11 +56,13 @@ export function AppNavigation({
   isInternalTestAdmin = false,
   intelligenceEnabled = false,
   creativeIntelligenceEnabled = false,
+  inboxEnabled = false,
 }: {
   mobile?: boolean;
   isInternalTestAdmin?: boolean;
   intelligenceEnabled?: boolean;
   creativeIntelligenceEnabled?: boolean;
+  inboxEnabled?: boolean;
 }) {
   const pathname = usePathname();
   const [pendingNav, setPendingNav] = useState<{
@@ -81,7 +85,8 @@ export function AppNavigation({
             .filter(
               (item) =>
                 (intelligenceEnabled || item.icon !== "intelligence") &&
-                (creativeIntelligenceEnabled || item.icon !== "inspiration"),
+                (creativeIntelligenceEnabled || item.icon !== "inspiration") &&
+                (inboxEnabled || item.icon !== "inbox"),
             )
             .slice(0, 5),
           ...(isInternalTestAdmin
@@ -132,7 +137,8 @@ export function AppNavigation({
               ...appNavigation.filter(
                 (item) =>
                   (intelligenceEnabled || item.icon !== "intelligence") &&
-                  (creativeIntelligenceEnabled || item.icon !== "inspiration"),
+                  (creativeIntelligenceEnabled || item.icon !== "inspiration") &&
+                  (inboxEnabled || item.icon !== "inbox"),
               ),
               ...(isInternalTestAdmin
                 ? [

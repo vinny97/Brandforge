@@ -97,6 +97,14 @@ export function isContentSeasonalIntelligenceEnabled() {
   return process.env.FEATURE_CONTENT_SEASONAL_V1 === "true";
 }
 
+/**
+ * Unified social inbox v1: Instagram + Facebook comments and direct messages.
+ * Off by default until the deployment enables it.
+ */
+export function isInboxEnabled() {
+  return process.env.FEATURE_INBOX_V1 === "true";
+}
+
 /** The customer surface stays separately gated from the underlying services. */
 export function isBusinessIntelligenceMvpEnabled() {
   return process.env.FEATURE_BUSINESS_INTELLIGENCE_MVP === "true";

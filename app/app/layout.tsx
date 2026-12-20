@@ -29,6 +29,7 @@ import {
   isQuickCreateProposalEnabled,
   isQuickCreateResultsEnabled,
   isCreativeIntelligenceEnabled,
+  isInboxEnabled,
 } from "@/lib/config/features";
 import { resolvePostAuthDestinationForUser } from "@/lib/onboarding/destination";
 import { isBusinessIntelligenceAvailableForWorkspace } from "@/lib/opportunities/rollout";
@@ -158,6 +159,7 @@ export default async function AuthenticatedLayout({
       isAdmin={isInternalAdmin || internalTestAdmin}
       intelligenceEnabled={intelligenceEnabled}
       creativeIntelligenceEnabled={isCreativeIntelligenceEnabled()}
+      inboxEnabled={isInboxEnabled()}
       currentWorkspaceId={membership?.workspace_id}
       workspaceOptions={memberships
         .filter((item) => {

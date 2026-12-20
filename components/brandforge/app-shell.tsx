@@ -34,6 +34,7 @@ export function AppShell({
   isAdmin = false,
   intelligenceEnabled = false,
   creativeIntelligenceEnabled = false,
+  inboxEnabled = false,
   currentWorkspaceId,
   workspaceOptions = [],
   isCurrentWorkspaceInternalTest = false,
@@ -54,6 +55,7 @@ export function AppShell({
   isAdmin?: boolean;
   intelligenceEnabled?: boolean;
   creativeIntelligenceEnabled?: boolean;
+  inboxEnabled?: boolean;
   currentWorkspaceId?: string;
   workspaceOptions?: WorkspaceSwitcherOption[];
   isCurrentWorkspaceInternalTest?: boolean;
@@ -158,6 +160,7 @@ export function AppShell({
                 isInternalTestAdmin={isInternalTestAdmin}
                 intelligenceEnabled={intelligenceEnabled}
                 creativeIntelligenceEnabled={creativeIntelligenceEnabled}
+                inboxEnabled={inboxEnabled}
               />
             </div>
             <div className="shrink-0 pt-3">
@@ -259,6 +262,7 @@ export function AppShell({
                 isInternalTestAdmin={isInternalTestAdmin}
                 intelligenceEnabled={intelligenceEnabled}
                 creativeIntelligenceEnabled={creativeIntelligenceEnabled}
+                inboxEnabled={inboxEnabled}
               />
             </div>
             <main className="relative z-0 w-full p-4 sm:p-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-6">
