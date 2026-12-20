@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { reviewMemoryProjection } from "@/lib/campaigns/memory-contract";
 import { upsertCampaignMemory } from "@/lib/campaigns/memory";
@@ -53,6 +54,64 @@ async function recordCampaignReviewEvent(input: {
     .single();
   if (error) throw error;
   return data;
+}
+
+/**
+ * Shared post-approval projections used by both the standard approval action
+ * and the weekly review RPC path so learning and memory stay consistent.
+ */
+export async function recordCampaignApprovalProjections(input: {
+  database: SupabaseClient;
+  workspaceId: string;
+  brandId: string;
+  campaignId: string;
+  campaignChannelId: string | null;
+  slotId: string;
+  socialPostId: string;
+  projectId: string | null;
+  scheduledFor: string;
+  actorId: string;
+  sourceActivityEventId: string | null;
+}) {
+  if (input.projectId) {
+    await recordOpportunityProjectOutcome({
+      database: input.database,
+      projectId: input.projectId,
+      actorId: input.actorId,
+      eventType: "OPPORTUNITY_APPROVED",
+    }).catch(() => undefined);
+    await recordOpportunityProjectOutcome({
+      database: input.database,
+      projectId: input.projectId,
+      actorId: input.actorId,
+      eventType: "OPPORTUNITY_SCHEDULED",
+      status: "SCHEDULED",
+      metadata: { scheduled_for: input.scheduledFor },
+    }).catch(() => undefined);
+  }
+  const memory = reviewMemoryProjection({
+    outcome: "APPROVED",
+    campaignChannelId: input.campaignChannelId,
+    socialPostId: input.socialPostId,
+    executionSlotId: input.slotId,
+    scheduledFor: input.scheduledFor,
+  });
+  await upsertCampaignMemory({
+    workspaceId: input.workspaceId,
+    brandId: input.brandId,
+    campaignId: input.campaignId,
+    campaignChannelId: input.campaignChannelId,
+    ...memory,
+    sourceActivityEventId: input.sourceActivityEventId,
+    sourceSocialPostId: input.socialPostId,
+    sourceExecutionSlotId: input.slotId,
+  }).catch(() => undefined);
+  if (input.projectId) {
+    await recordPatternUsageOutcome({
+      projectId: input.projectId,
+      outcome: "SCHEDULED",
+    }).catch(() => undefined);
+  }
 }
 
 /**

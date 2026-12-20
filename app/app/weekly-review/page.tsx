@@ -14,9 +14,8 @@ export default async function WeeklyReviewPage({
   const user = await requireUser(),
     workspace = await getCurrentWorkspace(user.id);
   if (!workspace) redirect("/app");
-  const { slots, zone, week, waiting } = await weeklySlots(
-    workspace.workspace_id,
-  );
+  const { slots, zone, week, waiting, ready, saved, scheduled, published } =
+    await weeklySlots(workspace.workspace_id);
   const ids = slots.flatMap((s) =>
     s.social_post_id ? [s.social_post_id] : [],
   );
@@ -63,6 +62,10 @@ export default async function WeeklyReviewPage({
       <h1 className="text-3xl font-semibold">Weekly review</h1>
       <p>
         Week of {week.key} · {zone}
+      </p>
+      <p className="text-sm text-[#6c6962]">
+        {ready} ready to review · {saved} saved for later · {scheduled}{" "}
+        scheduled · {published} published
       </p>
       <ReviewDeck
         cards={cards}

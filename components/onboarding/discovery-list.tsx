@@ -1,6 +1,10 @@
 "use client";
 
-import { Check, LoaderCircle } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  DiscoveryStepIcon,
+  ScanStepVisual,
+} from "@/components/onboarding/scan-step-visuals";
 import { cn } from "@/lib/utils";
 
 export type DiscoveryItem = {
@@ -10,94 +14,118 @@ export type DiscoveryItem = {
   status: "pending" | "active" | "done";
 };
 
+const STEP_FADE_MS = 240;
+
 /**
- * Live discovery checklist — only show real pipeline data.
- * Pending items stay muted; new done items fade in.
+ * Focused discovery stage — shows only the current step, with a visual for
+ * what the scanner is doing, then fades to the next found step.
  */
 export function DiscoveryList({
   items,
+  previewImages = [],
   className,
 }: {
   items: DiscoveryItem[];
+  previewImages?: string[];
   className?: string;
 }) {
-  const visible = items.filter((item) => item.status !== "pending" || item.detail);
-  // Always show at least the active/pending chain for continuity
-  const rows =
-    visible.length > 0
-      ? items.filter(
-          (item) =>
-            item.status === "done" ||
-            item.status === "active" ||
-            // show next pending as upcoming after last done
-            false,
-        )
-      : items.slice(0, 1);
+  const active = items.find((item) => item.status === "active");
+  const done = items.filter((item) => item.status === "done");
+  const target =
+    active ??
+    done[done.length - 1] ??
+    items.find((item) => item.status !== "pending") ??
+    items[0];
+  const targetId = target?.id;
 
-  // Show all done + current active + next pending (one)
-  const done = items.filter((i) => i.status === "done");
-  const active = items.find((i) => i.status === "active");
-  const nextPending = items.find((i) => i.status === "pending");
-  const display = [
-    ...done,
-    ...(active ? [active] : []),
-    ...(!active && nextPending ? [nextPending] : active ? [] : []),
-  ];
-  // If active exists, also show one pending "up next" lightly
-  const withNext =
-    active && nextPending ? [...display, nextPending] : display;
+  const [shownId, setShownId] = useState<string | undefined>(targetId);
+  const [exiting, setExiting] = useState(false);
 
-  const list = withNext.length ? withNext : rows;
+  useEffect(() => {
+    if (!targetId || targetId === shownId) return;
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    if (reduced) {
+      const timer = window.setTimeout(() => {
+        setShownId(targetId);
+        setExiting(false);
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+    const fadeTimer = window.setTimeout(() => setExiting(true), 0);
+    const swapTimer = window.setTimeout(() => {
+      setShownId(targetId);
+      setExiting(false);
+    }, STEP_FADE_MS);
+    return () => {
+      window.clearTimeout(fadeTimer);
+      window.clearTimeout(swapTimer);
+    };
+  }, [shownId, targetId]);
+
+  if (!target) return null;
+
+  const shownItem = items.find((item) => item.id === shownId) ?? target;
+  const shownIndex = items.findIndex((item) => item.id === shownItem.id);
+  const doneCount = items.filter((item) => item.status === "done").length;
 
   return (
-    <ul
-      className={cn(
-        "mx-auto w-full max-w-md space-y-1.5 rounded-2xl border border-[#ebe6df] bg-white/85 px-3.5 py-3 text-left shadow-[0_8px_24px_rgba(90,60,40,0.05)] backdrop-blur-sm",
-        className,
-      )}
+    <div
+      className={cn("mx-auto w-full max-w-md text-center", className)}
       aria-live="polite"
+      aria-atomic="true"
     >
-      {list.map((item) => (
-        <li
-          key={item.id}
-          className={cn(
-            "flex items-start gap-2.5 animate-[onboarding-discovery-in_320ms_ease-out] motion-reduce:animate-none",
-            item.status === "pending" && "opacity-45",
-          )}
-        >
+      <div
+        className="flex items-center justify-center gap-1.5"
+        aria-hidden="true"
+      >
+        {items.map((item) => (
           <span
+            key={item.id}
             className={cn(
-              "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full",
-              item.status === "done" && "bg-[#eaf7ee] text-[#2f7046]",
-              item.status === "active" && "bg-[#fff6eb] text-[#c27820]",
-              item.status === "pending" && "bg-[#f3efe8] text-[#b0a8b8]",
+              "h-1.5 rounded-full transition-all duration-300 motion-reduce:transition-none",
+              item.id === shownItem.id
+                ? "w-5 bg-[#171716]"
+                : item.status === "done"
+                  ? "w-1.5 bg-[#246b45]"
+                  : "w-1.5 bg-[#ded8cf]",
             )}
-          >
-            {item.status === "done" ? (
-              <Check size={12} strokeWidth={2.75} />
-            ) : item.status === "active" ? (
-              <LoaderCircle size={12} className="animate-spin" />
-            ) : (
-              <span className="size-1.5 rounded-full bg-current opacity-50" />
-            )}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p
-              className={cn(
-                "text-sm font-semibold leading-5",
-                item.status === "done" ? "text-[#2a2430]" : "text-[#4a4450]",
-              )}
-            >
-              {item.label}
+          />
+        ))}
+      </div>
+
+      <div
+        key={shownItem.id}
+        className={cn(
+          "relative mt-3 overflow-hidden rounded-3xl border border-[#e7e2da] bg-white/90 px-4 pb-4 pt-4 shadow-[0_14px_36px_rgba(23,23,22,0.06)] backdrop-blur-sm",
+          exiting
+            ? "animate-[onboarding-scan-step-out_240ms_ease-in_both]"
+            : "animate-[onboarding-scan-step-in_320ms_ease-out_both]",
+          "motion-reduce:animate-none",
+        )}
+      >
+        <ScanStepVisual item={shownItem} previewImages={previewImages} />
+
+        <div className="mt-3 flex items-center justify-center gap-2.5 text-left">
+          <DiscoveryStepIcon id={shownItem.id} done={shownItem.status === "done"} />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold leading-5 text-[#2a2430]">
+              {shownItem.label}
             </p>
-            {item.detail ? (
+            {shownItem.detail ? (
               <p className="mt-0.5 truncate text-xs leading-5 text-[#6c6962]">
-                {item.detail}
+                {shownItem.detail}
               </p>
             ) : null}
           </div>
-        </li>
-      ))}
-    </ul>
+        </div>
+      </div>
+
+      <p className="mt-2 text-[11px] font-medium text-[#8a8391]">
+        Step {Math.max(1, shownIndex + 1)} of {items.length}
+        {doneCount ? ` · ${doneCount} found` : ""}
+      </p>
+    </div>
   );
 }

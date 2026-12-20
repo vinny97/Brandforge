@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reviewWeek } from "@/lib/campaigns/review-week";
+import { reviewWeek, weeklyBatchKey } from "@/lib/campaigns/review-week";
 
 describe("weekly review", () => {
   it("keeps Sunday's batch available on Monday across a DST change", () => {
@@ -23,5 +23,10 @@ describe("weekly review", () => {
     expect(
       reviewWeek(new Date("2026-12-20T05:00:00Z"), "America/New_York").key,
     ).toBe("2026-12-21");
+  });
+  it("derives a stable batch identity from workspace, brand and week", () => {
+    expect(weeklyBatchKey("ws-1", "brand-2", "2026-12-21")).toBe(
+      "ws-1:brand-2:2026-12-21",
+    );
   });
 });

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { reviewSlot } from "@/app/actions/weekly-review";
 import { creditCost } from "@/lib/billing/credit-costs";
 import { toDateTimeLocal, zonedDateTimeToUtc } from "@/lib/content/scheduling";
+import { cn } from "@/lib/utils";
 
 type Card = {
   post: string;
@@ -52,6 +53,11 @@ export function ReviewDeck({
   }, [preparing, router]);
   const queue = cards.filter((c) => c.status === "NEEDS_APPROVAL");
   const card = queue.find((c) => !skipped.includes(c.id));
+  const remainingCount = queue.length - skipped.length;
+  const handledCount = cards.length - queue.length + skipped.length;
+  const progressPercent = cards.length
+    ? Math.round((handledCount / cards.length) * 100)
+    : 0;
   function act(c: Card, action: string, text = "", time = c.shown) {
     start(async () => {
       try {
@@ -69,10 +75,11 @@ export function ReviewDeck({
             {
               approve: "Post scheduled.",
               swap: "Replacement requested. Original saved.",
-              save: "Draft saved.",
+              save: "Saved for later.",
               edit: "Caption updated.",
               undo: "Returned to review.",
               restore: "Draft restored.",
+              use_saved: "Saved draft moved into this slot.",
             }[action] ??
             "Updated.",
         );
@@ -86,7 +93,39 @@ export function ReviewDeck({
   }
   return (
     <>
-      <p role="status">{message}</p>
+      {cards.length ? (
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-xs font-medium text-[#6c6962]">
+            <span>
+              {remainingCount} awaiting review · {handledCount} of{" "}
+              {cards.length} handled
+            </span>
+            <span>{progressPercent}%</span>
+          </div>
+          <div
+            className="h-1.5 overflow-hidden rounded-full bg-[#eae4dc]"
+            role="progressbar"
+            aria-label="Weekly review progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progressPercent}
+          >
+            <div
+              className="h-full rounded-full bg-[#246b45] transition-[width] duration-500 motion-reduce:transition-none"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+        </div>
+      ) : null}
+      <p role="status" aria-live="polite" className="min-h-5 text-sm">
+        {message}
+      </p>
+      {!editable ? (
+        <p className="rounded-xl border bg-[#faf8f5] p-3 text-sm text-[#6c6962]">
+          You can view this review, but an owner, editor, or admin needs to make
+          changes.
+        </p>
+      ) : null}
       {card ? (
         <ReviewCard
           key={card.id + card.updated}
@@ -96,6 +135,7 @@ export function ReviewDeck({
           act={act}
           skip={() => setSkipped([...skipped, card.id])}
           remaining={queue.length}
+          awaiting={remainingCount}
           alternatives={cards.filter(
             (c) =>
               c.status === "SKIPPED" &&
@@ -110,7 +150,16 @@ export function ReviewDeck({
               Resume {queue.length} pending posts →
             </button>
           ) : (
-            "No posts waiting for review."
+            <div className="space-y-1">
+              <p className="font-semibold">Review complete</p>
+              <p className="text-sm text-[#6c6962]">
+                {cards.filter((c) => c.status === "SCHEDULED").length}{" "}
+                scheduled ·{" "}
+                {cards.filter((c) => c.status === "SKIPPED").length} saved for
+                later ·{" "}
+                {cards.filter((c) => c.status === "PUBLISHED").length} published
+              </p>
+            </div>
           )}
         </div>
       )}
@@ -158,6 +207,7 @@ function ReviewCard({
   act,
   skip,
   remaining,
+  awaiting,
   alternatives,
 }: {
   card: Card;
@@ -166,17 +216,21 @@ function ReviewCard({
   act: (c: Card, action: string, text?: string, time?: string) => void;
   skip: () => void;
   remaining: number;
+  awaiting: number;
   alternatives: Card[];
 }) {
   const [mode, setMode] = useState("review"),
     [copy, setCopy] = useState(c.caption),
     [reason, setReason] = useState("");
+  const [now] = useState(() => Date.now());
   const [next, setNext] = useState(() =>
-    toDateTimeLocal(new Date(Date.now() + 86400000), zone),
+    toDateTimeLocal(new Date(now + 86400000), zone),
   );
-  const expired = Date.parse(c.shown) <= Date.now();
+  const expired = Date.parse(c.shown) <= now;
   const touch = useRef<{ x: number; y: number } | null>(null);
-  const [hint, setHint] = useState("");
+  const [dragIntent, setDragIntent] = useState<
+    "approve" | "swap" | null
+  >(null);
   function approve() {
     if (disabled || !c.asset) return;
     if (expired && mode !== "time") {
@@ -193,9 +247,14 @@ function ReviewCard({
   return (
     <article className="space-y-4 rounded-2xl border bg-white p-5">
       <header>
-        <strong>
-          {c.brand} · {c.provider}
-        </strong>
+        <div className="flex items-center justify-between gap-2">
+          <strong>
+            {c.brand} · {c.provider}
+          </strong>
+          <span className="text-xs text-[#6c6962]">
+            {awaiting} left to review
+          </span>
+        </div>
         <p>
           {new Date(c.shown).toLocaleString("en-GB", {
             timeZone: zone,
@@ -208,52 +267,95 @@ function ReviewCard({
           {remaining} awaiting review · {c.campaign}
         </small>
       </header>
-      <div
-        style={{ touchAction: "pan-y" }}
-        onTouchStart={(e) => {
-          touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-        }}
-        onTouchMove={(e) => {
-          if (touch.current) {
+      <div className="overflow-hidden rounded-2xl border border-[#e7e2da] bg-white shadow-[0_10px_28px_rgba(23,23,22,0.05)]">
+        <div className="flex items-center gap-2 border-b border-[#f0ebe3] px-3 py-2.5">
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#171716] text-[11px] font-semibold uppercase text-white">
+            {c.brand.trim().charAt(0) || "B"}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-left text-xs font-semibold text-[#171716]">
+            {c.brand}
+          </span>
+          <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#847e77]">
+            {c.provider}
+          </span>
+        </div>
+        <div
+          className="relative"
+          style={{ touchAction: "pan-y" }}
+          onTouchStart={(e) => {
+            touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+          }}
+          onTouchMove={(e) => {
+            if (!touch.current) return;
             const dx = e.touches[0].clientX - touch.current.x;
-            setHint(Math.abs(dx) > 60 ? (dx > 0 ? "Approve" : "Swap") : "");
-          }
-        }}
-        onTouchCancel={() => {
-          touch.current = null;
-          setHint("");
-        }}
-        onTouchEnd={(e) => {
-          const t = touch.current;
-          touch.current = null;
-          setHint("");
-          if (!t || disabled || mode !== "review") return;
-          const dx = e.changedTouches[0].clientX - t.x,
-            dy = e.changedTouches[0].clientY - t.y;
-          if (Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)) {
-            if (dx > 0) approve();
-            else setMode("swap");
-          }
-        }}
-      >
-        {c.asset ? (
-          c.video ? (
-            <video controls src={c.asset} />
+            const dy = e.touches[0].clientY - touch.current.y;
+            if (Math.abs(dx) > 45 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+              setDragIntent(dx > 0 ? "approve" : "swap");
+            } else {
+              setDragIntent(null);
+            }
+          }}
+          onTouchCancel={() => {
+            touch.current = null;
+            setDragIntent(null);
+          }}
+          onTouchEnd={(e) => {
+            const t = touch.current;
+            touch.current = null;
+            setDragIntent(null);
+            if (!t || disabled || mode !== "review") return;
+            const dx = e.changedTouches[0].clientX - t.x,
+              dy = e.changedTouches[0].clientY - t.y;
+            if (Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)) {
+              if (dx > 0) approve();
+              else setMode("swap");
+            }
+          }}
+        >
+          {c.asset ? (
+            c.video ? (
+              <video
+                controls
+                src={c.asset}
+                className="mx-auto max-h-[50vh] w-full bg-[#faf8f5] object-contain"
+              />
+            ) : (
+              <img
+                className="mx-auto max-h-[50vh] w-full rounded-xl object-contain"
+                src={c.asset}
+                alt={c.reason}
+              />
+            )
           ) : (
-            <img
-              className="mx-auto max-h-[50vh] rounded-xl object-contain"
-              src={c.asset}
-              alt={c.reason}
-            />
-          )
-        ) : (
-          <p>Preview unavailable. Open the project to inspect the creative.</p>
-        )}
-        {hint && <strong>{hint}</strong>}
+            <p className="p-5 text-sm text-[#6c6962]">
+              Preview unavailable. Open the project to inspect the creative.
+            </p>
+          )}
+          {dragIntent ? (
+            <div
+              className={cn(
+                "pointer-events-none absolute inset-x-4 top-4 flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold shadow-sm",
+                dragIntent === "approve"
+                  ? "bg-[#eaf7ee] text-[#246b45]"
+                  : "bg-[#fff6eb] text-[#a04d19]",
+              )}
+              aria-hidden="true"
+            >
+              <span>
+                {dragIntent === "approve"
+                  ? "Release to approve"
+                  : "Release to swap"}
+              </span>
+              <span aria-hidden="true">
+                {dragIntent === "approve" ? "→" : "←"}
+              </span>
+            </div>
+          ) : null}
+        </div>
+        <p className="whitespace-pre-wrap border-t border-[#f0ebe3] px-3.5 py-3 text-left text-sm">
+          {c.caption} {c.tags}
+        </p>
       </div>
-      <p className="whitespace-pre-wrap">
-        {c.caption} {c.tags}
-      </p>
       <p className="text-sm">{c.reason}</p>
       <fieldset disabled={disabled} className="flex flex-wrap gap-2">
         {mode === "review" ? (

@@ -14,3 +14,12 @@ export function reviewWeek(now: Date, zone: string) {
     ).toISOString(),
   };
 }
+
+/** Stable batch identity for a brand's Monday–Sunday publishing week. */
+export function weeklyBatchKey(
+  workspaceId: string,
+  brandId: string,
+  weekKey: string,
+) {
+  return `${workspaceId}:${brandId}:${weekKey}`;
+}

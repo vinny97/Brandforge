@@ -368,14 +368,40 @@ export function FastScanProgress({
     return () => window.clearTimeout(timer);
   }, [currentDiscovery, revealedDiscoveryCount]);
 
-  const discoveries = useMemo(
-    () => paceDiscoveries(rawDiscoveries, revealedDiscoveryCount),
-    [rawDiscoveries, revealedDiscoveryCount],
+  const discoveries = useMemo(() => {
+    const paced = paceDiscoveries(rawDiscoveries, revealedDiscoveryCount);
+    if (!currentDiscovery || currentDiscovery.status !== "done") return paced;
+    return paced.map((item) =>
+      item.id === currentDiscovery.id
+        ? {
+            ...item,
+            status: "done" as const,
+            detail: currentDiscovery.detail ?? item.detail,
+          }
+        : item,
+    );
+  }, [rawDiscoveries, revealedDiscoveryCount, currentDiscovery]);
+
+  const previewImages = useMemo(
+    () =>
+      (scan?.assets ?? [])
+        .filter((asset) => asset.candidate_type !== "SCREENSHOT")
+        .map((asset) => asset.preview_url)
+        .filter((url): url is string => Boolean(url))
+        .slice(0, 8),
+    [scan?.assets],
   );
+
+  const readinessReasons = scan?.content_readiness_reasons ?? [];
+  const manualInputDetail = readinessReasons.includes("research_not_multi_page")
+    ? "We could only read one part of your website, so please check what we found and add anything that’s missing."
+    : readinessReasons.includes("low_extraction_confidence")
+      ? "We weren’t quite sure about some of the details we read, so please check and correct anything that looks off."
+      : "Your website didn’t give us enough reusable detail to write posts automatically. Check what we found and fill in anything that’s missing.";
 
   const statusTitle = failed
     ? needsManualInput
-      ? "We need one quick check from you"
+      ? "A few details need your confirmation"
       : "We couldn’t finish this step"
     : complete
       ? "Business profile ready"
@@ -391,7 +417,7 @@ export function FastScanProgress({
 
   const statusDetail = failed
     ? needsManualInput
-      ? "We did not find enough reusable website evidence, so please complete the missing business details yourself."
+      ? manualInputDetail
       : (scan?.failure_code ??
         scan?.profile_synthesis_error ??
         "You can continue and edit details yourself.")
@@ -418,7 +444,7 @@ export function FastScanProgress({
       title={
         failed
           ? needsManualInput
-            ? "Your input will finish the profile"
+            ? "Let’s confirm your business details"
             : "We couldn’t finish that scan"
           : complete
             ? "Business profile ready"
@@ -427,7 +453,7 @@ export function FastScanProgress({
       subtitle={
         failed
           ? needsManualInput
-            ? "Review what we found and add anything the website did not explain clearly."
+            ? "Review what we found and add anything the website didn’t explain clearly."
             : "You can continue manually and refine details yourself."
           : complete
             ? "Taking you to your business review…"
@@ -450,7 +476,7 @@ export function FastScanProgress({
             href={failedReviewUrl}
             className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#171716] px-5 text-sm font-semibold text-white transition hover:bg-black"
           >
-            Continue with available information →
+            Review and confirm details →
           </Link>
         ) : synthesisStalled ? (
           <a
@@ -462,7 +488,7 @@ export function FastScanProgress({
         ) : null
       }
     >
-      <DiscoveryList items={discoveries} />
+      <DiscoveryList items={discoveries} previewImages={previewImages} />
     </WaitingExperience>
   );
 }

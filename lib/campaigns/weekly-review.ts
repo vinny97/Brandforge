@@ -1,6 +1,6 @@
 import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { reviewWeek } from "./review-week";
+import { reviewWeek, weeklyBatchKey } from "./review-week";
 
 export async function weeklySlots(workspace: string) {
   const db = createSupabaseAdminClient();
@@ -15,7 +15,7 @@ export async function weeklySlots(workspace: string) {
   const { data, error } = await db
     .from("campaign_execution_slots")
     .select(
-      "id,status,skip_reason,blocked_reason,metadata,scheduled_for,social_post_id,campaign_id,campaign_channel_id,format",
+      "id,workspace_id,brand_id,campaign_id,campaign_channel_id,status,skip_reason,blocked_reason,metadata,scheduled_for,social_post_id,format",
     )
     .eq("workspace_id", workspace)
     .eq("effective_publishing_mode", "APPROVAL")
@@ -25,19 +25,66 @@ export async function weeklySlots(workspace: string) {
     .neq("status", "CANCELLED")
     .order("scheduled_for");
   if (error) throw error;
-  const slots = (data ?? []).filter(
+  const slots = (data ?? [])
+    .filter(
+      (slot) =>
+        slot.status !== "SKIPPED" ||
+        slot.skip_reason === "Saved in weekly review",
+    )
+    .map((slot) => ({
+      ...slot,
+      batchKey: weeklyBatchKey(workspace, slot.brand_id, week.key),
+    }));
+  const readySlots = slots.filter(
+    (slot) => slot.status === "NEEDS_APPROVAL" && slot.social_post_id,
+  );
+  const savedSlots = slots.filter(
     (slot) =>
-      slot.status !== "SKIPPED" ||
+      slot.status === "SKIPPED" &&
       slot.skip_reason === "Saved in weekly review",
   );
-  const ready = slots.filter(
-    (s) => s.status === "NEEDS_APPROVAL" && s.social_post_id,
-  ).length;
-  const waiting = slots.filter(
-    (s) =>
-      !["SKIPPED", "PUBLISHED", "SCHEDULED", "NEEDS_APPROVAL"].includes(
-        s.status,
-      ),
+  const failedSlots = slots.filter((slot) =>
+    ["FAILED", "BLOCKED"].includes(slot.status),
   );
-  return { slots, zone, week, ready, waiting };
+  const scheduledSlots = slots.filter(
+    (slot) => slot.status === "SCHEDULED",
+  );
+  const publishedSlots = slots.filter(
+    (slot) => slot.status === "PUBLISHED",
+  );
+  const preparingSlots = slots.filter(
+    (slot) =>
+      !readySlots.includes(slot) &&
+      !savedSlots.includes(slot) &&
+      !failedSlots.includes(slot) &&
+      !scheduledSlots.includes(slot) &&
+      !publishedSlots.includes(slot),
+  );
+  const waiting = [...preparingSlots, ...failedSlots];
+
+  let hasActiveCampaigns = false;
+  if (!slots.length) {
+    const { count, error: campaignError } = await db
+      .from("campaigns")
+      .select("id", { count: "exact", head: true })
+      .eq("workspace_id", workspace)
+      .eq("status", "ACTIVE");
+    if (campaignError) throw campaignError;
+    hasActiveCampaigns = (count ?? 0) > 0;
+  }
+
+  return {
+    slots,
+    zone,
+    week,
+    ready: readySlots.length,
+    waiting,
+    preparing: preparingSlots,
+    failed: failedSlots,
+    saved: savedSlots.length,
+    scheduled: scheduledSlots.length,
+    published: publishedSlots.length,
+    total: slots.length,
+    hasActiveCampaigns,
+  };
 }
