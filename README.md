@@ -28,7 +28,7 @@ The product name is centralised in `lib/config/product.ts` so it can be renamed 
 5. Confirm the private `brandforge-assets` bucket exists after migration.
 6. Run `npm run dev`.
 
-Useful commands:
+Useful development commands:
 
 ```bash
 npm run dev
