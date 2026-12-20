@@ -2,13 +2,9 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-  executeSocialTool,
-  proxySocialGraph,
-} from "@/lib/social/composio";
+import { executeSocialTool } from "@/lib/social/composio";
 import { extractComposioResultId } from "@/lib/inbox/normalize";
 
-const GRAPH_BASE = "https://graph.facebook.com/v21.0";
 const MAX_REPLY_LENGTH = 1000;
 
 type ThreadRow = {
@@ -137,15 +133,16 @@ export async function sendInboxReply(input: {
         });
         externalMessageId = responseId(result);
       } else {
-        const result = await proxySocialGraph({
+        const result = await executeSocialTool({
           provider: "facebook",
+          workspaceId,
           connectedAccountId: connection.composio_connected_account_id,
-          endpoint: `${GRAPH_BASE}/${encodeURIComponent(connection.account_external_id)}/messages`,
-          method: "POST",
-          body: {
-            recipient: { id: recipientId },
+          tool: "FACEBOOK_SEND_MESSAGE",
+          arguments: {
+            page_id: connection.account_external_id,
+            recipient_id: recipientId,
+            message_text: body,
             messaging_type: "RESPONSE",
-            message: { text: body },
           },
         });
         externalMessageId = responseId(result);
@@ -176,12 +173,12 @@ export async function sendInboxReply(input: {
         });
         externalMessageId = responseId(result);
       } else {
-        const result = await proxySocialGraph({
+        const result = await executeSocialTool({
           provider: "facebook",
+          workspaceId,
           connectedAccountId: connection.composio_connected_account_id,
-          endpoint: `${GRAPH_BASE}/${encodeURIComponent(targetId)}/comments`,
-          method: "POST",
-          body: { message: body },
+          tool: "FACEBOOK_CREATE_COMMENT",
+          arguments: { object_id: targetId, message: body },
         });
         externalMessageId = responseId(result);
       }

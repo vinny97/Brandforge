@@ -6,6 +6,7 @@ import type { SocialConnectionService } from "@/lib/domain/services";
 
 const INSTAGRAM_TOOL_VERSION = "20260721_00";
 const TIKTOK_TOOL_VERSION = "20260721_00";
+const FACEBOOK_TOOL_VERSION = "20261211_01";
 export const BRANDFORGE_COMPOSIO_PROJECT_ID = "pr_GW3P1rEZe5xV";
 type ComposioSocialProvider =
   | "instagram"
@@ -375,6 +376,51 @@ function stringFrom(value: Record<string, unknown>, keys: string[]) {
   return undefined;
 }
 
+function unwrapToolResult(value: unknown): unknown {
+  let current = value;
+  for (let depth = 0; depth < 6; depth += 1) {
+    if (!current || typeof current !== "object" || Array.isArray(current))
+      return current;
+    const record = current as Record<string, unknown>;
+    if (record.response_data !== undefined) {
+      current = record.response_data;
+      continue;
+    }
+    if (record.data !== undefined) {
+      current = record.data;
+      continue;
+    }
+    if (record.result && typeof record.result === "object") {
+      current = record.result;
+      continue;
+    }
+    return record;
+  }
+  return current;
+}
+
+function extractToolRecords(result: unknown): Record<string, unknown>[] {
+  const payload = unwrapToolResult(result);
+  if (Array.isArray(payload)) {
+    return payload.filter(
+      (item): item is Record<string, unknown> =>
+        Boolean(item) && typeof item === "object" && !Array.isArray(item),
+    );
+  }
+  if (!payload || typeof payload !== "object") return [];
+  const record = payload as Record<string, unknown>;
+  for (const key of ["data", "items", "pages", "result"]) {
+    const value = record[key];
+    if (Array.isArray(value)) {
+      return value.filter(
+        (item): item is Record<string, unknown> =>
+          Boolean(item) && typeof item === "object" && !Array.isArray(item),
+      );
+    }
+  }
+  return [];
+}
+
 function externalImageUrl(value: unknown) {
   if (typeof value !== "string") return undefined;
   try {
@@ -572,8 +618,71 @@ export class ComposioSocialConnectionService implements SocialConnectionService 
   verifyFacebookConnection(input: {
     workspaceId: string;
     connectedAccountId: string;
-  }) {
-    return verifyBasicConnection("facebook", input.connectedAccountId);
+  }): Promise<SocialConnectionVerification> {
+    return this.resolveFacebookConnection(input);
+  }
+
+  private async resolveFacebookConnection(input: {
+    workspaceId: string;
+    connectedAccountId: string;
+  }): Promise<SocialConnectionVerification> {
+    const verified = await verifyBasicConnection(
+      "facebook",
+      input.connectedAccountId,
+    );
+    if (verified.status !== "ACTIVE") return verified;
+
+    try {
+      const { client } = createComposioClient("facebook");
+      const result = await client.tools.execute("FACEBOOK_GET_USER_PAGES", {
+        userId: toComposioUserId(input.workspaceId),
+        connectedAccountId: input.connectedAccountId,
+        version: FACEBOOK_TOOL_VERSION,
+        arguments: { fields: "id,name,tasks", user_id: "me" },
+      });
+      const pages = extractToolRecords(result)
+        .map((page) => ({
+          id: stringFrom(page, ["id"]),
+          name: stringFrom(page, ["name"]),
+        }))
+        .filter((page): page is { id: string; name: string | undefined } =>
+          Boolean(page.id),
+        );
+      const primary = pages[0];
+      if (!primary?.id) {
+        return {
+          status: "FAILED" as const,
+          metadata: {
+            ...verified.metadata,
+            reason: "no_facebook_page",
+          },
+        };
+      }
+      return {
+        status: verified.status,
+        accountExternalId: primary.id,
+        accountName: primary.name ?? "Facebook Page",
+        metadata: {
+          ...verified.metadata,
+          pages: pages.slice(0, 20).map((page) => ({
+            id: page.id,
+            name: page.name ?? null,
+          })),
+        },
+      };
+    } catch (error) {
+      console.warn("Facebook page identity could not be retrieved", {
+        connectedAccountId: input.connectedAccountId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return {
+        status: "FAILED" as const,
+        metadata: {
+          ...verified.metadata,
+          reason: "facebook_page_lookup_failed",
+        },
+      };
+    }
   }
 }
 
@@ -587,11 +696,16 @@ export async function executeSocialTool(input: {
   version?: string;
 }) {
   const { client } = createComposioClient(input.provider);
+  const version =
+    input.version ??
+    (input.provider === "facebook"
+      ? FACEBOOK_TOOL_VERSION
+      : INSTAGRAM_TOOL_VERSION);
   return client.tools.execute(input.tool, {
     userId: toComposioUserId(input.workspaceId),
     connectedAccountId: input.connectedAccountId,
     arguments: input.arguments,
-    ...(input.version ? { version: input.version } : {}),
+    version,
   });
 }
 

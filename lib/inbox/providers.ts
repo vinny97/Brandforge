@@ -1,18 +1,14 @@
 import "server-only";
 
+import { executeSocialTool } from "@/lib/social/composio";
 import {
-  executeSocialTool,
-  proxySocialGraph,
-} from "@/lib/social/composio";
-import {
+  extractComposioList,
   normalizeFacebookComments,
   normalizeFacebookConversation,
   normalizeInstagramComments,
   normalizeInstagramConversation,
   type NormalizedInboxThread,
 } from "@/lib/inbox/normalize";
-
-const GRAPH_BASE = "https://graph.facebook.com/v21.0";
 
 export type InboxSyncConnection = {
   id: string;
@@ -27,25 +23,6 @@ export type InboxProviderSyncResult = {
   threads: NormalizedInboxThread[];
   errors: string[];
 };
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-function extractedList(result: unknown): Record<string, unknown>[] {
-  const root = asRecord(result);
-  if (!root) return [];
-  const topData = Array.isArray(root.data) ? root.data : null;
-  const nestedData = asRecord(root.data);
-  const list =
-    topData ??
-    (nestedData && Array.isArray(nestedData.data) ? nestedData.data : []);
-  return list
-    .map(asRecord)
-    .filter((item): item is Record<string, unknown> => Boolean(item));
-}
 
 function errorMessage(error: unknown) {
   return error instanceof Error
@@ -68,7 +45,7 @@ async function fetchInstagramComments(
       limit: 10,
     },
   });
-  const media = extractedList(result).slice(0, 10);
+  const media = extractComposioList(result).slice(0, 10);
   for (const item of media) {
     const mediaId = typeof item.id === "string" ? item.id : null;
     if (!mediaId) continue;
@@ -89,9 +66,7 @@ async function fetchInstagramComments(
       });
       if (thread) threads.push(thread);
     } catch (error) {
-      errors.push(
-        `Instagram comments (${mediaId}): ${errorMessage(error)}`,
-      );
+      errors.push(`Instagram comments (${mediaId}): ${errorMessage(error)}`);
     }
   }
   return threads;
@@ -112,7 +87,7 @@ async function fetchInstagramMessages(
       limit: 15,
     },
   });
-  const conversations = extractedList(result).slice(0, 15);
+  const conversations = extractComposioList(result).slice(0, 15);
   for (const conversation of conversations) {
     const conversationId =
       typeof conversation.id === "string" ? conversation.id : null;
@@ -145,39 +120,33 @@ async function fetchFacebookComments(
   errors: string[],
 ) {
   const threads: NormalizedInboxThread[] = [];
-  const postsResult = await proxySocialGraph({
+  const postsResult = await executeSocialTool({
     provider: "facebook",
+    workspaceId: connection.workspace_id,
     connectedAccountId: connection.composio_connected_account_id,
-    endpoint: `${GRAPH_BASE}/${encodeURIComponent(connection.account_external_id)}/posts`,
-    method: "GET",
-    parameters: [
-      {
-        in: "query",
-        name: "fields",
-        value: "id,permalink_url,created_time,message",
-      },
-      { in: "query", name: "limit", value: "10" },
-    ],
+    tool: "FACEBOOK_GET_PAGE_POSTS",
+    arguments: {
+      page_id: connection.account_external_id,
+      limit: 10,
+      fields: "id,message,created_time,permalink_url",
+    },
   });
-  const posts = extractedList(postsResult).slice(0, 10);
+  const posts = extractComposioList(postsResult).slice(0, 10);
   for (const post of posts) {
     const postId = typeof post.id === "string" ? post.id : null;
     if (!postId) continue;
     try {
-      const commentsResult = await proxySocialGraph({
+      const commentsResult = await executeSocialTool({
         provider: "facebook",
+        workspaceId: connection.workspace_id,
         connectedAccountId: connection.composio_connected_account_id,
-        endpoint: `${GRAPH_BASE}/${encodeURIComponent(postId)}/comments`,
-        method: "GET",
-        parameters: [
-          {
-            in: "query",
-            name: "fields",
-            value:
-              "id,message,created_time,from,permalink_url,parent,comments.limit(20){id,message,created_time,from,permalink_url,parent}",
-          },
-          { in: "query", name: "limit", value: "50" },
-        ],
+        tool: "FACEBOOK_GET_COMMENTS",
+        arguments: {
+          object_id: postId,
+          limit: 50,
+          fields:
+            "id,message,created_time,from,permalink_url,parent,comments.limit(20){id,message,created_time,from,permalink_url,parent,comments.limit(20){id,message,created_time,from,permalink_url,parent}}",
+        },
       });
       const thread = normalizeFacebookComments({
         post,
@@ -197,32 +166,42 @@ async function fetchFacebookMessages(
   errors: string[],
 ) {
   const threads: NormalizedInboxThread[] = [];
-  const result = await proxySocialGraph({
+  const result = await executeSocialTool({
     provider: "facebook",
+    workspaceId: connection.workspace_id,
     connectedAccountId: connection.composio_connected_account_id,
-    endpoint: `${GRAPH_BASE}/${encodeURIComponent(connection.account_external_id)}/conversations`,
-    method: "GET",
-    parameters: [
-      {
-        in: "query",
-        name: "fields",
-        value:
-          "id,updated_time,participants,messages.limit(25){id,created_time,from,to,message}",
-      },
-      { in: "query", name: "limit", value: "15" },
-    ],
+    tool: "FACEBOOK_GET_PAGE_CONVERSATIONS",
+    arguments: {
+      page_id: connection.account_external_id,
+      limit: 15,
+      fields:
+        "id,updated_time,participants,messages.limit(25){id,created_time,from,to,message}",
+    },
   });
-  const conversations = extractedList(result).slice(0, 15);
+  const conversations = extractComposioList(result).slice(0, 15);
   for (const conversation of conversations) {
+    const conversationId =
+      typeof conversation.id === "string" ? conversation.id : null;
+    if (!conversationId) continue;
     try {
+      const messagesResult = await executeSocialTool({
+        provider: "facebook",
+        workspaceId: connection.workspace_id,
+        connectedAccountId: connection.composio_connected_account_id,
+        tool: "FACEBOOK_GET_CONVERSATION_MESSAGES",
+        arguments: {
+          conversation_id: conversationId,
+          limit: 25,
+          fields: "messages.limit(25){id,created_time,from,to,message}",
+        },
+      });
       const thread = normalizeFacebookConversation({
         conversation,
+        messagesResult,
         pageId: connection.account_external_id,
       });
       if (thread) threads.push(thread);
     } catch (error) {
-      const conversationId =
-        typeof conversation.id === "string" ? conversation.id : "unknown";
       errors.push(
         `Facebook messages (${conversationId}): ${errorMessage(error)}`,
       );

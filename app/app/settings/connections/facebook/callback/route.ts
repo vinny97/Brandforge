@@ -33,8 +33,8 @@ export async function GET(request: NextRequest) {
     const verified = await new ComposioSocialConnectionService().verifyFacebookConnection({ workspaceId: connection.workspace_id, connectedAccountId: connection.composio_connected_account_id });
     await admin.from("social_connections").update({
       status: verified.status,
-      account_external_id: null,
-      account_name: null,
+      account_external_id: verified.status === "ACTIVE" ? (verified.accountExternalId ?? null) : null,
+      account_name: verified.status === "ACTIVE" ? (verified.accountName ?? null) : null,
       metadata: verified.status === "ACTIVE" ? verified.metadata ?? {} : {},
       last_verified_at: new Date().toISOString(),
     }).eq("id", connection.id);

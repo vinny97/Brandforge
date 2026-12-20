@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   classifyInboxSentiment,
+  extractComposioList,
   extractComposioResultId,
   inboxSentimentNeedsAttention,
   normalizeFacebookComments,
@@ -190,6 +191,86 @@ describe("Inbox provider normalization", () => {
     );
     expect(extractComposioResultId({ message_id: "mid.2" })).toBe("mid.2");
     expect(extractComposioResultId({ data: {} })).toBeNull();
+  });
+
+  it("unwraps Composio and Graph response wrappers", () => {
+    expect(
+      extractComposioList({
+        data: {
+          response_data: {
+            data: [{ id: "post_1" }, { id: "post_2" }],
+          },
+        },
+        successful: true,
+      }),
+    ).toEqual([{ id: "post_1" }, { id: "post_2" }]);
+    expect(
+      extractComposioList({
+        data: {
+          response_data: {
+            messages: {
+              data: [{ id: "m_1", message: "Hello" }],
+            },
+          },
+        },
+      }),
+    ).toEqual([{ id: "m_1", message: "Hello" }]);
+    expect(
+      extractComposioList({
+        data: { response_data: [{ id: "page_1", name: "The Pub" }] },
+      }),
+    ).toEqual([{ id: "page_1", name: "The Pub" }]);
+    expect(
+      extractComposioResultId({
+        data: { response_data: { id: "comment_123" } },
+      }),
+    ).toBe("comment_123");
+  });
+
+  it("normalizes tool-wrapped Facebook comment and message payloads", () => {
+    const commentThread = normalizeFacebookComments({
+      post: { id: "post_1", message: "Hello" },
+      pageId: "page_1",
+      commentsResult: {
+        data: {
+          response_data: {
+            data: [
+              {
+                id: "comment_1",
+                message: "Is this available?",
+                created_time: "2026-12-20T10:00:00+0000",
+                from: { id: "user_1", name: "Alex" },
+              },
+            ],
+          },
+        },
+      },
+    });
+    expect(commentThread?.messages).toHaveLength(1);
+    expect(commentThread?.messages[0]?.body).toBe("Is this available?");
+
+    const messageThread = normalizeFacebookConversation({
+      pageId: "page_1",
+      conversation: { id: "t_1" },
+      messagesResult: {
+        data: {
+          response_data: {
+            messages: {
+              data: [
+                {
+                  id: "m_1",
+                  message: "Hi there",
+                  created_time: "2026-12-20T10:00:00+0000",
+                  from: { id: "psid_1", name: "Sam" },
+                },
+              ],
+            },
+          },
+        },
+      },
+    });
+    expect(messageThread?.messages[0]?.body).toBe("Hi there");
+    expect(messageThread?.participantExternalId).toBe("psid_1");
   });
 });
 

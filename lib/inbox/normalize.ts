@@ -80,14 +80,69 @@ function truncate(value: string | null, length = 90) {
     : compact;
 }
 
-/** Returns either top-level data or nested data arrays from Composio tools. */
-function toolData(value: unknown): unknown[] {
-  const record = asRecord(value);
+function unwrapToolData(value: unknown): unknown {
+  let current = value;
+  for (let depth = 0; depth < 6; depth += 1) {
+    const record = asRecord(current);
+    if (!record) return current;
+    if (record.response_data !== undefined) {
+      current = record.response_data;
+      continue;
+    }
+    if (record.data !== undefined) {
+      current = record.data;
+      continue;
+    }
+    if (record.result !== undefined && asRecord(record.result)) {
+      current = record.result;
+      continue;
+    }
+    return record;
+  }
+  return current;
+}
+
+/**
+ * Returns the list of records inside a Composio tool result, unwrapping the
+ * SDK/API data wrappers and common Graph edge containers.
+ */
+export function extractComposioList(value: unknown): JsonRecord[] {
+  const payload = unwrapToolData(value);
+  if (Array.isArray(payload)) {
+    return payload
+      .map(asRecord)
+      .filter((item): item is JsonRecord => Boolean(item));
+  }
+  const record = asRecord(payload);
   if (!record) return [];
-  if (Array.isArray(record.data)) return record.data;
-  const nested = asRecord(record.data);
-  if (nested && Array.isArray(nested.data)) return nested.data;
+  for (const key of [
+    "data",
+    "items",
+    "pages",
+    "comments",
+    "messages",
+    "posts",
+    "result",
+  ]) {
+    const direct = record[key];
+    if (Array.isArray(direct)) {
+      return direct
+        .map(asRecord)
+        .filter((item): item is JsonRecord => Boolean(item));
+    }
+    const nested = asRecord(direct);
+    if (nested && Array.isArray(nested.data)) {
+      return nested.data
+        .map(asRecord)
+        .filter((item): item is JsonRecord => Boolean(item));
+    }
+  }
   return [];
+}
+
+/** Returns list or nested message rows from provider payloads. */
+function toolData(value: unknown): unknown[] {
+  return extractComposioList(value);
 }
 
 export function inboxThreadDedupeKey(
@@ -382,15 +437,26 @@ export function normalizeFacebookConversation(input: {
 }
 
 /** Extract a sent message/comment id from a Composio tool result. */
-export function extractComposioResultId(result: unknown): string | null {
-  const root = asRecord(result);
-  if (!root) return null;
-  const data = asRecord(root.data) ?? root;
-  return firstString(
-    data.id,
-    data.message_id,
-    data.comment_id,
-    data.external_id,
-    data.data,
+export function extractComposioResultId(
+  result: unknown,
+  depth = 0,
+): string | null {
+  if (depth > 6) return null;
+  const record = asRecord(result);
+  if (!record) return null;
+  const direct = firstString(
+    record.id,
+    record.message_id,
+    record.comment_id,
+    record.external_id,
+    record.post_id,
+    record.messageId,
+    record.commentId,
   );
+  if (direct) return direct;
+  for (const key of ["data", "response_data", "result", "response"]) {
+    const nested = extractComposioResultId(record[key], depth + 1);
+    if (nested) return nested;
+  }
+  return null;
 }
