@@ -204,9 +204,9 @@ export async function sendInboxReply(input: {
         workspace_id: workspaceId,
         external_message_id: resolvedExternalId,
         direction: "OUTBOUND",
-        body,
+        body: body.slice(0, 4000),
         author_external_id: connection.account_external_id,
-        author_name: connection.account_name,
+        author_name: connection.account_name?.slice(0, 160) ?? null,
         sent_at: nowIso,
         metadata: {
           replySentByUserId: userId,

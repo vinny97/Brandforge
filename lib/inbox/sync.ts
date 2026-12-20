@@ -116,7 +116,7 @@ async function persistThread(input: {
         subject: thread.subject,
         last_message_preview: latest.body.slice(0, 500),
         participant_external_id: thread.participantExternalId,
-        participant_name: thread.participantName,
+        participant_name: thread.participantName?.slice(0, 160) ?? null,
         participant_avatar_url: thread.participantAvatarUrl,
         status: "OPEN",
         unread_count: 0,
@@ -180,7 +180,7 @@ async function persistThread(input: {
           direction: message.direction,
           body: message.body.slice(0, 4000),
           author_external_id: message.authorExternalId,
-          author_name: message.authorName,
+          author_name: message.authorName?.slice(0, 160) ?? null,
           permalink: message.permalink,
           parent_external_id: message.parentExternalId,
           sent_at: message.sentAt,
@@ -226,7 +226,9 @@ async function persistThread(input: {
     patch.participant_external_id =
       thread.participantExternalId ?? existing?.participant_external_id ?? null;
     patch.participant_name =
-      thread.participantName ?? existing?.participant_name ?? null;
+      thread.participantName?.slice(0, 160) ??
+      existing?.participant_name ??
+      null;
     patch.last_inbound_at = latestInbound.sentAt;
     patch.sentiment = sentiment;
     patch.requires_attention = requiresAttention;
