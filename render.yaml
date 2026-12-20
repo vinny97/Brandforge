@@ -231,3 +231,17 @@ services:
         sync: false
       - key: CRON_SECRET
         sync: false
+  - type: cron
+    name: brandforge-campaign-preparation
+    runtime: node
+    plan: starter
+    schedule: "12 * * * *"
+    buildCommand: node --version
+    startCommand: node scripts/prepare-campaign-review.mjs
+    envVars:
+      - key: NODE_VERSION
+        value: 24.14.1
+      - key: APP_URL
+        sync: false
+      - key: CRON_SECRET
+        sync: false

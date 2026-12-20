@@ -137,7 +137,7 @@ export async function materializeCampaignGenerationSlot(
     const capability = resolvePublishingCapability({
       provider: channel.provider,
       format,
-      requestedMode: channel.requested_publishing_mode,
+      requestedMode: slot.metadata?.weekly_original ? "APPROVAL" : channel.requested_publishing_mode,
       connection: {
         id: channel.connection_id ?? undefined,
         status: connectionStatus,
@@ -319,7 +319,9 @@ export async function materializeDueCampaignGeneration(
     .from("campaign_execution_slots")
     .select("id")
     .eq("status", "PROPOSED")
-    .lte("scheduled_for", cutoff.toISOString())
+    .or(
+      `scheduled_for.lte.${cutoff.toISOString()},and(effective_publishing_mode.eq.APPROVAL,scheduled_for.lte.${new Date(now.getTime() + 9 * 86400000).toISOString()})`,
+    )
     .order("scheduled_for", { ascending: true })
     .limit(20);
   if (error) throw error;

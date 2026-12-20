@@ -1,3 +1,4 @@
+import { WeeklyReviewSummary } from "@/components/mission-control/weekly-review-summary";
 import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -75,6 +76,9 @@ export default async function AppHome({
         <DashboardHero workspaceId={workspaceId} name={displayName} />
       </Suspense>
 
+      <Suspense fallback={null}>
+        <WeeklyReviewSummary workspaceId={workspaceId} />
+      </Suspense>
       {query.welcome === "ready" && (
         <Card className="mt-4 border-[#cfe6d4] bg-[#f4fbf5] p-4 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

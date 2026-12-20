@@ -17,6 +17,7 @@ type CampaignSlot = {
   connection_id: string | null;
   scheduled_for: string;
   format: CampaignFormat;
+  metadata: Record<string, unknown> | null;
   effective_publishing_mode: PublishingMode;
 };
 
@@ -68,7 +69,7 @@ export async function ensureCampaignSocialPostForVersion(input: {
   const { data: slotData, error: slotError } = await admin
     .from("campaign_execution_slots")
     .select(
-      "id,workspace_id,campaign_id,campaign_channel_id,connection_id,scheduled_for,format,effective_publishing_mode",
+      "id,workspace_id,campaign_id,campaign_channel_id,connection_id,scheduled_for,format,effective_publishing_mode,metadata",
     )
     .eq("id", input.slotId)
     .eq("project_id", input.projectId)
@@ -89,7 +90,7 @@ export async function ensureCampaignSocialPostForVersion(input: {
   const capability = resolvePublishingCapability({
     provider: channel.provider,
     format: slot.format,
-    requestedMode: channel.requested_publishing_mode,
+    requestedMode: slot.metadata?.weekly_original ? "APPROVAL" : channel.requested_publishing_mode,
     connection: {
       id: channel.connection_id ?? undefined,
       status,
