@@ -11,7 +11,8 @@ export async function weeklySlots(workspace: string) {
     .single();
   if (settingsError) throw settingsError;
   const zone = settings.default_timezone ?? "Europe/London";
-  const week = reviewWeek(new Date(), zone);
+  const now = new Date();
+  const week = reviewWeek(now, zone);
   const { data, error } = await db
     .from("campaign_execution_slots")
     .select(
@@ -38,6 +39,10 @@ export async function weeklySlots(workspace: string) {
   const readySlots = slots.filter(
     (slot) => slot.status === "NEEDS_APPROVAL" && slot.social_post_id,
   );
+  const overdueReady = readySlots.filter(
+    (slot) => Date.parse(slot.scheduled_for) <= now.getTime() ||
+      Date.parse(slot.scheduled_for) < Date.parse(week.start),
+  ).length;
   const savedSlots = slots.filter(
     (slot) =>
       slot.status === "SKIPPED" &&
@@ -78,6 +83,8 @@ export async function weeklySlots(workspace: string) {
     zone,
     week,
     ready: readySlots.length,
+    readyThisWeek: readySlots.length - overdueReady,
+    overdueReady,
     waiting,
     preparing: preparingSlots,
     failed: failedSlots,

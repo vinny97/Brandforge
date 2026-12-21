@@ -12,7 +12,8 @@ export async function WeeklyReviewSummary({
 }) {
   const {
     slots,
-    ready,
+    readyThisWeek: ready,
+    overdueReady,
     preparing,
     failed,
     saved,
@@ -73,6 +74,14 @@ export async function WeeklyReviewSummary({
     title = "This week is planned";
     detail = `${scheduled} scheduled · ${published} published`;
     cta = "View your week";
+  }
+
+  if (overdueReady > 0) {
+    if (!detail) {
+      title = "Earlier posts need review";
+      cta = "Review earlier posts";
+    }
+    detail += `${detail ? " · " : ""}${plural(overdueReady, "earlier post")} awaiting review`;
   }
 
   if (saved > 0) {
