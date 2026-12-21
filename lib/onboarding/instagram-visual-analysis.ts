@@ -5,16 +5,18 @@ import sharp from "sharp";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { vertexGeminiUrl } from "@/lib/ai/gemini-client";
 import { isOnboardingInstagramAnalysisEnabled } from "@/lib/config/features";
 import { getServerEnvironment } from "@/lib/config/env";
 
 const FIRECRAWL_SCRAPE_URL = "https://api.firecrawl.dev/v2/scrape";
-const OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions";
+const GEMINI_GENERATE_URL =
+  "https://generativelanguage.googleapis.com/v1beta/models";
 const MAX_POSTS = 12;
 const VISION_CONCURRENCY = 4;
 const ANALYSIS_CACHE_DAYS = 7;
 const MAX_IMAGE_BYTES = 8_000_000;
-const ANALYSIS_VERSION = "firecrawl-alexandria-v1";
+const ANALYSIS_VERSION = "firecrawl-alexandria-gemini-v2";
 
 const POLICY =
   "Abstract public visual cues only. Do not reuse post imagery, captions, people, logos or claims.";
@@ -636,7 +638,10 @@ function isSafeImageUrl(value: string) {
   }
 }
 
-async function imageToDataUrl(url: string): Promise<string> {
+async function imageToInlineData(url: string): Promise<{
+  mimeType: string;
+  data: string;
+}> {
   if (!isSafeImageUrl(url)) throw new Error("Instagram image URL is not safe.");
   const response = await fetch(url, {
     headers: { Accept: "image/*" },
@@ -663,9 +668,12 @@ async function imageToDataUrl(url: string): Promise<string> {
       .resize({ width: 768, height: 960, fit: "inside", withoutEnlargement: true })
       .jpeg({ quality: 72 })
       .toBuffer();
-    return `data:image/jpeg;base64,${compressed.toString("base64")}`;
+    return { mimeType: "image/jpeg", data: compressed.toString("base64") };
   } catch {
-    return `data:${contentType || "image/jpeg"};base64,${bytes.toString("base64")}`;
+    return {
+      mimeType: contentType || "image/jpeg",
+      data: bytes.toString("base64"),
+    };
   }
 }
 
@@ -684,42 +692,15 @@ function parseJsonContent(content: string) {
   }
 }
 
-async function analysePostWithVision(
-  post: InstagramPost,
-  context: {
-    apiKey: string;
-    model: string;
-    siteUrl?: string;
-    appName: string;
-  },
-): Promise<InstagramPostAnalysis> {
-  if (!post.imageUrl) throw new Error("Post has no image or poster frame.");
-  const dataUrl = await imageToDataUrl(post.imageUrl);
-  const caption = post.caption.slice(0, 800);
-  const response = await fetch(OPENROUTER_CHAT_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${context.apiKey}`,
-      "Content-Type": "application/json",
-      ...(context.siteUrl ? { "HTTP-Referer": context.siteUrl } : {}),
-      "X-Title": context.appName,
-    },
-    body: JSON.stringify({
-      model: context.model,
-      temperature: 0,
-      response_format: { type: "json_object" },
-      messages: [
-        {
-          role: "system",
-          content:
-            "You analyse public brand social posts for abstract visual style cues. Never reproduce or quote the post as source content. Describe visual patterns only: palette, composition, lighting, typography and overlay treatment. Caption analysis must be abstract (style, hook shape, CTA presence) and grounded only in the supplied caption. Return one JSON object matching the requested keys.",
-        },
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: `Analyse this ${post.mediaType.toLowerCase()} post for brand styling cues.${caption ? ` Caption for tone context only (do not quote): ${caption}` : " No caption supplied."}
+function geminiModelId(model: string) {
+  return model.trim().replace(/^(?:google\/|models\/)/, "");
+}
+
+const GEMINI_SYSTEM_INSTRUCTION =
+  "You analyse public brand social posts for abstract visual style cues. Never reproduce or quote the post as source content. Describe visual patterns only: palette, composition, lighting, typography and overlay treatment. Caption analysis must be abstract (style, hook shape, CTA presence) and grounded only in the supplied caption. Return one JSON object matching the requested keys.";
+
+function visionUserPrompt(post: InstagramPost, caption: string) {
+  return `Analyse this ${post.mediaType.toLowerCase()} post for brand styling cues.${caption ? ` Caption for tone context only (do not quote): ${caption}` : " No caption supplied."}
 
 Return JSON with exactly these keys:
 {
@@ -742,12 +723,62 @@ Return JSON with exactly these keys:
   "hashtags": ["#hashtag"],
   "callToAction": "short CTA phrase if present or null",
   "brandCues": ["short reusable styling cue"]
-}`,
+}`;
+}
+
+async function requestGeminiVision(input: {
+  mode: "studio" | "vertex";
+  apiKey: string;
+  model: string;
+  project?: string;
+  location?: string;
+  userText: string;
+  image: { mimeType: string; data: string };
+}): Promise<string> {
+  const label = input.mode === "studio" ? "Gemini API" : "Vertex AI";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  let url: string;
+  if (input.mode === "studio") {
+    url = `${GEMINI_GENERATE_URL}/${encodeURIComponent(input.model)}:generateContent?key=${encodeURIComponent(input.apiKey)}`;
+  } else {
+    if (!input.project) {
+      throw new Error("GOOGLE_CLOUD_PROJECT is required for Vertex fallback.");
+    }
+    url = vertexGeminiUrl({
+      project: input.project,
+      location: input.location || "global",
+      model: input.model,
+    });
+    headers["x-goog-api-key"] = input.apiKey;
+  }
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      systemInstruction: {
+        parts: [{ text: GEMINI_SYSTEM_INSTRUCTION }],
+      },
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { text: input.userText },
+            {
+              inlineData: {
+                mimeType: input.image.mimeType,
+                data: input.image.data,
+              },
             },
-            { type: "image_url", image_url: { url: dataUrl } },
           ],
         },
       ],
+      generationConfig: {
+        temperature: 0,
+        responseMimeType: "application/json",
+      },
     }),
     signal: AbortSignal.timeout(50_000),
   });
@@ -766,15 +797,87 @@ Return JSON with exactly these keys:
       // ignore invalid error payloads
     }
     throw new Error(
-      `Instagram vision analysis failed (${response.status})${detail ? `: ${detail.slice(0, 160)}` : ""}.`,
+      `${label} vision analysis failed (${response.status})${detail ? `: ${detail.slice(0, 160)}` : ""}.`,
     );
   }
   const payload = (await response.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string }> };
+      finishReason?: string;
+    }>;
+    promptFeedback?: { blockReason?: string };
   };
-  const content = payload.choices?.[0]?.message?.content;
-  if (!content) throw new Error("Instagram vision analysis returned no content.");
-  return instagramPostAnalysisSchema.parse(parseJsonContent(content));
+  const content = (payload.candidates?.[0]?.content?.parts ?? [])
+    .map((part) => (typeof part.text === "string" ? part.text : ""))
+    .join("")
+    .trim();
+  if (!content) {
+    const reason =
+      textValue(payload.promptFeedback?.blockReason) ||
+      textValue(payload.candidates?.[0]?.finishReason);
+    throw new Error(
+      `${label} vision analysis returned no content${reason ? ` (${reason.slice(0, 80)})` : ""}.`,
+    );
+  }
+  return content;
+}
+
+async function analysePostWithVision(
+  post: InstagramPost,
+  context: {
+    studioApiKey?: string;
+    vertex: { apiKey: string; project: string; location: string } | null;
+    model: string;
+  },
+): Promise<InstagramPostAnalysis> {
+  if (!post.imageUrl) throw new Error("Post has no image or poster frame.");
+  const image = await imageToInlineData(post.imageUrl);
+  const model = geminiModelId(context.model);
+  const userText = visionUserPrompt(post, post.caption.slice(0, 800));
+  const run = async (mode: "studio" | "vertex", apiKey: string) => {
+    const content = await requestGeminiVision({
+      mode,
+      apiKey,
+      model,
+      project: context.vertex?.project,
+      location: context.vertex?.location,
+      userText,
+      image,
+    });
+    return instagramPostAnalysisSchema.parse(parseJsonContent(content));
+  };
+
+  let studioError: unknown = null;
+  if (context.studioApiKey) {
+    try {
+      return await run("studio", context.studioApiKey);
+    } catch (error) {
+      studioError = error;
+      if (!context.vertex) throw error;
+      console.warn("Instagram Gemini API analysis failed; falling back to Vertex", {
+        reason: error instanceof Error ? error.message.slice(0, 180) : "UNKNOWN",
+      });
+    }
+  }
+  if (context.vertex) {
+    try {
+      return await run("vertex", context.vertex.apiKey);
+    } catch (error) {
+      if (!studioError) throw error;
+      const studioReason =
+        studioError instanceof Error
+          ? studioError.message.slice(0, 140)
+          : "unknown";
+      const vertexReason =
+        error instanceof Error ? error.message.slice(0, 140) : "unknown";
+      throw new Error(
+        `Gemini API failed (${studioReason}); Vertex fallback failed (${vertexReason}).`,
+      );
+    }
+  }
+  throw studioError instanceof Error
+    ? studioError
+    : new Error("No Gemini vision provider is configured.");
 }
 
 async function mapWithConcurrency<T, R>(
@@ -1035,16 +1138,27 @@ export async function analyseOnboardingInstagramVisuals(input: {
   const posts = normaliseInstagramPosts(collectedRows, MAX_POSTS);
   if (!posts.length) return null;
 
-  const visionKey = env.OPENROUTER_API_KEY?.trim();
+  const studioKey = env.GEMINI_API_KEY?.trim() || undefined;
+  const vertexKey = env.GOOGLE_API_KEY?.trim();
+  const vertexProject = env.GOOGLE_CLOUD_PROJECT?.trim();
+  const vertexAuth =
+    vertexKey && vertexProject
+      ? {
+          apiKey: vertexKey,
+          project: vertexProject,
+          location: env.GOOGLE_CLOUD_LOCATION?.trim() || "global",
+        }
+      : null;
   const items = await mapWithConcurrency(
     posts,
     VISION_CONCURRENCY,
     async (post) => {
-      if (!visionKey) {
+      if (!studioKey && !vertexAuth) {
         return {
           post,
           analysis: null,
-          error: "OPENROUTER_API_KEY is not configured for vision analysis.",
+          error:
+            "GEMINI_API_KEY (or GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT) is not configured for vision analysis.",
         };
       }
       if (!post.imageUrl) {
@@ -1056,10 +1170,9 @@ export async function analyseOnboardingInstagramVisuals(input: {
       }
       try {
         const analysis = await analysePostWithVision(post, {
-          apiKey: visionKey,
+          studioApiKey: studioKey,
+          vertex: vertexAuth,
           model: env.INSTAGRAM_ANALYSIS_VISION_MODEL,
-          siteUrl: env.OPENROUTER_SITE_URL,
-          appName: env.OPENROUTER_APP_NAME,
         });
         return { post, analysis, error: null };
       } catch (error) {
@@ -1103,7 +1216,12 @@ export async function analyseOnboardingInstagramVisuals(input: {
           analysisVersion: ANALYSIS_VERSION,
           analysisProvider: {
             posts: "firecrawl_alexandria:scrapecreators/instagram/user-posts",
-            visionModel: env.INSTAGRAM_ANALYSIS_VISION_MODEL,
+            vision: studioKey
+              ? vertexAuth
+                ? "gemini_api_with_vertex_fallback"
+                : "gemini_api"
+              : "google_vertex",
+            visionModel: geminiModelId(env.INSTAGRAM_ANALYSIS_VISION_MODEL),
           },
         },
       },

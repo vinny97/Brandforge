@@ -36,8 +36,8 @@ const serverEnvironmentSchema = z.object({
     .min(3)
     .default("gemini-3.5-flash-lite"),
   /**
-   * Legacy Google AI Studio key (optional). Prefer GOOGLE_API_KEY + Vertex.
-   * Empty string is treated as unset so Trigger can omit Studio without failing parse.
+   * Google AI Studio key (used for Instagram vision analysis; prefer Vertex
+   * GOOGLE_API_KEY for text). Empty string is treated as unset.
    */
   GEMINI_API_KEY: z.preprocess((value) => {
     if (typeof value !== "string") return value;
@@ -105,11 +105,11 @@ const serverEnvironmentSchema = z.object({
     .string()
     .min(3)
     .default("google/gemini-3.1-flash-lite"),
-  /** Vision model used to analyse a brand's recent public Instagram posts. */
+  /** Vision model used to analyse a brand's recent public Instagram posts (Gemini API). */
   INSTAGRAM_ANALYSIS_VISION_MODEL: z
     .string()
     .min(3)
-    .default("google/gemini-3.1-flash-lite"),
+    .default("gemini-3.1-flash-lite"),
   /**
    * Primary structured text model on OpenRouter (free router by default).
    */

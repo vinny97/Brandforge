@@ -45,6 +45,103 @@ const reelPost = {
   url: "https://www.instagram.com/reel/REEL2/",
 };
 
+function buildMockDatabase() {
+  const upserts: Array<{ table: string; rows: unknown }> = [];
+  const database = {
+    from(table: string) {
+      const builder = {
+        select() {
+          return builder;
+        },
+        eq() {
+          return builder;
+        },
+        ilike() {
+          return builder;
+        },
+        order() {
+          return builder;
+        },
+        limit() {
+          return builder;
+        },
+        maybeSingle() {
+          if (table === "business_source_records") {
+            return Promise.resolve({
+              data: { source_url: "https://www.instagram.com/ha_noi/" },
+              error: null,
+            });
+          }
+          return Promise.resolve({ data: null, error: null });
+        },
+        upsert(rows: unknown) {
+          upserts.push({ table, rows });
+          return Promise.resolve({ error: null });
+        },
+      };
+      return builder;
+    },
+  } as unknown as SupabaseClient;
+  return { database, upserts };
+}
+
+const parsedAnalysis = {
+  dominantColours: ["#6F4E37", "#F4EDE4"],
+  imageStyle: "warm editorial food photography",
+  subject: "pastries",
+  composition: "centered hero",
+  lighting: "warm natural light",
+  overlay: {
+    hasText: true,
+    treatment: "solid-panel",
+    placement: "bottom",
+    typeStyle: "serif",
+    headlineStyle: "large title",
+    textContrast: "light-on-dark",
+  },
+  mood: ["warm"],
+  captionStyle: "offer-led",
+  captionHook: "morning ritual",
+  hashtags: ["#brunch"],
+  callToAction: "Book a table",
+  brandCues: ["cream panel"],
+};
+
+function geminiResponse(payload: Record<string, unknown>) {
+  return new Response(
+    JSON.stringify({
+      candidates: [
+        {
+          content: {
+            parts: [{ text: JSON.stringify(payload) }],
+          },
+        },
+      ],
+    }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  );
+}
+
+function firecrawlResponse(items: unknown[]) {
+  return new Response(
+    JSON.stringify({
+      success: true,
+      data: {
+        creditsCost: 1,
+        alexandria: [
+          {
+            provider: "scrapecreators",
+            capability: "instagram/user-posts",
+            creditsCost: 1,
+            data: { items, next_max_id: null },
+          },
+        ],
+      },
+    }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  );
+}
+
 describe("instagram Firecrawl analysis helpers", () => {
   it("extracts handles only from public profile URLs", () => {
     expect(parseInstagramProfileHandle("https://www.instagram.com/HA_NOI_kitchen/")).toBe(
@@ -184,7 +281,7 @@ describe("instagram Firecrawl analysis helpers", () => {
       hashtags: ["#brunch", "#chef", "#pastries"],
       callsToAction: ["Book a table"],
     });
-    expect(summary.analysisVersion).toBe("firecrawl-alexandria-v1");
+    expect(summary.analysisVersion).toBe("firecrawl-alexandria-gemini-v2");
     const cue = instagramVisualCueInstruction(summary);
     expect(cue).toContain("motion-led");
     expect(cue).toContain("#6F4E37");
@@ -244,17 +341,19 @@ describe("instagram Firecrawl analysis helpers", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
     resetServerEnvironmentCache();
   });
 
-  it("fetches via Firecrawl Alexandria, analyses the image and stores the profile", async () => {
+  it("fetches via Firecrawl Alexandria, analyses with Gemini API and stores the profile", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key-12345678901234567890");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-12345678901234567890");
-    vi.stubEnv("OPENROUTER_API_KEY", "sk-or-12345678901234567890");
+    vi.stubEnv("GEMINI_API_KEY", "gemini-key-12345678901234567890");
+    vi.stubEnv("GOOGLE_API_KEY", "");
+    vi.stubEnv("GOOGLE_CLOUD_PROJECT", "");
     vi.stubEnv("FIRECRAWL_API_KEY", "fc-1234567890");
     vi.stubEnv("FEATURE_ONBOARDING_INSTAGRAM_ANALYSIS", "true");
-    vi.stubEnv("OPENROUTER_TEXT_MODEL", "openrouter/free");
     resetServerEnvironmentCache();
 
     const jpeg = await sharp({
@@ -271,105 +370,21 @@ describe("instagram Firecrawl analysis helpers", () => {
       async (...args: [string | URL | Request, RequestInit?]) => {
         const [input] = args;
         const url = String(input);
-      if (url.includes("api.firecrawl.dev")) {
-        return new Response(
-          JSON.stringify({
-            success: true,
-            data: {
-              creditsCost: 1,
-              alexandria: [
-                {
-                  provider: "scrapecreators",
-                  capability: "instagram/user-posts",
-                  creditsCost: 1,
-                  data: {
-                    items: [imagePost, reelPost],
-                    next_max_id: null,
-                  },
-                },
-              ],
-            },
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
-      }
-      if (url.includes("openrouter.ai")) {
-        return new Response(
-          JSON.stringify({
-            choices: [
-              {
-                message: {
-                  content: JSON.stringify({
-                    dominantColours: ["#6F4E37", "#F4EDE4"],
-                    imageStyle: "warm editorial food photography",
-                    subject: "pastries",
-                    composition: "centered hero",
-                    lighting: "warm natural light",
-                    overlay: {
-                      hasText: true,
-                      treatment: "solid-panel",
-                      placement: "bottom",
-                      typeStyle: "serif",
-                      headlineStyle: "large title",
-                      textContrast: "light-on-dark",
-                    },
-                    mood: ["warm"],
-                    captionStyle: "offer-led",
-                    captionHook: "morning ritual",
-                    hashtags: ["#brunch"],
-                    callToAction: "Book a table",
-                    brandCues: ["cream panel"],
-                  }),
-                },
-              },
-            ],
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
-      }
-      return new Response(jpeg, {
-        status: 200,
-        headers: { "content-type": "image/jpeg" },
-      });
-    });
+        if (url.includes("api.firecrawl.dev")) {
+          return firecrawlResponse([imagePost, reelPost]);
+        }
+        if (url.includes("generativelanguage.googleapis.com")) {
+          return geminiResponse(parsedAnalysis);
+        }
+        return new Response(jpeg, {
+          status: 200,
+          headers: { "content-type": "image/jpeg" },
+        });
+      },
+    );
     vi.stubGlobal("fetch", fetchMock);
 
-    const upserts: Array<{ table: string; rows: unknown }> = [];
-    const database = {
-      from(table: string) {
-        const builder = {
-          select() {
-            return builder;
-          },
-          eq() {
-            return builder;
-          },
-          ilike() {
-            return builder;
-          },
-          order() {
-            return builder;
-          },
-          limit() {
-            return builder;
-          },
-          maybeSingle() {
-            if (table === "business_source_records") {
-              return Promise.resolve({
-                data: { source_url: "https://www.instagram.com/ha_noi/" },
-                error: null,
-              });
-            }
-            return Promise.resolve({ data: null, error: null });
-          },
-          upsert(rows: unknown) {
-            upserts.push({ table, rows });
-            return Promise.resolve({ error: null });
-          },
-        };
-        return builder;
-      },
-    } as unknown as SupabaseClient;
+    const { database, upserts } = buildMockDatabase();
 
     const summary = await analyseOnboardingInstagramVisuals({
       database,
@@ -382,6 +397,7 @@ describe("instagram Firecrawl analysis helpers", () => {
       visionAnalysed: 2,
       postsRequested: 12,
       palette: expect.arrayContaining(["#6F4E37", "#F4EDE4"]),
+      analysisVersion: "firecrawl-alexandria-gemini-v2",
     });
     const firecrawlCall = fetchMock.mock.calls.find(([url]) =>
       String(url).includes("api.firecrawl.dev"),
@@ -396,9 +412,31 @@ describe("instagram Firecrawl analysis helpers", () => {
       options: { handle: "ha_noi" },
     });
     const visionCalls = fetchMock.mock.calls.filter(([url]) =>
-      String(url).includes("openrouter.ai"),
+      String(url).includes("generativelanguage.googleapis.com"),
     );
     expect(visionCalls).toHaveLength(2);
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).includes("openrouter.ai")),
+    ).toBe(false);
+    expect(String(visionCalls[0]?.[0])).toContain(
+      "/models/gemini-3.1-flash-lite:generateContent?key=",
+    );
+    const geminiBody = JSON.parse(
+      String((visionCalls[0]?.[1] as RequestInit | undefined)?.body),
+    );
+    expect(geminiBody.generationConfig).toMatchObject({
+      temperature: 0,
+      responseMimeType: "application/json",
+    });
+    expect(geminiBody.systemInstruction.parts[0].text).toContain(
+      "abstract visual style cues",
+    );
+    expect(geminiBody.contents[0].parts[1].inlineData.mimeType).toBe(
+      "image/jpeg",
+    );
+    expect(geminiBody.contents[0].parts[1].inlineData.data.length).toBeGreaterThan(
+      20,
+    );
     const postRows = upserts.find((entry) => entry.table === "brand_sources");
     expect(upserts.filter((entry) => entry.table === "brand_sources")).toHaveLength(2);
     expect(Array.isArray(postRows?.rows)).toBe(true);
@@ -406,5 +444,97 @@ describe("instagram Firecrawl analysis helpers", () => {
       (entry) => entry.table === "brand_fingerprints",
     );
     expect(fingerprint).toBeTruthy();
+  });
+
+  it("falls back to Vertex AI when the Gemini API key returns a billing error", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key-12345678901234567890");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-12345678901234567890");
+    vi.stubEnv("GEMINI_API_KEY", "gemini-key-12345678901234567890");
+    vi.stubEnv("GOOGLE_API_KEY", "vertex-key-12345678901234567890");
+    vi.stubEnv("GOOGLE_CLOUD_PROJECT", "my-project-123");
+    vi.stubEnv("GOOGLE_CLOUD_LOCATION", "global");
+    vi.stubEnv("FIRECRAWL_API_KEY", "fc-1234567890");
+    vi.stubEnv("FEATURE_ONBOARDING_INSTAGRAM_ANALYSIS", "true");
+    resetServerEnvironmentCache();
+
+    const jpeg = await sharp({
+      create: {
+        width: 24,
+        height: 24,
+        channels: 3,
+        background: "#6F4E37",
+      },
+    })
+      .jpeg()
+      .toBuffer();
+    const fetchMock = vi.fn(
+      async (...args: [string | URL | Request, RequestInit?]) => {
+        const [input] = args;
+        const url = String(input);
+        if (url.includes("api.firecrawl.dev")) {
+          return firecrawlResponse([imagePost]);
+        }
+        if (url.includes("generativelanguage.googleapis.com")) {
+          return new Response(
+            JSON.stringify({
+              error: {
+                code: 402,
+                status: "RESOURCE_EXHAUSTED",
+                message: "Your prepayment credits are depleted.",
+              },
+            }),
+            { status: 402, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (url.includes("aiplatform.googleapis.com")) {
+          return geminiResponse(parsedAnalysis);
+        }
+        return new Response(jpeg, {
+          status: 200,
+          headers: { "content-type": "image/jpeg" },
+        });
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { database, upserts } = buildMockDatabase();
+    const summary = await analyseOnboardingInstagramVisuals({
+      database,
+      brandId: "brand-1",
+      workspaceId: "workspace-1",
+    });
+
+    expect(summary).toMatchObject({
+      postsAnalysed: 1,
+      visionAnalysed: 1,
+      palette: expect.arrayContaining(["#6F4E37", "#F4EDE4"]),
+    });
+    const studioCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes("generativelanguage.googleapis.com"),
+    );
+    const vertexCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes("aiplatform.googleapis.com"),
+    );
+    expect(studioCalls).toHaveLength(1);
+    expect(vertexCalls).toHaveLength(1);
+    expect(String(vertexCalls[0]?.[0])).toContain(
+      "/projects/my-project-123/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+    );
+    const vertexHeaders = (
+      vertexCalls[0]?.[1] as RequestInit | undefined
+    )?.headers as Record<string, string>;
+    expect(vertexHeaders["x-goog-api-key"]).toBe(
+      "vertex-key-12345678901234567890",
+    );
+    const profileUpsert = upserts.find(
+      (entry) => entry.table === "brand_sources" && !Array.isArray(entry.rows),
+    );
+    expect(
+      (profileUpsert?.rows as { metadata?: Record<string, unknown> } | undefined)
+        ?.metadata?.analysisProvider,
+    ).toMatchObject({ vision: "gemini_api_with_vertex_fallback" });
+    expect(warnSpy).toHaveBeenCalled();
   });
 });
