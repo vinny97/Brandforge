@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { resetServerEnvironmentCache } from "@/lib/config/env";
+import { executeSocialTool } from "@/lib/social/composio";
 import {
   aggregateInstagramStyle,
   analyseOnboardingInstagramVisuals,
@@ -10,9 +11,14 @@ import {
   instagramPostAnalysisSchema,
   instagramVisualCueInstruction,
   normaliseHexColour,
+  normaliseInstagramGraphPosts,
   normaliseInstagramPosts,
   parseInstagramProfileHandle,
 } from "@/lib/onboarding/instagram-visual-analysis";
+
+vi.mock("@/lib/social/composio", () => ({
+  executeSocialTool: vi.fn(),
+}));
 
 const imagePost = {
   id: "111",
@@ -45,7 +51,57 @@ const reelPost = {
   url: "https://www.instagram.com/reel/REEL2/",
 };
 
-function buildMockDatabase() {
+const graphImagePost = {
+  id: "7001",
+  caption: "Fresh pastries every morning. Book a table today.",
+  media_type: "IMAGE",
+  media_product_type: "FEED",
+  media_url: "https://cdn.example.com/graph-image.jpg",
+  thumbnail_url: null,
+  permalink: "https://www.instagram.com/p/GRAPH1/",
+  timestamp: "2026-12-01T10:00:00+0000",
+  like_count: 10,
+  comments_count: 2,
+};
+
+const graphReelPost = {
+  id: "7002",
+  caption: "Behind the counter with our head chef.",
+  media_type: "VIDEO",
+  media_product_type: "REELS",
+  media_url: "https://cdn.example.com/graph-video.mp4",
+  thumbnail_url: "https://cdn.example.com/graph-poster.jpg",
+  permalink: "https://www.instagram.com/reel/GRAPH2/",
+  timestamp: "2026-12-02T10:00:00+0000",
+  like_count: 20,
+  comments_count: 4,
+};
+
+const graphCarouselPost = {
+  id: "7003",
+  caption: "A look at this week's specials.",
+  media_type: "CAROUSEL_ALBUM",
+  media_product_type: "FEED",
+  permalink: "https://www.instagram.com/p/GRAPH3/",
+  timestamp: "2026-12-03T10:00:00+0000",
+  children: [
+    {
+      id: "child-1",
+      media_type: "VIDEO",
+      media_url: "https://cdn.example.com/child-video.mp4",
+      thumbnail_url: "https://cdn.example.com/graph-child-poster.jpg",
+    },
+    {
+      id: "child-2",
+      media_type: "IMAGE",
+      media_url: "https://cdn.example.com/graph-child-image.jpg",
+    },
+  ],
+};
+
+function buildMockDatabase(options?: {
+  socialConnections?: Array<Record<string, unknown>>;
+}) {
   const upserts: Array<{ table: string; rows: unknown }> = [];
   const database = {
     from(table: string) {
@@ -73,6 +129,16 @@ function buildMockDatabase() {
             });
           }
           return Promise.resolve({ data: null, error: null });
+        },
+        then(
+          onFulfilled?: (value: unknown) => unknown,
+          onRejected?: (reason: unknown) => unknown,
+        ) {
+          const result =
+            table === "social_connections"
+              ? { data: options?.socialConnections ?? [], error: null }
+              : { data: null, error: null };
+          return Promise.resolve(result).then(onFulfilled, onRejected);
         },
         upsert(rows: unknown) {
           upserts.push({ table, rows });
@@ -281,7 +347,7 @@ describe("instagram Firecrawl analysis helpers", () => {
       hashtags: ["#brunch", "#chef", "#pastries"],
       callsToAction: ["Book a table"],
     });
-    expect(summary.analysisVersion).toBe("firecrawl-alexandria-gemini-v2");
+    expect(summary.analysisVersion).toBe("instagram-style-gemini-v3");
     const cue = instagramVisualCueInstruction(summary);
     expect(cue).toContain("motion-led");
     expect(cue).toContain("#6F4E37");
@@ -338,10 +404,43 @@ describe("instagram Firecrawl analysis helpers", () => {
     });
   });
 
+  it("normalises connected Instagram Graph API media rows", () => {
+    const posts = normaliseInstagramGraphPosts([
+      graphImagePost,
+      graphReelPost,
+      graphCarouselPost,
+    ]);
+    expect(posts).toHaveLength(3);
+    expect(posts[0]).toMatchObject({
+      id: "7001",
+      code: "GRAPH1",
+      mediaType: "IMAGE",
+      imageUrl: "https://cdn.example.com/graph-image.jpg",
+      url: "https://www.instagram.com/p/GRAPH1/",
+      likeCount: 10,
+      commentCount: 2,
+      takenAt: "2026-12-01T10:00:00.000Z",
+    });
+    expect(posts[1]).toMatchObject({
+      id: "7002",
+      code: "GRAPH2",
+      mediaType: "REEL",
+      imageUrl: "https://cdn.example.com/graph-poster.jpg",
+      url: "https://www.instagram.com/reel/GRAPH2/",
+    });
+    expect(posts[2]).toMatchObject({
+      id: "7003",
+      code: "GRAPH3",
+      mediaType: "CAROUSEL",
+      imageUrl: "https://cdn.example.com/graph-child-poster.jpg",
+    });
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+    vi.mocked(executeSocialTool).mockReset();
     resetServerEnvironmentCache();
   });
 
@@ -397,7 +496,7 @@ describe("instagram Firecrawl analysis helpers", () => {
       visionAnalysed: 2,
       postsRequested: 12,
       palette: expect.arrayContaining(["#6F4E37", "#F4EDE4"]),
-      analysisVersion: "firecrawl-alexandria-gemini-v2",
+      analysisVersion: "instagram-style-gemini-v3",
     });
     const firecrawlCall = fetchMock.mock.calls.find(([url]) =>
       String(url).includes("api.firecrawl.dev"),
@@ -444,6 +543,195 @@ describe("instagram Firecrawl analysis helpers", () => {
       (entry) => entry.table === "brand_fingerprints",
     );
     expect(fingerprint).toBeTruthy();
+  });
+
+  it("prefers connected Instagram Graph API posts over Firecrawl when the account matches", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key-12345678901234567890");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-12345678901234567890");
+    vi.stubEnv("GEMINI_API_KEY", "gemini-key-12345678901234567890");
+    vi.stubEnv("GOOGLE_API_KEY", "");
+    vi.stubEnv("GOOGLE_CLOUD_PROJECT", "");
+    vi.stubEnv("FIRECRAWL_API_KEY", "fc-1234567890");
+    vi.stubEnv("FEATURE_ONBOARDING_INSTAGRAM_ANALYSIS", "true");
+    resetServerEnvironmentCache();
+
+    const jpeg = await sharp({
+      create: {
+        width: 24,
+        height: 24,
+        channels: 3,
+        background: "#6F4E37",
+      },
+    })
+      .jpeg()
+      .toBuffer();
+    const fetchMock = vi.fn(
+      async (...args: [string | URL | Request, RequestInit?]) => {
+        const [input] = args;
+        const url = String(input);
+        if (url.includes("api.firecrawl.dev")) {
+          throw new Error("Firecrawl should not be called for a connected account.");
+        }
+        if (url.includes("generativelanguage.googleapis.com")) {
+          return geminiResponse(parsedAnalysis);
+        }
+        return new Response(jpeg, {
+          status: 200,
+          headers: { "content-type": "image/jpeg" },
+        });
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    vi.mocked(executeSocialTool).mockResolvedValue({
+      data: { data: [graphImagePost, graphReelPost], paging: {} },
+      error: null,
+      successful: true,
+    });
+
+    const { database, upserts } = buildMockDatabase({
+      socialConnections: [
+        {
+          id: "conn-1",
+          workspace_id: "workspace-1",
+          provider: "INSTAGRAM",
+          status: "ACTIVE",
+          account_external_id: "17841400000000000",
+          account_name: "ha_noi",
+          composio_connected_account_id: "ca-1",
+        },
+      ],
+    });
+
+    const summary = await analyseOnboardingInstagramVisuals({
+      database,
+      brandId: "brand-1",
+      workspaceId: "workspace-1",
+    });
+
+    expect(summary).toMatchObject({
+      postsAnalysed: 2,
+      visionAnalysed: 2,
+      analysisVersion: "instagram-style-gemini-v3",
+    });
+    expect(fetchMock.mock.calls.some(([url]) =>
+      String(url).includes("api.firecrawl.dev"),
+    )).toBe(false);
+    const graphCall = vi.mocked(executeSocialTool).mock.calls[0]?.[0];
+    expect(graphCall).toMatchObject({
+      provider: "instagram",
+      workspaceId: "workspace-1",
+      connectedAccountId: "ca-1",
+      tool: "INSTAGRAM_GET_USER_MEDIA",
+      arguments: {
+        ig_user_id: "17841400000000000",
+        limit: 12,
+        graph_api_version: "v21.0",
+      },
+    });
+    const postUpsert = upserts.find(
+      (entry) => entry.table === "brand_sources" && Array.isArray(entry.rows),
+    );
+    expect(postUpsert).toBeTruthy();
+    expect(
+      (postUpsert?.rows as Array<{ metadata?: Record<string, unknown> }>)[0]
+        ?.metadata,
+    ).toMatchObject({ source: "instagram_graph" });
+    const profileUpsert = upserts.find(
+      (entry) => entry.table === "brand_sources" && !Array.isArray(entry.rows),
+    );
+    expect(
+      (profileUpsert?.rows as { metadata?: Record<string, unknown> } | undefined)
+        ?.metadata?.analysisProvider,
+    ).toMatchObject({ posts: "instagram_graph_api:connected_user_media" });
+  });
+
+  it("falls back to Firecrawl when the connected Instagram Graph API fails", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key-12345678901234567890");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-12345678901234567890");
+    vi.stubEnv("GEMINI_API_KEY", "gemini-key-12345678901234567890");
+    vi.stubEnv("GOOGLE_API_KEY", "");
+    vi.stubEnv("GOOGLE_CLOUD_PROJECT", "");
+    vi.stubEnv("FIRECRAWL_API_KEY", "fc-1234567890");
+    vi.stubEnv("FEATURE_ONBOARDING_INSTAGRAM_ANALYSIS", "true");
+    resetServerEnvironmentCache();
+
+    const jpeg = await sharp({
+      create: {
+        width: 24,
+        height: 24,
+        channels: 3,
+        background: "#6F4E37",
+      },
+    })
+      .jpeg()
+      .toBuffer();
+    const fetchMock = vi.fn(
+      async (...args: [string | URL | Request, RequestInit?]) => {
+        const [input] = args;
+        const url = String(input);
+        if (url.includes("api.firecrawl.dev")) {
+          return firecrawlResponse([imagePost]);
+        }
+        if (url.includes("generativelanguage.googleapis.com")) {
+          return geminiResponse(parsedAnalysis);
+        }
+        return new Response(jpeg, {
+          status: 200,
+          headers: { "content-type": "image/jpeg" },
+        });
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    vi.mocked(executeSocialTool).mockRejectedValue(
+      new Error("Instagram returned 403: permission denied"),
+    );
+
+    const { database, upserts } = buildMockDatabase({
+      socialConnections: [
+        {
+          id: "conn-1",
+          workspace_id: "workspace-1",
+          provider: "INSTAGRAM",
+          status: "ACTIVE",
+          account_external_id: "17841400000000000",
+          account_name: "ha_noi",
+          composio_connected_account_id: "ca-1",
+        },
+      ],
+    });
+
+    const summary = await analyseOnboardingInstagramVisuals({
+      database,
+      brandId: "brand-1",
+      workspaceId: "workspace-1",
+    });
+
+    expect(summary).toMatchObject({ postsAnalysed: 1, visionAnalysed: 1 });
+    expect(
+      fetchMock.mock.calls.some(([url]) =>
+        String(url).includes("api.firecrawl.dev"),
+      ),
+    ).toBe(true);
+    const postUpsert = upserts.find(
+      (entry) => entry.table === "brand_sources" && Array.isArray(entry.rows),
+    );
+    expect(
+      (postUpsert?.rows as Array<{ metadata?: Record<string, unknown> }>)[0]
+        ?.metadata,
+    ).toMatchObject({ source: "firecrawl_alexandria" });
+    const profileUpsert = upserts.find(
+      (entry) => entry.table === "brand_sources" && !Array.isArray(entry.rows),
+    );
+    expect(
+      (profileUpsert?.rows as { metadata?: Record<string, unknown> } | undefined)
+        ?.metadata?.analysisProvider,
+    ).toMatchObject({
+      posts: "firecrawl_alexandria:scrapecreators/instagram/user-posts",
+    });
+    expect(warnSpy).toHaveBeenCalled();
   });
 
   it("falls back to Vertex AI when the Gemini API key returns a billing error", async () => {

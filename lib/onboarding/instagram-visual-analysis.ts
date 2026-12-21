@@ -8,15 +8,21 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { vertexGeminiUrl } from "@/lib/ai/gemini-client";
 import { isOnboardingInstagramAnalysisEnabled } from "@/lib/config/features";
 import { getServerEnvironment } from "@/lib/config/env";
+import { extractComposioList } from "@/lib/inbox/normalize";
+import { executeSocialTool } from "@/lib/social/composio";
 
 const FIRECRAWL_SCRAPE_URL = "https://api.firecrawl.dev/v2/scrape";
 const GEMINI_GENERATE_URL =
   "https://generativelanguage.googleapis.com/v1beta/models";
+const POSTS_PROVIDER_FIRECRAWL =
+  "firecrawl_alexandria:scrapecreators/instagram/user-posts";
+const POSTS_PROVIDER_GRAPH =
+  "instagram_graph_api:connected_user_media";
 const MAX_POSTS = 12;
 const VISION_CONCURRENCY = 4;
 const ANALYSIS_CACHE_DAYS = 7;
 const MAX_IMAGE_BYTES = 8_000_000;
-const ANALYSIS_VERSION = "firecrawl-alexandria-gemini-v2";
+const ANALYSIS_VERSION = "instagram-style-gemini-v3";
 
 const POLICY =
   "Abstract public visual cues only. Do not reuse post imagery, captions, people, logos or claims.";
@@ -330,11 +336,19 @@ function parseImageUrl(item: Record<string, unknown>) {
 function inferMediaType(item: Record<string, unknown>): InstagramMediaType {
   const productType = textValue(item.product_type).toUpperCase();
   const rawMediaType = numberValue(item.media_type);
+  const mediaTypeText = textValue(item.media_type).toUpperCase();
   if (/CLIP|REEL/.test(productType)) return "REEL";
-  if (productType.includes("CAROUSEL") || rawMediaType === 8) return "CAROUSEL";
+  if (
+    productType.includes("CAROUSEL") ||
+    rawMediaType === 8 ||
+    mediaTypeText === "CAROUSEL_ALBUM"
+  ) {
+    return "CAROUSEL";
+  }
   if (
     productType.includes("VIDEO") ||
     rawMediaType === 2 ||
+    mediaTypeText === "VIDEO" ||
     (Array.isArray(item.video_versions) && item.video_versions.length > 0)
   ) {
     return "VIDEO";
@@ -401,6 +415,86 @@ export function normaliseInstagramPosts(
     if (posts.length >= limit) break;
   }
   return posts;
+}
+
+function parseInstagramShortcode(value: string) {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase().replace(/^www\./, "");
+    if (host !== "instagram.com") return "";
+    const segments = url.pathname.split("/").filter(Boolean);
+    if (
+      segments.length >= 2 &&
+      ["p", "reel", "reels", "tv"].includes(segments[0]!.toLowerCase())
+    ) {
+      return decodeURIComponent(segments[1]!);
+    }
+  } catch {
+    // ignore malformed permalinks
+  }
+  return "";
+}
+
+function graphSingleImageUrl(item: Record<string, unknown>) {
+  const mediaType = textValue(item.media_type).toUpperCase();
+  if (mediaType === "VIDEO" || mediaType === "REELS") {
+    // Graph's media_url for video is an mp4; use the poster frame instead.
+    return textValue(item.thumbnail_url) || null;
+  }
+  return textValue(item.media_url) || textValue(item.thumbnail_url) || null;
+}
+
+function graphPostImageUrl(item: Record<string, unknown>) {
+  const mediaType = textValue(item.media_type).toUpperCase();
+  if (mediaType === "CAROUSEL_ALBUM") {
+    const rawChildren = item.children;
+    const children = Array.isArray(rawChildren)
+      ? rawChildren
+      : Array.isArray(record(rawChildren).data)
+        ? (record(rawChildren).data as unknown[])
+        : [];
+    for (const raw of children) {
+      const url = graphSingleImageUrl(record(raw));
+      if (url) return url;
+    }
+  }
+  return graphSingleImageUrl(item);
+}
+
+/**
+ * Normalises Instagram Graph API media rows (from a connected account's own
+ * `/media` edge) into the same shape as the public Firecrawl path.
+ */
+export function normaliseInstagramGraphPosts(
+  rows: unknown[],
+  limit = MAX_POSTS,
+): InstagramPost[] {
+  const mapped: unknown[] = [];
+  for (const raw of rows) {
+    const item = record(raw);
+    const id = textValue(item.id);
+    const permalink = textValue(item.permalink);
+    if (!id && !permalink) continue;
+    const code =
+      parseInstagramShortcode(permalink) || textValue(item.shortcode) || id;
+    const imageUrl = graphPostImageUrl(item);
+    mapped.push({
+      id: id || code,
+      code,
+      ...(permalink ? { url: permalink } : {}),
+      caption: item.caption,
+      media_type: textValue(item.media_type) || undefined,
+      product_type:
+        textValue(item.media_product_type) ||
+        textValue(item.product_type) ||
+        undefined,
+      taken_at: item.timestamp ?? item.taken_at,
+      ...(imageUrl ? { thumbnail_url: imageUrl } : {}),
+      like_count: item.like_count,
+      comment_count: item.comments_count ?? item.comment_count,
+    });
+  }
+  return normaliseInstagramPosts(mapped, limit);
 }
 
 function alexandriaResults(payload: unknown): Record<string, unknown>[] {
@@ -939,6 +1033,103 @@ async function fetchAlexandriaPosts(input: {
   return (await response.json()) as unknown;
 }
 
+async function fetchConnectedInstagramPosts(input: {
+  workspaceId: string;
+  connection: {
+    accountExternalId: string;
+    composioConnectedAccountId: string;
+  };
+}): Promise<unknown[]> {
+  const result = await executeSocialTool({
+    provider: "instagram",
+    workspaceId: input.workspaceId,
+    connectedAccountId: input.connection.composioConnectedAccountId,
+    tool: "INSTAGRAM_GET_USER_MEDIA",
+    arguments: {
+      ig_user_id: input.connection.accountExternalId || "me",
+      limit: MAX_POSTS,
+      graph_api_version: "v21.0",
+    },
+  });
+  return extractComposioList(result);
+}
+
+type ConnectedInstagramConnection = {
+  accountExternalId: string;
+  accountName: string | null;
+  composioConnectedAccountId: string;
+};
+
+function normaliseInstagramUsername(value: unknown) {
+  const username = textValue(value).replace(/^@/, "").toLowerCase();
+  return /^[a-z0-9._]{1,30}$/.test(username) ? username : null;
+}
+
+async function findBrandWorkspaceId(
+  database: SupabaseClient,
+  brandId: string,
+) {
+  const { data } = await database
+    .from("brands")
+    .select("workspace_id")
+    .eq("id", brandId)
+    .maybeSingle();
+  return textValue(data?.workspace_id) || undefined;
+}
+
+async function findConnectedInstagramAccount(
+  database: SupabaseClient,
+  workspaceId: string,
+  handle: string | null,
+): Promise<ConnectedInstagramConnection | null> {
+  try {
+    const { data } = await database
+      .from("social_connections")
+      .select(
+        "id,account_external_id,account_name,composio_connected_account_id",
+      )
+      .eq("workspace_id", workspaceId)
+      .eq("provider", "INSTAGRAM")
+      .eq("status", "ACTIVE")
+      .order("updated_at", { ascending: false })
+      .limit(10);
+    const connections = (Array.isArray(data) ? data : [])
+      .map((raw) => {
+        const row = record(raw);
+        return {
+          accountExternalId: textValue(row.account_external_id),
+          accountName: textValue(row.account_name) || null,
+          composioConnectedAccountId: textValue(
+            row.composio_connected_account_id,
+          ),
+        };
+      })
+      .filter(
+        (connection) =>
+          connection.accountExternalId &&
+          connection.composioConnectedAccountId,
+      );
+    if (!connections.length) return null;
+
+    if (handle) {
+      const target = normaliseInstagramUsername(handle);
+      return (
+        connections.find(
+          (connection) =>
+            normaliseInstagramUsername(connection.accountName) === target,
+        ) ?? null
+      );
+    }
+    return connections.length === 1 ? connections[0]! : null;
+  } catch (error) {
+    console.warn("Connected Instagram lookup was unavailable", {
+      workspaceId,
+      reason: error instanceof Error ? error.message : "UNKNOWN",
+    });
+    return null;
+  }
+}
+
 async function findInstagramProfileUrl(
   database: SupabaseClient,
   brandId: string,
@@ -967,9 +1158,20 @@ async function findInstagramProfileUrl(
   return url;
 }
 
-function cachedSummary(value: unknown): InstagramStyleSummary | null {
-  const summary = record(record(value).onboardingVisualAnalysis);
+function cachedSummary(
+  value: unknown,
+  expectedPostsProvider?: string,
+): InstagramStyleSummary | null {
+  const metadata = record(value);
+  const summary = record(metadata.onboardingVisualAnalysis);
   if (summary.analysisVersion !== ANALYSIS_VERSION) return null;
+  if (
+    expectedPostsProvider &&
+    textValue(record(metadata.analysisProvider).posts) !==
+      expectedPostsProvider
+  ) {
+    return null;
+  }
   const visionAnalysed = numberValue(summary.visionAnalysed);
   if (!visionAnalysed || visionAnalysed <= 0) return null;
   const analysedAt = textValue(summary.analysedAt);
@@ -983,6 +1185,7 @@ function cachedSummary(value: unknown): InstagramStyleSummary | null {
 async function persistPostSources(input: {
   database: SupabaseClient;
   brandId: string;
+  source: "instagram_graph" | "firecrawl_alexandria";
   items: Array<{
     post: InstagramPost;
     analysis: InstagramPostAnalysis | null;
@@ -998,10 +1201,12 @@ async function persistPostSources(input: {
       post.takenAt ? ` · ${post.takenAt.slice(0, 10)}` : ""
     }`,
     extracted_text: post.caption ? post.caption.slice(0, 2000) : null,
-    content_hash: recordHash(`instagram-post:${post.id || post.code || post.url}`),
+    content_hash: recordHash(
+      `instagram-post:${post.code || post.id || post.url}`,
+    ),
     fetched_at: input.analysedAt,
     metadata: {
-      source: "firecrawl_alexandria",
+      source: input.source,
       instagramPostId: post.id,
       code: post.code,
       mediaType: post.mediaType,
@@ -1089,10 +1294,13 @@ async function recordInstagramVisualFingerprint(input: {
 }
 
 /**
- * Optional public-profile analysis. Fetches the latest 12 posts (including
- * reels and carousels) through Firecrawl Alexandria, analyses each image once
- * with a vision model, stores per-post sources plus an aggregate style profile,
- * and refreshes the VISUAL brand fingerprint. Fails open for onboarding.
+ * Optional style analysis for onboarding. If the workspace has an active
+ * Instagram connection matching the brand's handle (or the brand has no
+ * handle and exactly one connected account), reads the account's own latest
+ * 12 posts through the Instagram Graph API. Otherwise falls back to public
+ * profile posts through Firecrawl Alexandria. Each image/poster is analysed
+ * once with a vision model; per-post sources, the aggregate style profile and
+ * the VISUAL brand fingerprint are stored. Fails open for onboarding.
  */
 export async function analyseOnboardingInstagramVisuals(input: {
   database: SupabaseClient;
@@ -1102,12 +1310,35 @@ export async function analyseOnboardingInstagramVisuals(input: {
   if (!isOnboardingInstagramAnalysisEnabled()) return null;
   const env = getServerEnvironment();
   const firecrawlKey = env.FIRECRAWL_API_KEY?.trim();
-  if (!firecrawlKey) return null;
 
-  const profileUrl = await findInstagramProfileUrl(input.database, input.brandId);
+  const brandProfileUrl = await findInstagramProfileUrl(
+    input.database,
+    input.brandId,
+  );
+  const brandHandle = brandProfileUrl
+    ? parseInstagramProfileHandle(brandProfileUrl)
+    : null;
+  const workspaceId =
+    input.workspaceId ||
+    (await findBrandWorkspaceId(input.database, input.brandId));
+  const connectedAccount = workspaceId
+    ? await findConnectedInstagramAccount(
+        input.database,
+        workspaceId,
+        brandHandle,
+      )
+    : null;
+  const connectedHandle = normaliseInstagramUsername(
+    connectedAccount?.accountName,
+  );
+  const profileUrl =
+    (brandHandle ? brandProfileUrl : null) ??
+    (connectedHandle
+      ? `https://www.instagram.com/${connectedHandle}/`
+      : null);
   if (!profileUrl) return null;
-  const handle = parseInstagramProfileHandle(profileUrl);
-  if (!handle) return null;
+  const handle = brandHandle ?? connectedHandle;
+  if (!handle && !connectedAccount) return null;
 
   const profileHash = recordHash(`instagram-profile:${profileUrl}`);
   const { data: existing } = await input.database
@@ -1117,26 +1348,78 @@ export async function analyseOnboardingInstagramVisuals(input: {
     .eq("source_type", "SOCIAL_PROFILE")
     .eq("content_hash", profileHash)
     .maybeSingle();
-  const cached = cachedSummary(existing?.metadata);
+  const preferredProvider = connectedAccount
+    ? POSTS_PROVIDER_GRAPH
+    : POSTS_PROVIDER_FIRECRAWL;
+  const cached = cachedSummary(existing?.metadata, preferredProvider);
   if (cached) return cached;
 
-  const collectedRows: unknown[] = [];
-  let nextMaxId: string | null = null;
-  for (let page = 0; page < 3; page += 1) {
-    const payload = await fetchAlexandriaPosts({
-      handle,
-      apiKey: firecrawlKey,
-      nextMaxId,
-    });
-    collectedRows.push(...extractAlexandriaPostItems(payload));
-    if (normaliseInstagramPosts(collectedRows, MAX_POSTS).length >= MAX_POSTS) {
-      break;
+  let posts: InstagramPost[] = [];
+  let postsSource: "instagram_graph" | "firecrawl_alexandria" | null = null;
+  if (connectedAccount && workspaceId) {
+    try {
+      const rows = await fetchConnectedInstagramPosts({
+        workspaceId,
+        connection: connectedAccount,
+      });
+      const graphPosts = normaliseInstagramGraphPosts(rows, MAX_POSTS);
+      if (graphPosts.length) {
+        posts = graphPosts;
+        postsSource = "instagram_graph";
+      } else {
+        console.warn(
+          "Connected Instagram returned no analysable posts; trying public fallback",
+          { brandId: input.brandId },
+        );
+      }
+    } catch (error) {
+      console.warn(
+        "Connected Instagram post lookup failed; trying public fallback",
+        {
+          brandId: input.brandId,
+          reason:
+            error instanceof Error ? error.message.slice(0, 180) : "UNKNOWN",
+        },
+      );
     }
-    nextMaxId = extractAlexandriaNextCursor(payload);
-    if (!nextMaxId) break;
   }
-  const posts = normaliseInstagramPosts(collectedRows, MAX_POSTS);
-  if (!posts.length) return null;
+
+  if (!posts.length && connectedAccount) {
+    const fallbackCached = cachedSummary(
+      existing?.metadata,
+      POSTS_PROVIDER_FIRECRAWL,
+    );
+    if (fallbackCached) return fallbackCached;
+  }
+
+  if (!posts.length) {
+    if (!firecrawlKey || !handle) return null;
+    const collectedRows: unknown[] = [];
+    let nextMaxId: string | null = null;
+    for (let page = 0; page < 3; page += 1) {
+      const payload = await fetchAlexandriaPosts({
+        handle,
+        apiKey: firecrawlKey,
+        nextMaxId,
+      });
+      collectedRows.push(...extractAlexandriaPostItems(payload));
+      if (
+        normaliseInstagramPosts(collectedRows, MAX_POSTS).length >= MAX_POSTS
+      ) {
+        break;
+      }
+      nextMaxId = extractAlexandriaNextCursor(payload);
+      if (!nextMaxId) break;
+    }
+    posts = normaliseInstagramPosts(collectedRows, MAX_POSTS);
+    if (!posts.length) return null;
+    postsSource = "firecrawl_alexandria";
+  }
+
+  const postsProvider =
+    postsSource === "instagram_graph"
+      ? POSTS_PROVIDER_GRAPH
+      : POSTS_PROVIDER_FIRECRAWL;
 
   const studioKey = env.GEMINI_API_KEY?.trim() || undefined;
   const vertexKey = env.GOOGLE_API_KEY?.trim();
@@ -1195,6 +1478,7 @@ export async function analyseOnboardingInstagramVisuals(input: {
   await persistPostSources({
     database: input.database,
     brandId: input.brandId,
+    source: postsSource!,
     items,
     analysedAt,
   });
@@ -1206,7 +1490,10 @@ export async function analyseOnboardingInstagramVisuals(input: {
         brand_id: input.brandId,
         source_type: "SOCIAL_PROFILE",
         source_url: profileUrl,
-        source_title: "Public Instagram profile — abstract visual analysis",
+        source_title:
+          postsSource === "instagram_graph"
+            ? "Connected Instagram profile — abstract visual analysis"
+            : "Public Instagram profile — abstract visual analysis",
         extracted_text: null,
         content_hash: profileHash,
         fetched_at: analysedAt,
@@ -1215,7 +1502,13 @@ export async function analyseOnboardingInstagramVisuals(input: {
           postUrls: posts.map((post) => post.url),
           analysisVersion: ANALYSIS_VERSION,
           analysisProvider: {
-            posts: "firecrawl_alexandria:scrapecreators/instagram/user-posts",
+            posts: postsProvider,
+            ...(postsSource === "instagram_graph" && connectedAccount
+              ? {
+                  connectedAccountExternalId:
+                    connectedAccount.accountExternalId,
+                }
+              : {}),
             vision: studioKey
               ? vertexAuth
                 ? "gemini_api_with_vertex_fallback"
@@ -1231,7 +1524,7 @@ export async function analyseOnboardingInstagramVisuals(input: {
 
   await recordInstagramVisualFingerprint({
     database: input.database,
-    workspaceId: input.workspaceId,
+    workspaceId,
     brandId: input.brandId,
     summary,
   });
