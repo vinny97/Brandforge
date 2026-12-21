@@ -1,3 +1,4 @@
+import { switchWorkspace } from "@/app/actions/workspaces";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/require-user";
@@ -9,13 +10,25 @@ import { ReviewDeck } from "./review-deck";
 export default async function WeeklyReviewPage({
   searchParams,
 }: {
-  searchParams: Promise<{ slot?: string }>;
+  searchParams: Promise<{ slot?: string; week?: string; workspace?: string }>;
 }) {
   const user = await requireUser(),
     workspace = await getCurrentWorkspace(user.id);
   if (!workspace) redirect("/app");
+  const query = await searchParams;
+  if (query.workspace && query.workspace !== workspace.workspace_id)
+    return (
+      <form action={switchWorkspace} className="space-y-4">
+        <h1 className="text-2xl font-semibold">Review your posts</h1>
+        <input type="hidden" name="workspaceId" value={query.workspace} />
+        <input type="hidden" name="reviewWeek" value={query.week ?? ""} />
+        <button className="rounded-full bg-black px-5 py-3 text-white">
+          Open the workspace for this review
+        </button>
+      </form>
+    );
   const { slots, zone, week, waiting, ready, saved, scheduled, published } =
-    await weeklySlots(workspace.workspace_id);
+    await weeklySlots(workspace.workspace_id, query.week);
   const ids = slots.flatMap((s) =>
     s.social_post_id ? [s.social_post_id] : [],
   );
@@ -53,7 +66,7 @@ export default async function WeeklyReviewPage({
       },
     ];
   });
-  const selected = (await searchParams).slot;
+  const selected = query.slot;
   if (selected)
     cards.sort((a, b) => Number(b.id === selected) - Number(a.id === selected));
   return (

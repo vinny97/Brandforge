@@ -36,5 +36,7 @@ export async function switchWorkspace(formData: FormData) {
     internalTestWorkspace: Boolean(testWorkspace),
   });
   if (onboardingRoute !== "/app") redirect(onboardingRoute);
+  const week = String(formData.get("reviewWeek") ?? "");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(week)) redirect("/app/weekly-review?week=" + week);
   redirect("/app");
 }

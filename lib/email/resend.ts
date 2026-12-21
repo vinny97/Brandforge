@@ -178,3 +178,24 @@ export async function sendPasswordResetEmail(input: {
   });
 }
 
+export async function sendWeeklyReviewEmail(input: {
+  email: string;
+  week: string;
+  workspaceId: string;
+  url: string;
+  recipientId: string;
+}) {
+  const week = new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "long",
+    timeZone: "UTC",
+  }).format(new Date(input.week + "T12:00:00Z"));
+  const heading = "Your posts are ready for review";
+  const copy = `Your posts for the week of ${week} are ready. Open your weekly review to approve, edit, save or swap them.`;
+  await sendTransactionalEmail({
+    to: input.email,
+    subject: heading + " · week of " + week,
+    text: copy + "\n\nReview your posts: " + input.url,
+    html: `<h1>${heading}</h1><p>${escapeHtml(copy)}</p><p><a href="${escapeHtml(input.url)}">Review your posts</a></p><p>Manage approval request emails in your BrandForge account settings.</p>`,
+    idempotencyKey: `weekly-review:${input.workspaceId}:${input.week}:${input.recipientId}`,
+  });
+}

@@ -1,8 +1,8 @@
 import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { reviewWeek, weeklyBatchKey } from "./review-week";
+import { reviewWeek, selectedReviewWeek, weeklyBatchKey } from "./review-week";
 
-export async function weeklySlots(workspace: string) {
+export async function weeklySlots(workspace: string, requestedWeek?: string) {
   const db = createSupabaseAdminClient();
   const { data: settings, error: settingsError } = await db
     .from("workspaces")
@@ -12,7 +12,7 @@ export async function weeklySlots(workspace: string) {
   if (settingsError) throw settingsError;
   const zone = settings.default_timezone ?? "Europe/London";
   const now = new Date();
-  const week = reviewWeek(now, zone);
+  const week = selectedReviewWeek(requestedWeek, zone) ?? reviewWeek(now, zone);
   const { data, error } = await db
     .from("campaign_execution_slots")
     .select(
