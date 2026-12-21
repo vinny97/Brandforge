@@ -1,148 +1,1122 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
+import sharp from "sharp";
+import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-type InstagramPost = {
+import { isOnboardingInstagramAnalysisEnabled } from "@/lib/config/features";
+import { getServerEnvironment } from "@/lib/config/env";
+
+const FIRECRAWL_SCRAPE_URL = "https://api.firecrawl.dev/v2/scrape";
+const OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions";
+const MAX_POSTS = 12;
+const VISION_CONCURRENCY = 4;
+const ANALYSIS_CACHE_DAYS = 7;
+const MAX_IMAGE_BYTES = 8_000_000;
+const ANALYSIS_VERSION = "firecrawl-alexandria-v1";
+
+const POLICY =
+  "Abstract public visual cues only. Do not reuse post imagery, captions, people, logos or claims.";
+
+const excludedInstagramPaths = new Set([
+  "explore",
+  "p",
+  "reel",
+  "reels",
+  "stories",
+  "tv",
+  "watch",
+  "video",
+  "videos",
+  "accounts",
+  "direct",
+]);
+
+export type InstagramMediaType = "IMAGE" | "CAROUSEL" | "VIDEO" | "REEL";
+
+export type InstagramPost = {
+  id: string;
+  code: string;
   url: string;
   caption: string;
-  mediaType: string;
+  mediaType: InstagramMediaType;
+  productType: string | null;
+  takenAt: string | null;
+  imageUrl: string | null;
+  videoDurationSeconds: number | null;
+  playCount: number | null;
+  likeCount: number | null;
+  commentCount: number | null;
 };
 
-function enabled() {
-  return (
-    process.env.FEATURE_ONBOARDING_INSTAGRAM_ANALYSIS === "true" &&
-    Boolean(process.env.APIFY_TOKEN?.trim()) &&
-    Boolean(process.env.APIFY_INSTAGRAM_PROFILE_ACTOR_ID?.trim())
+const overlayTreatments = [
+  "none",
+  "solid-panel",
+  "gradient-scrim",
+  "full-bleed-type",
+  "badge",
+  "caption-bar",
+  "other",
+] as const;
+const textPlacements = [
+  "top",
+  "center",
+  "bottom",
+  "left",
+  "right",
+  "multiple",
+  "none",
+] as const;
+const typeStyles = [
+  "serif",
+  "sans",
+  "display",
+  "script",
+  "mixed",
+  "none",
+] as const;
+const captionStyles = [
+  "concise",
+  "story-led",
+  "detailed",
+  "question-led",
+  "offer-led",
+] as const;
+
+function normaliseToken(value: unknown) {
+  return typeof value === "string"
+    ? value.trim().toLowerCase().replace(/[\s_]+/g, "-")
+    : "";
+}
+
+function coercedEnum<const T extends readonly [string, ...string[]]>(
+  values: T,
+  fallback: T[number],
+  infer?: (token: string) => T[number] | null,
+) {
+  return z.preprocess(
+    (input) => {
+      const token = normaliseToken(input);
+      if ((values as readonly string[]).includes(token)) return token;
+      return infer?.(token) ?? fallback;
+    },
+    z.enum(values),
   );
+}
+
+function cleanedString(max: number) {
+  return z.preprocess(
+    (input) =>
+      typeof input === "string" ? input.trim().slice(0, max) : "",
+    z.string().max(max),
+  );
+}
+
+function nullableString(max: number) {
+  return z.preprocess((input) => {
+    if (typeof input !== "string") return null;
+    const trimmed = input.trim().slice(0, max);
+    return trimmed || null;
+  }, z.string().max(max).nullable());
+}
+
+function cleanedStringList(itemMax: number, limit: number) {
+  return z.preprocess((input) => {
+    const raw = Array.isArray(input)
+      ? input
+      : typeof input === "string" && input.trim()
+        ? [input]
+        : [];
+    return raw
+      .filter((entry): entry is string => typeof entry === "string")
+      .map((entry) => entry.trim().slice(0, itemMax))
+      .filter(Boolean)
+      .slice(0, limit);
+  }, z.array(z.string().max(itemMax)).max(limit));
+}
+
+const textContrasts = [
+  "light-on-dark",
+  "dark-on-light",
+  "mixed",
+  "none",
+] as const;
+
+const overlaySchema = z.preprocess(
+  (input) =>
+    input && typeof input === "object" && !Array.isArray(input) ? input : {},
+  z.object({
+    hasText: z
+      .preprocess((input) => {
+        if (typeof input === "boolean") return input;
+        if (typeof input === "string")
+          return /^(true|yes|1)$/i.test(input.trim());
+        return Boolean(input);
+      }, z.boolean())
+      .default(false),
+    treatment: coercedEnum(overlayTreatments, "other", (token) => {
+      if (/none|no-?text|without/.test(token)) return "none";
+      if (/gradient|scrim|vignette|fade|shadow/.test(token))
+        return "gradient-scrim";
+      if (/solid|panel|card|box|block|glass/.test(token))
+        return "solid-panel";
+      if (/caption|bar|banner|strip|ribbon/.test(token)) return "caption-bar";
+      if (/badge|pill|tag|sticker|label/.test(token)) return "badge";
+      if (/bleed|direct|plain|typography|overlay|text-over/.test(token))
+        return "full-bleed-type";
+      return "other";
+    }).default("none"),
+    placement: coercedEnum(textPlacements, "none", (token) => {
+      if (/multiple|both|top.*bottom|bottom.*top|corner|split/.test(token))
+        return "multiple";
+      if (/top/.test(token)) return "top";
+      if (/center|middle/.test(token)) return "center";
+      if (/bottom|lower/.test(token)) return "bottom";
+      if (/left/.test(token)) return "left";
+      if (/right/.test(token)) return "right";
+      return "none";
+    }).default("none"),
+    typeStyle: coercedEnum(typeStyles, "none", (token) => {
+      if (/mixed|combination/.test(token)) return "mixed";
+      if (/script|cursive|hand|calligraph/.test(token)) return "script";
+      if (/display|decorative|outline|condensed/.test(token)) return "display";
+      if (/sans|grotesk|gothic|helvetica|inter|arial/.test(token))
+        return "sans";
+      if (/serif|times|georgia|playfair/.test(token)) return "serif";
+      return "none";
+    }).default("none"),
+    headlineStyle: cleanedString(160).default(""),
+    textContrast: coercedEnum(textContrasts, "none", (token) => {
+      if (/light.*dark|white.*dark|on-dark/.test(token))
+        return "light-on-dark";
+      if (/dark.*light|black.*light|on-light/.test(token))
+        return "dark-on-light";
+      if (/mixed|varying/.test(token)) return "mixed";
+      return "none";
+    }).default("none"),
+  }),
+);
+
+export const instagramPostAnalysisSchema = z.object({
+  dominantColours: cleanedStringList(24, 8).default([]),
+  imageStyle: cleanedString(120).default(""),
+  subject: cleanedString(160).default(""),
+  composition: cleanedString(180).default(""),
+  lighting: cleanedString(100).default(""),
+  overlay: overlaySchema,
+  mood: cleanedStringList(40, 6).default([]),
+  captionStyle: coercedEnum(captionStyles, "concise", (token) => {
+    if (token.includes("?") || /question/.test(token)) return "question-led";
+    if (/offer|promo|sale|cta|call-to-action/.test(token))
+      return "offer-led";
+    if (/story|narrative|long-form/.test(token)) return "story-led";
+    if (/detail|long|informat/.test(token)) return "detailed";
+    return "concise";
+  }).default("concise"),
+  captionHook: nullableString(180).default(null),
+  hashtags: cleanedStringList(60, 15).default([]),
+  callToAction: nullableString(100).default(null),
+  brandCues: cleanedStringList(80, 6).default([]),
+});
+
+export type InstagramPostAnalysis = z.infer<typeof instagramPostAnalysisSchema>;
+
+export type InstagramStyleSummary = {
+  postsAnalysed: number;
+  postsRequested: number;
+  visionAnalysed: number;
+  visualMix: "motion-led" | "photo-led";
+  mediaMix: Record<string, number>;
+  captionStyle: (typeof captionStyles)[number];
+  averageCaptionWords: number;
+  palette: string[];
+  overlayUsage: {
+    postsWithText: number;
+    share: number;
+    treatments: string[];
+    placements: string[];
+    typography: string[];
+  };
+  composition: string[];
+  imageStyles: string[];
+  mood: string[];
+  hashtags: string[];
+  callsToAction: string[];
+  analysedAt: string;
+  analysisVersion: string;
+  policy: string;
+};
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function textValue(value: unknown) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function numberValue(value: unknown) {
+  if (value === null || value === undefined || value === "") return null;
+  const number = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(number) ? number : null;
 }
 
 function recordHash(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
 
-function normalisePosts(rows: unknown[]): InstagramPost[] {
-  return rows
-    .map((row) => {
-      const value =
-        row && typeof row === "object" ? (row as Record<string, unknown>) : {};
-      const url = String(value.url ?? value.postUrl ?? value.link ?? "").trim();
-      const caption = String(
-        value.caption ?? value.text ?? value.description ?? "",
-      ).trim();
-      const mediaType = String(
-        value.type ?? value.productType ?? value.mediaType ?? "IMAGE",
-      ).toUpperCase();
-      return { url, caption: caption.slice(0, 700), mediaType };
-    })
-    .filter((post) => post.url.startsWith("https://www.instagram.com/"))
-    .slice(0, 12);
+export function normaliseHexColour(value: string): string | null {
+  const match = value.trim().match(/#([0-9a-f]{6}|[0-9a-f]{3})\b/i);
+  if (!match) return null;
+  const hex = match[1]!.length === 3
+    ? match[1]!.split("").map((char) => `${char}${char}`).join("")
+    : match[1]!;
+  return `#${hex.toUpperCase()}`;
 }
 
-/**
- * Optional public-profile analysis. We retain only URLs, short captions and
- * aggregate style cues; post imagery and copy are never imported as creative
- * assets. The configured actor must support Apify's public Instagram scraper
- * input shape documented below.
- */
-export async function analyseOnboardingInstagramVisuals(input: {
-  database: SupabaseClient;
-  brandId: string;
-}) {
-  if (!enabled()) return null;
-  const { data: source } = await input.database
+export function parseInstagramProfileHandle(value: string): string | null {
+  try {
+    const url = new URL(value.trim());
+    const host = url.hostname.toLowerCase().replace(/^www\./, "");
+    if (host !== "instagram.com") return null;
+    const segments = url.pathname.split("/").filter(Boolean);
+    if (segments.length !== 1) return null;
+    const handle = decodeURIComponent(segments[0]!).toLowerCase();
+    if (excludedInstagramPaths.has(handle)) return null;
+    if (!/^[a-z0-9._]{1,30}$/i.test(handle)) return null;
+    return handle;
+  } catch {
+    return null;
+  }
+}
+
+function parseCaption(value: unknown) {
+  if (typeof value === "string") return value.trim();
+  const caption = record(value);
+  const text = textValue(caption.text) || textValue(caption.caption);
+  return text;
+}
+
+function parseImageUrl(item: Record<string, unknown>) {
+  const candidates: Array<{ url: string; area: number }> = [];
+  const collect = (value: unknown) => {
+    if (!Array.isArray(value)) return;
+    for (const entry of value) {
+      const candidate = record(entry);
+      const url = textValue(candidate.url);
+      if (!url) continue;
+      const width = numberValue(candidate.width) ?? 0;
+      const height = numberValue(candidate.height) ?? 0;
+      candidates.push({ url, area: width * height });
+    }
+  };
+  collect(record(item.image_versions2).candidates);
+  collect(item.image_versions2);
+  candidates.sort((a, b) => b.area - a.area);
+  return (
+    candidates[0]?.url ||
+    textValue(item.display_uri) ||
+    textValue(item.thumbnail_url) ||
+    textValue(item.thumbnail_src) ||
+    null
+  );
+}
+
+function inferMediaType(item: Record<string, unknown>): InstagramMediaType {
+  const productType = textValue(item.product_type).toUpperCase();
+  const rawMediaType = numberValue(item.media_type);
+  if (/CLIP|REEL/.test(productType)) return "REEL";
+  if (productType.includes("CAROUSEL") || rawMediaType === 8) return "CAROUSEL";
+  if (
+    productType.includes("VIDEO") ||
+    rawMediaType === 2 ||
+    (Array.isArray(item.video_versions) && item.video_versions.length > 0)
+  ) {
+    return "VIDEO";
+  }
+  return "IMAGE";
+}
+
+function parseTakenAt(value: unknown) {
+  if (typeof value === "string" && value.trim()) {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  }
+  const seconds = numberValue(value);
+  if (seconds === null || seconds <= 0) return null;
+  const date = new Date(seconds * 1000);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+export function normaliseInstagramPosts(
+  rows: unknown[],
+  limit = MAX_POSTS,
+): InstagramPost[] {
+  const seen = new Set<string>();
+  const posts: InstagramPost[] = [];
+  for (const raw of rows) {
+    const unwrapped = record(raw);
+    const item = record(unwrapped.media ?? unwrapped.node ?? unwrapped);
+    const code = textValue(item.code) || textValue(item.shortcode);
+    const id = textValue(item.id) || code;
+    if (!id && !code) continue;
+    const mediaType = inferMediaType(item);
+    const productType = textValue(item.product_type).toUpperCase() || null;
+    const url = (
+      textValue(item.url) ||
+      textValue(item.postUrl) ||
+      textValue(item.link) ||
+      (code
+        ? mediaType === "REEL"
+          ? `https://www.instagram.com/reel/${code}/`
+          : `https://www.instagram.com/p/${code}/`
+        : "")
+    ).replace(
+      /^https?:\/\/instagram\.com\//i,
+      "https://www.instagram.com/",
+    );
+    if (!url.startsWith("https://www.instagram.com/")) continue;
+    const key = id || code || url;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    posts.push({
+      id,
+      code: code || id,
+      url,
+      caption: parseCaption(item.caption ?? item.text ?? item.description),
+      mediaType,
+      productType,
+      takenAt: parseTakenAt(item.taken_at ?? item.takenAt),
+      imageUrl: parseImageUrl(item),
+      videoDurationSeconds: numberValue(item.video_duration),
+      playCount: numberValue(item.play_count ?? item.video_play_count),
+      likeCount: numberValue(item.like_count),
+      commentCount: numberValue(item.comment_count),
+    });
+    if (posts.length >= limit) break;
+  }
+  return posts;
+}
+
+function alexandriaResults(payload: unknown): Record<string, unknown>[] {
+  const data = record(record(payload).data);
+  const alexandria = data.alexandria;
+  if (Array.isArray(alexandria)) {
+    return alexandria.map(record);
+  }
+  if (alexandria && typeof alexandria === "object") {
+    return [record(alexandria)];
+  }
+  return [];
+}
+
+/** Pulls the provider payload out of Firecrawl's Alexandria scrape envelope. */
+export function extractAlexandriaPostItems(payload: unknown): unknown[] {
+  const root = record(payload);
+  const data = root.data;
+  if (Array.isArray(data)) return data;
+  const dataRecord = record(data);
+  const nestedData = record(dataRecord.data);
+  for (const result of alexandriaResults(payload)) {
+    const resultData = record(result.data);
+    for (const candidate of [
+      resultData.items,
+      result.items,
+      resultData.posts,
+      result.posts,
+    ]) {
+      if (Array.isArray(candidate) && candidate.length) return candidate;
+    }
+  }
+  for (const candidate of [
+    dataRecord.items,
+    nestedData.items,
+    root.items,
+    dataRecord.posts,
+    root.posts,
+  ]) {
+    if (Array.isArray(candidate)) return candidate;
+  }
+  return [];
+}
+
+/** Reads the pagination cursor from Firecrawl's Alexandria envelope. */
+export function extractAlexandriaNextCursor(payload: unknown): string | null {
+  for (const result of alexandriaResults(payload)) {
+    const resultData = record(result.data);
+    for (const candidate of [
+      resultData.next_max_id,
+      result.next_max_id,
+      resultData.max_id,
+    ]) {
+      const cursor = textValue(candidate);
+      if (cursor) return cursor;
+    }
+  }
+  const root = record(payload);
+  const data = record(root.data);
+  const nested = record(data.data);
+  for (const candidate of [
+    data.next_max_id,
+    nested.next_max_id,
+    root.next_max_id,
+    data.cursor,
+    data.max_id,
+  ]) {
+    const cursor = textValue(candidate);
+    if (cursor) return cursor;
+  }
+  return null;
+}
+
+function classifyCaption(caption: string): (typeof captionStyles)[number] {
+  const trimmed = caption.trim();
+  const words = trimmed.split(/\s+/).filter(Boolean).length;
+  if (/[?]/.test(trimmed)) return "question-led";
+  if (/\b(book|order|visit|shop|call|reserve|dm|link in bio|try|claim|get)\b/i.test(trimmed))
+    return "offer-led";
+  if (words <= 28) return "concise";
+  if (words <= 85) return "story-led";
+  return "detailed";
+}
+
+function topValues(counts: Map<string, number>, limit: number) {
+  return [...counts.entries()]
+    .filter(([value]) => value.trim().length > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([value]) => value);
+}
+
+function increment(map: Map<string, number>, key: string, amount = 1) {
+  if (!key.trim()) return;
+  map.set(key, (map.get(key) ?? 0) + amount);
+}
+
+export function aggregateInstagramStyle(input: {
+  items: Array<{ post: InstagramPost; analysis: InstagramPostAnalysis | null }>;
+  analysedAt?: string;
+  postsRequested?: number;
+}): InstagramStyleSummary {
+  const { items } = input;
+  const total = items.length;
+  const analyses = items
+    .map((item) => item.analysis)
+    .filter((analysis): analysis is InstagramPostAnalysis => Boolean(analysis));
+  const mediaMix: Record<string, number> = {};
+  let motionPosts = 0;
+  let totalCaptionWords = 0;
+  const paletteCounts = new Map<string, number>();
+  const treatmentCounts = new Map<string, number>();
+  const placementCounts = new Map<string, number>();
+  const typographyCounts = new Map<string, number>();
+  const compositionCounts = new Map<string, number>();
+  const imageStyleCounts = new Map<string, number>();
+  const moodCounts = new Map<string, number>();
+  const hashtagCounts = new Map<string, number>();
+  const ctaCounts = new Map<string, number>();
+  const captionStyleCounts = new Map<string, number>();
+  let postsWithText = 0;
+
+  for (const { post, analysis } of items) {
+    mediaMix[post.mediaType] = (mediaMix[post.mediaType] ?? 0) + 1;
+    if (post.mediaType === "REEL" || post.mediaType === "VIDEO") motionPosts += 1;
+    const words = post.caption.split(/\s+/).filter(Boolean).length;
+    totalCaptionWords += words;
+    const captionStyle = analysis?.captionStyle ?? classifyCaption(post.caption);
+    increment(captionStyleCounts, captionStyle);
+    if (!analysis) continue;
+    for (const colour of analysis.dominantColours) {
+      const normalised = normaliseHexColour(colour);
+      if (normalised) increment(paletteCounts, normalised);
+    }
+    if (analysis.overlay.hasText) {
+      postsWithText += 1;
+      increment(treatmentCounts, analysis.overlay.treatment);
+      increment(placementCounts, analysis.overlay.placement);
+      increment(typographyCounts, analysis.overlay.typeStyle);
+    }
+    increment(compositionCounts, analysis.composition);
+    increment(imageStyleCounts, analysis.imageStyle);
+    for (const mood of analysis.mood) increment(moodCounts, mood.toLowerCase());
+    for (const hashtag of analysis.hashtags) {
+      const clean = hashtag.trim().replace(/^#/, "");
+      if (clean) increment(hashtagCounts, `#${clean}`);
+    }
+    if (analysis.callToAction) increment(ctaCounts, analysis.callToAction.trim());
+  }
+
+  const averageCaptionWords = total
+    ? Math.round(totalCaptionWords / total)
+    : 0;
+  const dominantCaptionStyle =
+    topValues(captionStyleCounts, 1)[0] ??
+    (averageCaptionWords <= 28
+      ? "concise"
+      : averageCaptionWords <= 85
+        ? "story-led"
+        : "detailed");
+  const motionLed = motionPosts >= Math.ceil(total / 2);
+
+  return {
+    postsAnalysed: total,
+    postsRequested: input.postsRequested ?? total,
+    visionAnalysed: analyses.length,
+    visualMix: motionLed ? "motion-led" : "photo-led",
+    mediaMix,
+    captionStyle: dominantCaptionStyle as (typeof captionStyles)[number],
+    averageCaptionWords,
+    palette: topValues(paletteCounts, 6),
+    overlayUsage: {
+      postsWithText,
+      share: total ? Math.round((postsWithText / total) * 100) / 100 : 0,
+      treatments: topValues(treatmentCounts, 4),
+      placements: topValues(placementCounts, 4),
+      typography: topValues(typographyCounts, 4),
+    },
+    composition: topValues(compositionCounts, 5),
+    imageStyles: topValues(imageStyleCounts, 5),
+    mood: topValues(moodCounts, 6),
+    hashtags: topValues(hashtagCounts, 8),
+    callsToAction: topValues(ctaCounts, 3),
+    analysedAt: input.analysedAt ?? new Date().toISOString(),
+    analysisVersion: ANALYSIS_VERSION,
+    policy: POLICY,
+  };
+}
+
+export function instagramVisualCueInstruction(value: unknown) {
+  if (!value || typeof value !== "object") return "";
+  const cue = value as Partial<InstagramStyleSummary>;
+  if (!cue.visualMix || !cue.captionStyle) return "";
+  const details: string[] = [];
+  if (Array.isArray(cue.palette) && cue.palette.length) {
+    details.push(`recurring palette ${cue.palette.slice(0, 6).join(", ")}`);
+  }
+  if (cue.overlayUsage) {
+    const percent = Math.round((cue.overlayUsage.share ?? 0) * 100);
+    details.push(
+      percent > 0
+        ? `${percent}% of posts use text-on-image (${cue.overlayUsage.treatments.join(", ") || "unspecified treatment"})`
+        : "posts rarely use text-on-image",
+    );
+  }
+  if (Array.isArray(cue.imageStyles) && cue.imageStyles.length) {
+    details.push(`visual treatment: ${cue.imageStyles.slice(0, 3).join(", ")}`);
+  }
+  if (Array.isArray(cue.mood) && cue.mood.length) {
+    details.push(`mood: ${cue.mood.slice(0, 4).join(", ")}`);
+  }
+  const cueSuffix = details.length ? ` Observed: ${details.join("; ")}.` : "";
+  return `Public Instagram reference: ${cue.postsAnalysed ?? "recent"} posts suggest a ${cue.visualMix}, ${cue.captionStyle} style.${cueSuffix} Use this only as an abstract original-composition cue; never copy, recreate, or claim those posts as source material.`;
+}
+
+function isSafeImageUrl(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:") return false;
+    const host = url.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
+      /^(127|10|0)\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      host === "[::1]"
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function imageToDataUrl(url: string): Promise<string> {
+  if (!isSafeImageUrl(url)) throw new Error("Instagram image URL is not safe.");
+  const response = await fetch(url, {
+    headers: { Accept: "image/*" },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) {
+    throw new Error(`Instagram image download returned ${response.status}.`);
+  }
+  const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+  if (contentType && !contentType.startsWith("image/")) {
+    throw new Error("Instagram media URL did not return an image.");
+  }
+  const length = Number(response.headers.get("content-length") ?? "0");
+  if (Number.isFinite(length) && length > MAX_IMAGE_BYTES) {
+    throw new Error("Instagram image exceeds the analysis size limit.");
+  }
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length > MAX_IMAGE_BYTES) {
+    throw new Error("Instagram image exceeds the analysis size limit.");
+  }
+  try {
+    const compressed = await sharp(bytes)
+      .rotate()
+      .resize({ width: 768, height: 960, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 72 })
+      .toBuffer();
+    return `data:image/jpeg;base64,${compressed.toString("base64")}`;
+  } catch {
+    return `data:${contentType || "image/jpeg"};base64,${bytes.toString("base64")}`;
+  }
+}
+
+function parseJsonContent(content: string) {
+  const fenced = content.match(/^```(?:json)?\s*([\s\S]*?)```$/i);
+  const raw = (fenced?.[1] ?? content).trim();
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    const start = raw.indexOf("{");
+    const end = raw.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      return JSON.parse(raw.slice(start, end + 1)) as unknown;
+    }
+    throw new Error("Vision analysis returned invalid JSON.");
+  }
+}
+
+async function analysePostWithVision(
+  post: InstagramPost,
+  context: {
+    apiKey: string;
+    model: string;
+    siteUrl?: string;
+    appName: string;
+  },
+): Promise<InstagramPostAnalysis> {
+  if (!post.imageUrl) throw new Error("Post has no image or poster frame.");
+  const dataUrl = await imageToDataUrl(post.imageUrl);
+  const caption = post.caption.slice(0, 800);
+  const response = await fetch(OPENROUTER_CHAT_URL, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${context.apiKey}`,
+      "Content-Type": "application/json",
+      ...(context.siteUrl ? { "HTTP-Referer": context.siteUrl } : {}),
+      "X-Title": context.appName,
+    },
+    body: JSON.stringify({
+      model: context.model,
+      temperature: 0,
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "system",
+          content:
+            "You analyse public brand social posts for abstract visual style cues. Never reproduce or quote the post as source content. Describe visual patterns only: palette, composition, lighting, typography and overlay treatment. Caption analysis must be abstract (style, hook shape, CTA presence) and grounded only in the supplied caption. Return one JSON object matching the requested keys.",
+        },
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `Analyse this ${post.mediaType.toLowerCase()} post for brand styling cues.${caption ? ` Caption for tone context only (do not quote): ${caption}` : " No caption supplied."}
+
+Return JSON with exactly these keys:
+{
+  "dominantColours": ["#RRGGBB", "up to 6"],
+  "imageStyle": "short visual treatment label",
+  "subject": "what is shown",
+  "composition": "short composition label e.g. centered hero, off-center subject, top-down flatlay",
+  "lighting": "short lighting label",
+  "overlay": {
+    "hasText": true/false,
+    "treatment": "none|solid-panel|gradient-scrim|full-bleed-type|badge|caption-bar|other",
+    "placement": "top|center|bottom|left|right|multiple|none",
+    "typeStyle": "serif|sans|display|script|mixed|none",
+    "headlineStyle": "short description of weight/case/scale if text is present",
+    "textContrast": "light-on-dark|dark-on-light|mixed|none"
+  },
+  "mood": ["up to 4 short mood tags"],
+  "captionStyle": "concise|story-led|detailed|question-led|offer-led",
+  "captionHook": "one-line description of the hook shape or null",
+  "hashtags": ["#hashtag"],
+  "callToAction": "short CTA phrase if present or null",
+  "brandCues": ["short reusable styling cue"]
+}`,
+            },
+            { type: "image_url", image_url: { url: dataUrl } },
+          ],
+        },
+      ],
+    }),
+    signal: AbortSignal.timeout(50_000),
+  });
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const body = (await response.json()) as {
+        error?: { message?: string } | string;
+        message?: string;
+      };
+      detail =
+        typeof body.error === "string"
+          ? body.error
+          : textValue(body.error?.message ?? body.message);
+    } catch {
+      // ignore invalid error payloads
+    }
+    throw new Error(
+      `Instagram vision analysis failed (${response.status})${detail ? `: ${detail.slice(0, 160)}` : ""}.`,
+    );
+  }
+  const payload = (await response.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const content = payload.choices?.[0]?.message?.content;
+  if (!content) throw new Error("Instagram vision analysis returned no content.");
+  return instagramPostAnalysisSchema.parse(parseJsonContent(content));
+}
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  mapper: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const workers = Array.from(
+    { length: Math.min(concurrency, items.length) },
+    async () => {
+      while (nextIndex < items.length) {
+        const index = nextIndex;
+        nextIndex += 1;
+        results[index] = await mapper(items[index]!);
+      }
+    },
+  );
+  await Promise.all(workers);
+  return results;
+}
+
+async function fetchAlexandriaPosts(input: {
+  handle: string;
+  apiKey: string;
+  nextMaxId?: string | null;
+}): Promise<unknown> {
+  const response = await fetch(FIRECRAWL_SCRAPE_URL, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${input.apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      alexandria: {
+        provider: "scrapecreators",
+        capability: "instagram/user-posts",
+        options: {
+          handle: input.handle,
+          ...(input.nextMaxId ? { next_max_id: input.nextMaxId } : {}),
+        },
+      },
+    }),
+    signal: AbortSignal.timeout(45_000),
+  });
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const body = (await response.json()) as Record<string, unknown>;
+      detail = textValue(body.error ?? body.message ?? record(body.data).error);
+    } catch {
+      // ignore invalid error payloads
+    }
+    throw new Error(
+      `Instagram post lookup returned ${response.status}${detail ? `: ${detail.slice(0, 160)}` : ""}.`,
+    );
+  }
+  return (await response.json()) as unknown;
+}
+
+async function findInstagramProfileUrl(
+  database: SupabaseClient,
+  brandId: string,
+) {
+  const { data: researchSource } = await database
     .from("business_source_records")
     .select("source_url")
-    .eq("brand_id", input.brandId)
+    .eq("brand_id", brandId)
     .eq("source_type", "PUBLIC_SOCIAL")
     .ilike("source_url", "%instagram.com%")
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  const profileUrl = source?.source_url?.trim();
-  if (!profileUrl) return null;
+  let url = researchSource?.source_url?.trim() || null;
+  if (url) return url;
+  const { data: brandSource } = await database
+    .from("brand_sources")
+    .select("source_url")
+    .eq("brand_id", brandId)
+    .eq("source_type", "SOCIAL_PROFILE")
+    .ilike("source_url", "%instagram.com%")
+    .order("fetched_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  url = brandSource?.source_url?.trim() || null;
+  return url;
+}
 
-  const existingHash = recordHash(`instagram-profile:${profileUrl}`);
+function cachedSummary(value: unknown): InstagramStyleSummary | null {
+  const summary = record(record(value).onboardingVisualAnalysis);
+  if (summary.analysisVersion !== ANALYSIS_VERSION) return null;
+  const visionAnalysed = numberValue(summary.visionAnalysed);
+  if (!visionAnalysed || visionAnalysed <= 0) return null;
+  const analysedAt = textValue(summary.analysedAt);
+  if (!analysedAt) return null;
+  const age = Date.now() - new Date(analysedAt).getTime();
+  if (!Number.isFinite(age) || age < 0 || age > ANALYSIS_CACHE_DAYS * 86_400_000)
+    return null;
+  return summary as unknown as InstagramStyleSummary;
+}
+
+async function persistPostSources(input: {
+  database: SupabaseClient;
+  brandId: string;
+  items: Array<{
+    post: InstagramPost;
+    analysis: InstagramPostAnalysis | null;
+    error: string | null;
+  }>;
+  analysedAt: string;
+}) {
+  const rows = input.items.map(({ post, analysis, error }) => ({
+    brand_id: input.brandId,
+    source_type: "SOCIAL_POST" as const,
+    source_url: post.url,
+    source_title: `Instagram ${post.mediaType.toLowerCase()}${
+      post.takenAt ? ` · ${post.takenAt.slice(0, 10)}` : ""
+    }`,
+    extracted_text: post.caption ? post.caption.slice(0, 2000) : null,
+    content_hash: recordHash(`instagram-post:${post.id || post.code || post.url}`),
+    fetched_at: input.analysedAt,
+    metadata: {
+      source: "firecrawl_alexandria",
+      instagramPostId: post.id,
+      code: post.code,
+      mediaType: post.mediaType,
+      productType: post.productType,
+      takenAt: post.takenAt,
+      imageUrl: post.imageUrl,
+      counts: {
+        play: post.playCount,
+        like: post.likeCount,
+        comment: post.commentCount,
+      },
+      videoDurationSeconds: post.videoDurationSeconds,
+      analysisStatus: analysis ? "COMPLETED" : "FAILED",
+      analysisError: error ? error.slice(0, 240) : null,
+      analysis,
+      analysedAt: input.analysedAt,
+      policy: POLICY,
+    },
+  }));
+  if (!rows.length) return;
+  const { error } = await input.database
+    .from("brand_sources")
+    .upsert(rows, { onConflict: "brand_id,source_type,content_hash" });
+  if (error) {
+    console.warn("Instagram post sources could not be stored", {
+      brandId: input.brandId,
+      code: error.code,
+    });
+  }
+}
+
+async function recordInstagramVisualFingerprint(input: {
+  database: SupabaseClient;
+  workspaceId?: string;
+  brandId: string;
+  summary: InstagramStyleSummary;
+}) {
+  if (!input.workspaceId) return;
+  try {
+    const { data: latest } = await input.database
+      .from("brand_fingerprints")
+      .select("version,data,source_evidence_ids")
+      .eq("brand_id", input.brandId)
+      .eq("fingerprint_type", "VISUAL")
+      .order("version", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const current = record(latest?.data);
+    const colorSystem = record(current.colorSystem);
+    const version = (Number(latest?.version) || 0) + 1;
+    const { error } = await input.database.from("brand_fingerprints").upsert(
+      {
+        workspace_id: input.workspaceId,
+        brand_id: input.brandId,
+        fingerprint_type: "VISUAL",
+        version,
+        status: "PROVISIONAL",
+        data: {
+          ...current,
+          colorSystem: {
+            ...colorSystem,
+            instagramPalette: input.summary.palette,
+          },
+          instagramStyle: input.summary,
+        },
+        confidence: 0.65,
+        source_evidence_ids: Array.isArray(latest?.source_evidence_ids)
+          ? latest.source_evidence_ids
+          : [],
+      },
+      { onConflict: "brand_id,fingerprint_type,version" },
+    );
+    if (error) {
+      console.warn("Instagram visual fingerprint could not be stored", {
+        brandId: input.brandId,
+        code: error.code,
+      });
+    }
+  } catch (error) {
+    console.warn("Instagram visual fingerprint could not be stored", {
+      brandId: input.brandId,
+      reason: error instanceof Error ? error.message : "UNKNOWN",
+    });
+  }
+}
+
+/**
+ * Optional public-profile analysis. Fetches the latest 12 posts (including
+ * reels and carousels) through Firecrawl Alexandria, analyses each image once
+ * with a vision model, stores per-post sources plus an aggregate style profile,
+ * and refreshes the VISUAL brand fingerprint. Fails open for onboarding.
+ */
+export async function analyseOnboardingInstagramVisuals(input: {
+  database: SupabaseClient;
+  brandId: string;
+  workspaceId?: string;
+}): Promise<InstagramStyleSummary | null> {
+  if (!isOnboardingInstagramAnalysisEnabled()) return null;
+  const env = getServerEnvironment();
+  const firecrawlKey = env.FIRECRAWL_API_KEY?.trim();
+  if (!firecrawlKey) return null;
+
+  const profileUrl = await findInstagramProfileUrl(input.database, input.brandId);
+  if (!profileUrl) return null;
+  const handle = parseInstagramProfileHandle(profileUrl);
+  if (!handle) return null;
+
+  const profileHash = recordHash(`instagram-profile:${profileUrl}`);
   const { data: existing } = await input.database
     .from("brand_sources")
     .select("metadata")
     .eq("brand_id", input.brandId)
     .eq("source_type", "SOCIAL_PROFILE")
-    .eq("content_hash", existingHash)
+    .eq("content_hash", profileHash)
     .maybeSingle();
-  const oldAnalysis = (existing?.metadata as Record<string, unknown> | null)
-    ?.onboardingVisualAnalysis;
-  if (oldAnalysis && typeof oldAnalysis === "object") return oldAnalysis;
+  const cached = cachedSummary(existing?.metadata);
+  if (cached) return cached;
 
-  const actor = process.env
-    .APIFY_INSTAGRAM_PROFILE_ACTOR_ID!.trim()
-    .replace("/", "~");
-  const response = await fetch(
-    `https://api.apify.com/v2/acts/${encodeURIComponent(actor)}/run-sync-get-dataset-items?token=${encodeURIComponent(process.env.APIFY_TOKEN!.trim())}`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        directUrls: [profileUrl],
-        resultsType: "posts",
-        resultsLimit: 12,
-      }),
-      signal: AbortSignal.timeout(45_000),
-    },
-  );
-  if (!response.ok)
-    throw new Error(`Instagram profile analysis returned ${response.status}.`);
-  const posts = normalisePosts((await response.json()) as unknown[]);
+  const collectedRows: unknown[] = [];
+  let nextMaxId: string | null = null;
+  for (let page = 0; page < 3; page += 1) {
+    const payload = await fetchAlexandriaPosts({
+      handle,
+      apiKey: firecrawlKey,
+      nextMaxId,
+    });
+    collectedRows.push(...extractAlexandriaPostItems(payload));
+    if (normaliseInstagramPosts(collectedRows, MAX_POSTS).length >= MAX_POSTS) {
+      break;
+    }
+    nextMaxId = extractAlexandriaNextCursor(payload);
+    if (!nextMaxId) break;
+  }
+  const posts = normaliseInstagramPosts(collectedRows, MAX_POSTS);
   if (!posts.length) return null;
-  const reels = posts.filter((post) =>
-    /REEL|VIDEO/.test(post.mediaType),
-  ).length;
-  const averageCaptionWords = Math.round(
-    posts.reduce(
-      (sum, post) => sum + post.caption.split(/\s+/).filter(Boolean).length,
-      0,
-    ) / posts.length,
-  );
-  const summary = {
-    postsAnalysed: posts.length,
-    visualMix:
-      reels >= Math.ceil(posts.length / 2) ? "motion-led" : "photo-led",
-    captionStyle:
-      averageCaptionWords <= 28
-        ? "concise"
-        : averageCaptionWords <= 85
-          ? "story-led"
-          : "detailed",
-    analysedAt: new Date().toISOString(),
-    policy:
-      "Abstract public visual cues only. Do not reuse post imagery, captions, people, logos or claims.",
-  };
-  await input.database.from("brand_sources").upsert(
-    {
-      brand_id: input.brandId,
-      source_type: "SOCIAL_PROFILE",
-      source_url: profileUrl,
-      source_title: "Public Instagram profile — abstract visual analysis",
-      extracted_text: null,
-      content_hash: existingHash,
-      fetched_at: new Date().toISOString(),
-      metadata: {
-        onboardingVisualAnalysis: summary,
-        postUrls: posts.map((post) => post.url),
-      },
-    },
-    { onConflict: "brand_id,source_type,content_hash" },
-  );
-  return summary;
-}
 
-export function instagramVisualCueInstruction(value: unknown) {
-  if (!value || typeof value !== "object") return "";
-  const cue = value as {
-    visualMix?: string;
-    captionStyle?: string;
-    postsAnalysed?: number;
-  };
-  if (!cue.visualMix || !cue.captionStyle) return "";
-  return `Public Instagram reference: ${cue.postsAnalysed ?? "recent"} posts suggest a ${cue.visualMix}, ${cue.captionStyle} style. Use this only as an abstract original-composition cue; never copy, recreate, or claim those posts as source material.`;
+  const visionKey = env.OPENROUTER_API_KEY?.trim();
+  const items = await mapWithConcurrency(
+    posts,
+    VISION_CONCURRENCY,
+    async (post) => {
+      if (!visionKey) {
+        return {
+          post,
+          analysis: null,
+          error: "OPENROUTER_API_KEY is not configured for vision analysis.",
+        };
+      }
+      if (!post.imageUrl) {
+        return {
+          post,
+          analysis: null,
+          error: "Post has no image or poster frame.",
+        };
+      }
+      try {
+        const analysis = await analysePostWithVision(post, {
+          apiKey: visionKey,
+          model: env.INSTAGRAM_ANALYSIS_VISION_MODEL,
+          siteUrl: env.OPENROUTER_SITE_URL,
+          appName: env.OPENROUTER_APP_NAME,
+        });
+        return { post, analysis, error: null };
+      } catch (error) {
+        return {
+          post,
+          analysis: null,
+          error: error instanceof Error ? error.message : "Analysis failed.",
+        };
+      }
+    },
+  );
+
+  const analysedAt = new Date().toISOString();
+  const summary = aggregateInstagramStyle({
+    items,
+    analysedAt,
+    postsRequested: MAX_POSTS,
+  });
+
+  await persistPostSources({
+    database: input.database,
+    brandId: input.brandId,
+    items,
+    analysedAt,
+  });
+
+  const { error: profileError } = await input.database
+    .from("brand_sources")
+    .upsert(
+      {
+        brand_id: input.brandId,
+        source_type: "SOCIAL_PROFILE",
+        source_url: profileUrl,
+        source_title: "Public Instagram profile — abstract visual analysis",
+        extracted_text: null,
+        content_hash: profileHash,
+        fetched_at: analysedAt,
+        metadata: {
+          onboardingVisualAnalysis: summary,
+          postUrls: posts.map((post) => post.url),
+          analysisVersion: ANALYSIS_VERSION,
+          analysisProvider: {
+            posts: "firecrawl_alexandria:scrapecreators/instagram/user-posts",
+            visionModel: env.INSTAGRAM_ANALYSIS_VISION_MODEL,
+          },
+        },
+      },
+      { onConflict: "brand_id,source_type,content_hash" },
+    );
+  if (profileError) throw profileError;
+
+  await recordInstagramVisualFingerprint({
+    database: input.database,
+    workspaceId: input.workspaceId,
+    brandId: input.brandId,
+    summary,
+  });
+
+  return summary;
 }

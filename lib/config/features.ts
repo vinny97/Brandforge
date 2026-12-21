@@ -42,6 +42,11 @@ export function isOnboardingVisualScanEnabled() {
   return process.env.FEATURE_ONBOARDING_VISUAL_SCAN === "true";
 }
 
+/** Opt-in analysis of a public Instagram profile's recent posts. */
+export function isOnboardingInstagramAnalysisEnabled() {
+  return process.env.FEATURE_ONBOARDING_INSTAGRAM_ANALYSIS === "true";
+}
+
 /** Releases quick-scan content previews independently from legacy onboarding. */
 export function isOnboardingPreviewPostsEnabled() {
   return process.env.FEATURE_ONBOARDING_PREVIEW_POSTS_V1 === "true";

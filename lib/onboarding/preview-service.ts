@@ -510,6 +510,21 @@ export class OnboardingPreviewService {
       eventName: conversionFunnelEvents.CONTENT_PLAN_CREATED,
       metadata: { batch_id: batch.id, item_count: plan.length },
     });
+    // Opt-in and fail-open: public Instagram style cues should be available
+    // before previews are materialised, but must never block a result.
+    try {
+      await analyseOnboardingInstagramVisuals({
+        database: this.database,
+        brandId: input.brandId,
+        workspaceId: input.workspaceId,
+      });
+    } catch (error) {
+      console.warn("Onboarding Instagram visual analysis was unavailable", {
+        brandId: input.brandId,
+        reason: error instanceof Error ? error.message : "UNKNOWN",
+      });
+    }
+
     const shouldMaterialize =
       readiness.ready &&
       (isOnboardingProgressiveResultsEnabled() ||
@@ -570,19 +585,6 @@ export class OnboardingPreviewService {
       );
     }
 
-    // This is opt-in and fail-open: public Instagram can improve aesthetic
-    // fit, but it must never delay or block a customer's first previews.
-    try {
-      await analyseOnboardingInstagramVisuals({
-        database: this.database,
-        brandId: input.brandId,
-      });
-    } catch (error) {
-      console.warn("Onboarding Instagram visual analysis was unavailable", {
-        brandId: input.brandId,
-        reason: error instanceof Error ? error.message : "UNKNOWN",
-      });
-    }
     const { error: batchError } = await this.database
       .from("onboarding_preview_batches")
       .update({ status: "READY" })

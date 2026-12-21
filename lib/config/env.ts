@@ -104,7 +104,12 @@ const serverEnvironmentSchema = z.object({
   ONBOARDING_VISUAL_QA_MODEL: z
     .string()
     .min(3)
-    .default("google/gemini-3.1-flash"),
+    .default("google/gemini-3.1-flash-lite"),
+  /** Vision model used to analyse a brand's recent public Instagram posts. */
+  INSTAGRAM_ANALYSIS_VISION_MODEL: z
+    .string()
+    .min(3)
+    .default("google/gemini-3.1-flash-lite"),
   /**
    * Primary structured text model on OpenRouter (free router by default).
    */
@@ -209,8 +214,6 @@ const serverEnvironmentSchema = z.object({
   PEXELS_API_KEY: z.string().min(10).optional(),
   APIFY_TOKEN: z.string().min(10).optional(),
   APIFY_META_ADS_ACTOR_ID: z.string().min(3).optional(),
-  /** Opt-in actor for public-profile onboarding analysis (never publishing). */
-  APIFY_INSTAGRAM_PROFILE_ACTOR_ID: z.string().min(3).optional(),
   /** TikTok connect + publish via Zernio when BrandForge has no TikTok app. */
   ZERNIO_API_KEY: z.string().min(10).optional(),
   BUSINESS_RESEARCH_PROVIDER: z
@@ -247,6 +250,10 @@ const serverEnvironmentSchema = z.object({
     .default("false"),
   FEATURE_FAST_DEEP_BUSINESS_SCAN: z.enum(["true", "false"]).default("false"),
   FEATURE_ONBOARDING_VISUAL_SCAN: z.enum(["true", "false"]).default("false"),
+  /** Opt-in public Instagram style analysis via Firecrawl Alexandria. */
+  FEATURE_ONBOARDING_INSTAGRAM_ANALYSIS: z
+    .enum(["true", "false"])
+    .default("false"),
   FEATURE_ONBOARDING_SOURCE_CONFIRMATION: z
     .enum(["true", "false"])
     .default("false"),
