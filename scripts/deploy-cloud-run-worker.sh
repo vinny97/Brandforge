@@ -88,7 +88,7 @@ DEPLOY_ARGS=(
   --min-instances=0
   --max-instances="${MAX_INSTANCES}"
   --concurrency="${CONCURRENCY}"
-  --no-cpu-throttling
+  --cpu-throttling
 )
 
 if [[ "${ALLOW_UNAUTH}" == "true" ]]; then

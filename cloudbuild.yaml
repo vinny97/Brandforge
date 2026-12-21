@@ -54,6 +54,8 @@ steps:
       - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_ARTIFACT_REPO}/${_WORKER_SERVICE}:${SHORT_SHA}
       - --region=${_REGION}
       - --platform=managed
+      - --min-instances=0
+      - --cpu-throttling
       - --quiet
 
   # 4. Build brandforge-web image with Next.js public build args
@@ -99,6 +101,8 @@ steps:
       - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_ARTIFACT_REPO}/${_WEB_SERVICE}:${SHORT_SHA}
       - --region=${_REGION}
       - --platform=managed
+      - --min-instances=0
+      - --cpu-throttling
       - --quiet
 
 images:

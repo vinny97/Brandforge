@@ -150,6 +150,7 @@ DEPLOY_ARGS=(
   --min-instances="${MIN_INSTANCES}"
   --max-instances="${MAX_INSTANCES}"
   --concurrency="${CONCURRENCY}"
+  --cpu-throttling
   --allow-unauthenticated
 )
 
