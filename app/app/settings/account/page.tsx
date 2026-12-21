@@ -153,6 +153,7 @@ export default async function AccountSettingsPage() {
             existing?.email_enabled ??
             [
               "PUBLISHING_FAILURES",
+              "APPROVAL_REQUESTS",
               "SOCIAL_ACCOUNT_DISCONNECTED",
               "AUTOPILOT_PAUSED",
             ].includes(notificationType),

@@ -20,8 +20,9 @@ it("waits for all expected posts and requires a reviewable post", () => {
   expect(readyReviewSlot([{ ...slot, social_post_id: null }])).toBeNull();
   expect(readyReviewSlot([{ ...slot, status: "SCHEDULED" }])).toBeNull();
 });
-it("delivers a Sunday batch to the opted-in owner, retries failed sends and suppresses repeated reminders", async () => {
+it("delivers a Sunday batch to an owner by default, retries failed sends and suppresses repeated reminders", async () => {
   let delivered = false;
+  let preference: { email_enabled: boolean } | null = { email_enabled: false };
   const db = {
     from: (table: string) => {
       const query = {
@@ -31,21 +32,24 @@ it("delivers a Sunday batch to the opted-in owner, retries failed sends and supp
         gte: () => query,
         lt: async () => ({ data: [slot], count: 1 }),
         range: async () => {
-          expect(query.eq).toHaveBeenCalledWith("email_enabled", true);
-          expect(query.eq).toHaveBeenCalledWith(
-            "notification_type",
-            "APPROVAL_REQUESTS",
-          );
+          expect(table).toBe("workspace_members");
+          expect(query.eq).toHaveBeenCalledWith("role", "OWNER");
+          expect(query.eq).toHaveBeenCalledWith("status", "ACTIVE");
           return { data: [{ workspace_id: "workspace", user_id: "owner" }] };
         },
-        maybeSingle: async () => ({
-          data:
-            table === "workspace_members"
-              ? { workspaces: { default_timezone: "Europe/London" } }
-              : delivered
-                ? { id: "receipt" }
-                : null,
-        }),
+        maybeSingle: async () => {
+          if (table === "user_notification_preferences") {
+            expect(query.eq).toHaveBeenCalledWith("workspace_id", "workspace");
+            expect(query.eq).toHaveBeenCalledWith("user_id", "owner");
+            expect(query.eq).toHaveBeenCalledWith(
+              "notification_type",
+              "APPROVAL_REQUESTS",
+            );
+            return { data: preference };
+          }
+          expect(table).toBe("campaign_activity_events");
+          return { data: delivered ? { id: "receipt" } : null };
+        },
         upsert: async () => {
           delivered = true;
           return { error: null };
@@ -77,8 +81,12 @@ it("delivers a Sunday batch to the opted-in owner, retries failed sends and supp
       "https://brandforge.example",
       new Date("2026-12-20T08:00:00Z"),
     );
+  expect(await run()).toEqual({ sent: 0, failed: 0 });
+  expect(sendWeeklyReviewEmail).not.toHaveBeenCalled();
+  preference = null;
   expect(await run()).toEqual({ sent: 0, failed: 1 });
   expect(await run()).toEqual({ sent: 1, failed: 0 });
+  preference = { email_enabled: true };
   expect(await run()).toEqual({ sent: 0, failed: 0 });
   expect(sendWeeklyReviewEmail).toHaveBeenCalledWith(
     expect.objectContaining({

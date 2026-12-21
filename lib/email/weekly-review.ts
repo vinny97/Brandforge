@@ -33,19 +33,17 @@ async function notifyOwner(
   userId: string,
   appUrl: string,
   now: Date,
+  zone: string,
 ) {
-  const membership = await db
-    .from("workspace_members")
-    .select("workspaces(default_timezone)")
+  const preference = await db
+    .from("user_notification_preferences")
+    .select("email_enabled")
     .eq("workspace_id", workspaceId)
     .eq("user_id", userId)
-    .eq("status", "ACTIVE")
-    .eq("role", "OWNER")
+    .eq("notification_type", "APPROVAL_REQUESTS")
     .maybeSingle();
-  if (membership.error) throw membership.error;
-  if (!membership.data) return;
-  const workspace = relationOne(membership.data.workspaces);
-  const zone = workspace?.default_timezone ?? "Europe/London";
+  if (preference.error) throw preference.error;
+  if (preference.data?.email_enabled === false) return 0;
   const upcoming = nextReviewWeek(now, zone);
   const current = reviewWeek(now, zone);
   let sent = 0;
@@ -133,18 +131,23 @@ export async function notifyWeeklyReviewOwners(
     failed = 0;
   for (let offset = 0; ; offset += 100) {
     const result = await db
-      .from("user_notification_preferences")
-      .select("workspace_id,user_id")
-      .eq("notification_type", "APPROVAL_REQUESTS")
-      .eq("email_enabled", true)
+      .from("workspace_members")
+      .select("workspace_id,user_id,workspaces(default_timezone)")
+      .eq("role", "OWNER")
+      .eq("status", "ACTIVE")
       .order("id")
       .range(offset, offset + 99);
     if (result.error) throw result.error;
     for (const row of result.data) {
       try {
-        sent +=
-          (await notifyOwner(db, row.workspace_id, row.user_id, appUrl, now)) ??
-          0;
+        sent += await notifyOwner(
+          db,
+          row.workspace_id,
+          row.user_id,
+          appUrl,
+          now,
+          relationOne(row.workspaces)?.default_timezone ?? "Europe/London",
+        );
       } catch {
         failed++;
         console.error(
