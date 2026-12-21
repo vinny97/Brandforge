@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import {
+  ArrowClockwise,
+  ArrowCounterClockwise,
   ArrowLeft,
-  GitCompareArrows,
-  Maximize2,
+  ArrowsOutSimple,
+  GitDiff,
   Minus,
   Plus,
-  Redo2,
-  Undo2,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 
 import { Button } from "@/components/ui/button";
 
@@ -72,21 +72,40 @@ export function EditorToolbar({
                 : directManipulation
                   ? "Changes stay in this session"
                   : "Structured preview";
+
+  const statusTone =
+    saveState === "FAILED" || saveState === "CONFLICT"
+      ? "bg-[#DC2626]"
+      : saveState === "OFFLINE" || saveState === "DIRTY"
+        ? "bg-[#EA5837]"
+        : saveState === "SAVING"
+          ? "bg-[#D97706]"
+          : "bg-[#16A34A]";
+
   return (
-    <header className="flex min-h-16 items-center gap-3 border-b border-[#dedbd3] bg-white px-3 sm:px-4">
+    <header className="flex min-h-14 items-center gap-3 border-b border-[rgba(24,24,27,0.09)] bg-white px-3 sm:px-4">
       <Link
         href={`/app/projects/${projectId}`}
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-[#514e48] hover:bg-[#f3f1ec] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5c35]"
+        className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-transparent text-[#52525B] transition-colors hover:border-[rgba(24,24,27,0.09)] hover:bg-[#FAF9F7] hover:text-[#18181B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA5837]"
         aria-label="Back to project"
       >
-        <ArrowLeft size={19} />
+        <ArrowLeft size={18} weight="regular" />
       </Link>
+
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <h1 className="truncate text-sm font-semibold sm:text-base">
+          <h1 className="truncate text-[15px] font-semibold tracking-[-0.015em] text-[#18181B]">
             {title}
           </h1>
-          <span className="hidden rounded-full bg-[#eef7ef] px-2 py-1 text-[10px] font-bold uppercase tracking-[.08em] text-[#347341] sm:inline">
+          <span
+            className={`hidden items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium sm:inline-flex ${
+              directManipulation
+                ? dirty
+                  ? "border-[#EA5837]/25 bg-[#FFF3EF] text-[#D44828]"
+                  : "border-[rgba(24,24,27,0.09)] bg-[#FAF9F7] text-[#52525B]"
+                : "border-[rgba(24,24,27,0.09)] bg-[#F3F1EC] text-[#71717A]"
+            }`}
+          >
             {directManipulation
               ? dirty
                 ? "Edited preview"
@@ -94,54 +113,69 @@ export function EditorToolbar({
               : "Read-only"}
           </span>
         </div>
-        <p className="text-[11px] text-[#817e76]">
-          Version {versionNumber} · {statusText}
+        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#71717A] tabular-nums">
+          <span>Version {versionNumber}</span>
+          <span aria-hidden="true" className="text-[#D4D4D8]">
+            ·
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className={`size-1.5 rounded-full ${statusTone}`}
+            />
+            <span>{statusText}</span>
+          </span>
         </p>
       </div>
+
       {autosave ? (
-        <div className="flex items-center gap-1" aria-label="Edit history">
+        <div
+          className="flex items-center gap-0.5 rounded-lg border border-[rgba(24,24,27,0.09)] bg-[#FAF9F7] p-0.5"
+          aria-label="Edit history"
+        >
           <Button
             type="button"
             size="sm"
             variant="ghost"
-            className="size-9 p-0"
+            className="size-8 rounded-md p-0 text-[#52525B] hover:bg-white hover:text-[#18181B]"
             disabled={!canUndo}
             onClick={onUndo}
             aria-label="Undo"
           >
-            <Undo2 size={16} />
+            <ArrowCounterClockwise size={16} weight="regular" />
           </Button>
           <Button
             type="button"
             size="sm"
             variant="ghost"
-            className="size-9 p-0"
+            className="size-8 rounded-md p-0 text-[#52525B] hover:bg-white hover:text-[#18181B]"
             disabled={!canRedo}
             onClick={onRedo}
             aria-label="Redo"
           >
-            <Redo2 size={16} />
+            <ArrowClockwise size={16} weight="regular" />
           </Button>
         </div>
       ) : null}
+
       <div
-        className="hidden items-center rounded-full border border-[#dedbd3] bg-[#faf9f6] p-1 sm:flex"
+        className="hidden items-center gap-0.5 rounded-lg border border-[rgba(24,24,27,0.09)] bg-[#FAF9F7] p-0.5 sm:flex"
         aria-label="Canvas zoom controls"
       >
         <Button
           type="button"
           size="sm"
           variant="ghost"
-          className="size-9 p-0"
+          className="size-8 rounded-md p-0 text-[#52525B] hover:bg-white hover:text-[#18181B]"
           onClick={onZoomOut}
           aria-label="Zoom out"
         >
-          <Minus size={16} />
+          <Minus size={15} weight="regular" />
         </Button>
         <button
           type="button"
           onClick={onReset}
-          className="min-w-16 rounded-lg px-2 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5c35]"
+          className="min-w-14 rounded-md px-2 py-1 text-xs font-medium text-[#18181B] tabular-nums transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA5837]"
           aria-label={`Reset zoom. Current zoom ${Math.round(zoom * 100)} percent`}
         >
           {Math.round(zoom * 100)}%
@@ -150,37 +184,44 @@ export function EditorToolbar({
           type="button"
           size="sm"
           variant="ghost"
-          className="size-9 p-0"
+          className="size-8 rounded-md p-0 text-[#52525B] hover:bg-white hover:text-[#18181B]"
           onClick={onZoomIn}
           aria-label="Zoom in"
         >
-          <Plus size={16} />
+          <Plus size={15} weight="regular" />
         </Button>
+        <div
+          aria-hidden="true"
+          className="mx-0.5 h-4 w-px bg-[rgba(24,24,27,0.09)]"
+        />
         <Button
           type="button"
           size="sm"
           variant="ghost"
-          className="size-9 p-0"
+          className="size-8 rounded-md p-0 text-[#52525B] hover:bg-white hover:text-[#18181B]"
           onClick={onFit}
           aria-label="Fit canvas to view"
         >
-          <Maximize2 size={15} />
+          <ArrowsOutSimple size={15} weight="regular" />
         </Button>
       </div>
+
       <Button
         type="button"
         variant="ghost"
         size="sm"
         disabled
-        className="hidden md:inline-flex"
+        className="hidden h-9 rounded-lg px-3 text-xs font-medium text-[#71717A] md:inline-flex"
       >
-        <GitCompareArrows size={16} /> Compare
+        <GitDiff size={16} weight="regular" /> Compare
       </Button>
+
       <Button
         type="button"
         size="sm"
         disabled={!saveEnabled || !canSave || saveBusy}
         onClick={onSave}
+        className="h-9 rounded-lg bg-[#EA5837] px-4 text-xs font-semibold text-white hover:bg-[#D44828] disabled:bg-[#18181B]/10 disabled:text-[#71717A] disabled:opacity-100"
       >
         {saveBusy ? "Rendering…" : "Save changes"}
       </Button>

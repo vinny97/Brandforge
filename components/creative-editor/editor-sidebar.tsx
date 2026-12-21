@@ -4,15 +4,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
+  ArrowCounterClockwise,
   ArrowDown,
   ArrowUp,
+  CursorClick,
   Eye,
-  EyeOff,
+  EyeSlash,
   Lock,
-  RotateCcw,
+  LockOpen,
   ShieldCheck,
-  Unlock,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 
 import { Button } from "@/components/ui/button";
 import type {
@@ -26,6 +27,11 @@ import { EditorMediaTray } from "./editor-media-tray";
 type Bounds = { x: number; y: number; width: number; height: number };
 type Crop = { x: number; y: number; width: number; height: number };
 
+function formatSemanticRole(role: string) {
+  const clean = role.replaceAll("_", " ").toLowerCase();
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
+
 function NumericField({
   label,
   value,
@@ -38,7 +44,7 @@ function NumericField({
   onCommit: (value: number) => void;
 }) {
   return (
-    <label className="text-xs text-[#77746d]">
+    <label className="text-xs font-medium text-[#71717A]">
       {label}
       <input
         type="number"
@@ -48,7 +54,7 @@ function NumericField({
           const next = Number(event.target.value);
           if (Number.isFinite(next)) onCommit(next);
         }}
-        className="mt-1 h-10 w-full rounded-lg border border-[#dcd9d1] bg-white px-3 font-medium text-[#292825] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5c35] disabled:bg-[#efede8]"
+        className="mt-1 h-9 w-full rounded-lg border border-[rgba(24,24,27,0.12)] bg-white px-2.5 text-xs font-medium text-[#18181B] tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA5837] disabled:bg-[#F3F1EC] disabled:text-[#71717A]"
       />
     </label>
   );
@@ -149,29 +155,35 @@ export function EditorSidebar({
   const unlocked = Boolean(canEdit && layer && !layer.locked);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <section aria-labelledby="selected-layer-heading">
-        <p className="mb-2 text-[11px] font-bold uppercase tracking-[.13em] text-[#8a867d]">
+        <p className="mb-2 text-xs font-medium text-[#71717A]">
           Selected layer
         </p>
         {layer ? (
-          <div className="rounded-2xl border border-[#e7e4dd] bg-[#faf9f6] p-4">
+          <div className="rounded-xl border border-[rgba(24,24,27,0.09)] bg-[#FAF9F7] p-3.5">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2
                   id="selected-layer-heading"
-                  className="font-semibold tracking-[-.02em]"
+                  className="text-sm font-semibold tracking-[-0.015em] text-[#18181B]"
                 >
                   {layer.name}
                 </h2>
-                <p className="mt-1 text-xs text-[#77746d]">
-                  {layer.semanticRole.replaceAll("_", " ")}
+                <p className="mt-0.5 text-xs text-[#71717A]">
+                  {formatSemanticRole(layer.semanticRole)}
                 </p>
               </div>
-              <div className="flex gap-1 text-[#77746d]">
-                {layer.locked ? <Lock size={16} aria-label="Locked" /> : null}
+              <div className="flex items-center gap-1.5 text-[#71717A]">
+                {layer.locked ? (
+                  <Lock size={15} weight="regular" aria-label="Locked" />
+                ) : null}
                 {layer.constraints.required ? (
-                  <ShieldCheck size={17} aria-label="Required" />
+                  <ShieldCheck
+                    size={16}
+                    weight="regular"
+                    aria-label="Required"
+                  />
                 ) : null}
               </div>
             </div>
@@ -230,6 +242,7 @@ export function EditorSidebar({
                       type="button"
                       variant="outline"
                       size="sm"
+                      className="h-8 rounded-lg border-[rgba(24,24,27,0.12)] bg-white text-xs font-medium text-[#18181B] hover:bg-[#F3F1EC]"
                       disabled={!unlocked}
                       onClick={() =>
                         onMove({
@@ -240,12 +253,14 @@ export function EditorSidebar({
                         })
                       }
                     >
-                      <AlignCenterHorizontal size={15} /> Centre
+                      <AlignCenterHorizontal size={15} weight="regular" />{" "}
+                      Centre
                     </Button>
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
+                      className="h-8 rounded-lg border-[rgba(24,24,27,0.12)] bg-white text-xs font-medium text-[#18181B] hover:bg-[#F3F1EC]"
                       disabled={!unlocked}
                       onClick={() =>
                         onMove({
@@ -256,7 +271,7 @@ export function EditorSidebar({
                         })
                       }
                     >
-                      <AlignCenterVertical size={15} /> Middle
+                      <AlignCenterVertical size={15} weight="regular" /> Middle
                     </Button>
                   </div>
                 ) : null}
@@ -270,8 +285,8 @@ export function EditorSidebar({
                 ) : null}
 
                 {layer.type === "TEXT" ? (
-                  <div className="space-y-3">
-                    <label className="block text-xs font-semibold text-[#5f5c55]">
+                  <div className="space-y-3 border-t border-[rgba(24,24,27,0.09)] pt-3.5">
+                    <label className="block text-xs font-medium text-[#52525B]">
                       Text
                       <textarea
                         ref={textRef}
@@ -286,12 +301,13 @@ export function EditorSidebar({
                             event.currentTarget.blur();
                           }
                         }}
-                        className="mt-1 w-full resize-none rounded-xl border border-[#dcd9d1] bg-white p-3 text-sm leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5c35]"
+                        className="mt-1.5 w-full resize-none rounded-lg border border-[rgba(24,24,27,0.12)] bg-white p-2.5 text-sm leading-5 text-[#18181B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA5837]"
                       />
                     </label>
                     <Button
                       type="button"
                       size="sm"
+                      className="h-8 rounded-lg bg-[#18181B] px-3.5 text-xs font-semibold text-white hover:bg-[#27272A]"
                       disabled={
                         !unlocked || textBusy || textDraft === layer.text.value
                       }
@@ -304,13 +320,13 @@ export function EditorSidebar({
                     >
                       {textBusy ? "Checking fit…" : "Apply text"}
                     </Button>
-                    <label className="block text-xs font-semibold text-[#5f5c55]">
+                    <label className="block text-xs font-medium text-[#52525B]">
                       Font
                       <select
                         value={layer.text.fontToken}
                         disabled={!unlocked}
                         onChange={(event) => void onFont(event.target.value)}
-                        className="mt-1 h-10 w-full rounded-lg border border-[#dcd9d1] bg-white px-3"
+                        className="mt-1.5 h-9 w-full rounded-lg border border-[rgba(24,24,27,0.12)] bg-white px-2.5 text-xs font-medium text-[#18181B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA5837]"
                       >
                         {layer.constraints.allowedFontTokens?.map((token) => (
                           <option key={token} value={token}>
@@ -320,24 +336,31 @@ export function EditorSidebar({
                       </select>
                     </label>
                     <div>
-                      <p className="text-xs font-semibold text-[#5f5c55]">
+                      <p className="text-xs font-medium text-[#52525B]">
                         Colour
                       </p>
                       <div className="mt-2 flex flex-wrap gap-2">
-                        {layer.constraints.allowedColourTokens?.map((token) => (
-                          <button
-                            key={token}
-                            type="button"
-                            disabled={!unlocked}
-                            aria-label={`Use ${token}`}
-                            aria-pressed={layer.text.colourToken === token}
-                            onClick={() => onColour("TEXT", token)}
-                            className="size-9 rounded-full border-2 border-white shadow-[0_0_0_1px_#cbc7bd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5c35] disabled:opacity-50"
-                            style={{
-                              background: document.brandTokens.colours[token],
-                            }}
-                          />
-                        ))}
+                        {layer.constraints.allowedColourTokens?.map((token) => {
+                          const isSelected = layer.text.colourToken === token;
+                          return (
+                            <button
+                              key={token}
+                              type="button"
+                              disabled={!unlocked}
+                              aria-label={`Use ${token}`}
+                              aria-pressed={isSelected}
+                              onClick={() => onColour("TEXT", token)}
+                              className={`size-8 rounded-lg border-2 border-white transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA5837] disabled:opacity-50 ${
+                                isSelected
+                                  ? "ring-2 ring-[#EA5837] ring-offset-1"
+                                  : "ring-1 ring-[rgba(24,24,27,0.16)] hover:scale-105"
+                              }`}
+                              style={{
+                                background: document.brandTokens.colours[token],
+                              }}
+                            />
+                          );
+                        })}
                       </div>
                     </div>
                   </div>
@@ -355,8 +378,8 @@ export function EditorSidebar({
                       onUploaded={onAssetUploaded}
                     />
                     {cropModel ? (
-                      <div className="space-y-3">
-                        <label className="block text-xs font-semibold text-[#5f5c55]">
+                      <div className="space-y-3 border-t border-[rgba(24,24,27,0.09)] pt-3.5">
+                        <label className="block text-xs font-medium text-[#52525B]">
                           Crop zoom
                           <input
                             type="range"
@@ -369,10 +392,10 @@ export function EditorSidebar({
                                 zoom: Number(event.target.value),
                               })
                             }
-                            className="mt-2 w-full accent-[#ff5c35]"
+                            className="mt-1.5 w-full accent-[#EA5837]"
                           />
                         </label>
-                        <label className="block text-xs font-semibold text-[#5f5c55]">
+                        <label className="block text-xs font-medium text-[#52525B]">
                           Horizontal focus
                           <input
                             type="range"
@@ -385,10 +408,10 @@ export function EditorSidebar({
                                 focalX: Number(event.target.value),
                               })
                             }
-                            className="mt-2 w-full accent-[#ff5c35]"
+                            className="mt-1.5 w-full accent-[#EA5837]"
                           />
                         </label>
-                        <label className="block text-xs font-semibold text-[#5f5c55]">
+                        <label className="block text-xs font-medium text-[#52525B]">
                           Vertical focus
                           <input
                             type="range"
@@ -401,13 +424,14 @@ export function EditorSidebar({
                                 focalY: Number(event.target.value),
                               })
                             }
-                            className="mt-2 w-full accent-[#ff5c35]"
+                            className="mt-1.5 w-full accent-[#EA5837]"
                           />
                         </label>
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
+                          className="h-8 rounded-lg border-[rgba(24,24,27,0.12)] bg-white text-xs font-medium text-[#18181B] hover:bg-[#F3F1EC]"
                           onClick={() =>
                             onCrop({ x: 0, y: 0, width: 1, height: 1 })
                           }
@@ -419,15 +443,20 @@ export function EditorSidebar({
                   </>
                 ) : null}
 
-                <div className="flex flex-wrap gap-2 border-t border-[#e4e1d9] pt-4">
+                <div className="flex flex-wrap gap-1.5 border-t border-[rgba(24,24,27,0.09)] pt-3.5">
                   {layer.constraints.hideable ? (
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
+                      className="h-8 rounded-lg border-[rgba(24,24,27,0.12)] bg-white px-2.5 text-xs font-medium text-[#18181B] hover:bg-[#F3F1EC]"
                       onClick={() => onVisibility(!layer.visible)}
                     >
-                      {layer.visible ? <EyeOff size={15} /> : <Eye size={15} />}
+                      {layer.visible ? (
+                        <EyeSlash size={15} weight="regular" />
+                      ) : (
+                        <Eye size={15} weight="regular" />
+                      )}
                       {layer.visible ? "Hide" : "Show"}
                     </Button>
                   ) : null}
@@ -436,9 +465,14 @@ export function EditorSidebar({
                       type="button"
                       size="sm"
                       variant="outline"
+                      className="h-8 rounded-lg border-[rgba(24,24,27,0.12)] bg-white px-2.5 text-xs font-medium text-[#18181B] hover:bg-[#F3F1EC]"
                       onClick={() => onLock(!layer.locked)}
                     >
-                      {layer.locked ? <Unlock size={15} /> : <Lock size={15} />}
+                      {layer.locked ? (
+                        <LockOpen size={15} weight="regular" />
+                      ) : (
+                        <Lock size={15} weight="regular" />
+                      )}
                       {layer.locked ? "Unlock" : "Lock"}
                     </Button>
                   ) : null}
@@ -448,17 +482,19 @@ export function EditorSidebar({
                         type="button"
                         size="sm"
                         variant="outline"
+                        className="h-8 rounded-lg border-[rgba(24,24,27,0.12)] bg-white px-2.5 text-xs font-medium text-[#18181B] hover:bg-[#F3F1EC]"
                         onClick={() => onOrder("UP")}
                       >
-                        <ArrowUp size={15} /> Forward
+                        <ArrowUp size={15} weight="regular" /> Forward
                       </Button>
                       <Button
                         type="button"
                         size="sm"
                         variant="outline"
+                        className="h-8 rounded-lg border-[rgba(24,24,27,0.12)] bg-white px-2.5 text-xs font-medium text-[#18181B] hover:bg-[#F3F1EC]"
                         onClick={() => onOrder("DOWN")}
                       >
-                        <ArrowDown size={15} /> Back
+                        <ArrowDown size={15} weight="regular" /> Back
                       </Button>
                     </>
                   ) : null}
@@ -466,17 +502,21 @@ export function EditorSidebar({
                     type="button"
                     size="sm"
                     variant="ghost"
+                    className="h-8 rounded-lg px-2.5 text-xs font-medium text-[#52525B] hover:bg-[#F3F1EC] hover:text-[#18181B]"
                     onClick={() => onResetLayer("GENERATED_DOCUMENT")}
                   >
-                    <RotateCcw size={15} /> Reset layer to generated
+                    <ArrowCounterClockwise size={14} weight="regular" /> Reset
+                    layer to generated
                   </Button>
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
+                    className="h-8 rounded-lg px-2.5 text-xs font-medium text-[#52525B] hover:bg-[#F3F1EC] hover:text-[#18181B]"
                     onClick={() => onResetLayer("SAVED_VERSION")}
                   >
-                    <RotateCcw size={15} /> Reset layer to saved
+                    <ArrowCounterClockwise size={14} weight="regular" /> Reset
+                    layer to saved
                   </Button>
                 </div>
               </div>
@@ -484,52 +524,62 @@ export function EditorSidebar({
               <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
                 {layer.type === "TEXT" ? (
                   <div className="col-span-2">
-                    <dt className="text-[#8a867d]">Content</dt>
-                    <dd className="mt-1 font-medium">{layer.text.value}</dd>
+                    <dt className="text-[#71717A]">Content</dt>
+                    <dd className="mt-1 font-medium text-[#18181B]">
+                      {layer.text.value}
+                    </dd>
                   </div>
                 ) : null}
                 <div>
-                  <dt className="text-[#8a867d]">Position</dt>
-                  <dd className="mt-1 font-medium">
+                  <dt className="text-[#71717A]">Position</dt>
+                  <dd className="mt-1 font-medium text-[#18181B] tabular-nums">
                     {Math.round(layer.geometry.x)},{" "}
                     {Math.round(layer.geometry.y)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[#8a867d]">Size</dt>
-                  <dd className="mt-1 font-medium">
+                  <dt className="text-[#71717A]">Size</dt>
+                  <dd className="mt-1 font-medium text-[#18181B] tabular-nums">
                     {Math.round(layer.geometry.width)} ×{" "}
                     {Math.round(layer.geometry.height)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[#8a867d]">Visibility</dt>
-                  <dd className="mt-1 font-medium">
+                  <dt className="text-[#71717A]">Visibility</dt>
+                  <dd className="mt-1 font-medium text-[#18181B]">
                     {layer.visible ? "Visible" : "Hidden"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[#8a867d]">Editing</dt>
-                  <dd className="mt-1 font-medium">Read-only</dd>
+                  <dt className="text-[#71717A]">Editing</dt>
+                  <dd className="mt-1 font-medium text-[#18181B]">Read-only</dd>
                 </div>
               </dl>
             )}
           </div>
         ) : (
-          <div className="rounded-2xl border border-dashed border-[#dcd9d1] p-5 text-sm leading-6 text-[#77746d]">
-            Select a layer on the canvas or in the layer list to inspect it.
+          <div className="flex flex-col items-center rounded-xl border border-dashed border-[rgba(24,24,27,0.14)] bg-[#FAF9F7] px-5 py-7 text-center">
+            <span className="grid size-9 place-items-center rounded-lg border border-[rgba(24,24,27,0.09)] bg-white text-[#71717A]">
+              <CursorClick size={18} weight="regular" />
+            </span>
+            <p className="mt-3 text-xs leading-5 text-[#52525B]">
+              Select a layer on the canvas or in the layer list to inspect it.
+            </p>
           </div>
         )}
       </section>
       {directManipulation ? (
         <section
           aria-labelledby="design-reset-heading"
-          className="rounded-2xl border border-[#e7e4dd] p-4"
+          className="rounded-xl border border-[rgba(24,24,27,0.09)] bg-white p-3.5"
         >
-          <h2 id="design-reset-heading" className="text-sm font-semibold">
+          <h2
+            id="design-reset-heading"
+            className="text-xs font-semibold text-[#18181B]"
+          >
             Reset design
           </h2>
-          <p className="mt-1 text-xs leading-5 text-[#8a867d]">
+          <p className="mt-1 text-xs leading-5 text-[#71717A]">
             Restore every layer from an explicit source. This can be undone.
           </p>
           <div className="mt-3 grid gap-2">
@@ -537,6 +587,7 @@ export function EditorSidebar({
               type="button"
               size="sm"
               variant="outline"
+              className="h-8 rounded-lg border-[rgba(24,24,27,0.12)] bg-white text-xs font-medium text-[#18181B] hover:bg-[#F3F1EC]"
               onClick={() => onResetDesign("GENERATED_DOCUMENT")}
             >
               Reset to generated design
@@ -545,6 +596,7 @@ export function EditorSidebar({
               type="button"
               size="sm"
               variant="outline"
+              className="h-8 rounded-lg border-[rgba(24,24,27,0.12)] bg-white text-xs font-medium text-[#18181B] hover:bg-[#F3F1EC]"
               onClick={() => onResetDesign("SAVED_VERSION")}
             >
               Reset to saved version

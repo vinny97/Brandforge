@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, Layers3 } from "lucide-react";
+import { ArrowLeft, Stack } from "@phosphor-icons/react/ssr";
 
 import type { CreativeEditorEligibility } from "@/lib/creative-editor/eligibility";
 
@@ -28,23 +28,23 @@ export function EditorFallback({
   fallbackPath: string;
 }) {
   return (
-    <div className="grid min-h-[65dvh] place-items-center">
-      <div className="max-w-lg rounded-3xl border border-[#dedbd3] bg-white p-8 text-center shadow-[0_18px_60px_rgba(24,24,22,.08)]">
-        <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#fff0eb] text-[#d84827]">
-          <Layers3 size={22} />
+    <div className="grid min-h-[65dvh] place-items-center bg-[#FAF9F7] p-4">
+      <div className="max-w-md rounded-2xl border border-[rgba(24,24,27,0.09)] bg-white p-8 text-center shadow-sm">
+        <span className="mx-auto grid size-12 place-items-center rounded-xl border border-[#EA5837]/20 bg-[#FFF3EF] text-[#EA5837]">
+          <Stack size={22} weight="duotone" />
         </span>
-        <h1 className="mt-5 text-2xl font-semibold tracking-[-.04em]">
+        <h1 className="mt-5 text-xl font-semibold tracking-[-0.025em] text-[#18181B]">
           Open in the project inspector
         </h1>
-        <p className="mt-3 text-sm leading-6 text-[#6d6a63]">
+        <p className="mt-2.5 text-sm leading-6 text-[#52525B]">
           {messages[eligibility.reasonCode ?? ""] ??
             "This creative is not available in the structured editor."}
         </p>
         <Link
           href={fallbackPath}
-          className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5c35] focus-visible:ring-offset-2"
+          className="mt-6 inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#18181B] px-4 text-sm font-medium text-white transition-colors hover:bg-[#27272A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA5837] focus-visible:ring-offset-2"
         >
-          <ArrowLeft size={17} /> Return to project
+          <ArrowLeft size={16} weight="regular" /> Return to project
         </Link>
       </div>
     </div>

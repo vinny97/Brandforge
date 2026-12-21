@@ -596,7 +596,7 @@ export const CreativeCanvas = forwardRef<CreativeCanvasHandle, Props>(
     return (
       <div
         ref={containerRef}
-        className="relative size-full min-h-[440px] overflow-hidden bg-[#deddd8] [background-image:radial-gradient(#c3c1ba_1px,transparent_1px)] [background-size:18px_18px] max-lg:min-h-[calc(100dvh-15rem)]"
+        className="relative size-full min-h-[440px] overflow-hidden bg-[#F3F1EC] [background-image:radial-gradient(rgba(24,24,27,0.11)_1px,transparent_1px)] [background-size:20px_20px] max-lg:min-h-[calc(100dvh-15rem)]"
       >
         <canvas ref={canvasElementRef} />
         {snapGuides.map((guide, index) => {
@@ -611,7 +611,7 @@ export const CreativeCanvas = forwardRef<CreativeCanvasHandle, Props>(
             <span
               key={`${guide.orientation}-${guide.position}-${index}`}
               aria-hidden="true"
-              className="pointer-events-none absolute z-20 bg-[#ff5c35]"
+              className="pointer-events-none absolute z-20 bg-[#EA5837]"
               style={
                 guide.orientation === "VERTICAL"
                   ? { left: position, top: 0, bottom: 0, width: 1 }
@@ -623,7 +623,7 @@ export const CreativeCanvas = forwardRef<CreativeCanvasHandle, Props>(
         {loadError ? (
           <div
             role="alert"
-            className="absolute inset-5 grid place-items-center rounded-2xl border border-[#e4e1d9] bg-white/95 p-8 text-center text-sm leading-6 text-[#5f5c55]"
+            className="absolute inset-5 grid place-items-center rounded-2xl border border-[rgba(24,24,27,0.09)] bg-white p-8 text-center text-sm leading-6 text-[#52525B] shadow-sm"
           >
             {loadError}
           </div>

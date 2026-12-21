@@ -1,7 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
+import {
+  ChatTeardropText,
+  ClockCounterClockwise,
+  Sliders,
+  X,
+} from "@phosphor-icons/react";
 
 import {
   editableCreativeDocumentSchema,
@@ -121,6 +126,9 @@ export function CreativeEditorShell({
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [mobileTab, setMobileTab] = useState<MobileEditorTab | null>(null);
+  const [rightTab, setRightTab] = useState<"INSPECT" | "ASK" | "HISTORY">(
+    "INSPECT",
+  );
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saveState, setSaveState] = useState<EditorSaveState>("SAVED");
@@ -204,6 +212,7 @@ export function CreativeEditorShell({
   const requestTextEdit = useCallback((layerId: string) => {
     setSelectedLayerId(layerId);
     setEditingLayerId(layerId);
+    setRightTab("INSPECT");
   }, []);
 
   const replacePendingBatches = useCallback(
@@ -1195,7 +1204,7 @@ export function CreativeEditorShell({
     );
   }
 
-  const editorInfoPanel = (
+  const inspectPanel = (
     <div className="space-y-4">
       <EditorSidebar
         key={`${selectedLayer?.id ?? "none"}:${selectedLayer?.type === "TEXT" ? selectedLayer.text.value : ""}`}
@@ -1229,16 +1238,25 @@ export function CreativeEditorShell({
           onSubmit={estimateLocalizedEdit}
         />
       ) : null}
-      {payload.versionHistoryEnabled ? (
-        <EditorVersionHistory
-          versions={versionHistory}
-          busyVersionId={busyVersionId}
-          onUse={(versionId) => void selectSavedVersion(versionId)}
-          onRestore={(versionId) => void restoreVersion(versionId)}
-        />
-      ) : null}
     </div>
   );
+
+  const historyPanel = payload.versionHistoryEnabled ? (
+    <EditorVersionHistory
+      versions={versionHistory}
+      busyVersionId={busyVersionId}
+      onUse={(versionId) => void selectSavedVersion(versionId)}
+      onRestore={(versionId) => void restoreVersion(versionId)}
+    />
+  ) : null;
+
+  const editorInfoPanel = (
+    <div className="space-y-4">
+      {inspectPanel}
+      {historyPanel}
+    </div>
+  );
+
   const chatPanel = (
     <EditorChatPanel
       enabled={
@@ -1258,15 +1276,9 @@ export function CreativeEditorShell({
       onUndo={undo}
     />
   );
-  const sidebar = (
-    <div className="space-y-4">
-      {editorInfoPanel}
-      {chatPanel}
-    </div>
-  );
 
   return (
-    <div className="-m-4 flex min-h-[calc(100dvh-5rem)] flex-col overflow-hidden rounded-2xl border border-[#d8d5cd] bg-white sm:-m-5 lg:-m-6 lg:h-[calc(100dvh-3rem)] lg:min-h-0">
+    <div className="-m-4 flex min-h-[calc(100dvh-5rem)] flex-col overflow-hidden rounded-xl border border-[rgba(24,24,27,0.09)] bg-white sm:-m-5 lg:-m-6 lg:h-[calc(100dvh-3rem)] lg:min-h-0">
       <EditorToolbar
         projectId={payload.project.id}
         title={payload.project.title}
@@ -1291,31 +1303,31 @@ export function CreativeEditorShell({
         onFit={() => canvasRef.current?.fit()}
         onReset={() => canvasRef.current?.reset()}
       />
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[220px_minmax(0,1fr)_350px]">
-        <aside className="hidden overflow-y-auto border-r border-[#dedbd3] bg-white p-3 lg:block">
+      {launchContext ? (
+        <div className="flex items-center justify-between gap-3 border-b border-[rgba(24,24,27,0.09)] bg-[#FAF9F7] px-4 py-2 text-xs text-[#52525B]">
+          <span className="truncate">
+            Editing from{" "}
+            {launchContext.source.replaceAll("_", " ").toLowerCase()}.
+            {launchContext.postId
+              ? " The post remains on its current version until you explicitly use a saved version."
+              : ""}
+          </span>
+          <button
+            type="button"
+            className="shrink-0 rounded-md border border-[rgba(24,24,27,0.12)] bg-white px-2.5 py-1 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#F3F1EC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA5837]"
+            onClick={() => window.location.assign(launchContext.returnPath)}
+          >
+            Return
+          </button>
+        </div>
+      ) : null}
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[232px_minmax(0,1fr)_360px]">
+        <aside className="hidden overflow-y-auto border-r border-[rgba(24,24,27,0.09)] bg-white p-3 lg:block">
           <LayerPanel
             layers={workingDocument.layers}
             selectedLayerId={selectedLayerId}
             onSelect={selectLayer}
           />
-          {launchContext ? (
-            <div className="flex items-center justify-between border-b border-[#dedbd3] bg-[#fcfbf8] px-4 py-2 text-xs text-[#625f58]">
-              <span>
-                Editing from{" "}
-                {launchContext.source.replaceAll("_", " ").toLowerCase()}.
-                {launchContext.postId
-                  ? " The post remains on its current version until you explicitly use a saved version."
-                  : ""}
-              </span>
-              <button
-                type="button"
-                className="font-semibold text-[#35322c]"
-                onClick={() => window.location.assign(launchContext.returnPath)}
-              >
-                Return
-              </button>
-            </div>
-          ) : null}
         </aside>
         <main
           className="relative min-h-0 overflow-hidden"
@@ -1332,29 +1344,29 @@ export function CreativeEditorShell({
             onSelectedLayerChange={onCanvasSelection}
             onZoomChange={onZoomChange}
           />
-          <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/70 bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-[#65625b] shadow-sm">
+          <div className="pointer-events-none absolute left-3 top-3 rounded-lg border border-[rgba(24,24,27,0.09)] bg-white/95 px-2.5 py-1 text-[11px] font-medium text-[#52525B] shadow-xs">
             {directManipulation ? "Direct editing" : "Structured preview"}
           </div>
           {recovery ? (
             <div
               role="alert"
-              className="absolute left-1/2 top-4 z-30 w-[min(92%,520px)] -translate-x-1/2 rounded-xl border border-[#e2b974] bg-[#fff8e7] p-4 text-sm text-[#654817] shadow-xl"
+              className="absolute left-1/2 top-4 z-30 w-[min(92%,520px)] -translate-x-1/2 rounded-xl border border-[#F59E0B]/35 bg-[#FFFBEB] p-4 text-sm text-[#78350F] shadow-lg"
             >
               <p className="font-semibold">Unsaved local changes were found.</p>
-              <p className="mt-1 text-xs">
+              <p className="mt-1 text-xs text-[#92400E]">
                 Recover them only if this is the device where you last edited.
               </p>
               <div className="mt-3 flex gap-2">
                 <button
                   type="button"
-                  className="rounded-lg bg-[#654817] px-3 py-2 text-xs font-semibold text-white"
+                  className="rounded-lg bg-[#78350F] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#451A03]"
                   onClick={recoverLocalChanges}
                 >
                   Recover changes
                 </button>
                 <button
                   type="button"
-                  className="rounded-lg px-3 py-2 text-xs font-semibold"
+                  className="rounded-lg border border-[#F59E0B]/30 bg-white px-3 py-1.5 text-xs font-semibold text-[#78350F] transition-colors hover:bg-[#FEF3C7]"
                   onClick={discardLocalRecovery}
                 >
                   Discard recovery
@@ -1365,21 +1377,21 @@ export function CreativeEditorShell({
           {savedVersion ? (
             <div
               role="status"
-              className="absolute bottom-4 left-1/2 z-20 flex w-[min(92%,560px)] -translate-x-1/2 items-center gap-3 rounded-xl border border-[#b9d9be] bg-[#f1faf2] p-3 text-sm text-[#245e31] shadow-xl"
+              className="absolute bottom-4 left-1/2 z-20 flex w-[min(92%,560px)] -translate-x-1/2 items-center gap-3 rounded-xl border border-[rgba(24,24,27,0.12)] bg-white p-3 text-sm text-[#18181B] shadow-lg"
             >
               {savedVersion.previewUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={savedVersion.previewUrl}
                   alt=""
-                  className="size-14 rounded-lg object-cover"
+                  className="size-12 rounded-lg border border-[rgba(24,24,27,0.09)] object-cover"
                 />
               ) : null}
               <div className="min-w-0 flex-1">
-                <p className="font-semibold">
+                <p className="text-[13px] font-semibold tabular-nums">
                   Version {savedVersion.versionNumber} is ready
                 </p>
-                <p className="text-xs">
+                <p className="mt-0.5 text-xs text-[#52525B]">
                   {launchContext?.postId
                     ? `Scheduled post still uses Version ${payload.project.versionNumber}. Select Use this version to update the draft.`
                     : "Your original remains unchanged until you choose this version."}
@@ -1388,6 +1400,7 @@ export function CreativeEditorShell({
               <Button
                 type="button"
                 size="sm"
+                className="h-8 rounded-lg bg-[#EA5837] px-3 text-xs font-semibold text-white hover:bg-[#D44828]"
                 disabled={busyVersionId === savedVersion.id}
                 onClick={() => void selectSavedVersion(savedVersion.id)}
               >
@@ -1395,7 +1408,7 @@ export function CreativeEditorShell({
               </Button>
               <button
                 type="button"
-                className="min-h-10 px-2 text-xs font-semibold"
+                className="min-h-8 rounded-lg px-2 text-xs font-medium text-[#71717A] transition-colors hover:bg-[#F3F1EC] hover:text-[#18181B]"
                 onClick={() => setSavedVersion(null)}
               >
                 Dismiss
@@ -1405,27 +1418,26 @@ export function CreativeEditorShell({
           {error ? (
             <div
               role="alert"
-              className="absolute bottom-4 left-1/2 z-30 max-w-[min(90%,480px)] -translate-x-1/2 rounded-xl bg-[#8d321f] px-4 py-3 text-sm font-medium text-white shadow-xl"
+              className="absolute bottom-4 left-1/2 z-30 max-w-[min(90%,480px)] -translate-x-1/2 rounded-xl border border-[#DC2626]/20 bg-[#991B1B] px-4 py-3 text-sm font-medium text-white shadow-lg"
             >
               <p>{error}</p>
               {saveState === "CONFLICT" ? (
                 <div className="mt-3 flex items-center gap-2">
                   <button
                     type="button"
-                    className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-[#8d321f]"
+                    className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-[#991B1B]"
                     onClick={() => window.location.reload()}
                   >
                     Reload latest
                   </button>
-                  <span className="text-xs font-normal">
-                    Your local operations remain on this device. Saving as a
-                    separate version arrives in E5.
+                  <span className="text-xs font-normal text-white/90">
+                    Your local operations remain on this device.
                   </span>
                 </div>
               ) : saveState === "FAILED" ? (
                 <button
                   type="button"
-                  className="mt-3 rounded-lg bg-white px-3 py-2 text-xs font-bold text-[#8d321f]"
+                  className="mt-3 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-[#991B1B]"
                   onClick={() => void savePendingChanges()}
                 >
                   Try saving again
@@ -1434,8 +1446,78 @@ export function CreativeEditorShell({
             </div>
           ) : null}
         </main>
-        <aside className="hidden overflow-y-auto border-l border-[#dedbd3] bg-white p-4 lg:block">
-          {sidebar}
+        <aside className="hidden min-h-0 flex-col border-l border-[rgba(24,24,27,0.09)] bg-white lg:flex">
+          <div
+            role="tablist"
+            aria-label="Inspector sections"
+            className="grid shrink-0 grid-flow-col gap-1 border-b border-[rgba(24,24,27,0.09)] bg-[#FAF9F7] p-1.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={rightTab === "INSPECT"}
+              onClick={() => setRightTab("INSPECT")}
+              className={`flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA5837] ${
+                rightTab === "INSPECT"
+                  ? "bg-white text-[#18181B] shadow-2xs ring-1 ring-[rgba(24,24,27,0.09)]"
+                  : "text-[#71717A] hover:text-[#18181B]"
+              }`}
+            >
+              <Sliders
+                size={15}
+                weight={rightTab === "INSPECT" ? "duotone" : "regular"}
+              />
+              <span>Inspect</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={rightTab === "ASK"}
+              onClick={() => setRightTab("ASK")}
+              className={`flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA5837] ${
+                rightTab === "ASK"
+                  ? "bg-white text-[#18181B] shadow-2xs ring-1 ring-[rgba(24,24,27,0.09)]"
+                  : "text-[#71717A] hover:text-[#18181B]"
+              }`}
+            >
+              <ChatTeardropText
+                size={15}
+                weight={rightTab === "ASK" ? "duotone" : "regular"}
+              />
+              <span>Ask AI</span>
+            </button>
+            {payload.versionHistoryEnabled ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={rightTab === "HISTORY"}
+                onClick={() => setRightTab("HISTORY")}
+                className={`flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA5837] ${
+                  rightTab === "HISTORY"
+                    ? "bg-white text-[#18181B] shadow-2xs ring-1 ring-[rgba(24,24,27,0.09)]"
+                    : "text-[#71717A] hover:text-[#18181B]"
+                }`}
+              >
+                <ClockCounterClockwise
+                  size={15}
+                  weight={rightTab === "HISTORY" ? "duotone" : "regular"}
+                />
+                <span>History</span>
+                {versionHistory.length ? (
+                  <span className="text-[11px] text-[#71717A] tabular-nums">
+                    {versionHistory.length}
+                  </span>
+                ) : null}
+              </button>
+            ) : null}
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            {rightTab === "ASK"
+              ? chatPanel
+              : rightTab === "HISTORY" && historyPanel
+                ? historyPanel
+                : inspectPanel}
+          </div>
         </aside>
       </div>
       <p className="sr-only" aria-live="polite" aria-atomic="true">
@@ -1451,15 +1533,15 @@ export function CreativeEditorShell({
           role="dialog"
           aria-modal="true"
           aria-label={`${mobileTab.toLowerCase()} panel`}
-          className="fixed inset-x-3 bottom-[4.8rem] z-30 max-h-[58dvh] overflow-y-auto rounded-2xl border border-[#dedbd3] bg-white p-4 shadow-[0_18px_60px_rgba(24,24,22,.2)] lg:hidden"
+          className="fixed inset-x-3 bottom-[4.8rem] z-30 max-h-[58dvh] overflow-y-auto rounded-2xl border border-[rgba(24,24,27,0.12)] bg-white p-4 shadow-xl lg:hidden"
         >
           <button
             type="button"
             onClick={() => setMobileTab(null)}
-            className="absolute right-3 top-3 grid size-11 place-items-center rounded-full text-[#625f58] hover:bg-[#f3f1ec] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5c35]"
+            className="absolute right-3 top-3 grid size-9 place-items-center rounded-lg text-[#71717A] transition-colors hover:bg-[#F3F1EC] hover:text-[#18181B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA5837]"
             aria-label="Close panel"
           >
-            <X size={18} />
+            <X size={18} weight="regular" />
           </button>
           {mobileTab === "LAYERS" ? (
             <LayerPanel
