@@ -19,6 +19,8 @@ export type HtmlTikTokSlideInput = {
   };
   photoDataUri?: string | null;
   logoDataUri?: string | null;
+  aspectRatio?: "9:16" | "4:5";
+  tiktokFontUrl?: string | null;
 };
 
 function escapeHtml(value: string): string {
@@ -591,28 +593,38 @@ export function buildTikTokSlideHtml(input: HtmlTikTokSlideInput): string {
       </div>`;
   }
 
+  const canvasHeight = input.aspectRatio === "4:5" ? 1350 : 1920;
+  const fontUrl = input.tiktokFontUrl?.trim() || "/fonts/TikTokSans.ttf";
+
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=1080, height=1920" />
+    <meta name="viewport" content="width=1080, height=${canvasHeight}" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <style>
+      @font-face {
+        font-family: "TikTok Sans";
+        src: url("${fontUrl}") format("truetype");
+        font-weight: 400 900;
+        font-style: normal;
+        font-display: swap;
+      }
       * { box-sizing: border-box; }
       html, body {
         margin: 0;
         padding: 0;
         width: 1080px;
-        height: 1920px;
+        height: ${canvasHeight}px;
         overflow: hidden;
-        font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+        font-family: "TikTok Sans", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
         -webkit-font-smoothing: antialiased;
       }
       .slide {
         width: 1080px;
-        height: 1920px;
+        height: ${canvasHeight}px;
         overflow: hidden;
       }
     </style>

@@ -2,78 +2,43 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, Layers, Send, SlidersHorizontal, X } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  Film,
+  Image as ImageIcon,
+  Layers,
+  Play,
+  Send,
+  SlidersHorizontal,
+  UserRound,
+  X,
+} from "lucide-react";
 
 import { useQuickCreate } from "@/components/quick-create/quick-create-provider";
+import type { TikTokSlideshowTemplate } from "@/lib/creatives/tiktok-slideshow/templates";
 import {
-  TIKTOK_SLIDESHOW_TEMPLATES,
-  type TikTokSlideshowTemplate,
-} from "@/lib/creatives/tiktok-slideshow/templates";
+  BUILT_IN_STUDIO_TEMPLATES,
+  STUDIO_CATEGORIES,
+  filterStudioTemplates,
+  type StudioCategoryId,
+  type StudioTemplate,
+} from "@/lib/studio/templates";
 
-type StudioFilter =
-  | "all"
-  | "chats"
-  | "text_lists"
-  | "photo_story"
-  | "comparison"
-  | "product_proof";
-
-const STUDIO_FILTERS: Array<{ id: StudioFilter; label: string }> = [
-  { id: "all", label: "All formats" },
-  { id: "chats", label: "Chats & Screenshots" },
-  { id: "text_lists", label: "Bold Text & Lists" },
-  { id: "photo_story", label: "Photo & Story" },
-  { id: "comparison", label: "Before & After" },
-  { id: "product_proof", label: "Product & Proof" },
-];
-
-function studioGroupForTemplate(template: TikTokSlideshowTemplate): StudioFilter {
-  if (
-    [
-      "whatsapp_chat",
-      "ai_chat_answer",
-      "iphone_notes",
-      "email_screenshot",
-    ].includes(template.defaultVisualMode)
-  ) {
-    return "chats";
-  }
-  if (
-    [
-      "plain_text_highlight",
-      "three_signs_list",
-      "bold_stat_card",
-    ].includes(template.defaultVisualMode) ||
-    template.id === "hook-listicle" ||
-    template.id === "things-i-wish-i-knew"
-  ) {
-    return "text_lists";
-  }
-  if (
-    [
-      "polaroid_scrapbook",
-      "tiktok_white_box",
-      "magazine_cover",
-    ].includes(template.defaultVisualMode) ||
-    template.id === "pov-storytime"
-  ) {
-    return "photo_story";
-  }
-  if (
-    template.defaultVisualMode === "split_before_after" ||
-    template.category === "comparison" ||
-    template.id === "problem-solution"
-  ) {
-    return "comparison";
-  }
-  return "product_proof";
-}
-
-function starterPromptForTemplate(
-  template: TikTokSlideshowTemplate,
+function starterPromptForStudioTemplate(
+  template: StudioTemplate,
   brandName: string,
 ): string {
-  switch (template.id) {
+  if (template.kind === "VIDEO_OVERLAY" && template.videoOverlay) {
+    return `${template.name} vertical video (${template.videoOverlay.defaultDurationSeconds}s): ${template.videoOverlay.sampleOverlayText.replaceAll("{brand}", brandName)}`;
+  }
+  if (template.kind === "AI_UGC" && template.aiUgc) {
+    return `${template.name} creator clip: ${template.aiUgc.sampleScript.replaceAll("{brand}", brandName)}`;
+  }
+  if (template.kind === "STATIC_AD" && template.staticAd) {
+    return `${template.name} static ad for ${brandName}: ${template.staticAd.defaultHeadline}`;
+  }
+  switch (template.slug) {
     case "whatsapp-recommendation":
       return `A casual WhatsApp chat where a friend recommends ${brandName} to solve an everyday problem`;
     case "ai-chat-recommendation":
@@ -93,8 +58,220 @@ function starterPromptForTemplate(
     case "stat-callout-deck":
       return `Key takeaways showing what changes when you use ${brandName} every week`;
     default:
-      return `${template.hookFormula.replace("[topic]", brandName).replace("[brand]", brandName)}`;
+      return `${template.hookFormula.replaceAll("[topic]", brandName).replaceAll("[brand]", brandName)}`;
   }
+}
+
+function UnifiedStudioPreview({
+  template,
+  brandName,
+}: {
+  template: StudioTemplate;
+  brandName: string;
+}) {
+  if (template.kind === "VIDEO_OVERLAY" && template.videoOverlay) {
+    const { previewPalette, defaultDurationSeconds, defaultOverlayStyle, sampleOverlayText } =
+      template.videoOverlay;
+    const text = sampleOverlayText.replaceAll("{brand}", brandName);
+    return (
+      <div
+        className="relative flex aspect-[4/5] flex-col justify-between overflow-hidden p-3.5 text-white"
+        style={{
+          background: `linear-gradient(155deg, ${previewPalette.bgFrom} 0%, ${previewPalette.bgVia} 52%, ${previewPalette.bgTo} 100%)`,
+        }}
+      >
+        <div
+          className="pointer-events-none absolute -right-8 -top-8 size-28 rounded-full opacity-30 blur-2xl"
+          style={{ backgroundColor: previewPalette.accent }}
+        />
+        <div className="relative z-10 flex items-center justify-between">
+          <span className="inline-flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 text-[9.5px] font-semibold text-white backdrop-blur-sm">
+            <Play size={9} className="fill-white" />
+            {defaultDurationSeconds}s clip
+          </span>
+          <span className="rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-medium text-white/90">
+            Video + Text
+          </span>
+        </div>
+
+        <div className="relative z-10 my-auto px-1 text-center">
+          {defaultOverlayStyle === "white_box" ? (
+            <span className="inline-block rounded-lg bg-white px-2.5 py-1.5 text-[11.5px] font-extrabold leading-snug text-[#111111] shadow">
+              {text.slice(0, 82)}
+            </span>
+          ) : defaultOverlayStyle === "subtitle_pill" ? (
+            <p className="rounded-xl border border-white/15 bg-black/65 px-2.5 py-2 text-[11px] font-semibold leading-snug text-white backdrop-blur-sm">
+              {text.slice(0, 86)}
+            </p>
+          ) : (
+            <p
+              className="text-[12px] font-extrabold leading-snug text-white"
+              style={{
+                textShadow:
+                  "0 1px 2px rgba(0,0,0,0.95), 0 0 8px rgba(0,0,0,0.75)",
+              }}
+            >
+              {text.slice(0, 96)}
+            </p>
+          )}
+        </div>
+
+        <div className="relative z-10 flex items-center justify-between text-[9.5px] text-white/75">
+          <span>@{brandName.toLowerCase().replace(/[^a-z0-9]/g, "") || "brand"}</span>
+          <span>TikTok Sans</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (template.kind === "AI_UGC" && template.aiUgc) {
+    const { previewPalette, defaultDurationSeconds, sampleScript } = template.aiUgc;
+    const text = sampleScript.replaceAll("{brand}", brandName);
+    return (
+      <div
+        className="relative flex aspect-[4/5] flex-col justify-between overflow-hidden p-3.5 text-white"
+        style={{
+          background: `linear-gradient(160deg, ${previewPalette.bgFrom} 0%, ${previewPalette.bgTo} 100%)`,
+        }}
+      >
+        <div
+          className="pointer-events-none absolute -bottom-6 left-1/2 h-36 w-32 -translate-x-1/2 rounded-t-full opacity-20"
+          style={{ backgroundColor: previewPalette.accent }}
+        />
+        <div className="relative z-10 flex items-center justify-between">
+          <span className="inline-flex items-center gap-1 rounded-full bg-black/50 px-2 py-0.5 text-[9.5px] font-semibold text-white">
+            <UserRound size={10} />
+            AI Creator
+          </span>
+          <span className="rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-medium tabular-nums text-white/90">
+            {defaultDurationSeconds}s
+          </span>
+        </div>
+
+        <div className="relative z-10 my-auto flex flex-col items-center gap-2">
+          <div className="grid size-12 place-items-center rounded-full border border-white/25 bg-white/10 text-white">
+            <UserRound size={20} />
+          </div>
+          <div className="rounded-xl border border-white/15 bg-black/65 px-2.5 py-2 text-center text-[10.5px] font-semibold leading-snug text-white">
+            “{text.slice(0, 78)}”
+          </div>
+        </div>
+
+        <div className="relative z-10 text-[9.5px] text-white/70">
+          {template.aiUgc.personaOptions.length} creator personas
+        </div>
+      </div>
+    );
+  }
+
+  if (template.kind === "STATIC_AD" && template.staticAd) {
+    const { layoutKey, defaultHeadline, defaultBullets, defaultBadge } =
+      template.staticAd;
+    if (layoutKey === "us_vs_them") {
+      return (
+        <div className="flex flex-col gap-2.5 bg-[#FAF9F7] p-3.5 text-[#18181B]">
+          <div className="flex items-center justify-between">
+            <span className="rounded-full bg-[#FFF3EF] px-2 py-0.5 text-[8.5px] font-bold tracking-wider text-[#EA5837]">
+              {defaultBadge}
+            </span>
+            <span className="text-[9.5px] font-semibold text-[#71717A]">4:5 Ad</span>
+          </div>
+          <p className="text-[12.5px] font-bold leading-snug text-[#18181B]">
+            {defaultHeadline}
+          </p>
+          <div className="grid grid-cols-2 gap-1.5 text-[9.5px]">
+            <div className="rounded-lg border border-[#EA5837]/40 bg-[#FFF3EF] p-2">
+              <p className="font-bold text-[#EA5837]">{brandName}</p>
+              <p className="mt-1 text-[#18181B]">✓ Fast setup</p>
+              <p className="mt-0.5 text-[#18181B]">✓ Consistent</p>
+            </div>
+            <div className="rounded-lg border border-zinc-900/10 bg-[#F3F1EC] p-2 text-[#71717A]">
+              <p className="font-semibold">Old way</p>
+              <p className="mt-1">✕ Guesswork</p>
+              <p className="mt-0.5">✕ Slow</p>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    if (layoutKey === "bold_offer") {
+      return (
+        <div className="flex flex-col justify-between gap-3 bg-[#18181B] p-4 text-white">
+          <div className="flex items-center justify-between">
+            <span className="rounded-full bg-[#EA5837] px-2 py-0.5 text-[8.5px] font-bold tracking-wider text-white">
+              {defaultBadge}
+            </span>
+            <span className="text-[9.5px] text-white/60">{brandName}</span>
+          </div>
+          <p className="text-[14px] font-extrabold leading-tight tracking-tight text-white">
+            {defaultHeadline}
+          </p>
+          <span className="w-fit rounded-md bg-white px-2.5 py-1 text-[9.5px] font-bold text-[#18181B]">
+            Visit {brandName} →
+          </span>
+        </div>
+      );
+    }
+    if (layoutKey === "review_card") {
+      return (
+        <div className="flex flex-col gap-2.5 bg-[#FAF9F7] p-3.5 text-[#18181B]">
+          <div className="flex items-center justify-between">
+            <span className="text-[9px] font-bold tracking-wider text-[#EA5837]">
+              {defaultBadge}
+            </span>
+            <span className="text-[10px] tracking-widest text-amber-500">★★★★★</span>
+          </div>
+          <div className="rounded-xl border border-zinc-900/10 bg-white p-3 shadow-sm">
+            <p className="font-serif text-[12.5px] leading-snug text-[#18181B]">
+              {defaultHeadline}
+            </p>
+            <p className="mt-1.5 text-[9.5px] text-[#71717A]">— {brandName} customer</p>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className="flex flex-col gap-2 bg-[#FAF9F7] p-3.5 text-[#18181B]">
+        <div className="flex items-center justify-between">
+          <span className="text-[8.5px] font-bold tracking-wider text-[#EA5837]">
+            {defaultBadge}
+          </span>
+          <span className="text-[9.5px] font-semibold text-[#71717A]">{brandName}</span>
+        </div>
+        <div className="grid h-20 place-items-center rounded-xl border border-zinc-900/10 bg-[#F3F1EC] text-[11px] font-bold text-[#52525B]">
+          {brandName} Hero Visual
+        </div>
+        <div className="space-y-1">
+          {defaultBullets.slice(0, 3).map((bullet, idx) => (
+            <div
+              key={bullet}
+              className="flex items-center gap-1.5 rounded-md border border-zinc-900/8 bg-white px-2 py-1 text-[9.5px] font-medium"
+            >
+              <span className="grid size-3.5 place-items-center rounded bg-[#EA5837] text-[8px] font-bold text-white">
+                {idx + 1}
+              </span>
+              {bullet}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (template.slideshow) {
+    return (
+      <TemplateVisualPreview
+        template={template.slideshow.template}
+        brandName={brandName}
+      />
+    );
+  }
+
+  return (
+    <div className="flex h-36 items-center justify-center bg-[#F3F1EC] p-4 text-center text-xs font-semibold text-[#52525B]">
+      {template.name}
+    </div>
+  );
 }
 
 function TemplateVisualPreview({
@@ -413,42 +590,55 @@ function TemplateVisualPreview({
   );
 }
 
+function KindIcon({ kind }: { kind: StudioTemplate["kind"] }) {
+  if (kind === "VIDEO_OVERLAY") return <Film size={11} className="text-[#EA5837]" />;
+  if (kind === "STATIC_AD") return <ImageIcon size={11} className="text-[#EA5837]" />;
+  if (kind === "AI_UGC") return <UserRound size={11} className="text-[#EA5837]" />;
+  return <Layers size={11} className="text-[#EA5837]" />;
+}
+
 export function VisualStudioGallery({
   workspaceId,
   brandName,
+  templates = BUILT_IN_STUDIO_TEMPLATES,
 }: {
   workspaceId: string;
   brandName: string;
+  templates?: StudioTemplate[];
 }) {
   const quickCreate = useQuickCreate();
-  const [activeFilter, setActiveFilter] = useState<StudioFilter>("all");
+  const [activeFilter, setActiveFilter] = useState<StudioCategoryId>("all");
   const [selectedTemplate, setSelectedTemplate] =
-    useState<TikTokSlideshowTemplate | null>(null);
+    useState<StudioTemplate | null>(null);
   const [prompt, setPrompt] = useState("");
 
-  const visibleTemplates =
-    activeFilter === "all"
-      ? TIKTOK_SLIDESHOW_TEMPLATES
-      : TIKTOK_SLIDESHOW_TEMPLATES.filter(
-          (template) => studioGroupForTemplate(template) === activeFilter,
-        );
+  const visibleTemplates = filterStudioTemplates(templates, {
+    category: activeFilter,
+  });
 
   function launchQuickCreate(
-    template: TikTokSlideshowTemplate | null,
+    template: StudioTemplate | null,
     customPrompt?: string,
   ) {
     const finalPrompt =
       customPrompt?.trim() ||
       prompt.trim() ||
-      (template ? starterPromptForTemplate(template, brandName) : "");
+      (template ? starterPromptForStudioTemplate(template, brandName) : "");
+
+    const initialFormat =
+      template?.kind === "VIDEO_OVERLAY" || template?.kind === "AI_UGC"
+        ? "REEL"
+        : template?.kind === "STATIC_AD"
+          ? "IMAGE"
+          : "SLIDESHOW";
 
     quickCreate.openQuickCreate({
       workspaceId,
       source: "STUDIO",
-      platform: "TIKTOK",
-      initialFormat: "SLIDESHOW",
-      initialSlideshowTemplateId: template?.id,
-      initialSlideshowVisualMode: template?.defaultVisualMode,
+      platform: template?.defaultPlatform ?? "TIKTOK",
+      initialFormat,
+      initialSlideshowTemplateId: template?.slideshow?.template.id,
+      initialSlideshowVisualMode: template?.slideshow?.defaultVisualMode,
       initialPrompt: finalPrompt,
     });
   }
@@ -458,7 +648,7 @@ export function VisualStudioGallery({
       {/* Filter Bar */}
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5" role="tablist">
-          {STUDIO_FILTERS.map((filter) => {
+          {STUDIO_CATEGORIES.map((filter) => {
             const active = activeFilter === filter.id;
             return (
               <button
@@ -486,10 +676,19 @@ export function VisualStudioGallery({
       {/* Visual Masonry Gallery */}
       <div className="mt-6 columns-1 gap-4 space-y-4 sm:columns-2 lg:columns-3 xl:columns-4">
         {visibleTemplates.map((template) => {
-          const isSelected = selectedTemplate?.id === template.id;
+          const isSelected = selectedTemplate?.slug === template.slug;
+          const metaPill =
+            template.kind === "SLIDESHOW" && template.slideshow
+              ? `${template.slideshow.defaultSlideCount} slides · ${template.categoryLabel}`
+              : template.kind === "VIDEO_OVERLAY" && template.videoOverlay
+                ? `${template.videoOverlay.defaultDurationSeconds}s · ${template.kindLabel}`
+                : template.kind === "AI_UGC" && template.aiUgc
+                  ? `${template.aiUgc.defaultDurationSeconds}s · ${template.kindLabel}`
+                  : `${template.staticAd?.defaultAspectRatio ?? "4:5"} · ${template.kindLabel}`;
+
           return (
             <article
-              key={template.id}
+              key={template.slug}
               onClick={() => setSelectedTemplate(isSelected ? null : template)}
               className={`group break-inside-avoid cursor-pointer overflow-hidden rounded-[16px] border bg-white transition ${
                 isSelected
@@ -498,10 +697,15 @@ export function VisualStudioGallery({
               }`}
             >
               <div className="relative">
-                <TemplateVisualPreview
+                <UnifiedStudioPreview
                   template={template}
                   brandName={brandName}
                 />
+                {template.isCustom && (
+                  <span className="absolute left-2.5 top-2.5 rounded-full bg-[#18181B]/85 px-2 py-0.5 text-[9.5px] font-semibold text-white">
+                    Saved
+                  </span>
+                )}
                 {isSelected && (
                   <span className="absolute right-2.5 top-2.5 grid size-6 place-items-center rounded-full bg-[#EA5837] text-white shadow">
                     <Check size={13} />
@@ -520,11 +724,12 @@ export function VisualStudioGallery({
                   </div>
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-2">
-                  <span className="rounded-md bg-[#F3F1EC] px-2 py-0.5 text-[10px] font-medium tabular-nums text-[#52525B]">
-                    {template.defaultSlideCount} slides · {template.categoryLabel}
+                  <span className="inline-flex items-center gap-1 rounded-md bg-[#F3F1EC] px-2 py-0.5 text-[10px] font-medium tabular-nums text-[#52525B]">
+                    <KindIcon kind={template.kind} />
+                    {metaPill}
                   </span>
                   <Link
-                    href={`/app/studio/${template.id}`}
+                    href={`/app/studio/${template.slug}`}
                     onClick={(event) => event.stopPropagation()}
                     className="inline-flex items-center gap-1 rounded-[8px] bg-[#18181B] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#EA5837]"
                   >
@@ -548,7 +753,7 @@ export function VisualStudioGallery({
         >
           {selectedTemplate ? (
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] bg-white/12 px-2.5 py-1.5 text-xs font-medium text-white">
-              <Layers size={13} className="text-[#EA5837]" />
+              <KindIcon kind={selectedTemplate.kind} />
               {selectedTemplate.shortLabel}
               <button
                 type="button"
@@ -577,7 +782,7 @@ export function VisualStudioGallery({
           />
           {selectedTemplate && (
             <Link
-              href={`/app/studio/${selectedTemplate.id}`}
+              href={`/app/studio/${selectedTemplate.slug}`}
               className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[10px] border border-white/15 bg-white/10 px-3 text-xs font-semibold text-white transition hover:bg-white/20"
             >
               <SlidersHorizontal size={13} />

@@ -411,6 +411,28 @@ export function buildHyperframesAiBrollReelHtml(
   const primary = safeCssColor(input.primaryColour, "#18181B");
   const accent = safeCssColor(input.accentColour, "#EA5837");
   const clipSrc = media ? media.clipSrc : input.clipUrl;
+  const overlayStyle = input.overlayStyle ?? "editorial";
+  const isTikTokNative = overlayStyle !== "editorial";
+
+  const words = input.headline.trim().split(/\s+/).filter(Boolean);
+  const tiktokLines: string[] = [];
+  let lineBuf = "";
+  for (const word of words) {
+    if (!lineBuf) lineBuf = word;
+    else if ((lineBuf + " " + word).length <= 26) lineBuf += " " + word;
+    else {
+      tiktokLines.push(lineBuf);
+      lineBuf = word;
+    }
+  }
+  if (lineBuf) tiktokLines.push(lineBuf);
+
+  const tiktokOverlayBlock =
+    overlayStyle === "classic_outline"
+      ? `<div id="reel-headline" class="tt-outline">${tiktokLines.map((l) => `<div>${escapeHtml(l)}</div>`).join("")}</div>`
+      : overlayStyle === "white_box"
+        ? `<div id="reel-headline" class="tt-white-box">${tiktokLines.map((l) => `<span>${escapeHtml(l)}</span>`).join("")}</div>`
+        : `<div id="reel-headline" class="tt-subtitle">${tiktokLines.map((l) => `<div>${escapeHtml(l)}</div>`).join("")}</div>`;
 
   return `<!doctype html>
 <html lang="en" data-resolution="portrait">
@@ -421,7 +443,7 @@ export function buildHyperframesAiBrollReelHtml(
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
@@ -436,7 +458,7 @@ export function buildHyperframesAiBrollReelHtml(
         height: 1920px;
         overflow: hidden;
         background: var(--primary);
-        font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+        font-family: "TikTok Sans", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
       }
       #root {
         position: relative;
@@ -455,21 +477,21 @@ export function buildHyperframesAiBrollReelHtml(
       .scrim {
         position: absolute;
         inset: 0;
-        background: linear-gradient(
-          to bottom,
-          rgba(0, 0, 0, 0.42) 0%,
-          rgba(0, 0, 0, 0.14) 40%,
-          rgba(0, 0, 0, 0.78) 100%
-        );
+        background: ${
+          isTikTokNative
+            ? "linear-gradient(to bottom, rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.12) 45%, rgba(0,0,0,0.42) 100%)"
+            : "linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.14) 40%, rgba(0, 0, 0, 0.78) 100%)"
+        };
         z-index: 5;
       }
       .overlay {
         position: absolute;
         inset: 0;
-        padding: 170px 96px 380px 96px;
+        padding: ${isTikTokNative ? "260px 84px 320px 84px" : "170px 96px 380px 96px"};
         display: flex;
         flex-direction: column;
-        justify-content: space-between;
+        justify-content: ${isTikTokNative ? "center" : "space-between"};
+        align-items: ${isTikTokNative ? "center" : "stretch"};
         z-index: 10;
       }
       .brand-pill {
@@ -503,6 +525,48 @@ export function buildHyperframesAiBrollReelHtml(
         padding: 22px 42px;
         border-radius: 16px;
       }
+      .tt-outline {
+        max-width: 860px;
+        text-align: center;
+        font-size: 56px;
+        font-weight: 800;
+        line-height: 1.22;
+        letter-spacing: -0.015em;
+        color: #ffffff;
+        -webkit-text-stroke: 3.5px #111111;
+        paint-order: stroke fill;
+        text-shadow: 0 4px 18px rgba(0, 0, 0, 0.68);
+      }
+      .tt-white-box {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        max-width: 860px;
+      }
+      .tt-white-box span {
+        display: inline-block;
+        background: #ffffff;
+        color: #111111;
+        padding: 12px 28px;
+        border-radius: 16px;
+        font-size: 50px;
+        font-weight: 800;
+        line-height: 1.18;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+      }
+      .tt-subtitle {
+        max-width: 860px;
+        background: rgba(15, 15, 18, 0.78);
+        border: 2px solid rgba(255, 255, 255, 0.18);
+        border-radius: 26px;
+        padding: 30px 40px;
+        text-align: center;
+        color: #ffffff;
+        font-size: 48px;
+        font-weight: 700;
+        line-height: 1.28;
+      }
     </style>
   </head>
   <body>
@@ -532,18 +596,26 @@ export function buildHyperframesAiBrollReelHtml(
         data-duration="${duration}"
         data-track-index="1"
       >
-        <div id="brand-pill" class="brand-pill">${escapeHtml(input.brandName)}</div>
+        ${
+          isTikTokNative
+            ? tiktokOverlayBlock
+            : `<div id="brand-pill" class="brand-pill">${escapeHtml(input.brandName)}</div>
         <div class="bottom-copy">
           <h1 id="reel-headline" class="headline">${escapeHtml(input.headline)}</h1>
           <div id="reel-cta" class="cta">${escapeHtml(input.callToAction)}</div>
-        </div>
+        </div>`
+        }
       </section>
     </div>
     <script>
       const tl = gsap.timeline({ paused: true });
-      tl.fromTo("#brand-pill", { opacity: 0, y: -16 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 0.1);
+      ${
+        isTikTokNative
+          ? `tl.fromTo("#reel-headline", { opacity: 0, y: 18, scale: 0.98 }, { opacity: 1, y: 0, scale: 1, duration: 0.32, ease: "power3.out" }, 0.12);`
+          : `tl.fromTo("#brand-pill", { opacity: 0, y: -16 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 0.1);
       tl.fromTo("#reel-headline", { opacity: 0, y: 28 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 0.25);
-      tl.fromTo("#reel-cta", { opacity: 0, y: 18, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.38, ease: "back.out(1.4)" }, 0.5);
+      tl.fromTo("#reel-cta", { opacity: 0, y: 18, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.38, ease: "back.out(1.4)" }, 0.5);`
+      }
       window.__timelines = window.__timelines || {};
       window.__timelines["main"] = tl;
       tl.seek(0);

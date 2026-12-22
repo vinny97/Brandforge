@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth/require-user";
 import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { TIKTOK_SLIDESHOW_TEMPLATES } from "@/lib/creatives/tiktok-slideshow/templates";
+import { getStudioTemplateForWorkspace } from "@/lib/studio/template-repository";
 import { Card } from "@/components/ui/card";
 import { StudioTemplateEditor } from "@/components/studio/studio-template-editor";
 
@@ -14,12 +14,6 @@ export default async function StudioTemplateEditorPage({
   params: Promise<{ templateId: string }>;
 }) {
   const { templateId } = await params;
-  const matchedTemplate = TIKTOK_SLIDESHOW_TEMPLATES.find(
-    (item) => item.id === templateId,
-  );
-  if (!matchedTemplate) {
-    notFound();
-  }
 
   const user = await requireUser();
   const membership = await getCurrentWorkspace(user.id);
@@ -41,6 +35,14 @@ export default async function StudioTemplateEditorPage({
         </Link>
       </Card>
     );
+  }
+
+  const matchedTemplate = await getStudioTemplateForWorkspace(
+    membership.workspace_id,
+    templateId,
+  );
+  if (!matchedTemplate) {
+    notFound();
   }
 
   const database = createSupabaseAdminClient();
@@ -75,7 +77,7 @@ export default async function StudioTemplateEditorPage({
     <StudioTemplateEditor
       workspaceId={membership.workspace_id}
       brandName={brand.name}
-      templateId={matchedTemplate.id}
+      template={matchedTemplate}
     />
   );
 }

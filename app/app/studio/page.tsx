@@ -6,6 +6,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { Card } from "@/components/ui/card";
 import { ModuleIntroModal } from "@/components/ui/module-intro-modal";
 import { VisualStudioGallery } from "@/components/studio/visual-studio-gallery";
+import { listStudioTemplatesForWorkspace } from "@/lib/studio/template-repository";
 
 export default async function VisualStudioPage() {
   const user = await requireUser();
@@ -59,6 +60,10 @@ export default async function VisualStudioPage() {
     );
   }
 
+  const templates = await listStudioTemplatesForWorkspace(
+    membership.workspace_id,
+  );
+
   return (
     <div className="mx-auto max-w-6xl text-[#18181B]">
       <header className="flex flex-col justify-between gap-4 border-b border-zinc-900/[0.08] pb-6 sm:flex-row sm:items-end">
@@ -70,9 +75,9 @@ export default async function VisualStudioPage() {
             Pick a format you like
           </h1>
           <p className="mt-1.5 max-w-2xl text-[14px] leading-relaxed text-[#52525B]">
-            No marketing jargon needed. Click any viral format below — WhatsApp
-            chats, iPhone Notes, AI answers, Plain Text, Polaroids, and more —
-            and BrandForge will tailor it to {brand.name}.
+            No marketing jargon needed. Browse trending TikTok video hooks,
+            slideshows, static ads, and AI creator clips — click any format to
+            customize and generate for {brand.name}.
           </p>
         </div>
 
@@ -81,22 +86,22 @@ export default async function VisualStudioPage() {
             moduleKey="visual-studio"
             eyebrow="Visual studio"
             title="Welcome to Studio"
-            description={`Browse proven viral formats used by top brands on TikTok and Instagram — then turn any of them into a finished post for ${brand.name} in one click.`}
+            description={`Browse proven viral formats — Text-over-Video B-roll, WhatsApp chats, iPhone Notes, Static Ads, and AI Creators — then customize any of them for ${brand.name} in seconds.`}
             steps={[
               {
                 title: "Browse by look",
                 detail:
-                  "Scroll real visual previews like WhatsApp chats, iPhone Notes, Plain Text cards, and Polaroids.",
+                  "Scroll real visual previews across Video + Text clips, Slideshows, Static Ads, and AI Creators.",
               },
               {
-                title: "Click any format",
+                title: "Open editor",
                 detail:
-                  "Tap 'Use format' or select a card and type one sentence in the bar at the bottom.",
+                  "Toggle business mention, length, style, and on-screen text with a live preview on the right.",
               },
               {
-                title: "Review & publish",
+                title: "Generate & schedule",
                 detail:
-                  "BrandForge writes creator-style copy and renders crisp 9:16 slides ready for TikTok or Instagram.",
+                  "BrandForge creates crisp TikTok & Instagram-ready posts in one click.",
               },
             ]}
             highlight={{
@@ -113,6 +118,7 @@ export default async function VisualStudioPage() {
       <VisualStudioGallery
         workspaceId={membership.workspace_id}
         brandName={brand.name}
+        templates={templates}
       />
     </div>
   );

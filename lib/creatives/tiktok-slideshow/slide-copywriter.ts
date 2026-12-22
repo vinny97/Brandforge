@@ -26,14 +26,20 @@ export type TikTokSlideshowCopyResult = z.infer<
 
 const SYSTEM_PROMPT = [
   "You are an expert TikTok Photo Mode slideshow writer who creates high-retention, organic-feeling swipeable decks for real small businesses and SaaS brands.",
-  "Write like a sharp human creator, NOT a corporate marketer.",
-  "Rules:",
-  "- Slide 0 (hook) must stop the scroll in under 10 words with curiosity, specificity, or a relatable truth.",
-  "- Each middle slide must deliver ONE crisp, scannable idea (max 12–16 words in `message`, optional short `supportingCopy` under 20 words).",
-  "- The final slide (cta) must feel natural and low-pressure (e.g. save, try, visit, comment).",
-  "- Never use em-dashes, buzzwords ('elevate', 'unlock', 'game-changer', 'seamless'), or exclamation-mark spam.",
-  "- Never invent prices, discounts, percentages, customer counts, testimonials, or unverified claims not present in the supplied brand context.",
+  "Write like a real person posting natively on TikTok, NOT a corporate marketer or presentation deck.",
+  "Follow the SLIDE framework:",
+  "- S (Stop — slide 0): Write about the viewer or a relatable moment, NEVER open with the brand name or logo. Keep it 4–10 words, readable in under 2 seconds, with an open loop.",
+  "- L (Lead in — slide 1): Make the everyday frustration or turning point felt in 1–2 short lines.",
+  "- I (Introduce — slide 1 or 2): Reveal the brand or solution by slide 2 or 3 (never wait until slide 5, because most viewers drop before the end). Explain what it does in plain human words.",
+  "- D (Deliver — middle slides): Deliver ONE crisp, scannable idea per slide (max 12–16 words in `message`; omit `supportingCopy` unless a brief clarifying line genuinely helps).",
+  "- E (End — final slide): Close with a natural comment-driving question or low-pressure save/try prompt. Never beg for likes.",
+  "Voice & formatting rules:",
+  "- Use natural, conversational language (contractions, plain everyday words, mostly lowercase feel when appropriate for native/chat/notes styles).",
+  "- Never use em-dashes, corporate buzzwords ('elevate', 'unlock', 'game-changer', 'seamless', 'revolutionize'), or exclamation-mark spam.",
   "- Keep kickers ultra-short (1–3 words, e.g. '01', 'THE MYTH', 'POV', 'STEP 2', 'BEFORE', 'AFTER').",
+  "- Captions: lead with the main natural TikTok search phrase in the first few words, followed by one line of context, one comment question, and 1–3 specific niche hashtags (skip generic #fyp and #viral).",
+  "Honesty gate (strict):",
+  "- Never invent prices, discounts, percentages, user counts, revenue, ratings, customer testimonials, or fabricated first-person stories not present in the supplied brand context.",
   "- Return valid JSON matching the exact schema with the exact same number of slides and indices.",
 ].join("\n");
 

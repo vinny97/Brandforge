@@ -10,6 +10,7 @@ import {
   setCreativeSourceActive,
   startPatternGeneration,
 } from "@/app/actions/creative-intelligence";
+import { savePatternToStudioTemplate } from "@/app/actions/studio-templates";
 import {
   InspirationActionForm,
   InspirationSubmitButton,
@@ -465,6 +466,28 @@ export default async function InspirationPage({
                             3 variations
                           </InspirationSubmitButton>
                         </form>
+
+                        <InspirationActionForm
+                          action={savePatternToStudioTemplate.bind(
+                            null,
+                            membership.workspace_id,
+                            {
+                              id: pattern.id,
+                              title: pattern.name,
+                              summary: pattern.description ?? "",
+                              hookFormula: pattern.hook_formula ?? null,
+                              format: pattern.format ?? null,
+                            },
+                          )}
+                          successMessage="Saved to Studio."
+                        >
+                          <InspirationSubmitButton
+                            pendingLabel="Saving…"
+                            className="inline-flex h-9 w-full items-center justify-center rounded-[10px] border border-zinc-900/[0.12] bg-[#FAF9F7] px-3.5 text-[13px] font-medium text-[#18181B] hover:border-zinc-900/[0.22] hover:bg-white"
+                          >
+                            Save to Studio
+                          </InspirationSubmitButton>
+                        </InspirationActionForm>
 
                         <div className="mt-0.5 flex items-center gap-1.5">
                           <form

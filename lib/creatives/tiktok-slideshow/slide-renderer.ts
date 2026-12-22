@@ -1,6 +1,7 @@
 import "server-only";
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import sharp, { type OverlayOptions } from "sharp";
 import { chromium } from "playwright";
 
@@ -9,6 +10,22 @@ import type { TikTokSlideRole, TikTokSlideshowVisualMode } from "./types";
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
+
+let cachedTikTokFontDataUri: string | null | undefined;
+function getTikTokFontDataUri(): string | null {
+  if (cachedTikTokFontDataUri !== undefined) return cachedTikTokFontDataUri;
+  try {
+    const fontPath = path.join(process.cwd(), "public/fonts/TikTokSans.ttf");
+    if (existsSync(fontPath)) {
+      cachedTikTokFontDataUri = `data:font/ttf;base64,${readFileSync(fontPath).toString("base64")}`;
+      return cachedTikTokFontDataUri;
+    }
+  } catch {
+    // Fall back to system/Google font stack
+  }
+  cachedTikTokFontDataUri = null;
+  return null;
+}
 
 const LOCAL_MAC_CHROME =
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -97,6 +114,7 @@ async function renderViaPlaywrightHtml(
         colors: input.colors,
         photoDataUri: bufferToDataUri(input.sourceImage),
         logoDataUri: bufferToDataUri(input.logo),
+        tiktokFontUrl: getTikTokFontDataUri(),
       });
       await page.setContent(html, { waitUntil: "load", timeout: 15_000 });
       await page.evaluate(async () => {
