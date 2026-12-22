@@ -203,33 +203,45 @@ export async function synthesizeBusinessProfileFromEvidence(
     const { completeStructuredJson } =
       await import("@/lib/ai/structured-completion");
     const evidence = packEvidenceForModel(pack);
-    const result = await completeStructuredJson({
-      schema: synthesizedBusinessProfileSchema,
-      schemaName: "business_profile_from_evidence",
-      purpose: "business_profile",
-      // Vertex uses GEMINI_BUSINESS_PROFILE_MODEL; OpenRouter free is fallback.
-      openRouterModel: DEFAULT_OPENROUTER_TEXT_MODEL,
-      system: [
-        "You are BrandForge's business research analyst.",
-        "You receive cleaned website evidence (Firecrawl multi-page text + structured facts).",
-        "Return JSON with these keys:",
-        "business_description (string|null), primary_offering (string|null),",
-        "main_offerings (string[]),",
-        "business_model (string|null), location_market (string|null),",
-        "key_differentiators (string[]), content_safe_claims (string[]),",
-        "classification (string|null), confidence (0-1 number).",
-        "HARD RULE: Use only supplied evidence. If evidence is missing, return null/empty rather than infer.",
-        "Do not write marketing fluff. Do not invent products, locations, or claims.",
-        "main_offerings / primary_offering: concrete things a customer can buy or book.",
-        "Prefer names from candidateOfferings. Never invent offerings not in evidence.",
-        "Never use section titles like 'From the Café', 'Our Solutions', or welcome lines.",
-        "Never use generic phrases like 'helping people succeed' or 'innovative solutions'.",
-        "content_safe_claims: only claims explicitly supported by evidence (not invented).",
-        "business_description: one clear factual sentence, max 220 characters when present.",
-        "If evidence is weak: null description, empty arrays, low confidence.",
-      ].join(" "),
-      user: evidence,
-    });
+    const SYNTHESIS_LLM_TIMEOUT_MS = 18_000;
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    const result = await Promise.race([
+      completeStructuredJson({
+        schema: synthesizedBusinessProfileSchema,
+        schemaName: "business_profile_from_evidence",
+        purpose: "business_profile",
+        // Vertex uses GEMINI_BUSINESS_PROFILE_MODEL; OpenRouter free is fallback.
+        openRouterModel: DEFAULT_OPENROUTER_TEXT_MODEL,
+        system: [
+          "You are BrandForge's business research analyst.",
+          "You receive cleaned website evidence (Firecrawl multi-page text + structured facts).",
+          "Return JSON with these keys:",
+          "business_description (string|null), primary_offering (string|null),",
+          "main_offerings (string[]),",
+          "business_model (string|null), location_market (string|null),",
+          "key_differentiators (string[]), content_safe_claims (string[]),",
+          "classification (string|null), confidence (0-1 number).",
+          "HARD RULE: Use only supplied evidence. If evidence is missing, return null/empty rather than infer.",
+          "Do not write marketing fluff. Do not invent products, locations, or claims.",
+          "main_offerings / primary_offering: concrete things a customer can buy or book.",
+          "Prefer names from candidateOfferings. Never invent offerings not in evidence.",
+          "Never use section titles like 'From the Café', 'Our Solutions', or welcome lines.",
+          "Never use generic phrases like 'helping people succeed' or 'innovative solutions'.",
+          "content_safe_claims: only claims explicitly supported by evidence (not invented).",
+          "business_description: one clear factual sentence, max 220 characters when present.",
+          "If evidence is weak: null description, empty arrays, low confidence.",
+        ].join(" "),
+        user: evidence,
+      }).finally(() => {
+        if (timeoutHandle) clearTimeout(timeoutHandle);
+      }),
+      new Promise<never>((_, reject) => {
+        timeoutHandle = setTimeout(
+          () => reject(new Error("PROFILE_SYNTHESIS_LLM_TIMEOUT")),
+          SYNTHESIS_LLM_TIMEOUT_MS,
+        );
+      }),
+    ]);
 
     const data = result.data as SynthesizedBusinessProfile;
     const allow = new Set(

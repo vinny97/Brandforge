@@ -407,13 +407,11 @@ export function FastScanProgress({
       ? "Business profile ready"
       : synthesisStalled
         ? "Finishing your business profile"
-        : softSlow
-          ? "This is taking a little longer than usual"
-          : scanComplete
-            ? "Preparing your business profile"
-            : scan?.status === "QUEUED"
-              ? "Starting your scan"
-              : "Learning from your website";
+        : scanComplete || softSlow
+          ? "Polishing your business profile"
+          : scan?.status === "QUEUED"
+            ? "Starting your scan"
+            : "Learning from your website";
 
   const statusDetail = failed
     ? needsManualInput
@@ -426,16 +424,16 @@ export function FastScanProgress({
       : complete
         ? "We found enough information to create your content."
         : synthesisStalled
-          ? "The website scan finished; the final profile step is queued behind heavy demand and we are re-dispatching it automatically. This usually clears within a minute — if it doesn’t, email us and we’ll finish it for you."
-          : softSlow
-            ? "We’re still working. Keep this tab open."
+          ? "Almost there — we’re finishing the last profile details in the background."
+          : scanComplete || softSlow
+            ? "Putting the finishing touches on your brand profile and images."
             : "You can keep this tab open — we’ll update as we learn more.";
 
   useEffect(() => {
     if (!complete) return;
     const timer = window.setTimeout(() => {
       router.replace(reviewUrl);
-    }, 1_100);
+    }, 800);
     return () => window.clearTimeout(timer);
   }, [complete, reviewUrl, router]);
 
@@ -461,7 +459,7 @@ export function FastScanProgress({
       }
       estimate={
         !complete && !failed && !synthesisStalled
-          ? "Usually takes around 1–2 minutes"
+          ? "Usually takes under a minute"
           : undefined
       }
       statusTitle={statusTitle}

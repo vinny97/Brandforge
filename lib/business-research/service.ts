@@ -325,6 +325,7 @@ export class BusinessResearchService {
           completed_at: new Date().toISOString(),
         })
         .eq("id", runId);
+      const nowIso = new Date().toISOString();
       const { data: synthesisJob, error: synthesisJobError } =
         await this.database
           .from("generation_jobs")
@@ -332,7 +333,8 @@ export class BusinessResearchService {
             workspace_id: run.workspace_id,
             brand_id: run.brand_id,
             job_type: "BUSINESS_PROFILE_SYNTHESIS",
-            status: "QUEUED",
+            status: "PROCESSING",
+            started_at: nowIso,
             idempotency_key: `business-profile-synthesis:${runId}`,
             input_payload: { runId },
             priority: 34,
@@ -340,13 +342,39 @@ export class BusinessResearchService {
           .select("id")
           .single();
       if (synthesisJobError) throw synthesisJobError;
-      if (synthesisJob?.id) {
-        const { dispatchGenerationJob } =
-          await import("@/lib/jobs/dispatch-generation-job");
-        await dispatchGenerationJob({
-          jobId: synthesisJob.id,
-          jobType: "BUSINESS_PROFILE_SYNTHESIS",
-        });
+
+      // Run profile synthesis inline in the same worker invocation to avoid a
+      // 30-60s Cloud Tasks queue/cold-start wait during interactive onboarding.
+      try {
+        const { BusinessProfileSynthesisService } =
+          await import("./synthesis-service");
+        const synthesisResult = await new BusinessProfileSynthesisService(
+          this.database,
+        ).process(runId);
+        if (synthesisJob?.id) {
+          await this.database
+            .from("generation_jobs")
+            .update({
+              status: "SUCCEEDED",
+              output_payload: synthesisResult,
+              completed_at: new Date().toISOString(),
+            })
+            .eq("id", synthesisJob.id);
+        }
+      } catch {
+        // Fall back to async queue dispatch if inline synthesis hits a transient error.
+        if (synthesisJob?.id) {
+          await this.database
+            .from("generation_jobs")
+            .update({ status: "QUEUED", started_at: null })
+            .eq("id", synthesisJob.id);
+          const { dispatchGenerationJob } =
+            await import("@/lib/jobs/dispatch-generation-job");
+          await dispatchGenerationJob({
+            jobId: synthesisJob.id,
+            jobType: "BUSINESS_PROFILE_SYNTHESIS",
+          });
+        }
       }
       return { runId, pages: result.pages.length };
     } catch (cause) {

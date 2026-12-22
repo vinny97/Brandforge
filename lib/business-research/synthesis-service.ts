@@ -312,16 +312,17 @@ export class BusinessProfileSynthesisService {
       run.requested_url &&
       run.created_by_user_id
     ) {
-      try {
-        await new BusinessResearchService(this.database).startDeepScan({
+      // Trigger deep scan in the background so onboarding review opens immediately.
+      void new BusinessResearchService(this.database)
+        .startDeepScan({
           workspaceId: run.workspace_id,
           brandId: run.brand_id,
           userId: run.created_by_user_id,
           requestedUrl: run.requested_url,
+        })
+        .catch(() => {
+          // Quick-scan profile remains usable without deep research.
         });
-      } catch {
-        // Quick-scan profile remains usable without deep research.
-      }
     }
 
     return {
