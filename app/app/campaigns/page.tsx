@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Megaphone, Plus } from "lucide-react";
 import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
 import { Card } from "@/components/ui/card";
+import { ModuleIntroModal } from "@/components/ui/module-intro-modal";
 
 export default async function CampaignsPage() {
   const context = await getBrandForgePageContext();
@@ -13,10 +14,39 @@ export default async function CampaignsPage() {
   if (error) throw error;
   return (
     <div>
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-2.5">
+        <ModuleIntroModal
+          moduleKey="campaigns"
+          eyebrow="Multi-post planning"
+          title="Welcome to Campaigns"
+          description="Plan a coordinated series of posts around a launch, seasonal offer, or business goal across all your connected channels."
+          steps={[
+            {
+              title: "Set your goal",
+              detail:
+                "Describe the offer, launch, or outcome you want to drive.",
+            },
+            {
+              title: "Preview your 7-day plan",
+              detail:
+                "Review the recommended mix of formats, hooks, and channels.",
+            },
+            {
+              title: "Activate & schedule",
+              detail:
+                "Approve drafts or let BrandForge publish automatically on schedule.",
+            },
+          ]}
+          highlight={{
+            title: "Coordinated across platforms",
+            detail:
+              "Every campaign adapts your core message to Instagram, TikTok, Facebook, and more without duplicating work.",
+            tone: "tip",
+          }}
+        />
         <Link
           href="/app/campaigns/new"
-          className="inline-flex h-11 items-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white"
+          className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-[#18181B] px-4 text-sm font-semibold text-white transition hover:bg-[#27272A]"
         >
           <Plus size={16} /> New campaign
         </Link>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Layers, Sparkles, WandSparkles } from "lucide-react";
+import { Check, Layers, SlidersHorizontal, WandSparkles } from "lucide-react";
 
 import {
   TIKTOK_SLIDESHOW_TEMPLATES,
@@ -53,33 +53,32 @@ export function TikTokSlideshowTemplatePicker({
 
   return (
     <section
-      className="pb-6"
+      className="space-y-3"
       aria-labelledby="tiktok-slideshow-templates-heading"
     >
-      <div className="flex flex-wrap items-end justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-1.5">
-            <Layers size={14} className="text-[#81529a]" />
+            <Layers size={15} className="text-[#EA5837]" />
             <h2
               id="tiktok-slideshow-templates-heading"
-              className="text-sm font-semibold"
+              className="text-sm font-semibold text-[#18181B]"
             >
-              TikTok slideshow template
+              Slideshow template
             </h2>
           </div>
-          <p className="mt-0.5 text-xs text-[#817981]">
-            Pick a proven swipeable format or let BrandForge choose the best
-            match.
+          <p className="mt-0.5 text-xs text-[#71717A]">
+            Pick a proven swipeable format or let BrandForge match your prompt.
           </p>
         </div>
-        <span className="rounded-full bg-[#f4eff7] px-2.5 py-1 text-[11px] font-semibold text-[#6b3f84]">
+        <span className="rounded-lg border border-[rgba(24,24,27,0.09)] bg-[#F3F1EC] px-2.5 py-1 text-[11px] font-medium tabular-nums text-[#52525B]">
           {selectedTemplate
             ? `${selectedTemplate.name} · ${selectedTemplate.defaultSlideCount} slides`
             : "Auto · Best fit"}
         </span>
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-1.5">
         {categoryFilters.map((filter) => {
           const active = activeCategory === filter.id;
           return (
@@ -87,10 +86,10 @@ export function TikTokSlideshowTemplatePicker({
               key={filter.id}
               type="button"
               onClick={() => setActiveCategory(filter.id)}
-              className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+              className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                 active
-                  ? "bg-[#2a242b] text-white"
-                  : "bg-[#f3efee] text-[#5e565e] hover:bg-[#e9e3e5]"
+                  ? "bg-[#18181B] text-white"
+                  : "border border-[rgba(24,24,27,0.09)] bg-white text-[#52525B] hover:border-[rgba(24,24,27,0.18)] hover:text-[#18181B]"
               }`}
             >
               {filter.label}
@@ -99,39 +98,39 @@ export function TikTokSlideshowTemplatePicker({
         })}
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         {activeCategory === "all" && (
           <button
             type="button"
             aria-pressed={!selectedTemplateId}
             onClick={() => onSelectTemplate(undefined)}
-            className={`group relative flex flex-col justify-between rounded-2xl p-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff5c35] ${
+            className={`group relative flex flex-col justify-between rounded-xl border p-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA5837] ${
               !selectedTemplateId
-                ? "bg-[#2a242b] text-white shadow-[0_10px_26px_rgba(42,36,43,.18)]"
-                : "bg-white text-[#2e282f] ring-1 ring-[#e6dfe3] hover:bg-[#faf7fa]"
+                ? "border-[#18181B] bg-[#18181B] text-white"
+                : "border-[rgba(24,24,27,0.09)] bg-white text-[#18181B] hover:border-[rgba(24,24,27,0.2)]"
             }`}
           >
             <div className="flex items-center justify-between gap-1">
               <span
                 className={`grid size-7 place-items-center rounded-lg ${
                   !selectedTemplateId
-                    ? "bg-white/15 text-[#f3c9ff]"
-                    : "bg-[#f4eff7] text-[#81529a]"
+                    ? "bg-white/15 text-[#FFF3EF]"
+                    : "bg-[#FFF3EF] text-[#EA5837]"
                 }`}
               >
                 <WandSparkles size={14} />
               </span>
               {!selectedTemplateId && (
-                <span className="grid size-5 place-items-center rounded-full bg-[#ff5c35] text-white">
+                <span className="grid size-5 place-items-center rounded-full bg-[#EA5837] text-white">
                   <Check size={12} />
                 </span>
               )}
             </div>
-            <div className="mt-4">
+            <div className="mt-3">
               <p className="text-xs font-semibold">Auto (Best fit)</p>
               <p
                 className={`mt-1 text-[11px] leading-4 ${
-                  !selectedTemplateId ? "text-white/70" : "text-[#837b83]"
+                  !selectedTemplateId ? "text-white/70" : "text-[#71717A]"
                 }`}
               >
                 Matches your prompt to the strongest viral structure.
@@ -150,27 +149,27 @@ export function TikTokSlideshowTemplatePicker({
               type="button"
               aria-pressed={selected}
               onClick={() => onSelectTemplate(template.id)}
-              className={`group relative flex flex-col overflow-hidden rounded-2xl text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff5c35] ${
+              className={`group relative flex flex-col overflow-hidden rounded-xl border text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA5837] ${
                 selected
-                  ? "ring-2 ring-[#ff5c35] shadow-[0_10px_26px_rgba(42,36,43,.16)]"
-                  : "bg-white ring-1 ring-[#e6dfe3] hover:ring-[#c9bec5]"
+                  ? "border-[#EA5837] ring-1 ring-[#EA5837]"
+                  : "border-[rgba(24,24,27,0.09)] bg-white hover:border-[rgba(24,24,27,0.22)]"
               }`}
             >
               <div
-                className="relative flex h-24 flex-col justify-between p-2.5"
+                className="relative flex h-20 flex-col justify-between p-2.5"
                 style={{ backgroundColor: template.previewBg }}
               >
                 <div className="flex items-center justify-between gap-1">
                   <span
-                    className="rounded-full px-2 py-0.5 text-[9px] font-bold tracking-wider text-white"
+                    className="rounded-md px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-white"
                     style={{ backgroundColor: template.previewAccent }}
                   >
                     {template.previewBadge}
                   </span>
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
+                    className={`rounded-md px-1.5 py-0.5 text-[9px] font-medium tabular-nums ${
                       isLightCard
-                        ? "bg-black/10 text-[#2b272c]"
+                        ? "bg-black/10 text-[#18181B]"
                         : "bg-white/15 text-white/85"
                     }`}
                   >
@@ -178,28 +177,30 @@ export function TikTokSlideshowTemplatePicker({
                   </span>
                 </div>
                 <p
-                  className={`line-clamp-2 text-[11px] font-bold leading-3.5 ${
-                    isLightCard ? "text-[#1d1a1f]" : "text-white"
+                  className={`line-clamp-2 text-[11px] font-semibold leading-3.5 ${
+                    isLightCard ? "text-[#18181B]" : "text-white"
                   }`}
                 >
                   {template.previewHeadline}
                 </p>
                 {selected && (
-                  <span className="absolute right-2 top-2 grid size-5 place-items-center rounded-full bg-[#ff5c35] text-white shadow">
-                    <Check size={12} />
+                  <span className="absolute right-2 top-2 grid size-5 place-items-center rounded-full bg-[#EA5837] text-white shadow-sm">
+                    <Check size={11} />
                   </span>
                 )}
               </div>
               <div
                 className={`flex flex-1 flex-col justify-between p-2.5 ${
-                  selected ? "bg-[#2a242b] text-white" : "bg-white text-[#2e282f]"
+                  selected
+                    ? "bg-[#18181B] text-white"
+                    : "bg-white text-[#18181B]"
                 }`}
               >
                 <div>
                   <p className="text-xs font-semibold">{template.name}</p>
                   <p
-                    className={`mt-0.5 line-clamp-2 text-[10px] leading-3.5 ${
-                      selected ? "text-white/70" : "text-[#837b83]"
+                    className={`mt-0.5 line-clamp-2 text-[11px] leading-4 ${
+                      selected ? "text-white/70" : "text-[#71717A]"
                     }`}
                   >
                     {template.tagline}
@@ -211,19 +212,19 @@ export function TikTokSlideshowTemplatePicker({
         })}
       </div>
 
-      <div className="mt-4">
+      <div className="pt-1">
         <div className="flex items-center justify-between gap-2">
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-[#453e46]">
-            <Sparkles size={13} className="text-[#81529a]" />
+          <p className="flex items-center gap-1.5 text-xs font-medium text-[#52525B]">
+            <SlidersHorizontal size={13} className="text-[#71717A]" />
             Visual style
           </p>
           {selectedVisualMode && (
             <button
               type="button"
               onClick={() => onSelectVisualMode(undefined)}
-              className="text-[11px] font-semibold text-[#75479a] hover:underline"
+              className="text-xs font-medium text-[#EA5837] hover:underline"
             >
-              Reset to template default
+              Reset to default
             </button>
           )}
         </div>
@@ -236,18 +237,18 @@ export function TikTokSlideshowTemplatePicker({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onSelectVisualMode(style.id)}
-                className={`rounded-xl px-3 py-2 text-left transition ${
+                className={`rounded-lg border px-2.5 py-2 text-left transition ${
                   active
-                    ? "bg-[#2a242b] text-white ring-1 ring-[#2a242b]"
-                    : "bg-white text-[#3d363e] ring-1 ring-[#e6dfe3] hover:bg-[#faf7fa]"
+                    ? "border-[#18181B] bg-[#18181B] text-white"
+                    : "border-[rgba(24,24,27,0.09)] bg-white text-[#18181B] hover:border-[rgba(24,24,27,0.2)]"
                 }`}
               >
-                <span className="block text-[11px] font-semibold">
+                <span className="block text-xs font-semibold">
                   {style.label}
                 </span>
                 <span
                   className={`mt-0.5 block line-clamp-2 text-[10px] leading-3.5 ${
-                    active ? "text-white/65" : "text-[#857d85]"
+                    active ? "text-white/70" : "text-[#71717A]"
                   }`}
                 >
                   {style.detail}

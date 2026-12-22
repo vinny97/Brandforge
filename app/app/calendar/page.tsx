@@ -11,6 +11,7 @@ import { OwnMediaDialog } from "@/components/calendar/own-media-dialog";
 import { QuickCreateTrigger } from "@/components/quick-create/quick-create-trigger";
 import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
 import { PlannedIdeasCalendarPanel } from "@/components/onboarding/planned-ideas-calendar-panel";
+import { ModuleIntroModal } from "@/components/ui/module-intro-modal";
 
 const calendarStatus = {
   DRAFT: "bg-[#9b968e]",
@@ -117,6 +118,35 @@ export default async function CalendarPage({
             >
               Today
             </Link>
+            <ModuleIntroModal
+              moduleKey="calendar"
+              eyebrow="Content schedule"
+              title="Welcome to your Calendar"
+              description="See every draft, scheduled post, and Autopilot slot across the month in one calm view."
+              steps={[
+                {
+                  title: "Review scheduled posts",
+                  detail:
+                    "Click any post on the calendar to preview, edit copy, or adjust its creative.",
+                },
+                {
+                  title: "Fill open days",
+                  detail:
+                    "Use Create post or Post your own to add new content to any date.",
+                },
+                {
+                  title: "Track status at a glance",
+                  detail:
+                    "Colour bars show drafts, posts awaiting approval, scheduled slots, and published items.",
+                },
+              ]}
+              highlight={{
+                title: "Nothing publishes without your rules",
+                detail:
+                  "Posts marked for approval stay safely in your review queue until you sign them off.",
+                tone: "safety",
+              }}
+            />
             <OwnMediaDialog
               brands={brands ?? []}
               calendarPath={calendarPath}

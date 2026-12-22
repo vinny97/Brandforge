@@ -54,8 +54,8 @@ describe("Quick Create Q3 planning", () => {
     expect(dialog).toContain("FacebookPostMockup");
     expect(dialog).toContain("TikTokPostMockup");
     expect(dialog).toContain("TwitterPostMockup");
-    expect(dialog).toContain("Preview on");
-    expect(dialog).toContain("Mockup only");
+    expect(dialog).toContain("Platform");
+    expect(dialog).toContain("Live preview");
     expect(dialog).toContain("Creating your post…");
     expect(dialog).toContain("Generate post");
     expect(dialog).toContain("Compare 3 concepts");

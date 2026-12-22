@@ -37,6 +37,7 @@ import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
 import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
 import { parseCreativePatternPreferences } from "@/lib/creative-intelligence/preferences";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { ModuleIntroModal } from "@/components/ui/module-intro-modal";
 
 function when(value?: string | null) {
   if (!value) return "Not refreshed yet";
@@ -210,6 +211,36 @@ export default async function InspirationPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <ModuleIntroModal
+            moduleKey="instagram-inspiration"
+            eyebrow="Creative intelligence"
+            title="Welcome to Instagram inspiration"
+            description={`Turn high-performing public ads in your market into original posts tailored to ${brand.name} — without copying anyone's text or visuals.`}
+            steps={[
+              {
+                title: "Track a competitor",
+                detail:
+                  "Paste any public Meta Ad Library page URL or numeric page ID on the right.",
+              },
+              {
+                title: "Extract winning patterns",
+                detail:
+                  "BrandForge analyses hooks, pacing, and layout structure from active ads.",
+              },
+              {
+                title: "Generate original posts",
+                detail:
+                  "Create brand-safe posts in one click or feed approved patterns into Autopilot.",
+              },
+            ]}
+            highlight={{
+              title: "Originality is built in",
+              detail:
+                "BrandForge strips out competitor copy, logos, and assets — keeping only the proven creative structure before anything reaches your queue.",
+              tone: "safety",
+            }}
+            ctaLabel="Got it, start exploring"
+          />
           <InspirationActionForm
             action={refreshBrandPatternMatches.bind(null, brand.id)}
             successMessage="Pattern matches refreshed."

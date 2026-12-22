@@ -8,11 +8,13 @@ import {
   Bookmark,
   Camera,
   CalendarClock,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
   Coins,
   ExternalLink,
+  Eye,
   Music2,
   Images,
   LayoutGrid,
@@ -20,7 +22,9 @@ import {
   Heart,
   MessageCircle,
   MoreHorizontal,
+  PenLine,
   RectangleHorizontal,
+  SlidersHorizontal,
   Sparkles,
   RefreshCw,
   Repeat2,
@@ -46,6 +50,7 @@ import { Button } from "@/components/ui/button";
 import { ConnectedAccountAvatar } from "@/components/social/connected-account-avatar";
 import { ConceptPreviewCards } from "@/components/content-generation/concept-preview-cards";
 import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
+import { getTikTokSlideshowTemplate } from "@/lib/creatives/tiktok-slideshow/templates";
 import {
   ADMIN_IMAGE_MODEL_OPTIONS,
   ADMIN_VIDEO_MODEL_OPTIONS,
@@ -224,10 +229,14 @@ function InstagramPostMockup({
   const brandInitial = brandName.charAt(0).toLocaleUpperCase() || "B";
 
   return (
-    <div className="mx-auto flex w-full max-w-[330px] flex-col overflow-hidden rounded-[24px] border border-[#ddd7dc] bg-white shadow-[0_22px_65px_rgba(35,25,37,.15)]">
-      <div className="flex items-center justify-between px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <span className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-[#f6bd4b] via-[#e94d79] to-[#8157c8] p-[2px]">
+    <div
+      className={`mx-auto flex w-full flex-col overflow-hidden rounded-[18px] border border-[rgba(24,24,27,0.12)] bg-white shadow-[0_14px_40px_rgba(24,24,27,0.09)] ${
+        isReel || isTikTokSlideshow ? "max-w-[244px]" : "max-w-[292px]"
+      }`}
+    >
+      <div className="flex items-center justify-between px-3.5 py-2.5">
+        <div className="flex items-center gap-2">
+          <span className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-[#f6bd4b] via-[#EA5837] to-[#c93d64] p-[1.5px]">
             <ConnectedAccountAvatar
               accountName={session.brandIdentity?.instagramAccountName}
               metadata={
@@ -236,20 +245,22 @@ function InstagramPostMockup({
                   : undefined
               }
               fallback={brandInitial}
-              className="grid size-full place-items-center rounded-full bg-white text-[10px] font-black text-[#6e426f]"
+              className="grid size-full place-items-center rounded-full bg-white text-[10px] font-bold text-[#18181B]"
             />
           </span>
-          <div>
-            <p className="max-w-[210px] truncate text-xs font-bold text-[#242124]">
+          <div className="min-w-0">
+            <p className="max-w-[170px] truncate text-xs font-semibold text-[#18181B]">
               {brandName}
             </p>
-            <p className="text-[10px] text-[#777078]">Sponsored</p>
+            <p className="text-[10px] text-[#71717A]">Instagram</p>
           </div>
         </div>
-        <MoreHorizontal size={19} className="text-[#4b464b]" />
+        <MoreHorizontal size={17} className="text-[#71717A]" />
       </div>
       <div
-        className={`relative overflow-hidden bg-gradient-to-br from-[#eadcf0] via-[#f6e8dd] to-[#d7c4df] ${isReel || isTikTokSlideshow ? "aspect-[9/16]" : "aspect-[4/5]"}`}
+        className={`relative overflow-hidden bg-[#EAE6DF] ${
+          isReel || isTikTokSlideshow ? "aspect-[9/16]" : "aspect-[4/5]"
+        }`}
       >
         {state === "READY" && isReel && session.result?.videoUrl ? (
           <video
@@ -273,33 +284,45 @@ function InstagramPostMockup({
             fill
             unoptimized
             priority={state === "READY"}
-            sizes="410px"
+            sizes="320px"
             className={`object-cover ${state === "CREATING" ? "scale-[1.03] opacity-45 blur-[2px]" : ""}`}
           />
         ) : null}
         {!imageUrl && state !== "CREATING" && (
-          <div className="absolute inset-0 flex flex-col justify-end p-7 text-[#352b38]">
-            <Sparkles size={22} className="text-[#81529a]" />
-            <p className="mt-4 text-3xl font-semibold leading-9 tracking-[-.05em]">
-              {headline}
-            </p>
+          <div className="absolute inset-0 flex flex-col justify-between p-5 text-[#18181B]">
+            <span className="inline-flex w-fit items-center gap-1.5 rounded-md border border-[rgba(24,24,27,0.1)] bg-white/80 px-2 py-1 text-[10px] font-medium text-[#52525B]">
+              <span className="size-1.5 rounded-full bg-[#EA5837]" />
+              {isReel
+                ? "9:16 Reel"
+                : isCarousel
+                  ? "Multi-slide carousel"
+                  : "4:5 Portrait"}
+            </span>
+            <div>
+              <p className="line-clamp-4 text-[22px] font-semibold leading-[1.15] tracking-[-0.03em] text-[#18181B]">
+                {headline}
+              </p>
+              <p className="mt-2 text-[11px] text-[#71717A]">
+                BrandForge will compose visuals & copy from your brand kit.
+              </p>
+            </div>
           </div>
         )}
         {state === "CREATING" && (
           <div
-            className="absolute inset-0 grid place-items-center bg-[#2a242b]/22 p-8 text-center text-white backdrop-blur-[2px]"
+            className="absolute inset-0 grid place-items-center bg-[#18181B]/30 p-6 text-center text-white backdrop-blur-[2px]"
             role="status"
             aria-live="polite"
           >
             <div>
-              <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-white/95 text-[#75479a] shadow-lg">
+              <span className="mx-auto grid size-12 place-items-center rounded-xl bg-white text-[#EA5837] shadow-md">
                 <LoaderCircle
-                  size={23}
+                  size={20}
                   className="animate-spin motion-reduce:animate-none"
                 />
               </span>
-              <p className="mt-4 text-base font-bold">Creating your post…</p>
-              <p className="mt-1 text-xs text-white/80">
+              <p className="mt-3 text-sm font-semibold">Creating your post…</p>
+              <p className="mt-1 text-[11px] text-white/85">
                 We’ll notify you when it’s ready.
               </p>
             </div>
@@ -315,48 +338,58 @@ function InstagramPostMockup({
                     carouselSlideUrls.length,
                 )
               }
-              className="absolute left-3 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white backdrop-blur"
+              className="absolute left-2.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white backdrop-blur"
               aria-label="Previous carousel slide"
             >
-              <ChevronLeft size={18} />
+              <ChevronLeft size={16} />
             </button>
             <button
               type="button"
               onClick={() =>
                 setActiveSlide((activeSlide + 1) % carouselSlideUrls.length)
               }
-              className="absolute right-3 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white backdrop-blur"
+              className="absolute right-2.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white backdrop-blur"
               aria-label="Next carousel slide"
             >
-              <ChevronRight size={18} />
+              <ChevronRight size={16} />
             </button>
-            <span className="absolute right-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-bold text-white">
+            <span className="absolute right-2.5 top-2.5 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-white">
               {activeSlide + 1}/{carouselSlideUrls.length}
             </span>
           </>
         )}
         {state === "DRAFT" && (isCarousel || isReel) && (
-          <span className="absolute right-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-bold text-white">
+          <span className="absolute right-2.5 top-2.5 rounded-md bg-[#18181B]/75 px-2 py-0.5 text-[10px] font-medium text-white">
             {isReel ? "Reel · 9:16" : "Carousel · 5 slides"}
           </span>
         )}
       </div>
-      <div className="px-4 pb-3 pt-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Heart size={21} />
-            <MessageCircle size={20} />
-            <Send size={19} />
+      <div className="px-3.5 pb-3 pt-2.5">
+        <div className="flex items-center justify-between text-[#18181B]">
+          <div className="flex items-center gap-3.5">
+            <Heart size={18} />
+            <MessageCircle size={18} />
+            <Send size={17} />
           </div>
-          <Bookmark size={20} />
+          <Bookmark size={18} />
         </div>
-        <div className="mt-3 max-h-24 overflow-y-auto overscroll-contain pr-1">
-          <p className="whitespace-pre-wrap text-xs leading-5 text-[#4e484e]">
-            <strong className="font-bold text-[#292529]">{brandName}</strong>{" "}
+        <div
+          className={`mt-2 pr-1 ${
+            state === "READY"
+              ? "max-h-20 overflow-y-auto overscroll-contain"
+              : ""
+          }`}
+        >
+          <p
+            className={`whitespace-pre-wrap text-[11px] leading-4 text-[#52525B] ${
+              state === "READY" ? "" : "line-clamp-2"
+            }`}
+          >
+            <strong className="font-semibold text-[#18181B]">{brandName}</strong>{" "}
             {caption}
           </p>
           {state === "READY" && session.result?.hashtags.length ? (
-            <p className="mt-1 text-xs leading-5 text-[#5a628d]">
+            <p className="mt-1 text-[11px] leading-4 text-[#52525B]">
               {session.result.hashtags.join(" ")}
             </p>
           ) : null}
@@ -371,11 +404,13 @@ function MockupArtwork({
   state,
   aspectClass,
   alt,
+  darkPlaceholder = false,
 }: {
   session: QuickCreateSession;
   state: "DRAFT" | "CREATING" | "READY";
   aspectClass: string;
   alt: string;
+  darkPlaceholder?: boolean;
 }) {
   const selectedAsset = session.selectedAssetIds
     .map((id) => session.assets.find((asset) => asset.id === id))
@@ -388,11 +423,15 @@ function MockupArtwork({
   const headline =
     session.result?.headline ??
     session.proposal?.headlineDirection ??
-    "Your post will appear here";
+    (session.prompt.trim()
+      ? session.prompt.trim().slice(0, 72)
+      : "Your post will appear here");
 
   return (
     <div
-      className={`relative overflow-hidden bg-gradient-to-br from-[#eadcf0] via-[#f6e8dd] to-[#d7c4df] ${aspectClass}`}
+      className={`relative overflow-hidden ${
+        darkPlaceholder ? "bg-[#1C1B20]" : "bg-[#EAE6DF]"
+      } ${aspectClass}`}
     >
       {state === "READY" && isVideo && session.result?.videoUrl ? (
         <video
@@ -412,28 +451,31 @@ function MockupArtwork({
           fill
           unoptimized
           priority={state === "READY"}
-          sizes="410px"
+          sizes="320px"
           className={`object-cover ${state === "CREATING" ? "scale-[1.03] opacity-45 blur-[2px]" : ""}`}
         />
       ) : null}
       {!imageUrl && state !== "CREATING" && (
-        <div className="absolute inset-0 flex flex-col justify-end bg-[#201a1d]/10 p-7 text-[#352b38]">
-          <Sparkles size={22} className="text-[#81529a]" />
-          <p className="mt-4 text-3xl font-semibold leading-9 tracking-[-.05em]">
+        <div
+          className={`absolute inset-0 flex flex-col justify-center p-5 ${
+            darkPlaceholder ? "text-white" : "text-[#18181B]"
+          }`}
+        >
+          <p className="line-clamp-4 text-lg font-semibold leading-6 tracking-[-0.02em]">
             {headline}
           </p>
         </div>
       )}
       {state === "CREATING" && (
-        <div className="absolute inset-0 grid place-items-center bg-[#2a242b]/22 p-8 text-center text-white backdrop-blur-[2px]">
+        <div className="absolute inset-0 grid place-items-center bg-[#18181B]/30 p-6 text-center text-white backdrop-blur-[2px]">
           <div>
-            <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-white/95 text-[#75479a] shadow-lg">
+            <span className="mx-auto grid size-11 place-items-center rounded-xl bg-white text-[#EA5837] shadow-md">
               <LoaderCircle
-                size={20}
+                size={19}
                 className="animate-spin motion-reduce:animate-none"
               />
             </span>
-            <p className="mt-3 text-sm font-bold">Creating your post…</p>
+            <p className="mt-3 text-xs font-semibold">Creating your post…</p>
           </div>
         </div>
       )}
@@ -453,8 +495,8 @@ function FacebookPostMockup({
   const caption = session.result?.caption ?? session.prompt.trim();
 
   return (
-    <div className="mx-auto w-full max-w-[330px] overflow-hidden rounded-2xl border border-[#d8dde6] bg-white shadow-[0_22px_65px_rgba(35,25,37,.15)]">
-      <div className="flex items-center gap-2.5 px-4 pb-2 pt-3">
+    <div className="mx-auto w-full max-w-[292px] overflow-hidden rounded-[16px] border border-[rgba(24,24,27,0.12)] bg-white shadow-[0_14px_40px_rgba(24,24,27,0.09)]">
+      <div className="flex items-center gap-2 px-3.5 pb-2 pt-2.5">
         <ConnectedAccountAvatar
           accountName={session.brandIdentity?.instagramAccountName}
           metadata={
@@ -463,17 +505,17 @@ function FacebookPostMockup({
               : undefined
           }
           fallback={brandInitial}
-          className="grid size-9 place-items-center rounded-full bg-[#1877f2] text-[11px] font-black text-white"
+          className="grid size-8 place-items-center rounded-full bg-[#1877f2] text-[10px] font-bold text-white"
         />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-bold text-[#242526]">
+          <p className="truncate text-xs font-semibold text-[#18181B]">
             {brandName}
           </p>
-          <p className="text-[10px] text-[#65676b]">Sponsored · 🌐</p>
+          <p className="text-[10px] text-[#71717A]">Facebook · Public</p>
         </div>
-        <MoreHorizontal size={19} className="text-[#65676b]" />
+        <MoreHorizontal size={17} className="text-[#71717A]" />
       </div>
-      <div className="px-4 pb-3 text-xs leading-5 text-[#242526]">
+      <div className="line-clamp-2 px-3.5 pb-2.5 text-[11px] leading-4 text-[#18181B]">
         {caption || "Your promotion will appear here."}
       </div>
       <MockupArtwork
@@ -482,25 +524,20 @@ function FacebookPostMockup({
         aspectClass="aspect-[4/5]"
         alt={`${brandName} Facebook post`}
       />
-      <div className="px-4 py-3 text-[#65676b]">
-        <div className="flex items-center justify-between border-b border-[#e4e6eb] pb-2 text-[10px]">
-          <span className="inline-flex items-center gap-1">
-            <span className="grid size-4 place-items-center rounded-full bg-[#1877f2] text-[9px] text-white">
-              ♥
-            </span>{" "}
-            You and others
-          </span>
+      <div className="px-3.5 py-2.5 text-[#52525B]">
+        <div className="flex items-center justify-between border-b border-[rgba(24,24,27,0.08)] pb-1.5 text-[10px] text-[#71717A]">
+          <span>You and others</span>
           <span>12 comments · 4 shares</span>
         </div>
-        <div className="mt-2 grid grid-cols-3 text-center text-xs font-semibold">
+        <div className="mt-2 grid grid-cols-3 text-center text-[11px] font-medium">
           <span className="inline-flex items-center justify-center gap-1">
-            <ThumbsUp size={15} /> Like
+            <ThumbsUp size={13} /> Like
           </span>
           <span className="inline-flex items-center justify-center gap-1">
-            <MessageCircle size={15} /> Comment
+            <MessageCircle size={13} /> Comment
           </span>
           <span className="inline-flex items-center justify-center gap-1">
-            <Share2 size={15} /> Share
+            <Share2 size={13} /> Share
           </span>
         </div>
       </div>
@@ -518,32 +555,62 @@ function TikTokPostMockup({
   const brandName = session.brandIdentity?.brandName?.trim() || "Your brand";
   const brandInitial = brandName.charAt(0).toLocaleUpperCase() || "B";
   const caption = session.result?.caption ?? session.prompt.trim();
+  const isSlideshow =
+    session.format === "SLIDESHOW" ||
+    session.proposal?.format === "SLIDESHOW" ||
+    (session.platform === "TIKTOK" && session.format === "AUTO");
+  const activeTemplate = getTikTokSlideshowTemplate(
+    session.slideshowTemplateId,
+  );
+  const slideTotal = activeTemplate?.defaultSlideCount ?? 5;
 
   return (
-    <div className="mx-auto w-full max-w-[300px] overflow-hidden rounded-[22px] border border-[#302b30] bg-[#121112] shadow-[0_22px_65px_rgba(35,25,37,.22)]">
+    <div className="mx-auto w-full max-w-[244px] sm:max-w-[258px] overflow-hidden rounded-[22px] border border-[rgba(24,24,27,0.2)] bg-[#141318] shadow-[0_18px_48px_rgba(24,24,27,0.22)]">
       <div className="relative">
         <MockupArtwork
           session={session}
           state={state}
           aspectClass="aspect-[9/16]"
           alt={`${brandName} TikTok post`}
+          darkPlaceholder
         />
-        <div className="absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/45 to-transparent px-4 py-3 text-[10px] font-bold text-white">
+        {isSlideshow && (
+          <div className="absolute inset-x-3 top-2.5 flex gap-1">
+            {Array.from({ length: slideTotal }, (_, index) => (
+              <span
+                key={index}
+                className={`h-0.5 flex-1 rounded-full ${
+                  index === 0 ? "bg-white" : "bg-white/30"
+                }`}
+              />
+            ))}
+          </div>
+        )}
+        <div className="absolute inset-x-0 top-4 flex items-center justify-between px-3.5 py-2 text-[10px] font-semibold text-white/90">
           <span>Following</span>
-          <span className="rounded-full border border-white/70 px-2 py-0.5">
+          <span className="rounded-full border border-white/60 bg-black/25 px-2 py-0.5 text-white">
             For You
           </span>
         </div>
-        <div className="absolute bottom-4 left-4 right-14 text-white drop-shadow-[0_1px_3px_rgba(0,0,0,.7)]">
-          <p className="text-xs font-bold">
+        {isSlideshow && state === "DRAFT" && (
+          <div className="absolute left-3 top-12 rounded-md bg-[#EA5837] px-2 py-0.5 text-[9px] font-semibold text-white shadow-sm">
+            {activeTemplate
+              ? `${activeTemplate.shortLabel} · ${slideTotal} slides`
+              : `Photo Mode · ${slideTotal} slides`}
+          </div>
+        )}
+        <div className="absolute bottom-3.5 left-3.5 right-12 text-white drop-shadow-[0_1px_3px_rgba(0,0,0,.75)]">
+          <p className="text-[11px] font-bold">
             @{brandName.replaceAll(/\s+/g, "").toLocaleLowerCase()}
           </p>
-          <p className="mt-1 line-clamp-3 text-[11px] leading-4">
-            {caption || "Your video caption will appear here."}
+          <p className="mt-1 line-clamp-2 text-[10px] leading-3.5 text-white/90">
+            {caption || "Your TikTok caption will appear here."}
           </p>
-          <p className="mt-2 text-[10px]">♫ Original sound · {brandName}</p>
+          <p className="mt-1.5 text-[9px] text-white/75">
+            ♫ Original sound · {brandName}
+          </p>
         </div>
-        <div className="absolute bottom-4 right-3 flex flex-col items-center gap-4 text-white drop-shadow-[0_1px_3px_rgba(0,0,0,.7)]">
+        <div className="absolute bottom-3.5 right-2.5 flex flex-col items-center gap-3 text-white drop-shadow-[0_1px_3px_rgba(0,0,0,.75)]">
           <ConnectedAccountAvatar
             accountName={session.brandIdentity?.instagramAccountName}
             metadata={
@@ -552,21 +619,21 @@ function TikTokPostMockup({
                 : undefined
             }
             fallback={brandInitial}
-            className="grid size-8 place-items-center rounded-full border-2 border-white bg-[#1d1a1f] text-[10px] font-black"
+            className="grid size-7 place-items-center rounded-full border border-white bg-[#1d1a1f] text-[9px] font-bold"
           />
           <span className="grid justify-items-center gap-0.5">
-            <Heart size={21} fill="currentColor" />
-            <small className="text-[9px]">1.2K</small>
+            <Heart size={18} fill="currentColor" />
+            <small className="text-[8px] tabular-nums">1.2K</small>
           </span>
           <span className="grid justify-items-center gap-0.5">
-            <MessageCircle size={21} fill="currentColor" />
-            <small className="text-[9px]">48</small>
+            <MessageCircle size={18} fill="currentColor" />
+            <small className="text-[8px] tabular-nums">48</small>
           </span>
           <span className="grid justify-items-center gap-0.5">
-            <Bookmark size={20} fill="currentColor" />
-            <small className="text-[9px]">Save</small>
+            <Bookmark size={17} fill="currentColor" />
+            <small className="text-[8px]">Save</small>
           </span>
-          <Send size={21} fill="currentColor" />
+          <Send size={17} fill="currentColor" />
         </div>
       </div>
     </div>
@@ -585,8 +652,8 @@ function TwitterPostMockup({
   const caption = session.result?.caption ?? session.prompt.trim();
 
   return (
-    <div className="mx-auto w-full max-w-[330px] overflow-hidden rounded-2xl border border-[#dfe3e6] bg-white p-4 shadow-[0_22px_65px_rgba(35,25,37,.15)]">
-      <div className="flex gap-3">
+    <div className="mx-auto w-full max-w-[316px] overflow-hidden rounded-[16px] border border-[rgba(24,24,27,0.12)] bg-white p-3.5 shadow-[0_14px_40px_rgba(24,24,27,0.09)]">
+      <div className="flex gap-2.5">
         <ConnectedAccountAvatar
           accountName={session.brandIdentity?.instagramAccountName}
           metadata={
@@ -595,23 +662,23 @@ function TwitterPostMockup({
               : undefined
           }
           fallback={brandInitial}
-          className="grid size-10 shrink-0 place-items-center rounded-full bg-[#171717] text-xs font-black text-white"
+          className="grid size-9 shrink-0 place-items-center rounded-full bg-[#18181B] text-[11px] font-bold text-white"
         />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1 text-xs">
-            <p className="truncate font-bold text-[#0f1419]">{brandName}</p>
-            <span className="truncate text-[#536471]">
+            <p className="truncate font-semibold text-[#18181B]">{brandName}</p>
+            <span className="truncate text-[#71717A]">
               @{brandName.replaceAll(/\s+/g, "").toLocaleLowerCase()} · now
             </span>
             <MoreHorizontal
-              size={16}
-              className="ml-auto shrink-0 text-[#536471]"
+              size={15}
+              className="ml-auto shrink-0 text-[#71717A]"
             />
           </div>
-          <p className="mt-2 line-clamp-4 text-xs leading-5 text-[#0f1419]">
+          <p className="mt-1.5 line-clamp-3 text-xs leading-4.5 text-[#18181B]">
             {caption || "Your post copy will appear here."}
           </p>
-          <div className="mt-3 overflow-hidden rounded-xl border border-[#cfd9de]">
+          <div className="mt-2.5 overflow-hidden rounded-xl border border-[rgba(24,24,27,0.1)]">
             <MockupArtwork
               session={session}
               state={state}
@@ -619,11 +686,11 @@ function TwitterPostMockup({
               alt={`${brandName} X post`}
             />
           </div>
-          <div className="mt-3 flex items-center justify-between pr-4 text-[#536471]">
-            <MessageCircle size={17} />
-            <Repeat2 size={17} />
-            <Heart size={17} />
-            <Share2 size={17} />
+          <div className="mt-2.5 flex items-center justify-between pr-3 text-[#71717A]">
+            <MessageCircle size={15} />
+            <Repeat2 size={15} />
+            <Heart size={15} />
+            <Share2 size={15} />
           </div>
         </div>
       </div>
@@ -702,6 +769,8 @@ export function QuickCreateDialog({
   });
   const [followUpCommand, setFollowUpCommand] = useState("");
   const [imageChoicesOpen, setImageChoicesOpen] = useState(false);
+  const [mobileTab, setMobileTab] = useState<"COMPOSE" | "PREVIEW">("COMPOSE");
+  const [advancedOptionsOpen, setAdvancedOptionsOpen] = useState(false);
   const [previewSelection, setPreviewSelection] = useState<{
     sessionId: string;
     platform: PreviewPlatform;
@@ -759,7 +828,7 @@ export function QuickCreateDialog({
     .filter((asset): asset is QuickCreateMediaAsset => Boolean(asset));
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] bg-[#1b171b]/55 sm:grid sm:place-items-center sm:p-5">
+    <div className="fixed inset-0 z-[100] bg-[#18181B]/50 backdrop-blur-[2px] sm:grid sm:place-items-center sm:p-4 lg:p-6">
       <div
         ref={dialogRef}
         role="dialog"
@@ -768,7 +837,7 @@ export function QuickCreateDialog({
         aria-describedby="quick-create-description"
         onKeyDown={handleKeyDown}
         tabIndex={-1}
-        className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#fbf8f4] text-[#262126] shadow-[0_32px_100px_rgba(21,14,23,.30)] outline-none sm:h-auto sm:max-h-[calc(100dvh-2.5rem)] sm:max-w-[1240px] sm:rounded-[30px]"
+        className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#FAF9F7] text-[#18181B] shadow-[0_24px_80px_rgba(24,24,27,0.22)] outline-none sm:h-[min(88dvh,780px)] sm:max-w-[1160px] sm:rounded-[20px] sm:border sm:border-[rgba(24,24,27,0.1)]"
       >
         {session.state === "CONFIRM_CLOSE" ? (
           <div className="flex min-h-[420px] flex-col items-center justify-center px-6 text-center">
@@ -1390,457 +1459,543 @@ export function QuickCreateDialog({
           </div>
         ) : (
           <>
-            <header className="flex shrink-0 items-start justify-between gap-4 px-4 pb-3 pt-[max(1rem,env(safe-area-inset-top))] sm:px-7 sm:pb-4 sm:pt-6">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#9a623d]">
-                  Quick Create
-                </p>
-                <h1
-                  id="quick-create-title"
-                  className="mt-1.5 text-2xl font-semibold tracking-[-.045em] sm:text-3xl"
+            <header className="shrink-0 border-b border-[rgba(24,24,27,0.09)] bg-[#FAF9F7] px-4 pb-3 pt-[max(0.875rem,env(safe-area-inset-top))] sm:px-6 sm:py-4">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[#71717A]">
+                    Quick create
+                  </p>
+                  <h1
+                    id="quick-create-title"
+                    className="mt-0.5 text-xl font-semibold tracking-[-0.025em] text-[#18181B] sm:text-2xl"
+                  >
+                    What should BrandForge create?
+                  </h1>
+                  <p
+                    id="quick-create-description"
+                    className="mt-0.5 hidden text-xs leading-5 text-[#71717A] sm:block sm:text-sm"
+                  >
+                    Describe what you want to promote. BrandForge shapes copy
+                    and visuals around your brand.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onRequestClose}
+                  className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-[rgba(24,24,27,0.09)] bg-white text-[#52525B] transition hover:border-[rgba(24,24,27,0.18)] hover:text-[#18181B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA5837]"
+                  aria-label="Close Quick Create"
                 >
-                  What should BrandForge create?
-                </h1>
-                <p
-                  id="quick-create-description"
-                  className="mt-1 max-w-2xl text-xs leading-5 text-[#777078] sm:text-sm"
-                >
-                  Describe what you want to promote. BrandForge will shape the
-                  post around your business.
-                </p>
+                  <X size={17} />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={onRequestClose}
-                className="grid size-10 shrink-0 place-items-center rounded-full bg-[#eee9e3] text-[#4f484f] transition hover:bg-[#e4ddd6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff5c35]"
-                aria-label="Close Quick Create"
+              <div
+                className="mt-3 grid grid-cols-2 gap-1 rounded-[10px] bg-[#F3F1EC] p-1 lg:hidden"
+                role="tablist"
+                aria-label="Quick create view"
               >
-                <X size={18} />
-              </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mobileTab === "COMPOSE"}
+                  onClick={() => setMobileTab("COMPOSE")}
+                  className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] text-xs font-semibold transition ${
+                    mobileTab === "COMPOSE"
+                      ? "bg-white text-[#18181B] shadow-xs"
+                      : "text-[#71717A] hover:text-[#18181B]"
+                  }`}
+                >
+                  <PenLine size={13} /> Compose
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mobileTab === "PREVIEW"}
+                  onClick={() => setMobileTab("PREVIEW")}
+                  className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] text-xs font-semibold transition ${
+                    mobileTab === "PREVIEW"
+                      ? "bg-white text-[#18181B] shadow-xs"
+                      : "text-[#71717A] hover:text-[#18181B]"
+                  }`}
+                >
+                  <Eye size={13} /> Preview
+                </button>
+              </div>
             </header>
 
-            <div className="grid min-h-0 flex-1 overflow-y-auto overscroll-contain lg:grid-cols-2">
-              <div className="px-4 sm:px-7 lg:pb-7">
-                <section className="overflow-hidden rounded-[22px] bg-white shadow-[0_12px_35px_rgba(59,45,60,.07)] ring-1 ring-[#e9e2e5]">
-                  <label htmlFor="quick-create-prompt" className="sr-only">
-                    Describe the post you want BrandForge to create
-                  </label>
-                  <textarea
-                    ref={promptRef}
-                    id="quick-create-prompt"
-                    maxLength={500}
-                    value={session.prompt}
-                    onChange={(event) =>
-                      dispatch({
-                        type: "SET_PROMPT",
-                        prompt: event.target.value,
-                      })
-                    }
-                    onKeyDown={(event) => {
-                      if (
-                        (event.metaKey || event.ctrlKey) &&
-                        event.key === "Enter"
-                      ) {
-                        event.preventDefault();
+            <div className="min-h-0 flex-1 overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.28fr)_minmax(340px,0.88fr)]">
+              <div
+                className={`h-full overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 ${
+                  mobileTab === "COMPOSE" ? "block" : "hidden lg:block"
+                }`}
+              >
+                <div className="space-y-6">
+                  <section className="overflow-hidden rounded-[14px] border border-[rgba(24,24,27,0.12)] bg-white transition focus-within:border-[#EA5837] focus-within:ring-2 focus-within:ring-[#EA5837]/15">
+                    <label htmlFor="quick-create-prompt" className="sr-only">
+                      Describe the post you want BrandForge to create
+                    </label>
+                    <textarea
+                      ref={promptRef}
+                      id="quick-create-prompt"
+                      maxLength={500}
+                      value={session.prompt}
+                      onChange={(event) =>
+                        dispatch({
+                          type: "SET_PROMPT",
+                          prompt: event.target.value,
+                        })
+                      }
+                      onKeyDown={(event) => {
                         if (
-                          proposalEnabled &&
-                          session.prompt.trim().length >= 3 &&
-                          [
-                            "AUTO",
-                            "IMAGE",
-                            "CAROUSEL",
-                            "SLIDESHOW",
-                            "REEL",
-                          ].includes(session.format)
-                        )
-                          onCreatePost();
-                      }
-                    }}
-                    placeholder="Promote our new summer menu and encourage weekend bookings."
-                    className="min-h-36 w-full resize-none bg-transparent px-5 py-5 text-base leading-7 outline-none placeholder:text-[#aaa2aa] sm:min-h-40 sm:px-6 sm:text-lg"
-                  />
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#eee8ea] bg-[#fdfbfc] px-3 py-3 sm:px-4">
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!session.mediaTrayOpen) onRetryMedia();
-                          dispatch({ type: "TOGGLE_MEDIA_TRAY" });
-                        }}
-                        aria-expanded={session.mediaTrayOpen}
-                        className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition ${
-                          session.mediaTrayOpen
-                            ? "bg-[#eadff0] text-[#653b7e]"
-                            : "bg-[#f2efeb] text-[#514b51] hover:bg-[#e9e4df]"
-                        }`}
-                      >
-                        <Images size={15} /> Attach
-                        {selectedAssets.length > 0 &&
-                          ` · ${selectedAssets.length}`}
-                      </button>
-                    </div>
-                    <span className="text-[11px] text-[#8a828a]">
-                      {session.prompt.length}/500
-                    </span>
-                  </div>
-                  {session.mediaTrayOpen && (
-                    <QuickCreateMediaTray
-                      workspaceId={session.workspaceId}
-                      assets={session.assets}
-                      recommendedAssetIds={session.recommendedAssetIds}
-                      selectedAssetIds={session.selectedAssetIds}
-                      status={session.mediaStatus}
-                      error={session.mediaError}
-                      onToggleAsset={(assetId) =>
-                        dispatch({ type: "TOGGLE_ASSET", assetId })
-                      }
-                      onAssetUploaded={onAssetUploaded}
-                      onUploadFailed={onUploadFailed}
-                      onRetryMedia={onRetryMedia}
+                          (event.metaKey || event.ctrlKey) &&
+                          event.key === "Enter"
+                        ) {
+                          event.preventDefault();
+                          if (
+                            proposalEnabled &&
+                            session.prompt.trim().length >= 3 &&
+                            [
+                              "AUTO",
+                              "IMAGE",
+                              "CAROUSEL",
+                              "SLIDESHOW",
+                              "REEL",
+                            ].includes(session.format)
+                          )
+                            onCreatePost();
+                        }
+                      }}
+                      placeholder="Promote our new summer menu and encourage weekend bookings."
+                      className="min-h-[108px] w-full resize-none bg-transparent px-4 py-3.5 text-[15px] leading-6 text-[#18181B] outline-none placeholder:text-[#A1A1AA] sm:min-h-[120px] sm:px-5 sm:py-4"
                     />
-                  )}
-                </section>
-
-                {selectedAssets.length > 0 && (
-                  <section
-                    className="mt-4"
-                    aria-label={`${selectedAssets.length} selected image${selectedAssets.length === 1 ? "" : "s"}`}
-                  >
-                    <div className="flex gap-2 overflow-x-auto pb-2">
-                      {selectedAssets.map((asset) => (
-                        <div
-                          key={asset.id}
-                          className="relative size-20 shrink-0 overflow-hidden rounded-2xl bg-[#e9e2e7]"
-                        >
-                          <Image
-                            src={asset.url}
-                            alt={asset.label}
-                            fill
-                            unoptimized
-                            sizes="80px"
-                            className="object-cover"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              dispatch({
-                                type: "TOGGLE_ASSET",
-                                assetId: asset.id,
-                              })
-                            }
-                            className="absolute right-1 top-1 grid size-6 place-items-center rounded-full bg-black/65 text-white"
-                            aria-label={`Remove ${asset.label} from this post`}
-                          >
-                            <X size={13} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                <section
-                  className="pb-6 pt-6"
-                  aria-labelledby="preview-platform-heading"
-                >
-                  <div className="flex items-end justify-between gap-3">
-                    <div>
-                      <h2
-                        id="preview-platform-heading"
-                        className="text-sm font-semibold"
-                      >
-                        Preview on
-                      </h2>
-                      <p className="mt-0.5 text-xs text-[#817981]">
-                        See how this creative will feel in each social feed.
-                      </p>
-                    </div>
-                    <span className="text-[11px] font-semibold text-[#817981]">
-                      Mockup only
-                    </span>
-                  </div>
-                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {previewPlatforms.map((platform) => {
-                      const Icon = platform.icon;
-                      const selected = previewPlatform === platform.id;
-                      return (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[rgba(24,24,27,0.08)] bg-[#FAF9F7] px-3.5 py-2.5 sm:px-4">
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
-                          key={platform.id}
                           type="button"
-                          aria-pressed={selected}
                           onClick={() => {
-                            setPreviewPlatform(platform.id);
-                            if (
-                              platform.id === "TIKTOK" ||
-                              platform.id === "INSTAGRAM"
-                            ) {
-                              dispatch({
-                                type: "SET_PLATFORM",
-                                platform: platform.id,
-                              });
-                            }
+                            if (!session.mediaTrayOpen) onRetryMedia();
+                            dispatch({ type: "TOGGLE_MEDIA_TRAY" });
                           }}
-                          className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold ring-1 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff5c35] ${
-                            selected
-                              ? "bg-[#2a242b] text-white ring-[#2a242b]"
-                              : "bg-white text-[#4e464e] ring-[#e6dfe3] hover:bg-[#faf7fa]"
+                          aria-expanded={session.mediaTrayOpen}
+                          className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] border px-2.5 text-xs font-medium transition ${
+                            session.mediaTrayOpen
+                              ? "border-[#EA5837]/30 bg-[#FFF3EF] text-[#EA5837]"
+                              : "border-[rgba(24,24,27,0.1)] bg-white text-[#52525B] hover:border-[rgba(24,24,27,0.2)] hover:text-[#18181B]"
                           }`}
                         >
-                          <Icon
-                            size={16}
-                            className={
-                              selected ? "text-[#f3c9ff]" : "text-[#81529a]"
-                            }
-                          />
-                          {platform.label}
+                          <Images size={14} /> Attach media
+                          {selectedAssets.length > 0 &&
+                            ` · ${selectedAssets.length}`}
                         </button>
-                      );
-                    })}
-                  </div>
-                </section>
-
-                <section className="pb-6">
-                  <div className="flex items-end justify-between gap-3">
-                    <div>
-                      <h2 className="text-sm font-semibold">Format</h2>
-                      <p className="mt-0.5 text-xs text-[#817981]">
-                        {previewPlatform === "TIKTOK"
-                          ? "Slideshow is recommended for high-reach TikTok Photo Mode posts."
-                          : "Auto is recommended for most posts."}
-                      </p>
+                      </div>
+                      <span className="text-[11px] tabular-nums text-[#71717A]">
+                        {session.prompt.length}/500
+                      </span>
                     </div>
-                    <span className="text-xs font-semibold text-[#756d75]">
+                    {session.mediaTrayOpen && (
+                      <QuickCreateMediaTray
+                        workspaceId={session.workspaceId}
+                        assets={session.assets}
+                        recommendedAssetIds={session.recommendedAssetIds}
+                        selectedAssetIds={session.selectedAssetIds}
+                        status={session.mediaStatus}
+                        error={session.mediaError}
+                        onToggleAsset={(assetId) =>
+                          dispatch({ type: "TOGGLE_ASSET", assetId })
+                        }
+                        onAssetUploaded={onAssetUploaded}
+                        onUploadFailed={onUploadFailed}
+                        onRetryMedia={onRetryMedia}
+                      />
+                    )}
+                  </section>
+
+                  {selectedAssets.length > 0 && (
+                    <section
+                      aria-label={`${selectedAssets.length} selected image${selectedAssets.length === 1 ? "" : "s"}`}
+                    >
+                      <div className="flex gap-2 overflow-x-auto pb-1">
+                        {selectedAssets.map((asset) => (
+                          <div
+                            key={asset.id}
+                            className="relative size-16 shrink-0 overflow-hidden rounded-xl border border-[rgba(24,24,27,0.1)] bg-[#F3F1EC]"
+                          >
+                            <Image
+                              src={asset.url}
+                              alt={asset.label}
+                              fill
+                              unoptimized
+                              sizes="64px"
+                              className="object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                dispatch({
+                                  type: "TOGGLE_ASSET",
+                                  assetId: asset.id,
+                                })
+                              }
+                              className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-[#18181B]/75 text-white"
+                              aria-label={`Remove ${asset.label} from this post`}
+                            >
+                              <X size={11} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
+                  <section aria-labelledby="preview-platform-heading">
+                    <div className="flex items-center justify-between gap-3">
+                      <h2
+                        id="preview-platform-heading"
+                        className="text-sm font-semibold text-[#18181B]"
+                      >
+                        Platform
+                      </h2>
+                      <span className="text-xs text-[#71717A]">
+                        Shapes format & live preview
+                      </span>
+                    </div>
+                    <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {previewPlatforms.map((platform) => {
+                        const Icon = platform.icon;
+                        const selected = previewPlatform === platform.id;
+                        return (
+                          <button
+                            key={platform.id}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => {
+                              setPreviewPlatform(platform.id);
+                              if (
+                                platform.id === "TIKTOK" ||
+                                platform.id === "INSTAGRAM"
+                              ) {
+                                dispatch({
+                                  type: "SET_PLATFORM",
+                                  platform: platform.id,
+                                });
+                              }
+                            }}
+                            className={`inline-flex h-10 items-center justify-center gap-2 rounded-[10px] border px-3 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA5837] ${
+                              selected
+                                ? "border-[#18181B] bg-[#18181B] text-white"
+                                : "border-[rgba(24,24,27,0.09)] bg-white text-[#52525B] hover:border-[rgba(24,24,27,0.2)] hover:text-[#18181B]"
+                            }`}
+                          >
+                            <Icon
+                              size={15}
+                              className={
+                                selected ? "text-[#EA5837]" : "text-[#71717A]"
+                              }
+                            />
+                            {platform.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+
+                  <section aria-labelledby="quick-create-format-heading">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h2
+                          id="quick-create-format-heading"
+                          className="text-sm font-semibold text-[#18181B]"
+                        >
+                          Format
+                        </h2>
+                        <p className="mt-0.5 text-xs text-[#71717A]">
+                          {previewPlatform === "TIKTOK"
+                            ? "Slideshow is recommended for high-reach TikTok Photo Mode posts."
+                            : "Auto chooses the strongest format for your prompt."}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-lg border border-[rgba(24,24,27,0.09)] bg-[#F3F1EC] px-2.5 py-1 text-[11px] font-medium text-[#52525B]">
+                        {previewFormatLabel(previewPlatform, session.format)}
+                      </span>
+                    </div>
+                    <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                      {formats
+                        .filter((format) => format.id !== "UPLOAD_VIDEO")
+                        .map((format) => {
+                          const Icon = format.icon;
+                          const selected = session.format === format.id;
+                          return (
+                            <button
+                              key={format.id}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => {
+                                dispatch({
+                                  type: "SET_FORMAT",
+                                  format: format.id,
+                                });
+                                if (format.id === "SLIDESHOW") {
+                                  setPreviewPlatform("TIKTOK");
+                                }
+                              }}
+                              className={`group relative flex flex-col justify-between rounded-[12px] border p-3.5 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA5837] ${
+                                selected
+                                  ? "border-[#18181B] bg-[#18181B] text-white"
+                                  : "border-[rgba(24,24,27,0.09)] bg-white text-[#18181B] hover:border-[rgba(24,24,27,0.22)]"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span
+                                  className={`grid size-8 place-items-center rounded-[8px] ${
+                                    selected
+                                      ? "bg-white/12 text-[#FFF3EF]"
+                                      : "bg-[#F3F1EC] text-[#52525B] group-hover:text-[#18181B]"
+                                  }`}
+                                >
+                                  <Icon size={16} />
+                                </span>
+                                {selected && (
+                                  <span className="size-2 rounded-full bg-[#EA5837]" />
+                                )}
+                              </div>
+                              <div className="mt-3">
+                                <span className="block text-[13px] font-semibold">
+                                  {format.title}
+                                </span>
+                                <span
+                                  className={`mt-0.5 block text-[11px] leading-4 ${
+                                    selected
+                                      ? "text-white/70"
+                                      : "text-[#71717A]"
+                                  }`}
+                                >
+                                  {format.detail}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </section>
+
+                  {(session.format === "SLIDESHOW" ||
+                    (previewPlatform === "TIKTOK" &&
+                      session.format === "AUTO")) && (
+                    <TikTokSlideshowTemplatePicker
+                      selectedTemplateId={session.slideshowTemplateId}
+                      selectedVisualMode={session.slideshowVisualMode}
+                      onSelectTemplate={(templateId) =>
+                        dispatch({
+                          type: "SET_SLIDESHOW_TEMPLATE",
+                          templateId,
+                        })
+                      }
+                      onSelectVisualMode={(visualMode) =>
+                        dispatch({
+                          type: "SET_SLIDESHOW_VISUAL_MODE",
+                          visualMode,
+                        })
+                      }
+                    />
+                  )}
+
+                  {(session.format === "CAROUSEL" ||
+                    session.format === "SLIDESHOW" ||
+                    session.format === "AUTO" ||
+                    isAdmin) && (
+                    <section className="rounded-[12px] border border-[rgba(24,24,27,0.09)] bg-white">
+                      <button
+                        type="button"
+                        aria-expanded={advancedOptionsOpen}
+                        onClick={() =>
+                          setAdvancedOptionsOpen((current) => !current)
+                        }
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[#FAF9F7]"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <SlidersHorizontal
+                            size={15}
+                            className="text-[#71717A]"
+                          />
+                          <div>
+                            <p className="text-xs font-semibold text-[#18181B]">
+                              Visual &amp; advanced options
+                            </p>
+                            <p className="text-[11px] text-[#71717A]">
+                              Image source:{" "}
+                              {
+                                visualPreferenceOptions.find(
+                                  (option) =>
+                                    option.value ===
+                                    session.visualPreferenceOverride,
+                                )?.label
+                              }
+                            </p>
+                          </div>
+                        </div>
+                        <ChevronDown
+                          size={16}
+                          className={`shrink-0 text-[#71717A] transition-transform ${
+                            advancedOptionsOpen ? "rotate-180" : ""
+                          }`}
+                        />
+                      </button>
+
+                      {advancedOptionsOpen && (
+                        <div className="space-y-4 border-t border-[rgba(24,24,27,0.08)] p-4">
+                          {(session.format === "CAROUSEL" ||
+                            session.format === "SLIDESHOW" ||
+                            session.format === "AUTO") && (
+                            <div aria-labelledby="image-source-heading">
+                              <h2
+                                id="image-source-heading"
+                                className="text-xs font-semibold text-[#18181B]"
+                              >
+                                Image source
+                              </h2>
+                              <p className="mt-0.5 text-[11px] leading-4 text-[#71717A]">
+                                Choose how BrandForge sources visuals. Genuine
+                                evidence is always required for factual claims.
+                              </p>
+                              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                                {visualPreferenceOptions.map((option) => {
+                                  const selected =
+                                    session.visualPreferenceOverride ===
+                                    option.value;
+                                  return (
+                                    <button
+                                      key={option.value}
+                                      type="button"
+                                      aria-pressed={selected}
+                                      onClick={() =>
+                                        dispatch({
+                                          type: "SET_VISUAL_PREFERENCE_OVERRIDE",
+                                          preference: option.value,
+                                        })
+                                      }
+                                      className={`rounded-[10px] border p-2.5 text-left transition ${
+                                        selected
+                                          ? "border-[#EA5837] bg-[#FFF3EF]"
+                                          : "border-[rgba(24,24,27,0.09)] bg-[#FAF9F7] hover:border-[rgba(24,24,27,0.2)]"
+                                      }`}
+                                    >
+                                      <span className="block text-xs font-semibold text-[#18181B]">
+                                        {option.label}
+                                        {option.value === "balanced"
+                                          ? " · Recommended"
+                                          : ""}
+                                      </span>
+                                      <span className="mt-0.5 block text-[11px] leading-4 text-[#71717A]">
+                                        {option.detail}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {isAdmin && (
+                            <div
+                              aria-labelledby="admin-model-testing-heading"
+                              className="rounded-[10px] border border-[rgba(24,24,27,0.09)] bg-[#FAF9F7] p-3.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <h2
+                                  id="admin-model-testing-heading"
+                                  className="text-xs font-semibold text-[#18181B]"
+                                >
+                                  Admin model override
+                                </h2>
+                                <span className="rounded-md bg-[#F3F1EC] px-2 py-0.5 text-[10px] font-medium text-[#52525B]">
+                                  Admin only
+                                </span>
+                              </div>
+                              <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
+                                <label className="grid gap-1 text-xs font-medium text-[#52525B]">
+                                  Image model
+                                  <select
+                                    value={session.adminImageModel ?? "auto"}
+                                    onChange={(event) =>
+                                      dispatch({
+                                        type: "SET_ADMIN_IMAGE_MODEL",
+                                        model: event.target
+                                          .value as AdminImageModelOption,
+                                      })
+                                    }
+                                    className="h-9 rounded-[8px] border border-[rgba(24,24,27,0.12)] bg-white px-2.5 text-xs font-medium text-[#18181B] outline-none transition focus:border-[#EA5837]"
+                                  >
+                                    {ADMIN_IMAGE_MODEL_OPTIONS.map((option) => (
+                                      <option
+                                        key={option.value}
+                                        value={option.value}
+                                      >
+                                        {option.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                                {(session.format === "REEL" ||
+                                  session.format === "AUTO") && (
+                                  <label className="grid gap-1 text-xs font-medium text-[#52525B]">
+                                    Video model (Reels)
+                                    <select
+                                      value={session.adminVideoModel ?? "auto"}
+                                      onChange={(event) =>
+                                        dispatch({
+                                          type: "SET_ADMIN_VIDEO_MODEL",
+                                          model: event.target
+                                            .value as AdminVideoModelOption,
+                                        })
+                                      }
+                                      className="h-9 rounded-[8px] border border-[rgba(24,24,27,0.12)] bg-white px-2.5 text-xs font-medium text-[#18181B] outline-none transition focus:border-[#EA5837]"
+                                    >
+                                      {ADMIN_VIDEO_MODEL_OPTIONS.map(
+                                        (option) => (
+                                          <option
+                                            key={option.value}
+                                            value={option.value}
+                                          >
+                                            {option.label}
+                                          </option>
+                                        ),
+                                      )}
+                                    </select>
+                                  </label>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </section>
+                  )}
+                </div>
+              </div>
+
+              <aside
+                className={`h-full flex-col overflow-hidden bg-[#F3F1EC] px-4 py-4 lg:flex lg:border-l lg:border-[rgba(24,24,27,0.09)] lg:px-6 lg:py-5 ${
+                  mobileTab === "PREVIEW" ? "flex" : "hidden"
+                }`}
+              >
+                <div className="flex shrink-0 items-center justify-between gap-3 pb-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-[#71717A]">
+                      Live preview
+                    </p>
+                    <p className="truncate text-sm font-semibold text-[#18181B]">
                       {
                         previewPlatforms.find(
                           (platform) => platform.id === previewPlatform,
                         )?.label
                       }{" "}
                       · {previewFormatLabel(previewPlatform, session.format)}
-                    </span>
+                    </p>
                   </div>
-                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-                    {formats.map((format) => {
-                      const Icon = format.icon;
-                      const selected = session.format === format.id;
-                      const available = [
-                        "AUTO",
-                        "IMAGE",
-                        "CAROUSEL",
-                        "SLIDESHOW",
-                        "REEL",
-                      ].includes(format.id);
-                      return (
-                        <button
-                          key={format.id}
-                          type="button"
-                          aria-pressed={selected}
-                          disabled={!available}
-                          onClick={() => {
-                            dispatch({
-                              type: "SET_FORMAT",
-                              format: format.id,
-                            });
-                            if (format.id === "SLIDESHOW") {
-                              setPreviewPlatform("TIKTOK");
-                            }
-                          }}
-                          className={`relative min-h-28 rounded-2xl px-3 py-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff5c35] disabled:cursor-not-allowed disabled:opacity-50 ${
-                            selected
-                              ? "bg-[#2a242b] text-white shadow-[0_9px_24px_rgba(42,36,43,.16)]"
-                              : "bg-white text-[#373137] ring-1 ring-[#e6dfe3] hover:bg-[#faf7fa]"
-                          }`}
-                        >
-                          <Icon
-                            size={17}
-                            className={
-                              selected ? "text-[#f3c9ff]" : "text-[#81529a]"
-                            }
-                          />
-                          <span className="mt-3 block text-sm font-semibold">
-                            {format.title}
-                          </span>
-                          {!available && (
-                            <span className="absolute right-2 top-2 rounded-full bg-[#eee9ed] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#746c75]">
-                              Later
-                            </span>
-                          )}
-                          <span
-                            className={`mt-1 block text-[11px] leading-4 ${
-                              selected ? "text-white/65" : "text-[#837b83]"
-                            }`}
-                          >
-                            {format.detail}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-                {(session.format === "SLIDESHOW" ||
-                  (previewPlatform === "TIKTOK" &&
-                    session.format === "AUTO")) && (
-                  <TikTokSlideshowTemplatePicker
-                    selectedTemplateId={session.slideshowTemplateId}
-                    selectedVisualMode={session.slideshowVisualMode}
-                    onSelectTemplate={(templateId) =>
-                      dispatch({
-                        type: "SET_SLIDESHOW_TEMPLATE",
-                        templateId,
-                      })
-                    }
-                    onSelectVisualMode={(visualMode) =>
-                      dispatch({
-                        type: "SET_SLIDESHOW_VISUAL_MODE",
-                        visualMode,
-                      })
-                    }
-                  />
-                )}
-                {(session.format === "CAROUSEL" ||
-                  session.format === "SLIDESHOW" ||
-                  session.format === "AUTO") && (
-                  <section
-                    className="pb-6"
-                    aria-labelledby="image-source-heading"
-                  >
-                    <div>
-                      <h2
-                        id="image-source-heading"
-                        className="text-sm font-semibold"
-                      >
-                        Image source
-                      </h2>
-                      <p className="mt-0.5 text-xs leading-5 text-[#817981]">
-                        Choose how BrandForge should source slideshow visuals.
-                        Genuine evidence is always required for factual product
-                        or result claims.
-                      </p>
-                    </div>
-                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                      {visualPreferenceOptions.map((option) => {
-                        const selected =
-                          session.visualPreferenceOverride === option.value;
-                        return (
-                          <button
-                            key={option.value}
-                            type="button"
-                            aria-pressed={selected}
-                            onClick={() =>
-                              dispatch({
-                                type: "SET_VISUAL_PREFERENCE_OVERRIDE",
-                                preference: option.value,
-                              })
-                            }
-                            className={`rounded-2xl p-3 text-left ring-1 transition ${
-                              selected
-                                ? "bg-[#f0e5f4] ring-[#8b5a9f]"
-                                : "bg-white ring-[#e6dfe3] hover:bg-[#faf7fa]"
-                            }`}
-                          >
-                            <span className="block text-xs font-semibold">
-                              {option.label}
-                              {option.value === "balanced"
-                                ? " · Recommended"
-                                : ""}
-                            </span>
-                            <span className="mt-1 block text-[11px] leading-4 text-[#777078]">
-                              {option.detail}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </section>
-                )}
-                {isAdmin && (
-                  <section
-                    className="pb-6"
-                    aria-labelledby="admin-model-testing-heading"
-                  >
-                    <div className="rounded-2xl border border-[#dfd8e6] bg-[#faf8fc] p-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#75479a]">
-                            Admin model testing
-                          </p>
-                          <h2
-                            id="admin-model-testing-heading"
-                            className="mt-0.5 text-xs font-semibold text-[#262126]"
-                          >
-                            Override image or video generation model
-                          </h2>
-                        </div>
-                        <span className="rounded-full bg-[#efe7f6] px-2.5 py-0.5 text-[10px] font-semibold text-[#6c3f90]">
-                          Admin only
-                        </span>
-                      </div>
-                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                        <label className="grid gap-1 text-xs font-semibold text-[#4e464e]">
-                          Image model
-                          <select
-                            value={session.adminImageModel ?? "auto"}
-                            onChange={(event) =>
-                              dispatch({
-                                type: "SET_ADMIN_IMAGE_MODEL",
-                                model: event.target.value as AdminImageModelOption,
-                              })
-                            }
-                            className="h-9 rounded-xl border border-[#dcd4e2] bg-white px-2.5 text-xs font-medium text-[#262126] outline-none transition focus:border-[#8b5a9f]"
-                          >
-                            {ADMIN_IMAGE_MODEL_OPTIONS.map((option) => (
-                              <option key={option.value} value={option.value}>
-                                {option.label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        {(session.format === "REEL" ||
-                          session.format === "AUTO") && (
-                          <label className="grid gap-1 text-xs font-semibold text-[#4e464e]">
-                            Video model (Reels)
-                            <select
-                              value={session.adminVideoModel ?? "auto"}
-                              onChange={(event) =>
-                                dispatch({
-                                  type: "SET_ADMIN_VIDEO_MODEL",
-                                  model: event.target.value as AdminVideoModelOption,
-                                })
-                              }
-                              className="h-9 rounded-xl border border-[#dcd4e2] bg-white px-2.5 text-xs font-medium text-[#262126] outline-none transition focus:border-[#8b5a9f]"
-                            >
-                              {ADMIN_VIDEO_MODEL_OPTIONS.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                  {option.label}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        )}
-                      </div>
-                    </div>
-                  </section>
-                )}
-              </div>
-              <aside className="border-t border-[#e6dfda] bg-[#f4efec] px-5 py-7 lg:border-l lg:border-t-0 lg:px-7">
-                <div className="lg:sticky lg:top-7">
-                  <div className="mb-4 flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#8b5a9f]">
-                        Live preview
-                      </p>
-                      <p className="mt-1 text-sm font-semibold">
-                        {
-                          previewPlatforms.find(
-                            (platform) => platform.id === previewPlatform,
-                          )?.label
-                        }{" "}
-                        · {previewFormatLabel(previewPlatform, session.format)}
-                      </p>
-                    </div>
-                    <span className="rounded-full bg-white px-3 py-1 text-[10px] font-bold text-[#766e76] shadow-sm">
-                      Draft
-                    </span>
-                  </div>
+                  <span className="shrink-0 rounded-md border border-[rgba(24,24,27,0.09)] bg-white px-2.5 py-1 text-[11px] font-medium text-[#52525B]">
+                    Draft
+                  </span>
+                </div>
+                <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto overscroll-contain py-1">
                   <SocialPreviewMockup
                     session={session}
                     state="DRAFT"
@@ -1850,22 +2005,23 @@ export function QuickCreateDialog({
               </aside>
             </div>
 
-            <footer className="shrink-0 border-t border-[#e6dfda] bg-[#fbf8f4]/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:flex sm:items-center sm:justify-between sm:px-7 sm:py-4">
-              <p className="mb-3 text-xs leading-5 text-[#777078] sm:mb-0">
-                {proposalEnabled
-                  ? "Your post will be created as a draft for review."
-                  : "Planning is not enabled for this workspace yet."}
-              </p>
-              <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <footer className="shrink-0 border-t border-[rgba(24,24,27,0.09)] bg-[#FAF9F7] px-4 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-3 sm:flex sm:items-center sm:justify-between sm:px-6 sm:py-3.5">
+              <div className="mb-2.5 flex items-center justify-between gap-3 sm:mb-0">
+                <p className="text-xs text-[#71717A]">
+                  {proposalEnabled
+                    ? "Creates a draft for review before publishing."
+                    : "Planning is not enabled for this workspace yet."}
+                </p>
+              </div>
+              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
                 <a
                   href="/app/calendar?ownMedia=1"
-                  className="inline-flex h-11 items-center justify-center rounded-full border border-[#d8d0d8] bg-white px-4 text-sm font-semibold text-[#4f4550] hover:bg-[#f8f3f8]"
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-[10px] border border-[rgba(24,24,27,0.12)] bg-white px-3.5 text-xs font-semibold text-[#52525B] transition hover:border-[rgba(24,24,27,0.22)] hover:text-[#18181B] sm:flex-initial"
                 >
-                  <Upload size={16} /> Post your own
+                  <Upload size={14} /> Post your own
                 </a>
                 <Button
                   type="button"
-                  size="lg"
                   variant="outline"
                   disabled={
                     !proposalEnabled ||
@@ -1881,13 +2037,12 @@ export function QuickCreateDialog({
                   onClick={() =>
                     onCreatePost({ compareThreeConcepts: true })
                   }
-                  className="w-full sm:w-auto"
+                  className="h-10 flex-1 rounded-[10px] border-[rgba(24,24,27,0.12)] bg-white px-3.5 text-xs font-semibold text-[#18181B] hover:bg-[#F3F1EC] sm:flex-initial"
                 >
-                  <LayoutGrid size={17} /> Compare 3 concepts
+                  <LayoutGrid size={14} /> Compare 3 concepts
                 </Button>
                 <Button
                   type="button"
-                  size="lg"
                   disabled={
                     !proposalEnabled ||
                     session.prompt.trim().length < 3 ||
@@ -1901,9 +2056,9 @@ export function QuickCreateDialog({
                   }
                   onClick={() => onCreatePost()}
                   aria-describedby="quick-create-planning-note"
-                  className="w-full sm:w-auto"
+                  className="h-10 w-full rounded-[10px] bg-[#EA5837] px-5 text-xs font-semibold text-white transition hover:bg-[#D44828] disabled:bg-[#EA5837]/40 sm:w-auto"
                 >
-                  <Sparkles size={17} /> Generate post
+                  Generate post
                 </Button>
               </div>
               <span id="quick-create-planning-note" className="sr-only">

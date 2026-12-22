@@ -13,6 +13,7 @@ import {
   X,
 } from "@/components/ideas/ideas-icons";
 import { QuickCreateTrigger } from "@/components/quick-create/quick-create-trigger";
+import { ModuleIntroModal } from "@/components/ui/module-intro-modal";
 import { getBrandForgePageContext } from "@/lib/brandforge/page-context";
 import { loadAdaptiveIdeasContext } from "@/lib/ideas/ideas-service";
 
@@ -76,15 +77,46 @@ export default async function IdeasPage() {
           </p>
         </div>
 
-        <form action={generateContentIdeas}>
-          <IdeaSubmitButton
-            pendingLabel={ideas?.length ? "Refreshing…" : "Generating…"}
-            className="inline-flex h-9 items-center gap-2 rounded-[10px] bg-[#18181B] px-3.5 text-[13px] font-medium text-white shadow-[0_1px_2px_rgba(24,24,27,0.12)] transition-colors hover:bg-[#27272A]"
-          >
-            <ArrowsClockwise size={15} />
-            {ideas?.length ? "Refresh ideas" : "Generate ideas"}
-          </IdeaSubmitButton>
-        </form>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <ModuleIntroModal
+            moduleKey="content-ideas"
+            eyebrow="Adaptive content strategy"
+            title="Welcome to Content ideas"
+            description={`BrandForge studies ${context.brand.name}'s verified offerings, local signals, and past performance to surface ready-to-create post concepts.`}
+            steps={[
+              {
+                title: "Review tailored ideas",
+                detail:
+                  "Each idea is grounded in your real products, services, and timely hooks.",
+              },
+              {
+                title: "Refresh anytime",
+                detail:
+                  "Click Refresh ideas whenever you want a fresh batch of angles.",
+              },
+              {
+                title: "Create in one click",
+                detail:
+                  "Open any idea directly in Quick Create to generate copy and visuals.",
+              },
+            ]}
+            highlight={{
+              title: "Grounded in your real business",
+              detail:
+                "Ideas only reference verified offerings from your brand profile — never invented promos or prices.",
+              tone: "tip",
+            }}
+          />
+          <form action={generateContentIdeas}>
+            <IdeaSubmitButton
+              pendingLabel={ideas?.length ? "Refreshing…" : "Generating…"}
+              className="inline-flex h-9 items-center gap-2 rounded-[10px] bg-[#18181B] px-3.5 text-[13px] font-medium text-white shadow-[0_1px_2px_rgba(24,24,27,0.12)] transition-colors hover:bg-[#27272A]"
+            >
+              <ArrowsClockwise size={15} />
+              {ideas?.length ? "Refresh ideas" : "Generate ideas"}
+            </IdeaSubmitButton>
+          </form>
+        </div>
       </header>
 
       {/* Business Dissection & Context Strip */}
