@@ -1,5 +1,7 @@
 .git
 .github
+.agent
+.openai
 .next
 .open-next
 .vercel
@@ -15,6 +17,12 @@ coverage
 test
 tests
 docs
+gpu
+scripts
+supabase
+ad-templates*
+DESIGN.md
+README.md
 *.log
 *.tsbuildinfo
 .DS_Store
