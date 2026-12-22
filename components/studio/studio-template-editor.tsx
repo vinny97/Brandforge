@@ -17,7 +17,9 @@ import {
 import { useQuickCreate } from "@/components/quick-create/quick-create-provider";
 import { buildTikTokSlideHtml } from "@/lib/creatives/tiktok-slideshow/html-slide-templates";
 import {
+  TIKTOK_SLIDESHOW_TEMPLATES,
   TIKTOK_SLIDESHOW_VISUAL_STYLE_OPTIONS,
+  getTikTokSlideshowTemplate,
   type TikTokSlideshowTemplate,
 } from "@/lib/creatives/tiktok-slideshow/templates";
 import type {
@@ -203,7 +205,10 @@ export function StudioTemplateEditor({
   template: StudioTemplate;
 }) {
   const { openQuickCreate } = useQuickCreate();
-  const slideshowDef = template.slideshow?.template;
+  const slideshowDef = template.slideshow
+    ? (getTikTokSlideshowTemplate(template.slideshow.templateId) ??
+      TIKTOK_SLIDESHOW_TEMPLATES[0])
+    : undefined;
 
   // Shared controls
   const [creationMode, setCreationMode] = useState<

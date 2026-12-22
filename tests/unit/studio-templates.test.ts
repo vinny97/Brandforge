@@ -46,6 +46,24 @@ describe("Unified Studio template registry", () => {
     });
     expect(videoHooks.length).toBeGreaterThanOrEqual(5);
   });
+
+  it("is 100% plain JSON-serializable for Next.js Server-to-Client props", () => {
+    const assertNoFunctions = (value: unknown, path = "root"): void => {
+      expect(typeof value, `Function found at ${path}`).not.toBe("function");
+      if (Array.isArray(value)) {
+        value.forEach((item, idx) => assertNoFunctions(item, `${path}[${idx}]`));
+      } else if (value && typeof value === "object") {
+        for (const [key, entry] of Object.entries(value)) {
+          assertNoFunctions(entry, `${path}.${key}`);
+        }
+      }
+    };
+
+    assertNoFunctions(BUILT_IN_STUDIO_TEMPLATES);
+    expect(JSON.parse(JSON.stringify(BUILT_IN_STUDIO_TEMPLATES))).toHaveLength(
+      BUILT_IN_STUDIO_TEMPLATES.length,
+    );
+  });
 });
 
 describe("Studio Video + TikTok Text Overlay & Static Ad renderers", () => {

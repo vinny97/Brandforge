@@ -100,6 +100,7 @@ function hydrateStudioTemplateRow(row: StudioTemplateRow): StudioTemplate | null
       row.kind === "SLIDESHOW" && fallbackSlideshow?.slideshow
         ? {
             ...fallbackSlideshow.slideshow,
+            templateId: fallbackSlideshow.slideshow.templateId,
             defaultVisualMode:
               typeof config.defaultVisualMode === "string"
                 ? (config.defaultVisualMode as typeof fallbackSlideshow.slideshow.defaultVisualMode)
@@ -108,19 +109,7 @@ function hydrateStudioTemplateRow(row: StudioTemplateRow): StudioTemplate | null
               typeof config.defaultSlideCount === "number"
                 ? config.defaultSlideCount
                 : fallbackSlideshow.slideshow.defaultSlideCount,
-            template: {
-              ...fallbackSlideshow.slideshow.template,
-              id: row.slug,
-              name: row.name,
-              shortLabel: row.short_label || row.name.slice(0, 18),
-              tagline: row.tagline,
-              hookFormula: customHook,
-              previewHeadline: customHook,
-              defaultVisualMode:
-                typeof config.defaultVisualMode === "string"
-                  ? (config.defaultVisualMode as typeof fallbackSlideshow.slideshow.defaultVisualMode)
-                  : fallbackSlideshow.slideshow.defaultVisualMode,
-            },
+            previewHeadline: customHook,
           }
         : undefined,
     videoOverlay:

@@ -105,9 +105,13 @@ export type StudioTemplate = {
   sourceReferenceUrl?: string | null;
   previewMediaUrl?: string | null;
   slideshow?: {
-    template: TikTokSlideshowTemplate;
+    templateId: string;
     defaultVisualMode: TikTokSlideshowVisualMode;
     defaultSlideCount: number;
+    previewBadge: string;
+    previewHeadline: string;
+    previewAccent: string;
+    previewBg: string;
   };
   videoOverlay?: StudioVideoSceneConfig;
   staticAd?: StudioStaticAdConfig;
@@ -179,9 +183,13 @@ const SLIDESHOW_STUDIO_TEMPLATES: StudioTemplate[] =
       "three-signs-checklist",
     ].includes(template.id),
     slideshow: {
-      template,
+      templateId: template.id,
       defaultVisualMode: template.defaultVisualMode,
       defaultSlideCount: template.defaultSlideCount,
+      previewBadge: template.previewBadge,
+      previewHeadline: template.previewHeadline,
+      previewAccent: template.previewAccent,
+      previewBg: template.previewBg,
     },
   }));
 

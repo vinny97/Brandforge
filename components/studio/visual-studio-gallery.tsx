@@ -16,7 +16,11 @@ import {
 } from "lucide-react";
 
 import { useQuickCreate } from "@/components/quick-create/quick-create-provider";
-import type { TikTokSlideshowTemplate } from "@/lib/creatives/tiktok-slideshow/templates";
+import {
+  TIKTOK_SLIDESHOW_TEMPLATES,
+  getTikTokSlideshowTemplate,
+  type TikTokSlideshowTemplate,
+} from "@/lib/creatives/tiktok-slideshow/templates";
 import {
   BUILT_IN_STUDIO_TEMPLATES,
   STUDIO_CATEGORIES,
@@ -263,9 +267,16 @@ function UnifiedStudioPreview({
   }
 
   if (template.slideshow) {
+    const resolvedSlideshow =
+      getTikTokSlideshowTemplate(template.slideshow.templateId) ??
+      TIKTOK_SLIDESHOW_TEMPLATES[0];
     return (
       <TemplateVisualPreview
-        template={template.slideshow.template}
+        template={{
+          ...resolvedSlideshow,
+          defaultVisualMode: template.slideshow.defaultVisualMode,
+          previewHeadline: template.slideshow.previewHeadline,
+        }}
         brandName={brandName}
       />
     );
@@ -641,7 +652,7 @@ export function VisualStudioGallery({
       source: "STUDIO",
       platform: template?.defaultPlatform ?? "TIKTOK",
       initialFormat,
-      initialSlideshowTemplateId: template?.slideshow?.template.id,
+      initialSlideshowTemplateId: template?.slideshow?.templateId,
       initialSlideshowVisualMode: template?.slideshow?.defaultVisualMode,
       initialPrompt: finalPrompt,
     });
