@@ -41,16 +41,16 @@ const ANALYSIS_STAGE_DURATION_MS = 3_000;
 
 const tips: WaitingTip[] = [
   {
-    title: "photos",
-    body: "🖼 After this, add real photos so posts feature your business — not stock.",
+    title: "Your real photos take centre stage",
+    body: "After this step, you can add photos of your products or workspace so every post feels genuinely yours.",
   },
   {
-    title: "public",
-    body: "✨ We only read public pages. You confirm everything before it’s used.",
+    title: "Only public pages are read",
+    body: "We gather your public business details and let you confirm or edit every single line before creating content.",
   },
   {
-    title: "control",
-    body: "✓ You approve, edit, or pause anything before it goes live.",
+    title: "Approve everything before it publishes",
+    body: "You can review, tweak, or pause any post on your calendar before it ever reaches Instagram or TikTok.",
   },
 ];
 

@@ -64,20 +64,20 @@ const DISCOVERY_REVEAL_ORDER = [
 
 const tips: WaitingTip[] = [
   {
-    title: "verified",
-    body: "✨ We only use public information from your business.",
+    title: "Real photos stop the scroll",
+    body: "You can upload photos of your workspace, team, or products next — posts with real imagery consistently outperform stock.",
   },
   {
-    title: "photos",
-    body: "🖼 We’ll prefer your real photos and products when creating content.",
+    title: "You stay in full control",
+    body: "Nothing publishes automatically without your say-so. Review, edit, or swap any caption or visual before it goes live.",
   },
   {
-    title: "control",
-    body: "✓ You can review everything before anything is used.",
+    title: "A calm weekly rhythm wins",
+    body: "Three consistent, on-brand posts a week build more trust than scrambling for last-minute ideas once a month.",
   },
   {
-    title: "consistency",
-    body: "📅 A calm weekly rhythm beats last-minute posting.",
+    title: "Built from your public website",
+    body: "We only read public pages from your site so every post reflects your real services, tone, and offers.",
   },
 ];
 
@@ -392,6 +392,15 @@ export function FastScanProgress({
     [scan?.assets],
   );
 
+  const websiteHost = useMemo(() => {
+    if (!scan?.canonical_url) return null;
+    try {
+      return new URL(scan.canonical_url).hostname;
+    } catch {
+      return null;
+    }
+  }, [scan?.canonical_url]);
+
   const readinessReasons = scan?.content_readiness_reasons ?? [];
   const manualInputDetail = readinessReasons.includes("research_not_multi_page")
     ? "We could only read one part of your website, so please check what we found and add anything that’s missing."
@@ -410,8 +419,8 @@ export function FastScanProgress({
         : scanComplete || softSlow
           ? "Polishing your business profile"
           : scan?.status === "QUEUED"
-            ? "Starting your scan"
-            : "Learning from your website";
+            ? "Connecting to your website"
+            : "Building your brand profile";
 
   const statusDetail = failed
     ? needsManualInput
@@ -425,9 +434,7 @@ export function FastScanProgress({
         ? "We found enough information to create your content."
         : synthesisStalled
           ? "Almost there — we’re finishing the last profile details in the background."
-          : scanComplete || softSlow
-            ? "Putting the finishing touches on your brand profile and images."
-            : "You can keep this tab open — we’ll update as we learn more.";
+          : "Putting the finishing touches on your brand profile and images.";
 
   useEffect(() => {
     if (!complete) return;
@@ -446,7 +453,7 @@ export function FastScanProgress({
             : "We couldn’t finish that scan"
           : complete
             ? "Business profile ready"
-            : "Learning your business"
+            : "Getting to know your business"
       }
       subtitle={
         failed
@@ -455,11 +462,11 @@ export function FastScanProgress({
             : "You can continue manually and refine details yourself."
           : complete
             ? "Taking you to your business review…"
-            : "We’re finding the details needed to create useful content for your brand."
+            : "Capturing your look, offerings, and real photos so your first posts sound like you."
       }
       estimate={
         !complete && !failed && !synthesisStalled
-          ? "Usually takes under a minute"
+          ? "Under a minute"
           : undefined
       }
       statusTitle={statusTitle}
@@ -472,21 +479,25 @@ export function FastScanProgress({
         failed ? (
           <Link
             href={failedReviewUrl}
-            className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#171716] px-5 text-sm font-semibold text-white transition hover:bg-black"
+            className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#18181B] px-5 text-sm font-semibold text-white transition hover:bg-black"
           >
             Review and confirm details →
           </Link>
         ) : synthesisStalled ? (
           <a
             href="mailto:hello@brand-forge.co.uk?subject=Business%20scan%20stuck"
-            className="inline-flex h-11 w-full items-center justify-center rounded-full border border-white/20 px-5 text-sm font-semibold text-white/80 transition hover:bg-white/5"
+            className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[#18181B]/15 bg-[#FAF9F7] px-5 text-sm font-medium text-[#18181B] transition hover:bg-[#F3F1EC]"
           >
             Email us and we’ll finish it for you
           </a>
         ) : null
       }
     >
-      <DiscoveryList items={discoveries} previewImages={previewImages} />
+      <DiscoveryList
+        items={discoveries}
+        previewImages={previewImages}
+        websiteHost={websiteHost}
+      />
     </WaitingExperience>
   );
 }

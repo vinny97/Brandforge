@@ -65,7 +65,7 @@ export function OnboardingShell({
           {backHref ? (
             <Link
               href={backHref}
-              className="-mr-2 inline-flex min-h-9 items-center gap-1 rounded-full px-2 text-xs font-semibold text-[#74606A] transition hover:text-[#392A34] sm:mr-0 sm:min-h-0 sm:px-0"
+              className="-mr-2 inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-[#71717A] transition hover:text-[#18181B] sm:mr-0 sm:min-h-0 sm:px-0"
             >
               <ArrowLeft size={14} aria-hidden />
               {backLabel}
@@ -104,17 +104,17 @@ export function OnboardingShell({
                 isLoadingStep ? "mb-3" : "mb-4 sm:mb-5",
               )}
             >
-              <h1 className="mx-auto max-w-2xl text-[1.35rem] font-semibold leading-tight tracking-[-0.04em] text-[#171716] sm:text-[1.75rem]">
+              <h1 className="mx-auto max-w-2xl text-[1.4rem] font-semibold leading-tight tracking-[-0.03em] text-[#18181B] sm:text-[1.8rem]">
                 {title}
               </h1>
               {description ? (
-                <p className="mx-auto mt-1.5 max-w-lg text-sm leading-6 text-[#6c6962]">
+                <p className="mx-auto mt-1.5 max-w-lg text-sm leading-6 text-[#52525B]">
                   {description}
                   {businessName && step === "preview" ? (
                     <>
                       {" "}
                       Built for{" "}
-                      <span className="font-semibold text-[#392A34]">
+                      <span className="font-semibold text-[#18181B]">
                         {businessName}
                       </span>
                       .
@@ -122,9 +122,9 @@ export function OnboardingShell({
                   ) : null}
                 </p>
               ) : businessName && step === "preview" ? (
-                <p className="mx-auto mt-1.5 max-w-lg text-sm text-[#6c6962]">
+                <p className="mx-auto mt-1.5 max-w-lg text-sm text-[#52525B]">
                   Built for{" "}
-                  <span className="font-semibold text-[#392A34]">
+                  <span className="font-semibold text-[#18181B]">
                     {businessName}
                   </span>
                   .
@@ -136,7 +136,7 @@ export function OnboardingShell({
           <div className="min-w-0">{children}</div>
 
           {footer ? (
-            <div className="mt-4 text-center text-xs text-[#8a8391]">
+            <div className="mt-4 text-center text-xs text-[#71717A]">
               {footer}
             </div>
           ) : null}
@@ -153,19 +153,23 @@ export function OnboardingShell({
           to { opacity: 1; transform: translateY(0); }
         }
         @keyframes onboarding-scan-step-in {
-          from { opacity: 0; transform: translateY(10px) scale(0.985); }
+          from { opacity: 0; transform: translateY(10px) scale(0.99); }
           to { opacity: 1; transform: translateY(0) scale(1); }
         }
         @keyframes onboarding-scan-step-out {
           from { opacity: 1; transform: translateY(0) scale(1); }
-          to { opacity: 0; transform: translateY(-8px) scale(0.985); }
+          to { opacity: 0; transform: translateY(-6px) scale(0.99); }
+        }
+        @keyframes onboarding-tip-in {
+          from { opacity: 0; transform: translateY(6px); }
+          to { opacity: 1; transform: translateY(0); }
         }
         @keyframes onboarding-scan-sweep {
-          0% { transform: translateY(-140%); }
-          100% { transform: translateY(520%); }
+          0% { transform: translateY(-130%); }
+          100% { transform: translateY(480%); }
         }
         @keyframes onboarding-scan-pop {
-          0% { opacity: 0; transform: translateY(5px) scale(0.86); }
+          0% { opacity: 0; transform: translateY(6px) scale(0.94); }
           100% { opacity: 1; transform: translateY(0) scale(1); }
         }
         @keyframes onboarding-shimmer {

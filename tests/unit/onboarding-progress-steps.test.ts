@@ -52,7 +52,7 @@ describe("onboarding progress steps", () => {
     expect(progressSource).toContain('params.set("returnTo", returnTo)');
     expect(progressSource).toContain("EXPECTED_SCAN_SECONDS");
     expect(progressSource).toContain("DiscoveryList");
-    expect(progressSource).toContain("Usually takes around 1–2 minutes");
+    expect(progressSource).toContain("Under a minute");
     expect(source).toContain("returnTo={params.returnTo}");
   });
 

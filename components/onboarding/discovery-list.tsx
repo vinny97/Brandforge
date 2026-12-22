@@ -14,19 +14,41 @@ export type DiscoveryItem = {
   status: "pending" | "active" | "done";
 };
 
-const STEP_FADE_MS = 240;
+const STEP_FADE_MS = 220;
+
+const STEP_NOTES: Record<string, { eyebrow: string; body: string }> = {
+  business: {
+    eyebrow: "Grounded in your real story",
+    body: "Posts written from your actual website copy convert far better than generic AI templates.",
+  },
+  style: {
+    eyebrow: "Consistent look, zero design effort",
+    body: "We lock in your palette and voice once so every Instagram post and TikTok slideshow feels unmistakably yours.",
+  },
+  offerings: {
+    eyebrow: "Sell without sounding salesy",
+    body: "The strongest feeds mix helpful stories and behind-the-scenes moments with clear product spotlights.",
+  },
+  images: {
+    eyebrow: "Real photos outperform stock",
+    body: "People scroll past stock photography in under a second — we prioritise your real products and workspace.",
+  },
+};
 
 /**
- * Focused discovery stage — shows only the current step, with a visual for
- * what the scanner is doing, then fades to the next found step.
+ * Editorial discovery stage — shows one focused step at a time with a distinct
+ * visual and contextual tip for each scan phase, transitioning smoothly as new
+ * details are found.
  */
 export function DiscoveryList({
   items,
   previewImages = [],
+  websiteHost,
   className,
 }: {
   items: DiscoveryItem[];
   previewImages?: string[];
+  websiteHost?: string | null;
   className?: string;
 }) {
   const active = items.find((item) => item.status === "active");
@@ -69,63 +91,87 @@ export function DiscoveryList({
   const shownItem = items.find((item) => item.id === shownId) ?? target;
   const shownIndex = items.findIndex((item) => item.id === shownItem.id);
   const doneCount = items.filter((item) => item.status === "done").length;
+  const stepNote = STEP_NOTES[shownItem.id];
 
   return (
     <div
-      className={cn("mx-auto w-full max-w-md text-center", className)}
+      className={cn("mx-auto w-full max-w-lg text-center", className)}
       aria-live="polite"
       aria-atomic="true"
     >
-      <div
-        className="flex items-center justify-center gap-1.5"
-        aria-hidden="true"
-      >
-        {items.map((item) => (
-          <span
-            key={item.id}
-            className={cn(
-              "h-1.5 rounded-full transition-all duration-300 motion-reduce:transition-none",
-              item.id === shownItem.id
-                ? "w-5 bg-[#171716]"
-                : item.status === "done"
-                  ? "w-1.5 bg-[#246b45]"
-                  : "w-1.5 bg-[#ded8cf]",
-            )}
-          />
-        ))}
+      {/* Segmented step bar + quiet tabular counter */}
+      <div className="mb-3 flex items-center justify-between gap-3 px-0.5">
+        <div className="flex flex-1 items-center gap-1.5" aria-hidden="true">
+          {items.map((item) => (
+            <span
+              key={item.id}
+              className={cn(
+                "h-1 flex-1 rounded-full transition-colors duration-300 motion-reduce:transition-none",
+                item.id === shownItem.id
+                  ? "bg-[#EA5837]"
+                  : item.status === "done"
+                    ? "bg-[#246B45]"
+                    : "bg-[#18181B]/[0.09]",
+              )}
+            />
+          ))}
+        </div>
+        <p className="shrink-0 text-[11px] font-medium tabular-nums text-[#71717A]">
+          Step {Math.max(1, shownIndex + 1)} of {items.length}
+          {doneCount ? ` · ${doneCount} found` : ""}
+        </p>
       </div>
 
+      {/* Main editorial stage card */}
       <div
         key={shownItem.id}
         className={cn(
-          "relative mt-3 overflow-hidden rounded-3xl border border-[#e7e2da] bg-white/90 px-4 pb-4 pt-4 shadow-[0_14px_36px_rgba(23,23,22,0.06)] backdrop-blur-sm",
+          "overflow-hidden rounded-2xl border border-[#18181B]/[0.09] bg-[#FFFFFF]",
           exiting
-            ? "animate-[onboarding-scan-step-out_240ms_ease-in_both]"
+            ? "animate-[onboarding-scan-step-out_220ms_ease-in_both]"
             : "animate-[onboarding-scan-step-in_320ms_ease-out_both]",
           "motion-reduce:animate-none",
         )}
       >
-        <ScanStepVisual item={shownItem} previewImages={previewImages} />
+        {/* Visual showcase inset */}
+        <div className="bg-[#FAF9F7] px-5 pb-4 pt-5">
+          <ScanStepVisual
+            item={shownItem}
+            previewImages={previewImages}
+            websiteHost={websiteHost}
+          />
+        </div>
 
-        <div className="mt-3 flex items-center justify-center gap-2.5 text-left">
-          <DiscoveryStepIcon id={shownItem.id} done={shownItem.status === "done"} />
-          <div className="min-w-0">
-            <p className="text-sm font-semibold leading-5 text-[#2a2430]">
+        {/* Current step summary */}
+        <div className="flex items-center gap-3 border-t border-[#18181B]/[0.07] px-5 py-3.5 text-left">
+          <DiscoveryStepIcon
+            id={shownItem.id}
+            done={shownItem.status === "done"}
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold leading-5 text-[#18181B]">
               {shownItem.label}
             </p>
             {shownItem.detail ? (
-              <p className="mt-0.5 truncate text-xs leading-5 text-[#6c6962]">
+              <p className="mt-0.5 truncate text-xs leading-5 text-[#52525B]">
                 {shownItem.detail}
               </p>
             ) : null}
           </div>
         </div>
-      </div>
 
-      <p className="mt-2 text-[11px] font-medium text-[#8a8391]">
-        Step {Math.max(1, shownIndex + 1)} of {items.length}
-        {doneCount ? ` · ${doneCount} found` : ""}
-      </p>
+        {/* Step-paired editorial tip */}
+        {stepNote ? (
+          <div className="border-t border-[#18181B]/[0.07] bg-[#F3F1EC]/55 px-5 py-3 text-left">
+            <p className="text-[11px] font-medium text-[#EA5837]">
+              {stepNote.eyebrow}
+            </p>
+            <p className="mt-0.5 text-xs leading-5 text-[#52525B]">
+              {stepNote.body}
+            </p>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
