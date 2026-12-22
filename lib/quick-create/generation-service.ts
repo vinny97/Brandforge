@@ -15,6 +15,7 @@ import { generatedCreativeBriefSchema } from "@/lib/domain/schemas";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import { runOriginalityCheck } from "@/lib/creative-intelligence/service";
+import type { TikTokSlideshowVisualMode } from "@/lib/creatives/tiktok-slideshow/types";
 
 export async function confirmQuickCreateProposal(input: {
   proposalId: string;
@@ -175,11 +176,7 @@ export async function confirmQuickCreateProposal(input: {
             : undefined,
         requestedSlideshowVisualMode:
           typeof proposalContext.slideshowVisualMode === "string"
-            ? (proposalContext.slideshowVisualMode as
-                | "native_tiktok"
-                | "branded_editorial"
-                | "bold_contrast"
-                | "product_showcase")
+            ? (proposalContext.slideshowVisualMode as TikTokSlideshowVisualMode)
             : undefined,
       },
     });

@@ -12,6 +12,7 @@ export const quickCreateSources = [
   "CAMPAIGN",
   "OPPORTUNITY",
   "CREATIVE_PATTERN",
+  "STUDIO",
 ] as const;
 
 export type QuickCreateSource = (typeof quickCreateSources)[number];
@@ -55,6 +56,9 @@ export type QuickCreateLaunchContext = {
   source: QuickCreateSource;
   initialPrompt?: string;
   platform?: string;
+  initialFormat?: QuickCreateFormat;
+  initialSlideshowTemplateId?: string;
+  initialSlideshowVisualMode?: import("@/lib/creatives/tiktok-slideshow/types").TikTokSlideshowVisualMode;
   campaignId?: string;
   campaignItemId?: string;
   ideaId?: string;
@@ -166,11 +170,7 @@ export type QuickCreateSession = {
   platform: string;
   format: QuickCreateFormat;
   slideshowTemplateId?: string;
-  slideshowVisualMode?:
-    | "native_tiktok"
-    | "branded_editorial"
-    | "bold_contrast"
-    | "product_showcase";
+  slideshowVisualMode?: import("@/lib/creatives/tiktok-slideshow/types").TikTokSlideshowVisualMode;
   visualPreferenceOverride: QuickCreateVisualPreferenceOverride;
   adminImageModel?: AdminImageModelOption;
   adminVideoModel?: AdminVideoModelOption;

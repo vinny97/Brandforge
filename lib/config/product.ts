@@ -8,6 +8,7 @@ export const productConfig = {
 
 export const appNavigation = [
   { href: "/app", label: "Home", icon: "home", section: "main" },
+  { href: "/app/studio", label: "Studio", icon: "templates", section: "main" },
   {
     href: "/app/inbox",
     label: "Inbox",

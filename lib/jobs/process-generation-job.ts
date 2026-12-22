@@ -21,6 +21,7 @@ import {
 } from "@/lib/creative-intelligence/service";
 import { isCreativeIntelligenceEnabled } from "@/lib/config/features";
 import { runAutopilotReelGeneration } from "@/lib/brandforge/video/autopilot-reel-service";
+import { TIKTOK_SLIDESHOW_VISUAL_MODES } from "@/lib/creatives/tiktok-slideshow/types";
 import type { ClaimedGenerationJob } from "@/lib/jobs/types";
 
 const creativeJobSchema = z.object({
@@ -41,12 +42,7 @@ const creativeJobSchema = z.object({
   requestedImageModel: z.string().max(160).optional(),
   requestedSlideshowTemplateId: z.string().max(80).optional(),
   requestedSlideshowVisualMode: z
-    .enum([
-      "native_tiktok",
-      "branded_editorial",
-      "bold_contrast",
-      "product_showcase",
-    ])
+    .enum(TIKTOK_SLIDESHOW_VISUAL_MODES)
     .optional(),
   restoreVersionId: z.string().uuid().optional(),
   campaignExecutionSlotId: z.string().uuid().optional(),

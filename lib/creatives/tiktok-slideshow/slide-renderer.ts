@@ -1,11 +1,17 @@
 import "server-only";
 
+import { existsSync } from "node:fs";
 import sharp, { type OverlayOptions } from "sharp";
+import { chromium } from "playwright";
 
+import { buildTikTokSlideHtml } from "./html-slide-templates";
 import type { TikTokSlideRole, TikTokSlideshowVisualMode } from "./types";
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
+
+const LOCAL_MAC_CHROME =
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 export type RenderTikTokSlideshowSlideInput = {
   visualMode: TikTokSlideshowVisualMode;
@@ -26,6 +32,8 @@ export type RenderTikTokSlideshowSlideInput = {
   };
   sourceImage?: Buffer | null;
   logo?: Buffer | null;
+  /** Optional override for tests or environments without headless Chromium. */
+  preferSharpFallback?: boolean;
 };
 
 export type RenderedTikTokSlide = {
@@ -33,7 +41,89 @@ export type RenderedTikTokSlide = {
   mimeType: "image/png";
   width: number;
   height: number;
+  engine: "html-playwright" | "sharp-svg";
 };
+
+function bufferToDataUri(buffer?: Buffer | null): string | null {
+  if (!buffer || buffer.byteLength === 0) return null;
+  const isJpeg = buffer[0] === 0xff && buffer[1] === 0xd8;
+  const isWebp =
+    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buffer.subarray(8, 12).toString("ascii") === "WEBP";
+  const mime = isJpeg ? "image/jpeg" : isWebp ? "image/webp" : "image/png";
+  return `data:${mime};base64,${buffer.toString("base64")}`;
+}
+
+function resolveChromeExecutablePath(): string | undefined {
+  if (process.env.HTML_RENDERER_CHROME_PATH) {
+    return process.env.HTML_RENDERER_CHROME_PATH;
+  }
+  if (process.platform === "darwin" && existsSync(LOCAL_MAC_CHROME)) {
+    return LOCAL_MAC_CHROME;
+  }
+  return undefined;
+}
+
+async function renderViaPlaywrightHtml(
+  inputs: RenderTikTokSlideshowSlideInput[],
+): Promise<RenderedTikTokSlide[] | null> {
+  if (process.env.TIKTOK_SLIDESHOW_DISABLE_HTML_RENDERER === "true") {
+    return null;
+  }
+  const executablePath = resolveChromeExecutablePath();
+  let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
+  try {
+    browser = await chromium.launch({
+      headless: true,
+      ...(executablePath ? { executablePath } : {}),
+    });
+    const page = await browser.newPage({
+      viewport: { width: WIDTH, height: HEIGHT },
+      deviceScaleFactor: 1,
+    });
+    const results: RenderedTikTokSlide[] = [];
+    for (const input of inputs) {
+      const html = buildTikTokSlideHtml({
+        visualMode: input.visualMode,
+        role: input.role,
+        slideNumber: input.slideNumber,
+        totalSlides: input.totalSlides,
+        kicker: input.kicker,
+        headline: input.headline,
+        supportingCopy: input.supportingCopy,
+        callToAction: input.callToAction,
+        textPosition: input.textPosition,
+        brandName: input.brandName,
+        colors: input.colors,
+        photoDataUri: bufferToDataUri(input.sourceImage),
+        logoDataUri: bufferToDataUri(input.logo),
+      });
+      await page.setContent(html, { waitUntil: "load", timeout: 15_000 });
+      await page.evaluate(async () => {
+        await Promise.all(
+          [...document.images].map((img) => img.decode().catch(() => undefined)),
+        );
+        await Promise.race([
+          document.fonts.ready,
+          new Promise((resolve) => setTimeout(resolve, 2000)),
+        ]);
+      });
+      const pngBuffer = await page.screenshot({ type: "png" });
+      results.push({
+        bytes: new Uint8Array(pngBuffer),
+        mimeType: "image/png",
+        width: WIDTH,
+        height: HEIGHT,
+        engine: "html-playwright",
+      });
+    }
+    return results;
+  } catch {
+    return null;
+  } finally {
+    await browser?.close().catch(() => undefined);
+  }
+}
 
 function escapeXml(value: string): string {
   return value.replace(
@@ -94,19 +184,14 @@ function svgText(input: {
   weight?: number;
   anchor?: "start" | "middle" | "end";
   letterSpacing?: number;
-  stroke?: string;
-  strokeWidth?: number;
 }): string {
   const anchor = input.anchor ?? "start";
   const weight = input.weight ?? 700;
-  const strokeAttr = input.stroke
-    ? ` stroke="${input.stroke}" stroke-width="${input.strokeWidth ?? 6}" paint-order="stroke" stroke-linejoin="round"`
-    : "";
   const spacingAttr =
     input.letterSpacing !== undefined
       ? ` letter-spacing="${input.letterSpacing}"`
       : "";
-  return `<text x="${input.x}" y="${input.y}" fill="${input.fill}" font-family="Inter, -apple-system, BlinkMacSystemFont, Helvetica Neue, Arial, sans-serif" font-size="${input.fontSize}" font-weight="${weight}" text-anchor="${anchor}"${spacingAttr}${strokeAttr}>${input.lines
+  return `<text x="${input.x}" y="${input.y}" fill="${input.fill}" font-family="Inter, -apple-system, BlinkMacSystemFont, Helvetica Neue, Arial, sans-serif" font-size="${input.fontSize}" font-weight="${weight}" text-anchor="${anchor}"${spacingAttr}>${input.lines
     .map(
       (line, idx) =>
         `<tspan x="${input.x}" dy="${idx === 0 ? 0 : input.lineHeight}">${escapeXml(line)}</tspan>`,
@@ -178,19 +263,11 @@ async function prepareLogoOverlay(
   }
 }
 
-/**
- * Renders a 1080x1920 TikTok Photo Mode slide tailored to one of four
- * Fastlane/Reelbase-inspired visual modes:
- * - native_tiktok: Full-bleed photo + TikTok-native text pill & organic overlay
- * - bold_contrast: Dark editorial card + oversized typography + numbered badge
- * - product_showcase: Tinted backdrop + rounded device/product frame
- * - branded_editorial: Light editorial card + brand palette + structured photo
- */
-export async function renderTikTokSlideshowSlide(
+async function renderViaSharpSvg(
   input: RenderTikTokSlideshowSlideInput,
 ): Promise<RenderedTikTokSlide> {
   const primary = safeHex(input.colors.primary, "#18181B");
-  const accent = safeHex(input.colors.accent, "#FF5C35");
+  const accent = safeHex(input.colors.accent, "#EA5837");
   const dark = safeHex(input.colors.dark, "#141318");
   const light = safeHex(input.colors.light, "#FAF8F5");
 
@@ -199,28 +276,40 @@ export async function renderTikTokSlideshowSlide(
   const ctaText = (input.callToAction ?? "").trim();
   const supporting = (input.supportingCopy ?? "").trim();
 
-  if (input.visualMode === "native_tiktok") {
+  // Map Canva-style modes to their closest Sharp/SVG structural fallback.
+  const photoFullBleedModes: TikTokSlideshowVisualMode[] = [
+    "native_tiktok",
+    "tiktok_white_box",
+    "magazine_cover",
+  ];
+  const darkCardModes: TikTokSlideshowVisualMode[] = [
+    "bold_contrast",
+    "split_before_after",
+    "bold_stat_card",
+  ];
+  const framedModes: TikTokSlideshowVisualMode[] = [
+    "product_showcase",
+    "polaroid_scrapbook",
+  ];
+
+  if (photoFullBleedModes.includes(input.visualMode)) {
+    const isWhiteBox = input.visualMode === "tiktok_white_box";
     const base = input.sourceImage
       ? await sharp(input.sourceImage)
           .resize(WIDTH, HEIGHT, { fit: "cover", position: "center" })
           .png()
           .toBuffer()
       : await sharp({
-          create: {
-            width: WIDTH,
-            height: HEIGHT,
-            channels: 4,
-            background: dark,
-          },
+          create: { width: WIDTH, height: HEIGHT, channels: 4, background: dark },
         })
           .png()
           .toBuffer();
 
     const headlineLines = wrapLines(input.headline, 21, 4);
     const supportLines = supporting ? wrapLines(supporting, 34, 2) : [];
-    const fontSize = input.role === "hook" ? 72 : 62;
+    const fontSize = input.role === "hook" ? 70 : 60;
     const lineHeight = Math.round(fontSize * 1.24);
-    const cardPaddingY = 44;
+    const cardPaddingY = 42;
     const cardHeight =
       cardPaddingY * 2 +
       headlineLines.length * lineHeight +
@@ -234,11 +323,15 @@ export async function renderTikTokSlideshowSlide(
           : Math.round((HEIGHT - cardHeight) / 2 - 40);
     const textStartY = cardY + cardPaddingY + (kicker ? 66 : 10) + fontSize * 0.8;
 
+    const boxFill = isWhiteBox ? "#FFFFFF" : "rgba(18,16,22,0.8)";
+    const textFill = isWhiteBox ? "#141318" : "#FFFFFF";
+    const subFill = isWhiteBox ? "#52525B" : "rgba(255,255,255,0.86)";
+
     const svg = `<svg width="${WIDTH}" height="${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <linearGradient id="scrimTop" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#000000" stop-opacity="0.58"/>
-          <stop offset="35%" stop-color="#000000" stop-opacity="0.18"/>
+          <stop offset="0%" stop-color="#000000" stop-opacity="0.55"/>
+          <stop offset="35%" stop-color="#000000" stop-opacity="0.16"/>
           <stop offset="70%" stop-color="#000000" stop-opacity="0.22"/>
           <stop offset="100%" stop-color="#000000" stop-opacity="0.72"/>
         </linearGradient>
@@ -251,18 +344,7 @@ export async function renderTikTokSlideshowSlide(
         activeColor: "#FFFFFF",
         trackColor: "rgba(255,255,255,0.32)",
       })}
-      <rect x="72" y="156" width="132" height="46" rx="23" fill="rgba(0,0,0,0.48)"/>
-      ${svgText({
-        lines: [`${input.slideNumber} / ${input.totalSlides}`],
-        x: 138,
-        y: 187,
-        fontSize: 24,
-        lineHeight: 28,
-        fill: "#FFFFFF",
-        weight: 700,
-        anchor: "middle",
-      })}
-      <rect x="76" y="${cardY}" width="${WIDTH - 152}" height="${cardHeight}" rx="34" fill="rgba(18,16,22,0.78)" stroke="rgba(255,255,255,0.16)" stroke-width="2"/>
+      <rect x="76" y="${cardY}" width="${WIDTH - 152}" height="${cardHeight}" rx="30" fill="${boxFill}"/>
       ${
         kicker
           ? `<rect x="${Math.round(WIDTH / 2 - 140)}" y="${cardY + 34}" width="280" height="44" rx="22" fill="${accent}"/>
@@ -285,7 +367,7 @@ export async function renderTikTokSlideshowSlide(
         y: textStartY,
         fontSize,
         lineHeight,
-        fill: "#FFFFFF",
+        fill: textFill,
         weight: 800,
         anchor: "middle",
       })}
@@ -297,7 +379,7 @@ export async function renderTikTokSlideshowSlide(
               y: textStartY + headlineLines.length * lineHeight + 16,
               fontSize: 32,
               lineHeight: 42,
-              fill: "rgba(255,255,255,0.86)",
+              fill: subFill,
               weight: 500,
               anchor: "middle",
             })
@@ -316,17 +398,16 @@ export async function renderTikTokSlideshowSlide(
                weight: 800,
                anchor: "middle",
              })}`
-          : `<rect x="${WIDTH - 280}" y="${HEIGHT - 250}" width="208" height="58" rx="29" fill="rgba(255,255,255,0.18)"/>
-             ${svgText({
-               lines: ["Swipe →"],
-               x: WIDTH - 176,
-               y: HEIGHT - 212,
-               fontSize: 26,
-               lineHeight: 30,
-               fill: "#FFFFFF",
-               weight: 700,
-               anchor: "middle",
-             })}`
+          : svgText({
+              lines: ["Swipe →"],
+              x: WIDTH - 84,
+              y: HEIGHT - 212,
+              fontSize: 28,
+              lineHeight: 32,
+              fill: "#FFFFFF",
+              weight: 700,
+              anchor: "end",
+            })
       }
       ${svgText({
         lines: [input.brandName.slice(0, 32)],
@@ -344,10 +425,16 @@ export async function renderTikTokSlideshowSlide(
       .png()
       .toBuffer();
 
-    return { bytes: new Uint8Array(bytes), mimeType: "image/png", width: WIDTH, height: HEIGHT };
+    return {
+      bytes: new Uint8Array(bytes),
+      mimeType: "image/png",
+      width: WIDTH,
+      height: HEIGHT,
+      engine: "sharp-svg",
+    };
   }
 
-  if (input.visualMode === "bold_contrast") {
+  if (darkCardModes.includes(input.visualMode)) {
     const overlays: OverlayOptions[] = [];
     const headlineLines = wrapLines(input.headline, 18, 4);
     const supportLines = supporting ? wrapLines(supporting, 32, 3) : [];
@@ -360,14 +447,7 @@ export async function renderTikTokSlideshowSlide(
 
     const headlineY = hasPhoto ? 410 : 690;
     const svg = `<svg width="${WIDTH}" height="${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <radialGradient id="glow" cx="85%" cy="15%" r="60%">
-          <stop offset="0%" stop-color="${accent}" stop-opacity="0.28"/>
-          <stop offset="100%" stop-color="${dark}" stop-opacity="0"/>
-        </radialGradient>
-      </defs>
       <rect width="${WIDTH}" height="${HEIGHT}" fill="${dark}"/>
-      <rect width="${WIDTH}" height="${HEIGHT}" fill="url(#glow)"/>
       ${progressBarSvg({
         slideNumber: input.slideNumber,
         totalSlides: input.totalSlides,
@@ -394,8 +474,8 @@ export async function renderTikTokSlideshowSlide(
         lines: headlineLines,
         x: 72,
         y: headlineY,
-        fontSize: hasPhoto ? 78 : 88,
-        lineHeight: hasPhoto ? 96 : 108,
+        fontSize: hasPhoto ? 76 : 86,
+        lineHeight: hasPhoto ? 94 : 106,
         fill: "#FFFFFF",
         weight: 800,
       })}
@@ -404,7 +484,7 @@ export async function renderTikTokSlideshowSlide(
           ? svgText({
               lines: supportLines,
               x: 72,
-              y: headlineY + headlineLines.length * (hasPhoto ? 96 : 108) + 28,
+              y: headlineY + headlineLines.length * (hasPhoto ? 94 : 106) + 28,
               fontSize: 34,
               lineHeight: 46,
               fill: "rgba(255,255,255,0.74)",
@@ -425,16 +505,7 @@ export async function renderTikTokSlideshowSlide(
                weight: 800,
                anchor: "middle",
              })}`
-          : `${svgText({
-              lines: [`${input.brandName.slice(0, 28)}  ·  ${input.slideNumber}/${input.totalSlides}`],
-              x: 72,
-              y: HEIGHT - 190,
-              fontSize: 26,
-              lineHeight: 30,
-              fill: "rgba(255,255,255,0.6)",
-              weight: 600,
-            })}
-            ${svgText({
+          : svgText({
               lines: ["SWIPE →"],
               x: WIDTH - 72,
               y: HEIGHT - 190,
@@ -444,7 +515,7 @@ export async function renderTikTokSlideshowSlide(
               weight: 800,
               anchor: "end",
               letterSpacing: 1.6,
-            })}`
+            })
       }
     </svg>`;
 
@@ -455,22 +526,27 @@ export async function renderTikTokSlideshowSlide(
       .png()
       .toBuffer();
 
-    return { bytes: new Uint8Array(bytes), mimeType: "image/png", width: WIDTH, height: HEIGHT };
+    return {
+      bytes: new Uint8Array(bytes),
+      mimeType: "image/png",
+      width: WIDTH,
+      height: HEIGHT,
+      engine: "sharp-svg",
+    };
   }
 
-  if (input.visualMode === "product_showcase") {
+  if (framedModes.includes(input.visualMode)) {
     const overlays: OverlayOptions[] = [];
     const headlineLines = wrapLines(input.headline, 20, 3);
     const supportLines = supporting ? wrapLines(supporting, 34, 2) : [];
 
     if (input.sourceImage) {
-      const frame = await prepareRoundedPhoto(input.sourceImage, 856, 940, 36);
+      const frame = await prepareRoundedPhoto(input.sourceImage, 856, 940, 32);
       overlays.push({ input: frame, top: 610, left: 112 });
     }
 
     const svg = `<svg width="${WIDTH}" height="${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
       <rect width="${WIDTH}" height="${HEIGHT}" fill="${light}"/>
-      <rect x="0" y="0" width="${WIDTH}" height="520" fill="${primary}" opacity="0.06"/>
       ${progressBarSvg({
         slideNumber: input.slideNumber,
         totalSlides: input.totalSlides,
@@ -502,21 +578,7 @@ export async function renderTikTokSlideshowSlide(
         fill: dark,
         weight: 800,
       })}
-      <rect x="92" y="590" width="896" height="980" rx="48" fill="#FFFFFF" stroke="rgba(24,24,27,0.10)" stroke-width="3"/>
-      ${
-        !input.sourceImage
-          ? svgText({
-              lines: [input.brandName.slice(0, 24)],
-              x: WIDTH / 2,
-              y: 1080,
-              fontSize: 54,
-              lineHeight: 64,
-              fill: primary,
-              weight: 800,
-              anchor: "middle",
-            })
-          : ""
-      }
+      <rect x="92" y="590" width="896" height="980" rx="44" fill="#FFFFFF" stroke="rgba(24,24,27,0.10)" stroke-width="3"/>
       ${
         supportLines.length
           ? svgText({
@@ -531,39 +593,6 @@ export async function renderTikTokSlideshowSlide(
             })
           : ""
       }
-      ${
-        isLast && ctaText
-          ? `<rect x="140" y="${HEIGHT - 236}" width="${WIDTH - 280}" height="88" rx="44" fill="${primary}"/>
-             ${svgText({
-               lines: [ctaText.slice(0, 28)],
-               x: WIDTH / 2,
-               y: HEIGHT - 180,
-               fontSize: 34,
-               lineHeight: 40,
-               fill: "#FFFFFF",
-               weight: 800,
-               anchor: "middle",
-             })}`
-          : `${svgText({
-              lines: [input.brandName.slice(0, 28)],
-              x: 72,
-              y: HEIGHT - 170,
-              fontSize: 28,
-              lineHeight: 32,
-              fill: dark,
-              weight: 700,
-            })}
-            ${svgText({
-              lines: [`${input.slideNumber} / ${input.totalSlides}  →`],
-              x: WIDTH - 72,
-              y: HEIGHT - 170,
-              fontSize: 26,
-              lineHeight: 30,
-              fill: accent,
-              weight: 800,
-              anchor: "end",
-            })}`
-      }
     </svg>`;
 
     const bytes = await sharp({
@@ -573,10 +602,16 @@ export async function renderTikTokSlideshowSlide(
       .png()
       .toBuffer();
 
-    return { bytes: new Uint8Array(bytes), mimeType: "image/png", width: WIDTH, height: HEIGHT };
+    return {
+      bytes: new Uint8Array(bytes),
+      mimeType: "image/png",
+      width: WIDTH,
+      height: HEIGHT,
+      engine: "sharp-svg",
+    };
   }
 
-  // Default: branded_editorial
+  // Light editorial / iPhone Notes fallback
   const overlays: OverlayOptions[] = [];
   const headlineLines = wrapLines(input.headline, 19, 4);
   const supportLines = supporting ? wrapLines(supporting, 34, 3) : [];
@@ -591,11 +626,7 @@ export async function renderTikTokSlideshowSlide(
     ? await prepareLogoOverlay(input.logo, 180, 56)
     : null;
   if (logoResult) {
-    overlays.push({
-      input: logoResult.buffer,
-      top: HEIGHT - 205,
-      left: 72,
-    });
+    overlays.push({ input: logoResult.buffer, top: HEIGHT - 205, left: 72 });
   }
 
   const textTop = hasPhoto ? 1120 : 620;
@@ -619,16 +650,6 @@ export async function renderTikTokSlideshowSlide(
       letterSpacing: 2.2,
     })}
     ${svgText({
-      lines: [`0${input.slideNumber} / 0${input.totalSlides}`],
-      x: WIDTH - 72,
-      y: 192,
-      fontSize: 24,
-      lineHeight: 28,
-      fill: "rgba(24,24,27,0.5)",
-      weight: 700,
-      anchor: "end",
-    })}
-    ${svgText({
       lines: headlineLines,
       x: 72,
       y: textTop,
@@ -650,44 +671,6 @@ export async function renderTikTokSlideshowSlide(
           })
         : ""
     }
-    <line x1="72" y1="${HEIGHT - 250}" x2="${WIDTH - 72}" y2="${HEIGHT - 250}" stroke="rgba(24,24,27,0.12)" stroke-width="2"/>
-    ${
-      !logoResult
-        ? svgText({
-            lines: [input.brandName.slice(0, 28)],
-            x: 72,
-            y: HEIGHT - 172,
-            fontSize: 28,
-            lineHeight: 32,
-            fill: dark,
-            weight: 700,
-          })
-        : ""
-    }
-    ${
-      isLast && ctaText
-        ? `<rect x="${WIDTH - 432}" y="${HEIGHT - 216}" width="360" height="72" rx="36" fill="${accent}"/>
-           ${svgText({
-             lines: [ctaText.slice(0, 22)],
-             x: WIDTH - 252,
-             y: HEIGHT - 170,
-             fontSize: 26,
-             lineHeight: 30,
-             fill: "#FFFFFF",
-             weight: 800,
-             anchor: "middle",
-           })}`
-        : svgText({
-            lines: ["Swipe →"],
-            x: WIDTH - 72,
-            y: HEIGHT - 172,
-            fontSize: 28,
-            lineHeight: 32,
-            fill: accent,
-            weight: 800,
-            anchor: "end",
-          })
-    }
   </svg>`;
 
   const bytes = await sharp({
@@ -697,5 +680,44 @@ export async function renderTikTokSlideshowSlide(
     .png()
     .toBuffer();
 
-  return { bytes: new Uint8Array(bytes), mimeType: "image/png", width: WIDTH, height: HEIGHT };
+  return {
+    bytes: new Uint8Array(bytes),
+    mimeType: "image/png",
+    width: WIDTH,
+    height: HEIGHT,
+    engine: "sharp-svg",
+  };
+}
+
+/**
+ * Renders a batch of 1080x1920 TikTok slideshow slides, reusing a single
+ * Playwright Chromium browser when available and falling back to Sharp/SVG.
+ */
+export async function renderTikTokSlideshowBatch(
+  inputs: RenderTikTokSlideshowSlideInput[],
+): Promise<RenderedTikTokSlide[]> {
+  if (inputs.length === 0) return [];
+  const wantsSharpOnly = inputs.every((item) => item.preferSharpFallback);
+  if (!wantsSharpOnly) {
+    const htmlResults = await renderViaPlaywrightHtml(inputs);
+    if (htmlResults && htmlResults.length === inputs.length) {
+      return htmlResults;
+    }
+  }
+  const results: RenderedTikTokSlide[] = [];
+  for (const item of inputs) {
+    results.push(await renderViaSharpSvg(item));
+  }
+  return results;
+}
+
+/**
+ * Renders a single 1080x1920 TikTok Photo Mode slide using BrandForge's
+ * Canva-style HTML/CSS renderer (with automatic Sharp/SVG fallback).
+ */
+export async function renderTikTokSlideshowSlide(
+  input: RenderTikTokSlideshowSlideInput,
+): Promise<RenderedTikTokSlide> {
+  const [rendered] = await renderTikTokSlideshowBatch([input]);
+  return rendered!;
 }

@@ -7,17 +7,19 @@ import {
   selectBestTikTokSlideshowTemplate,
 } from "@/lib/creatives/tiktok-slideshow/templates";
 import { createTikTokSlideshowStrategy } from "@/lib/creatives/tiktok-slideshow/generate-strategy";
+import { buildTikTokSlideHtml } from "@/lib/creatives/tiktok-slideshow/html-slide-templates";
 import { renderTikTokSlideshowSlide } from "@/lib/creatives/tiktok-slideshow/slide-renderer";
+import { enrichTikTokSlideshowWithAiCopy } from "@/lib/creatives/tiktok-slideshow/slide-copywriter";
 import {
   resolveAutopilotTikTokSlideshowsPerWeek,
   resolveAutopilotTikTokSlideshowTemplateId,
   selectTikTokSlideshowSlotIndices,
 } from "@/lib/creatives/tiktok-slideshow/autopilot-slideshow-service";
-import type { TikTokSlideshowVisualMode } from "@/lib/creatives/tiktok-slideshow/types";
+import { TIKTOK_SLIDESHOW_VISUAL_MODES } from "@/lib/creatives/tiktok-slideshow/types";
 
 describe("TikTok slideshow templates & strategy", () => {
-  it("provides 8 curated Fastlane/Reelbase-style templates with valid structure", () => {
-    expect(TIKTOK_SLIDESHOW_TEMPLATES.length).toBe(8);
+  it("provides 17 curated Fastlane, Reelbase & Canva-style templates with valid structure", () => {
+    expect(TIKTOK_SLIDESHOW_TEMPLATES.length).toBe(17);
     for (const template of TIKTOK_SLIDESHOW_TEMPLATES) {
       expect(template.beats[0]?.role).toBe("hook");
       expect(template.beats.at(-1)?.role).toBe("cta");
@@ -35,16 +37,15 @@ describe("TikTok slideshow templates & strategy", () => {
       supportingCopy:
         "Slideshows earn 2x more saves than rushed videos. Lead with one bold hook. Keep every slide scannable.",
       callToAction: "Try BrandForge free",
-      templateId: "hook-listicle",
-      visualMode: "bold_contrast",
+      templateId: "notes-app-checklist",
+      visualMode: "iphone_notes",
     });
 
-    expect(strategy.templateId).toBe("hook-listicle");
-    expect(strategy.visualMode).toBe("bold_contrast");
-    expect(strategy.slideCount).toBe(6);
+    expect(strategy.templateId).toBe("notes-app-checklist");
+    expect(strategy.visualMode).toBe("iphone_notes");
+    expect(strategy.slideCount).toBe(5);
     expect(strategy.slides[0]?.role).toBe("hook");
-    expect(strategy.slides[0]?.kicker).toBe("SWIPE →");
-    expect(strategy.slides[1]?.kicker).toBe("01");
+    expect(strategy.slides[0]?.kicker).toBe("NOTES");
     expect(strategy.slides.at(-1)?.role).toBe("cta");
     expect(strategy.slides.at(-1)?.message).toContain("Try BrandForge free");
   });
@@ -72,17 +73,54 @@ describe("TikTok slideshow templates & strategy", () => {
       }).id,
     ).toBe("product-walkthrough");
   });
+
+  it("gracefully falls back when AI copywriter has no configured provider", async () => {
+    const base = createTikTokSlideshowStrategy({
+      brandName: "BrandForge",
+      objective: "Share weekly coffee roasting tips",
+      templateId: "scrapbook-day-in-life",
+    });
+    const result = await enrichTikTokSlideshowWithAiCopy({
+      strategy: base,
+      brandName: "BrandForge",
+      objective: "Share weekly coffee roasting tips",
+    });
+    expect(result.strategy.slideCount).toBe(base.slideCount);
+    expect(result.strategy.templateId).toBe("scrapbook-day-in-life");
+  });
 });
 
-describe("TikTok slideshow 9:16 renderer", () => {
-  const modes: TikTokSlideshowVisualMode[] = [
-    "native_tiktok",
-    "bold_contrast",
-    "product_showcase",
-    "branded_editorial",
-  ];
+describe("TikTok slideshow 9:16 HTML/CSS templates & renderer", () => {
+  it("builds valid 1080x1920 HTML markup for all 15 visual modes", () => {
+    expect(TIKTOK_SLIDESHOW_VISUAL_MODES.length).toBe(15);
+    for (const visualMode of TIKTOK_SLIDESHOW_VISUAL_MODES) {
+      const html = buildTikTokSlideHtml({
+        visualMode,
+        role: "hook",
+        slideNumber: 1,
+        totalSlides: 5,
+        kicker: "01",
+        headline: "5 ways to turn one product photo into a week of TikToks",
+        supportingCopy: "Swipe through for the exact workflow.",
+        callToAction: "Try it free",
+        textPosition: "middle",
+        brandName: "BrandForge",
+        colors: {
+          primary: "#18181B",
+          accent: "#EA5837",
+          dark: "#141318",
+          light: "#FAF8F5",
+        },
+      });
+      expect(html).toContain("<!doctype html>");
+      expect(html).toContain("width: 1080px");
+      expect(html).toContain("height: 1920px");
+      const plainText = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+      expect(plainText).toContain("5 ways to turn one product photo");
+    }
+  });
 
-  it("renders valid 1080x1920 PNG slides across all 4 visual modes", async () => {
+  it("renders valid 1080x1920 PNG slides across all 15 visual modes", async () => {
     const samplePhoto = await sharp({
       create: {
         width: 800,
@@ -94,7 +132,7 @@ describe("TikTok slideshow 9:16 renderer", () => {
       .png()
       .toBuffer();
 
-    for (const visualMode of modes) {
+    for (const visualMode of TIKTOK_SLIDESHOW_VISUAL_MODES) {
       const rendered = await renderTikTokSlideshowSlide({
         visualMode,
         role: "hook",
@@ -108,11 +146,12 @@ describe("TikTok slideshow 9:16 renderer", () => {
         brandName: "BrandForge",
         colors: {
           primary: "#201F29",
-          accent: "#FF5C35",
+          accent: "#EA5837",
           dark: "#141318",
           light: "#FAF8F5",
         },
         sourceImage: samplePhoto,
+        preferSharpFallback: true,
       });
 
       expect(rendered.mimeType).toBe("image/png");
@@ -158,9 +197,9 @@ describe("Autopilot TikTok slideshow scheduling", () => {
   it("honors a locked template or rotates templates in auto mode", () => {
     expect(
       resolveAutopilotTikTokSlideshowTemplateId({
-        contentPreferences: { tiktokSlideshowTemplateId: "pov-storytime" },
+        contentPreferences: { tiktokSlideshowTemplateId: "notes-app-checklist" },
       }),
-    ).toBe("pov-storytime");
+    ).toBe("notes-app-checklist");
     expect(
       resolveAutopilotTikTokSlideshowTemplateId({
         contentPreferences: { tiktokSlideshowTemplateId: "auto" },

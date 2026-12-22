@@ -228,7 +228,7 @@ export function TikTokSlideshowTemplatePicker({
             </button>
           )}
         </div>
-        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
           {TIKTOK_SLIDESHOW_VISUAL_STYLE_OPTIONS.map((style) => {
             const active = effectiveVisualMode === style.id;
             return (

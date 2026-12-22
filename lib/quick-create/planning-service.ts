@@ -11,6 +11,7 @@ import { isBrandKnowledgeV2Enabled } from "@/lib/config/features";
 import { generatedCreativeBriefSchema } from "@/lib/domain/schemas";
 import { outputDimensions, type OutputFormat } from "@/lib/domain/types";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { TIKTOK_SLIDESHOW_VISUAL_MODES } from "@/lib/creatives/tiktok-slideshow/types";
 import { productionTemplateDefinitions } from "@/lib/templates/production-template-definitions";
 import {
   qualifiedDefinitions,
@@ -40,6 +41,7 @@ const planInputSchema = z.object({
     "CAMPAIGN",
     "OPPORTUNITY",
     "CREATIVE_PATTERN",
+    "STUDIO",
   ]),
   prompt: z.string().trim().min(3).max(500),
   platform: z.string().trim().min(2).max(40).default("INSTAGRAM"),
@@ -68,14 +70,7 @@ const planInputSchema = z.object({
         .optional(),
       selectedConceptId: z.string().uuid().optional(),
       slideshowTemplateId: z.string().max(80).optional(),
-      slideshowVisualMode: z
-        .enum([
-          "native_tiktok",
-          "branded_editorial",
-          "bold_contrast",
-          "product_showcase",
-        ])
-        .optional(),
+      slideshowVisualMode: z.enum(TIKTOK_SLIDESHOW_VISUAL_MODES).optional(),
     })
     .default({}),
 });

@@ -11,6 +11,7 @@ import {
 } from "@/lib/billing/credit-costs";
 import { dispatchGenerationJob } from "@/lib/jobs/dispatch-generation-job";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import type { TikTokSlideshowVisualMode } from "@/lib/creatives/tiktok-slideshow/types";
 
 export type QueuedGenerationInput = {
   mode:
@@ -27,11 +28,7 @@ export type QueuedGenerationInput = {
   requestedSourceAssetId?: string;
   requestedImageModel?: string;
   requestedSlideshowTemplateId?: string;
-  requestedSlideshowVisualMode?:
-    | "native_tiktok"
-    | "branded_editorial"
-    | "bold_contrast"
-    | "product_showcase";
+  requestedSlideshowVisualMode?: TikTokSlideshowVisualMode;
   restoreVersionId?: string;
   campaignExecutionSlotId?: string;
 };

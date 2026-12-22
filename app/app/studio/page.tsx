@@ -1,0 +1,119 @@
+import Link from "next/link";
+
+import { requireUser } from "@/lib/auth/require-user";
+import { getCurrentWorkspace } from "@/lib/auth/workspace-access";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { Card } from "@/components/ui/card";
+import { ModuleIntroModal } from "@/components/ui/module-intro-modal";
+import { VisualStudioGallery } from "@/components/studio/visual-studio-gallery";
+
+export default async function VisualStudioPage() {
+  const user = await requireUser();
+  const membership = await getCurrentWorkspace(user.id);
+  if (!membership) {
+    return (
+      <Card className="mx-auto max-w-xl p-10 text-center">
+        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-[#18181B]">
+          Set up your brand first
+        </h1>
+        <p className="mt-2 text-sm text-[#52525B]">
+          Add your business profile so Studio can tailor every viral format to
+          your brand.
+        </p>
+        <Link
+          href="/app/onboarding"
+          className="mt-5 inline-flex h-10 items-center justify-center rounded-[10px] bg-[#EA5837] px-5 text-xs font-semibold text-white hover:bg-[#D44828]"
+        >
+          Start brand setup
+        </Link>
+      </Card>
+    );
+  }
+
+  const database = createSupabaseAdminClient();
+  const { data: brands } = await database
+    .from("brands")
+    .select("id,name,onboarding_status")
+    .eq("workspace_id", membership.workspace_id)
+    .in("onboarding_status", ["REVIEW_REQUIRED", "COMPLETE"])
+    .order("updated_at", { ascending: false });
+
+  const brand = brands?.[0];
+  if (!brand) {
+    return (
+      <Card className="mx-auto max-w-xl p-10 text-center">
+        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-[#18181B]">
+          Finish adding your brand
+        </h1>
+        <p className="mt-2 text-sm text-[#52525B]">
+          Complete your brand profile so Studio can generate posts using your
+          real business details and visuals.
+        </p>
+        <Link
+          href="/app/brands"
+          className="mt-5 inline-flex h-10 items-center justify-center rounded-[10px] bg-[#EA5837] px-5 text-xs font-semibold text-white hover:bg-[#D44828]"
+        >
+          Open brands
+        </Link>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl text-[#18181B]">
+      <header className="flex flex-col justify-between gap-4 border-b border-zinc-900/[0.08] pb-6 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-[12px] font-medium text-[#71717A]">
+            Visual studio
+          </p>
+          <h1 className="mt-1 text-[26px] font-semibold tracking-[-0.025em] text-[#18181B] sm:text-[28px]">
+            Pick a format you like
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-[14px] leading-relaxed text-[#52525B]">
+            No marketing jargon needed. Click any viral format below — WhatsApp
+            chats, iPhone Notes, AI answers, Plain Text, Polaroids, and more —
+            and BrandForge will tailor it to {brand.name}.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <ModuleIntroModal
+            moduleKey="visual-studio"
+            eyebrow="Visual studio"
+            title="Welcome to Studio"
+            description={`Browse proven viral formats used by top brands on TikTok and Instagram — then turn any of them into a finished post for ${brand.name} in one click.`}
+            steps={[
+              {
+                title: "Browse by look",
+                detail:
+                  "Scroll real visual previews like WhatsApp chats, iPhone Notes, Plain Text cards, and Polaroids.",
+              },
+              {
+                title: "Click any format",
+                detail:
+                  "Tap 'Use format' or select a card and type one sentence in the bar at the bottom.",
+              },
+              {
+                title: "Review & publish",
+                detail:
+                  "BrandForge writes creator-style copy and renders crisp 9:16 slides ready for TikTok or Instagram.",
+              },
+            ]}
+            highlight={{
+              title: "Built for business owners, not marketers",
+              detail:
+                "You never have to figure out hooks, layouts, or slide pacing — just pick what looks good to you.",
+              tone: "tip",
+            }}
+            ctaLabel="Explore formats"
+          />
+        </div>
+      </header>
+
+      <VisualStudioGallery
+        workspaceId={membership.workspace_id}
+        brandName={brand.name}
+      />
+    </div>
+  );
+}

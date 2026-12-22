@@ -25,11 +25,7 @@ export async function reserveAndQueueAutopilotGeneration(input: {
    */
   requestedImageModel?: string;
   requestedSlideshowTemplateId?: string;
-  requestedSlideshowVisualMode?:
-    | "native_tiktok"
-    | "branded_editorial"
-    | "bold_contrast"
-    | "product_showcase";
+  requestedSlideshowVisualMode?: import("@/lib/creatives/tiktok-slideshow/types").TikTokSlideshowVisualMode;
   creditAction?: "SINGLE_IMAGE_POST" | "CAROUSEL_GENERATION";
 }) {
   const idempotencyKey = autopilotGenerationJobKey(input.postIdempotencyKey);

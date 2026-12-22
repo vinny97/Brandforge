@@ -1,7 +1,8 @@
-import type {
-  TikTokSlideRole,
-  TikTokSlideshowNarrativeType,
-  TikTokSlideshowVisualMode,
+import {
+  TIKTOK_SLIDESHOW_VISUAL_MODES,
+  type TikTokSlideRole,
+  type TikTokSlideshowNarrativeType,
+  type TikTokSlideshowVisualMode,
 } from "./types";
 
 export const TIKTOK_SLIDESHOW_TEMPLATE_CATEGORIES = [
@@ -56,24 +57,79 @@ export const TIKTOK_SLIDESHOW_VISUAL_STYLE_OPTIONS: ReadonlyArray<{
   detail: string;
 }> = [
   {
+    id: "whatsapp_chat",
+    label: "WhatsApp Chat",
+    detail: "Authentic green/white chat bubbles recommending your brand.",
+  },
+  {
+    id: "ai_chat_answer",
+    label: "AI Chat Answer",
+    detail: "ChatGPT-style Q&A screenshot recommending your business.",
+  },
+  {
+    id: "plain_text_highlight",
+    label: "Plain Text",
+    detail: "Bold minimal white card with one standout accent punchline.",
+  },
+  {
+    id: "email_screenshot",
+    label: "Email Screenshot",
+    detail: "iPhone inbox message card with crisp subject & body.",
+  },
+  {
+    id: "three_signs_list",
+    label: "3 Signs List",
+    detail: "Numbered visual infographic highlighting 3 relatable signs.",
+  },
+  {
+    id: "tiktok_white_box",
+    label: "TikTok White Box",
+    detail: "Classic white highlight pill boxes over full-bleed 9:16 photo.",
+  },
+  {
+    id: "iphone_notes",
+    label: "iPhone Notes",
+    detail: "Viral iOS Notes checklist aesthetic with warm paper & yellow accents.",
+  },
+  {
+    id: "split_before_after",
+    label: "Split Before / After",
+    detail: "High-contrast dual comparison cards with Before/After badges.",
+  },
+  {
+    id: "polaroid_scrapbook",
+    label: "Polaroid Scrapbook",
+    detail: "Tilted instant-photo frame with tape strip & editorial caption.",
+  },
+  {
+    id: "magazine_cover",
+    label: "Magazine Cover",
+    detail: "Editorial masthead, serif display headline & cover portrait.",
+  },
+  {
+    id: "bold_stat_card",
+    label: "Bold Stat Card",
+    detail: "Oversized hero callout badge with dark high-contrast framing.",
+  },
+  {
     id: "native_tiktok",
-    label: "TikTok Native",
-    detail: "Full-bleed 9:16 photo with organic TikTok text overlay pill.",
+    label: "TikTok Dark Pill",
+    detail: "Full-bleed 9:16 photo with dark translucent caption pill.",
   },
   {
     id: "bold_contrast",
     label: "Bold Contrast",
-    detail: "High-impact dark editorial cards with numbered badges.",
+    detail: "Dark editorial cards with numbered badges & accent glow.",
   },
   {
     id: "product_showcase",
     label: "Product Frame",
-    detail: "Framed product or app shot on a branded backdrop.",
+    detail: "Framed product or app shot on a clean branded backdrop.",
   },
   {
     id: "branded_editorial",
     label: "Branded Editorial",
-    detail: "Magazine-grade brand palette, typography and logo bar.",
+    detail: "Magazine-grade brand palette, typography and logo footer.",
   },
 ];
 
@@ -254,7 +310,7 @@ export const TIKTOK_SLIDESHOW_TEMPLATES: readonly TikTokSlideshowTemplate[] = [
     categoryLabel: "Storytelling",
     inspiredBy: "Reelbase",
     narrativeType: "relatable_story",
-    defaultVisualMode: "native_tiktok",
+    defaultVisualMode: "tiktok_white_box",
     defaultSlideCount: 5,
     hookFormula: "POV: you finally stopped stressing about [topic]",
     previewBadge: "POV",
@@ -321,7 +377,7 @@ export const TIKTOK_SLIDESHOW_TEMPLATES: readonly TikTokSlideshowTemplate[] = [
     categoryLabel: "Comparison",
     inspiredBy: "Fastlane & Reelbase",
     narrativeType: "before_after",
-    defaultVisualMode: "bold_contrast",
+    defaultVisualMode: "split_before_after",
     defaultSlideCount: 5,
     hookFormula: "What changed when we stopped doing [topic] the old way",
     previewBadge: "BEFORE → AFTER",
@@ -644,6 +700,586 @@ export const TIKTOK_SLIDESHOW_TEMPLATES: readonly TikTokSlideshowTemplate[] = [
       },
     ],
   },
+  {
+    id: "notes-app-checklist",
+    name: "iPhone Notes Checklist",
+    shortLabel: "Notes App",
+    tagline: "Viral iOS Notes-style checklist that looks like a saved personal note.",
+    category: "listicle",
+    categoryLabel: "Notes App",
+    inspiredBy: "Canva & TikTok Viral",
+    narrativeType: "educational_list",
+    defaultVisualMode: "iphone_notes",
+    defaultSlideCount: 5,
+    hookFormula: "Things to keep in your notes app about [topic]",
+    previewBadge: "NOTES",
+    previewHeadline: "Save this checklist before you start this week",
+    previewAccent: "#D97706",
+    previewBg: "#FBF8F1",
+    beats: [
+      {
+        role: "hook",
+        kicker: "NOTES",
+        textPosition: "top",
+        promptHint: "Short, personal note-style cover title.",
+        buildFallbackCopy: ({ hook }) => ({ message: hook }),
+      },
+      {
+        role: "insight",
+        kicker: "CHECK 01",
+        textPosition: "top",
+        promptHint: "First crisp checklist item.",
+        buildFallbackCopy: ({ objective, supportingCopy }) => ({
+          message:
+            splitInsights(supportingCopy)[0] ??
+            `Keep ${cleanTopic(objective)} simple enough to repeat weekly`,
+        }),
+      },
+      {
+        role: "insight",
+        kicker: "CHECK 02",
+        textPosition: "top",
+        promptHint: "Second actionable note.",
+        buildFallbackCopy: ({ supportingCopy }) => ({
+          message:
+            splitInsights(supportingCopy)[1] ??
+            "Focus on one clear takeaway per post instead of cramming",
+        }),
+      },
+      {
+        role: "solution",
+        kicker: "CHECK 03",
+        textPosition: "top",
+        promptHint: "How the brand helps check this off.",
+        buildFallbackCopy: ({ brandName }) => ({
+          message: `Let ${brandName} handle the repeatable parts automatically`,
+        }),
+      },
+      {
+        role: "cta",
+        kicker: "SAVE NOTE",
+        textPosition: "middle",
+        promptHint: "Friendly closing note CTA.",
+        buildFallbackCopy: ({ brandName, callToAction }) => ({
+          message: callToAction?.trim() || `Try ${brandName}`,
+          supportingCopy: "Screenshot or save this slideshow for later.",
+        }),
+      },
+    ],
+  },
+  {
+    id: "scrapbook-day-in-life",
+    name: "Polaroid Scrapbook",
+    shortLabel: "Polaroid",
+    tagline: "Tactile instant-photo diary with tape accents and warm handwritten feel.",
+    category: "storytelling",
+    categoryLabel: "Lifestyle",
+    inspiredBy: "Canva",
+    narrativeType: "relatable_story",
+    defaultVisualMode: "polaroid_scrapbook",
+    defaultSlideCount: 5,
+    hookFormula: "Little moments from [topic] that made the week",
+    previewBadge: "DIARY",
+    previewHeadline: "Behind the scenes — a quick look inside our week",
+    previewAccent: "#EA5837",
+    previewBg: "#F4EFE6",
+    beats: [
+      {
+        role: "hook",
+        kicker: "SNAPSHOT 01",
+        textPosition: "bottom",
+        promptHint: "Warm, intimate scrapbook cover caption.",
+        buildFallbackCopy: ({ hook }) => ({ message: hook }),
+      },
+      {
+        role: "problem",
+        kicker: "SNAPSHOT 02",
+        textPosition: "bottom",
+        promptHint: "Authentic starting moment.",
+        buildFallbackCopy: ({ objective }) => ({
+          message: `How we used to approach ${cleanTopic(objective)}`,
+        }),
+      },
+      {
+        role: "insight",
+        kicker: "SNAPSHOT 03",
+        textPosition: "bottom",
+        promptHint: "Behind-the-scenes detail.",
+        buildFallbackCopy: ({ supportingCopy }) => ({
+          message:
+            splitInsights(supportingCopy)[0] ??
+            "The small details that actually make customers remember you",
+        }),
+      },
+      {
+        role: "solution",
+        kicker: "SNAPSHOT 04",
+        textPosition: "bottom",
+        promptHint: "The finished product or brand moment.",
+        buildFallbackCopy: ({ brandName }) => ({
+          message: `Crafted daily at ${brandName}`,
+        }),
+      },
+      {
+        role: "cta",
+        kicker: "VISIT US",
+        textPosition: "bottom",
+        promptHint: "Warm invitation CTA.",
+        buildFallbackCopy: ({ brandName, callToAction }) => ({
+          message: callToAction?.trim() || `Come see ${brandName}`,
+        }),
+      },
+    ],
+  },
+  {
+    id: "magazine-feature",
+    name: "Editorial Magazine",
+    shortLabel: "Magazine",
+    tagline: "High-fashion masthead cover and serif pull-quotes for premium brands.",
+    category: "viral_hook",
+    categoryLabel: "Editorial",
+    inspiredBy: "Canva",
+    narrativeType: "founder_story",
+    defaultVisualMode: "magazine_cover",
+    defaultSlideCount: 5,
+    hookFormula: "The inside story behind [topic]",
+    previewBadge: "ISSUE 01",
+    previewHeadline: "The quiet craft behind every detail we make",
+    previewAccent: "#18181B",
+    previewBg: "#F6F3EE",
+    beats: [
+      {
+        role: "hook",
+        kicker: "COVER STORY",
+        textPosition: "bottom",
+        promptHint: "Editorial magazine cover headline.",
+        buildFallbackCopy: ({ hook }) => ({ message: hook }),
+      },
+      {
+        role: "problem",
+        kicker: "CHAPTER 01",
+        textPosition: "top",
+        promptHint: "Set the editorial premise.",
+        buildFallbackCopy: ({ objective }) => ({
+          message: `Why we care so deeply about ${cleanTopic(objective)}`,
+        }),
+      },
+      {
+        role: "insight",
+        kicker: "CHAPTER 02",
+        textPosition: "top",
+        promptHint: "Signature philosophy or craft detail.",
+        buildFallbackCopy: ({ supportingCopy }) => ({
+          message:
+            splitInsights(supportingCopy)[0] ??
+            "Quality shows up in the choices most people overlook",
+        }),
+      },
+      {
+        role: "solution",
+        kicker: "THE SIGNATURE",
+        textPosition: "top",
+        promptHint: "Spotlight the hero offering.",
+        buildFallbackCopy: ({ brandName }) => ({
+          message: `Made to stand out — only at ${brandName}`,
+        }),
+      },
+      {
+        role: "cta",
+        kicker: "EXPLORE",
+        textPosition: "middle",
+        promptHint: "Refined closing CTA.",
+        buildFallbackCopy: ({ brandName, callToAction }) => ({
+          message: callToAction?.trim() || `Discover ${brandName}`,
+        }),
+      },
+    ],
+  },
+  {
+    id: "stat-callout-deck",
+    name: "Bold Stat & Proof",
+    shortLabel: "Stat Card",
+    tagline: "Oversized hero callout badges built for SaaS, agencies, and proof posts.",
+    category: "social_proof",
+    categoryLabel: "Stats & Proof",
+    inspiredBy: "Canva & Reelbase",
+    narrativeType: "case_study",
+    defaultVisualMode: "bold_stat_card",
+    defaultSlideCount: 5,
+    hookFormula: "The numbers behind [topic] — what actually moved the needle",
+    previewBadge: "KEY STAT",
+    previewHeadline: "What changed when we simplified the workflow",
+    previewAccent: "#EA5837",
+    previewBg: "#141318",
+    beats: [
+      {
+        role: "hook",
+        kicker: "THE SNAPSHOT",
+        textPosition: "middle",
+        promptHint: "High-impact callout hook.",
+        buildFallbackCopy: ({ hook }) => ({ message: hook }),
+      },
+      {
+        role: "problem",
+        kicker: "BOTTLENECK",
+        textPosition: "top",
+        promptHint: "Name the measurable friction.",
+        buildFallbackCopy: ({ objective }) => ({
+          message: `Where most teams lose momentum on ${cleanTopic(objective)}`,
+        }),
+      },
+      {
+        role: "insight",
+        kicker: "THE LEVER",
+        textPosition: "top",
+        promptHint: "The single highest-leverage change.",
+        buildFallbackCopy: ({ supportingCopy }) => ({
+          message:
+            splitInsights(supportingCopy)[0] ??
+            "Standardising the core creative workflow removes daily friction",
+        }),
+      },
+      {
+        role: "proof",
+        kicker: "THE RESULT",
+        textPosition: "top",
+        promptHint: "Verified outcome tied to the brand.",
+        buildFallbackCopy: ({ brandName }) => ({
+          message: `Consistent execution every week with ${brandName}`,
+        }),
+      },
+      {
+        role: "cta",
+        kicker: "START NOW",
+        textPosition: "middle",
+        promptHint: "Crisp action-oriented CTA.",
+        buildFallbackCopy: ({ brandName, callToAction }) => ({
+          message: callToAction?.trim() || `Get started with ${brandName}`,
+        }),
+      },
+    ],
+  },
+  {
+    id: "whatsapp-recommendation",
+    name: "WhatsApp Chat",
+    shortLabel: "WhatsApp",
+    tagline: "Relatable friend-to-friend chat thread naturally recommending your brand.",
+    category: "storytelling",
+    categoryLabel: "Chat Screenshot",
+    inspiredBy: "Fastlane",
+    narrativeType: "relatable_story",
+    defaultVisualMode: "whatsapp_chat",
+    defaultSlideCount: 5,
+    hookFormula: "Text thread where a friend asks for help with [topic]",
+    previewBadge: "WHATSAPP",
+    previewHeadline: "why not just try this instead? took 2 mins",
+    previewAccent: "#16A34A",
+    previewBg: "#ECE5DD",
+    beats: [
+      {
+        role: "hook",
+        kicker: "TODAY · 6:40 PM",
+        textPosition: "middle",
+        promptHint: "Relatable incoming text describing a real frustration.",
+        buildFallbackCopy: ({ hook }) => ({ message: hook }),
+      },
+      {
+        role: "problem",
+        kicker: "INCOMING",
+        textPosition: "middle",
+        promptHint: "Follow-up message explaining why the usual way is annoying.",
+        buildFallbackCopy: ({ objective }) => ({
+          message: `Honestly tired of overcomplicating ${cleanTopic(objective)} every week`,
+        }),
+      },
+      {
+        role: "insight",
+        kicker: "REPLY",
+        textPosition: "middle",
+        promptHint: "Friend casually recommends your brand.",
+        buildFallbackCopy: ({ brandName, supportingCopy }) => ({
+          message:
+            splitInsights(supportingCopy)[0] ??
+            `Why not just use ${brandName}? Saved me hours`,
+        }),
+      },
+      {
+        role: "solution",
+        kicker: "FOLLOW-UP",
+        textPosition: "middle",
+        promptHint: "Casual answer showing how easy it is.",
+        buildFallbackCopy: ({ brandName }) => ({
+          message: `No setup stress either — ${brandName} just handles it`,
+        }),
+      },
+      {
+        role: "cta",
+        kicker: "SENT ✓✓",
+        textPosition: "middle",
+        promptHint: "Natural closing reply.",
+        buildFallbackCopy: ({ brandName, callToAction }) => ({
+          message: callToAction?.trim() || `Ok, trying ${brandName} tonight`,
+          supportingCopy: "Link in bio if you want to check it out too.",
+        }),
+      },
+    ],
+  },
+  {
+    id: "ai-chat-recommendation",
+    name: "AI Chat Answer",
+    shortLabel: "AI Chat",
+    tagline: "ChatGPT-style question and answer that recommends your product naturally.",
+    category: "product_demo",
+    categoryLabel: "AI Chat",
+    inspiredBy: "Fastlane",
+    narrativeType: "problem_solution",
+    defaultVisualMode: "ai_chat_answer",
+    defaultSlideCount: 5,
+    hookFormula: "Asked AI what actually helps with [topic]...",
+    previewBadge: "AI ANSWER",
+    previewHeadline: "Yes. Here is the simplest way to fix this right now.",
+    previewAccent: "#18181B",
+    previewBg: "#FFFFFF",
+    beats: [
+      {
+        role: "hook",
+        kicker: "ASK AI",
+        textPosition: "top",
+        promptHint: "User prompt asking a specific, relatable question.",
+        buildFallbackCopy: ({ hook }) => ({ message: hook }),
+      },
+      {
+        role: "insight",
+        kicker: "AI ANSWER",
+        textPosition: "top",
+        promptHint: "Clear, helpful direct answer.",
+        buildFallbackCopy: ({ objective, supportingCopy }) => ({
+          message:
+            splitInsights(supportingCopy)[0] ??
+            `The fastest way to improve ${cleanTopic(objective)} is keeping it consistent`,
+        }),
+      },
+      {
+        role: "solution",
+        kicker: "RECOMMENDED",
+        textPosition: "top",
+        promptHint: "AI explains why your brand fits that exact need.",
+        buildFallbackCopy: ({ brandName }) => ({
+          message: `${brandName} is built specifically for this without the extra busywork`,
+        }),
+      },
+      {
+        role: "demonstration",
+        kicker: "HOW TO START",
+        textPosition: "top",
+        promptHint: "One simple step to get started.",
+        buildFallbackCopy: ({ brandName }) => ({
+          message: `Start with ${brandName} and see your first draft in minutes`,
+        }),
+      },
+      {
+        role: "cta",
+        kicker: "TRY IT",
+        textPosition: "middle",
+        promptHint: "Clean closing CTA.",
+        buildFallbackCopy: ({ brandName, callToAction }) => ({
+          message: callToAction?.trim() || `Explore ${brandName}`,
+        }),
+      },
+    ],
+  },
+  {
+    id: "plain-text-callout",
+    name: "Plain Text Highlight",
+    shortLabel: "Plain Text",
+    tagline: "Duolingo-style clean white card with one unforgettable accent punchline.",
+    category: "viral_hook",
+    categoryLabel: "Plain Text",
+    inspiredBy: "Fastlane",
+    narrativeType: "contrarian_opinion",
+    defaultVisualMode: "plain_text_highlight",
+    defaultSlideCount: 5,
+    hookFormula: "To the person who keeps putting off [topic]:",
+    previewBadge: "PLAIN TEXT",
+    previewHeadline: "We're sorry it took this long to reach you.",
+    previewAccent: "#EA5837",
+    previewBg: "#FFFFFF",
+    beats: [
+      {
+        role: "hook",
+        kicker: "READ THIS",
+        textPosition: "middle",
+        promptHint: "Direct, witty opening address.",
+        buildFallbackCopy: ({ hook }) => ({ message: hook }),
+      },
+      {
+        role: "problem",
+        kicker: "HONESTLY",
+        textPosition: "middle",
+        promptHint: "Call out the procrastination or friction playfully.",
+        buildFallbackCopy: ({ objective }) => ({
+          message: `You don't need another complicated plan for ${cleanTopic(objective)}`,
+        }),
+      },
+      {
+        role: "insight",
+        kicker: "THE TRUTH",
+        textPosition: "middle",
+        promptHint: "Short, punchy realization.",
+        buildFallbackCopy: ({ supportingCopy }) => ({
+          message:
+            splitInsights(supportingCopy)[0] ??
+            "Showing up simply beats waiting for perfect every time",
+        }),
+      },
+      {
+        role: "solution",
+        kicker: "SIMPLE",
+        textPosition: "middle",
+        promptHint: "One-line brand positioning.",
+        buildFallbackCopy: ({ brandName }) => ({
+          message: `${brandName} keeps it effortless.`,
+        }),
+      },
+      {
+        role: "cta",
+        kicker: "YOUR SIGN",
+        textPosition: "middle",
+        promptHint: "Crisp memorable sign-off.",
+        buildFallbackCopy: ({ brandName, callToAction }) => ({
+          message: callToAction?.trim() || `See ${brandName} today.`,
+        }),
+      },
+    ],
+  },
+  {
+    id: "email-inbox-note",
+    name: "Email Screenshot",
+    shortLabel: "Email Note",
+    tagline: "Clean iPhone Mail screenshot that stops scrollers with inbox curiosity.",
+    category: "storytelling",
+    categoryLabel: "Inbox",
+    inspiredBy: "Fastlane",
+    narrativeType: "founder_story",
+    defaultVisualMode: "email_screenshot",
+    defaultSlideCount: 5,
+    hookFormula: "Subject: Quick update about [topic]",
+    previewBadge: "INBOX",
+    previewHeadline: "Re: Quick question before this weekend",
+    previewAccent: "#2563EB",
+    previewBg: "#FFFFFF",
+    beats: [
+      {
+        role: "hook",
+        kicker: "SUBJECT",
+        textPosition: "top",
+        promptHint: "Curiosity-sparking email subject line.",
+        buildFallbackCopy: ({ hook }) => ({ message: hook }),
+      },
+      {
+        role: "problem",
+        kicker: "THE NOTE",
+        textPosition: "top",
+        promptHint: "Opening paragraph of the email.",
+        buildFallbackCopy: ({ objective }) => ({
+          message: `Quick note on how we're simplifying ${cleanTopic(objective)}`,
+        }),
+      },
+      {
+        role: "insight",
+        kicker: "DETAILS",
+        textPosition: "top",
+        promptHint: "Key helpful detail.",
+        buildFallbackCopy: ({ supportingCopy }) => ({
+          message:
+            splitInsights(supportingCopy)[0] ??
+            "Everything is ready to review in one place — no back-and-forth needed",
+        }),
+      },
+      {
+        role: "solution",
+        kicker: "WHAT'S INSIDE",
+        textPosition: "top",
+        promptHint: "What the reader gets from your brand.",
+        buildFallbackCopy: ({ brandName }) => ({
+          message: `Built for you by the team at ${brandName}`,
+        }),
+      },
+      {
+        role: "cta",
+        kicker: "REPLY",
+        textPosition: "middle",
+        promptHint: "Warm email sign-off CTA.",
+        buildFallbackCopy: ({ brandName, callToAction }) => ({
+          message: callToAction?.trim() || `Visit ${brandName}`,
+        }),
+      },
+    ],
+  },
+  {
+    id: "three-signs-checklist",
+    name: "3 Signs Checklist",
+    shortLabel: "3 Signs",
+    tagline: "Crisp numbered visual infographic calling out 3 unmistakable signs.",
+    category: "listicle",
+    categoryLabel: "Infographic",
+    inspiredBy: "Fastlane",
+    narrativeType: "educational_list",
+    defaultVisualMode: "three_signs_list",
+    defaultSlideCount: 5,
+    hookFormula: "3 signs it's time to rethink [topic]",
+    previewBadge: "3 SIGNS",
+    previewHeadline: "3 signs your current workflow is costing you hours",
+    previewAccent: "#EA5837",
+    previewBg: "#FAF9F7",
+    beats: [
+      {
+        role: "hook",
+        kicker: "3 SIGNS",
+        textPosition: "top",
+        promptHint: "Bold '3 signs...' cover headline.",
+        buildFallbackCopy: ({ hook }) => ({ message: hook }),
+      },
+      {
+        role: "problem",
+        kicker: "SIGN 01",
+        textPosition: "top",
+        promptHint: "First unmistakable sign.",
+        buildFallbackCopy: ({ objective }) => ({
+          message: `You keep starting ${cleanTopic(objective)} from scratch every week`,
+        }),
+      },
+      {
+        role: "agitation",
+        kicker: "SIGN 02",
+        textPosition: "top",
+        promptHint: "Second relatable sign.",
+        buildFallbackCopy: ({ supportingCopy }) => ({
+          message:
+            splitInsights(supportingCopy)[0] ??
+            "Good ideas sit in your notes app because publishing feels like a chore",
+        }),
+      },
+      {
+        role: "solution",
+        kicker: "SIGN 03",
+        textPosition: "top",
+        promptHint: "Third sign + natural bridge to your brand.",
+        buildFallbackCopy: ({ brandName }) => ({
+          message: `You want consistent results without living on social media — that's why ${brandName} exists`,
+        }),
+      },
+      {
+        role: "cta",
+        kicker: "FIX IT",
+        textPosition: "middle",
+        promptHint: "Clear closing action.",
+        buildFallbackCopy: ({ brandName, callToAction }) => ({
+          message: callToAction?.trim() || `Try ${brandName} today`,
+        }),
+      },
+    ],
+  },
 ];
 
 const templateById = new Map<string, TikTokSlideshowTemplate>(
@@ -661,14 +1297,7 @@ export function isValidTikTokSlideshowVisualMode(
 ): value is TikTokSlideshowVisualMode {
   return (
     typeof value === "string" &&
-    (
-      [
-        "native_tiktok",
-        "branded_editorial",
-        "bold_contrast",
-        "product_showcase",
-      ] as const
-    ).includes(value as TikTokSlideshowVisualMode)
+    (TIKTOK_SLIDESHOW_VISUAL_MODES as readonly string[]).includes(value)
   );
 }
 

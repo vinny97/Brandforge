@@ -1348,11 +1348,7 @@ async function runCreativeGenerationInternal(input: {
   requestedSourceAssetId?: string;
   requestedImageModel?: string;
   requestedSlideshowTemplateId?: string;
-  requestedSlideshowVisualMode?:
-    | "native_tiktok"
-    | "branded_editorial"
-    | "bold_contrast"
-    | "product_showcase";
+  requestedSlideshowVisualMode?: import("@/lib/creatives/tiktok-slideshow/types").TikTokSlideshowVisualMode;
   restoreVersionId?: string;
   campaignExecutionSlotId?: string;
 }) {

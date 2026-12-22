@@ -26,11 +26,7 @@ export type QuickCreateAction =
   | { type: "SET_SLIDESHOW_TEMPLATE"; templateId?: string }
   | {
       type: "SET_SLIDESHOW_VISUAL_MODE";
-      visualMode?:
-        | "native_tiktok"
-        | "branded_editorial"
-        | "bold_contrast"
-        | "product_showcase";
+      visualMode?: import("@/lib/creatives/tiktok-slideshow/types").TikTokSlideshowVisualMode;
     }
   | {
       type: "SET_VISUAL_PREFERENCE_OVERRIDE";
@@ -94,8 +90,14 @@ export function quickCreateReducer(
         source: action.context.source,
         state: "DESCRIBE",
         prompt: action.context.initialPrompt?.slice(0, 500) ?? "",
-        platform: action.context.platform ?? "INSTAGRAM",
-        format: "AUTO",
+        platform:
+          action.context.platform ??
+          (action.context.initialFormat === "SLIDESHOW"
+            ? "TIKTOK"
+            : "INSTAGRAM"),
+        format: action.context.initialFormat ?? "AUTO",
+        slideshowTemplateId: action.context.initialSlideshowTemplateId,
+        slideshowVisualMode: action.context.initialSlideshowVisualMode,
         visualPreferenceOverride: "workspace_default",
         adminImageModel: "auto",
         adminVideoModel: "auto",

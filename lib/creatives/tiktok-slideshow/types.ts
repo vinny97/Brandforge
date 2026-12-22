@@ -23,10 +23,21 @@ export const INITIAL_TIKTOK_SLIDESHOW_NARRATIVES = [
 ] as const satisfies readonly TikTokSlideshowNarrativeType[];
 
 export const TIKTOK_SLIDESHOW_VISUAL_MODES = [
+  "whatsapp_chat",
+  "ai_chat_answer",
+  "plain_text_highlight",
+  "email_screenshot",
+  "three_signs_list",
   "native_tiktok",
-  "branded_editorial",
+  "tiktok_white_box",
+  "iphone_notes",
+  "split_before_after",
+  "polaroid_scrapbook",
+  "magazine_cover",
+  "bold_stat_card",
   "bold_contrast",
   "product_showcase",
+  "branded_editorial",
 ] as const;
 export type TikTokSlideshowVisualMode =
   (typeof TIKTOK_SLIDESHOW_VISUAL_MODES)[number];

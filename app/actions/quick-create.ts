@@ -30,6 +30,7 @@ import { parseQuickCreateRevisionCommand } from "@/lib/quick-create/revision-com
 import { queueQuickCreateRevision } from "@/lib/quick-create/revision-service";
 import { isQuickCreateCapabilityAvailable } from "@/lib/quick-create/rollout";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { TIKTOK_SLIDESHOW_VISUAL_MODES } from "@/lib/creatives/tiktok-slideshow/types";
 import type {
   QuickCreateBrandIdentity,
   QuickCreateMediaAsset,
@@ -69,6 +70,7 @@ const planRequestSchema = z.object({
     "CAMPAIGN",
     "OPPORTUNITY",
     "CREATIVE_PATTERN",
+    "STUDIO",
   ]),
   prompt: z.string().trim().min(3).max(500),
   platform: z.string().trim().min(2).max(40),
@@ -98,14 +100,7 @@ const planRequestSchema = z.object({
     creativePatternId: z.string().uuid().optional(),
     selectedConceptId: z.string().uuid().optional(),
     slideshowTemplateId: z.string().max(80).optional(),
-    slideshowVisualMode: z
-      .enum([
-        "native_tiktok",
-        "branded_editorial",
-        "bold_contrast",
-        "product_showcase",
-      ])
-      .optional(),
+    slideshowVisualMode: z.enum(TIKTOK_SLIDESHOW_VISUAL_MODES).optional(),
   }),
 });
 
