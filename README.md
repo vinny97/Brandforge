@@ -16,7 +16,7 @@ The product name is centralised in `lib/config/product.ts` so it can be renamed 
 - Operational Posts library with drafts, approvals, schedules and publish results
 - Month calendar, dashboard pipeline summary and workspace autopilot preferences
 - Two-step Instagram publishing through Composio with a retry-safe media container
-- Protected scheduled-publishing endpoint for a Render cron job
+- Protected scheduled-publishing endpoint for Google Cloud Scheduler
 - Typed Remotion 1080×1920 brand-motion composition and Player component
 
 ## Local setup
@@ -50,22 +50,19 @@ Add a server-only Composio project API key and the Instagram auth-config ID from
 
 The Instagram auth config only needs identity/basic account access plus content publishing. Comment and direct-message management permissions are not used by the MVP.
 
-## Render deployment
+## Google Cloud Run deployment
 
-- Root directory: `Brandforge` when deploying from the outer repository
-- Build command: `npm install && npm run build`
-- Start command: `npm run start`
-- Health path: `/`
+Deployments are configured in `cloudbuild.yaml` (building and deploying `brandforge-web` and `brandforge-worker` to Cloud Run).
 
-Add every required value from `.env.example` to the Render web service. Keep the service-role, OpenAI, Composio and cron values server-only.
+Add every required value from `.env.example` to the Cloud Run services. Keep the service-role, OpenAI, Composio and cron values server-only.
 
-Create a Render cron job that runs every minute and calls the protected endpoint:
+Create Google Cloud Scheduler jobs calling the protected endpoints with your `CRON_SECRET`:
 
 ```bash
 curl -fsS -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/publish"
 ```
 
-The web service and cron job must use the same `CRON_SECRET`.
+The Cloud Run web service and Cloud Scheduler jobs must use the same `CRON_SECRET`.
 
 ## Known limitations
 

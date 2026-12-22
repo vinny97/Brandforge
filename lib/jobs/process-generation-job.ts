@@ -266,7 +266,7 @@ async function recordTerminalCreativeFailure(
 }
 
 /**
- * Process a claimed generation job end-to-end (shared by Render worker + Trigger.dev).
+ * Process a claimed generation job end-to-end (shared by Cloud Run worker + Trigger.dev).
  */
 export async function processClaimedGenerationJob(input: {
   job: ClaimedGenerationJob;

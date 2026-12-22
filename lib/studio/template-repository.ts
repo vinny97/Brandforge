@@ -100,6 +100,14 @@ function hydrateStudioTemplateRow(row: StudioTemplateRow): StudioTemplate | null
       row.kind === "SLIDESHOW" && fallbackSlideshow?.slideshow
         ? {
             ...fallbackSlideshow.slideshow,
+            defaultVisualMode:
+              typeof config.defaultVisualMode === "string"
+                ? (config.defaultVisualMode as typeof fallbackSlideshow.slideshow.defaultVisualMode)
+                : fallbackSlideshow.slideshow.defaultVisualMode,
+            defaultSlideCount:
+              typeof config.defaultSlideCount === "number"
+                ? config.defaultSlideCount
+                : fallbackSlideshow.slideshow.defaultSlideCount,
             template: {
               ...fallbackSlideshow.slideshow.template,
               id: row.slug,
@@ -108,6 +116,10 @@ function hydrateStudioTemplateRow(row: StudioTemplateRow): StudioTemplate | null
               tagline: row.tagline,
               hookFormula: customHook,
               previewHeadline: customHook,
+              defaultVisualMode:
+                typeof config.defaultVisualMode === "string"
+                  ? (config.defaultVisualMode as typeof fallbackSlideshow.slideshow.defaultVisualMode)
+                  : fallbackSlideshow.slideshow.defaultVisualMode,
             },
           }
         : undefined,
@@ -115,6 +127,19 @@ function hydrateStudioTemplateRow(row: StudioTemplateRow): StudioTemplate | null
       row.kind === "VIDEO_OVERLAY" && fallbackVideo?.videoOverlay
         ? {
             ...fallbackVideo.videoOverlay,
+            defaultDurationSeconds:
+              config.defaultDurationSeconds === 8 ||
+              config.defaultDurationSeconds === 10 ||
+              config.defaultDurationSeconds === 15 ||
+              config.defaultDurationSeconds === 30
+                ? config.defaultDurationSeconds
+                : fallbackVideo.videoOverlay.defaultDurationSeconds,
+            defaultOverlayStyle:
+              config.defaultOverlayStyle === "classic_outline" ||
+              config.defaultOverlayStyle === "white_box" ||
+              config.defaultOverlayStyle === "subtitle_pill"
+                ? config.defaultOverlayStyle
+                : fallbackVideo.videoOverlay.defaultOverlayStyle,
             sampleOverlayText:
               typeof config.sampleOverlayText === "string"
                 ? config.sampleOverlayText
@@ -133,15 +158,46 @@ function hydrateStudioTemplateRow(row: StudioTemplateRow): StudioTemplate | null
       row.kind === "STATIC_AD" && fallbackStatic?.staticAd
         ? {
             ...fallbackStatic.staticAd,
+            layoutKey:
+              config.layoutKey === "us_vs_them" ||
+              config.layoutKey === "product_callouts" ||
+              config.layoutKey === "review_card" ||
+              config.layoutKey === "bold_offer"
+                ? config.layoutKey
+                : fallbackStatic.staticAd.layoutKey,
             defaultHeadline: customHook,
             defaultSubheadline: row.tagline,
+            defaultBullets:
+              Array.isArray(config.staticBullets) && config.staticBullets.length
+                ? config.staticBullets.map(String)
+                : fallbackStatic.staticAd.defaultBullets,
+            defaultCta:
+              typeof config.staticCta === "string"
+                ? config.staticCta
+                : fallbackStatic.staticAd.defaultCta,
           }
         : undefined,
     aiUgc:
       row.kind === "AI_UGC" && fallbackUgc?.aiUgc
         ? {
             ...fallbackUgc.aiUgc,
-            sampleScript: customHook,
+            defaultDurationSeconds:
+              config.defaultDurationSeconds === 8 ||
+              config.defaultDurationSeconds === 10 ||
+              config.defaultDurationSeconds === 15 ||
+              config.defaultDurationSeconds === 30
+                ? config.defaultDurationSeconds
+                : fallbackUgc.aiUgc.defaultDurationSeconds,
+            defaultOverlayStyle:
+              config.defaultOverlayStyle === "classic_outline" ||
+              config.defaultOverlayStyle === "white_box" ||
+              config.defaultOverlayStyle === "subtitle_pill"
+                ? config.defaultOverlayStyle
+                : fallbackUgc.aiUgc.defaultOverlayStyle,
+            sampleScript:
+              typeof config.sampleOverlayText === "string"
+                ? config.sampleOverlayText
+                : customHook,
           }
         : undefined,
   };

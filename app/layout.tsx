@@ -28,7 +28,6 @@ export async function generateMetadata(): Promise<Metadata> {
     forwardedProtocol ?? (host?.includes("localhost") ? "http" : "https");
   const fallbackOrigin =
     process.env.NEXT_PUBLIC_APP_URL ??
-    process.env.RENDER_EXTERNAL_URL ??
     "https://brand-forge.co.uk";
   const origin = host ? `${protocol}://${host}` : fallbackOrigin;
   const previewImage = new URL("/og-brandforge-social.png", origin).toString();

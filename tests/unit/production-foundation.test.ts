@@ -15,8 +15,8 @@ const expansion = readFileSync(
   ),
   "utf8",
 );
-const render = readFileSync(
-  new URL("../../render.yaml", import.meta.url),
+const cloudbuild = readFileSync(
+  new URL("../../cloudbuild.yaml", import.meta.url),
   "utf8",
 );
 
@@ -64,22 +64,13 @@ describe("BrandForge production database", () => {
   });
 });
 
-describe("Render deployment contract", () => {
-  it("runs one embedded worker and a safe hourly intelligence refresh", () => {
-    expect(render).toContain("name: brandforge-web");
-    expect(render).toContain("plan: free");
-    expect(render).toContain("startCommand: npm run start");
-    expect(render).toContain("value: brandforge-web-embedded");
-    expect(render).toContain('value: "1"');
-    expect(render).not.toContain("type: worker");
-    expect(render).toContain("type: cron");
-    expect(render).toContain("name: brandforge-business-intelligence-refresh");
-    expect(render).toContain("startCommand: npm run business-intelligence:refresh");
-    expect(render).toContain("healthCheckPath: /api/health");
-  });
-
-  it("keeps GPT Image configurable with the requested default", () => {
-    expect(render).toContain("OPENAI_IMAGE_MODEL");
-    expect(render).toContain("value: gpt-image-2");
+describe("Google Cloud Run deployment contract", () => {
+  it("builds and deploys both brandforge-web and brandforge-worker via Cloud Build", () => {
+    expect(cloudbuild).toContain("_WEB_SERVICE: brandforge-web");
+    expect(cloudbuild).toContain("_WORKER_SERVICE: brandforge-worker");
+    expect(cloudbuild).toContain("Dockerfile.worker");
+    expect(cloudbuild).toContain("Dockerfile");
+    expect(cloudbuild).toContain("deploy-worker");
+    expect(cloudbuild).toContain("deploy-web");
   });
 });

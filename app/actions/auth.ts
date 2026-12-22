@@ -129,14 +129,7 @@ export async function resetPassword(
 async function getApplicationOrigin() {
   const configuredUrl = process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL;
   if (configuredUrl) {
-    const origin = new URL(configuredUrl).origin;
-    if (
-      process.env.NODE_ENV === "production" &&
-      origin === "https://brandforge-q23p.onrender.com"
-    ) {
-      return "https://brand-forge.co.uk";
-    }
-    return origin;
+    return new URL(configuredUrl).origin;
   }
 
   const requestHeaders = await headers();

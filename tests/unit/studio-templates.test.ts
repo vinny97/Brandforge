@@ -12,8 +12,8 @@ import { buildStaticAdHtml } from "@/lib/studio/static-ad-html";
 import { buildVideoOverlayHtml } from "@/lib/studio/video-overlay-html";
 
 describe("Unified Studio template registry", () => {
-  it("exposes 29 built-in templates across all 4 formats", () => {
-    expect(BUILT_IN_STUDIO_TEMPLATES.length).toBe(29);
+  it("exposes 37 built-in templates across all 4 formats", () => {
+    expect(BUILT_IN_STUDIO_TEMPLATES.length).toBe(37);
     const slideshows = filterStudioTemplates(BUILT_IN_STUDIO_TEMPLATES, {
       kind: "SLIDESHOW",
     });
@@ -28,9 +28,9 @@ describe("Unified Studio template registry", () => {
     });
 
     expect(slideshows.length).toBe(17);
-    expect(videos.length).toBe(6);
-    expect(staticAds.length).toBe(4);
-    expect(aiUgc.length).toBe(2);
+    expect(videos.length).toBe(9);
+    expect(staticAds.length).toBe(7);
+    expect(aiUgc.length).toBe(4);
   });
 
   it("resolves templates by slug and filters by plain-English category", () => {

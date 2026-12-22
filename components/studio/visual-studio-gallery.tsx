@@ -70,45 +70,41 @@ function UnifiedStudioPreview({
   brandName: string;
 }) {
   if (template.kind === "VIDEO_OVERLAY" && template.videoOverlay) {
-    const { previewPalette, defaultDurationSeconds, defaultOverlayStyle, sampleOverlayText } =
+    const { defaultDurationSeconds, defaultOverlayStyle, sampleOverlayText } =
       template.videoOverlay;
     const text = sampleOverlayText.replaceAll("{brand}", brandName);
+    const posterSrc =
+      template.previewMediaUrl || "/studio-previews/cutting-fruit.jpg";
     return (
-      <div
-        className="relative flex aspect-[4/5] flex-col justify-between overflow-hidden p-3.5 text-white"
-        style={{
-          background: `linear-gradient(155deg, ${previewPalette.bgFrom} 0%, ${previewPalette.bgVia} 52%, ${previewPalette.bgTo} 100%)`,
-        }}
-      >
-        <div
-          className="pointer-events-none absolute -right-8 -top-8 size-28 rounded-full opacity-30 blur-2xl"
-          style={{ backgroundColor: previewPalette.accent }}
+      <div className="relative flex aspect-[4/5] flex-col justify-between overflow-hidden bg-[#141318] p-3.5 text-white">
+        <img
+          src={posterSrc}
+          alt={template.name}
+          className="absolute inset-0 h-full w-full object-cover"
         />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-black/10 to-black/50" />
         <div className="relative z-10 flex items-center justify-between">
-          <span className="inline-flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 text-[9.5px] font-semibold text-white backdrop-blur-sm">
+          <span className="inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[9.5px] font-semibold text-white backdrop-blur-sm">
             <Play size={9} className="fill-white" />
-            {defaultDurationSeconds}s clip
-          </span>
-          <span className="rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-medium text-white/90">
-            Video + Text
+            {defaultDurationSeconds}s
           </span>
         </div>
 
         <div className="relative z-10 my-auto px-1 text-center">
           {defaultOverlayStyle === "white_box" ? (
-            <span className="inline-block rounded-lg bg-white px-2.5 py-1.5 text-[11.5px] font-extrabold leading-snug text-[#111111] shadow">
+            <span className="inline-block rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-bold leading-snug text-[#111111] shadow-md">
               {text.slice(0, 82)}
             </span>
           ) : defaultOverlayStyle === "subtitle_pill" ? (
-            <p className="rounded-xl border border-white/15 bg-black/65 px-2.5 py-2 text-[11px] font-semibold leading-snug text-white backdrop-blur-sm">
+            <p className="rounded-xl border border-white/15 bg-black/70 px-2.5 py-2 text-[10.5px] font-semibold leading-snug text-white backdrop-blur-sm">
               {text.slice(0, 86)}
             </p>
           ) : (
             <p
-              className="text-[12px] font-extrabold leading-snug text-white"
+              className="text-[11.5px] font-bold leading-snug text-white"
               style={{
                 textShadow:
-                  "0 1px 2px rgba(0,0,0,0.95), 0 0 8px rgba(0,0,0,0.75)",
+                  "0 1px 2px rgba(0,0,0,0.95), 0 0 10px rgba(0,0,0,0.8)",
               }}
             >
               {text.slice(0, 96)}
@@ -116,49 +112,33 @@ function UnifiedStudioPreview({
           )}
         </div>
 
-        <div className="relative z-10 flex items-center justify-between text-[9.5px] text-white/75">
-          <span>@{brandName.toLowerCase().replace(/[^a-z0-9]/g, "") || "brand"}</span>
-          <span>TikTok Sans</span>
-        </div>
+        <div className="relative z-10 h-1" />
       </div>
     );
   }
 
   if (template.kind === "AI_UGC" && template.aiUgc) {
-    const { previewPalette, defaultDurationSeconds, sampleScript } = template.aiUgc;
+    const { defaultDurationSeconds, sampleScript } = template.aiUgc;
     const text = sampleScript.replaceAll("{brand}", brandName);
+    const posterSrc =
+      template.previewMediaUrl || "/studio-previews/creator-ugc.jpg";
     return (
-      <div
-        className="relative flex aspect-[4/5] flex-col justify-between overflow-hidden p-3.5 text-white"
-        style={{
-          background: `linear-gradient(160deg, ${previewPalette.bgFrom} 0%, ${previewPalette.bgTo} 100%)`,
-        }}
-      >
-        <div
-          className="pointer-events-none absolute -bottom-6 left-1/2 h-36 w-32 -translate-x-1/2 rounded-t-full opacity-20"
-          style={{ backgroundColor: previewPalette.accent }}
+      <div className="relative flex aspect-[4/5] flex-col justify-between overflow-hidden bg-[#141318] p-3.5 text-white">
+        <img
+          src={posterSrc}
+          alt={template.name}
+          className="absolute inset-0 h-full w-full object-cover object-top"
         />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/65" />
         <div className="relative z-10 flex items-center justify-between">
-          <span className="inline-flex items-center gap-1 rounded-full bg-black/50 px-2 py-0.5 text-[9.5px] font-semibold text-white">
+          <span className="inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[9.5px] font-semibold text-white backdrop-blur-sm">
             <UserRound size={10} />
-            AI Creator
-          </span>
-          <span className="rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-medium tabular-nums text-white/90">
-            {defaultDurationSeconds}s
+            AI Creator · {defaultDurationSeconds}s
           </span>
         </div>
 
-        <div className="relative z-10 my-auto flex flex-col items-center gap-2">
-          <div className="grid size-12 place-items-center rounded-full border border-white/25 bg-white/10 text-white">
-            <UserRound size={20} />
-          </div>
-          <div className="rounded-xl border border-white/15 bg-black/65 px-2.5 py-2 text-center text-[10.5px] font-semibold leading-snug text-white">
-            “{text.slice(0, 78)}”
-          </div>
-        </div>
-
-        <div className="relative z-10 text-[9.5px] text-white/70">
-          {template.aiUgc.personaOptions.length} creator personas
+        <div className="relative z-10 mt-auto rounded-xl border border-white/15 bg-black/70 px-2.5 py-2 text-center text-[10.5px] font-semibold leading-snug text-white backdrop-blur-md">
+          {text.slice(0, 82)}
         </div>
       </div>
     );
@@ -167,6 +147,8 @@ function UnifiedStudioPreview({
   if (template.kind === "STATIC_AD" && template.staticAd) {
     const { layoutKey, defaultHeadline, defaultBullets, defaultBadge } =
       template.staticAd;
+    const heroPhoto =
+      template.previewMediaUrl || "/studio-previews/product-editorial.jpg";
     if (layoutKey === "us_vs_them") {
       return (
         <div className="flex flex-col gap-2.5 bg-[#FAF9F7] p-3.5 text-[#18181B]">
@@ -176,7 +158,7 @@ function UnifiedStudioPreview({
             </span>
             <span className="text-[9.5px] font-semibold text-[#71717A]">4:5 Ad</span>
           </div>
-          <p className="text-[12.5px] font-bold leading-snug text-[#18181B]">
+          <p className="font-serif text-[14px] leading-tight text-[#18181B]">
             {defaultHeadline}
           </p>
           <div className="grid grid-cols-2 gap-1.5 text-[9.5px]">
@@ -196,58 +178,80 @@ function UnifiedStudioPreview({
     }
     if (layoutKey === "bold_offer") {
       return (
-        <div className="flex flex-col justify-between gap-3 bg-[#18181B] p-4 text-white">
-          <div className="flex items-center justify-between">
+        <div className="relative flex aspect-[4/5] flex-col justify-between overflow-hidden bg-[#18181B] p-4 text-white">
+          <img
+            src={heroPhoto}
+            alt={template.name}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/25 to-black/85" />
+          <div className="relative z-10 flex items-center justify-between">
             <span className="rounded-full bg-[#EA5837] px-2 py-0.5 text-[8.5px] font-bold tracking-wider text-white">
               {defaultBadge}
             </span>
-            <span className="text-[9.5px] text-white/60">{brandName}</span>
+            <span className="text-[9.5px] text-white/80">{brandName}</span>
           </div>
-          <p className="text-[14px] font-extrabold leading-tight tracking-tight text-white">
-            {defaultHeadline}
-          </p>
-          <span className="w-fit rounded-md bg-white px-2.5 py-1 text-[9.5px] font-bold text-[#18181B]">
-            Visit {brandName} →
-          </span>
+          <div className="relative z-10 mt-auto">
+            <p className="font-serif text-[17px] leading-tight text-white">
+              {defaultHeadline}
+            </p>
+            <span className="mt-2.5 inline-block rounded-full bg-white px-2.5 py-1 text-[9.5px] font-bold text-[#18181B]">
+              Visit {brandName} →
+            </span>
+          </div>
         </div>
       );
     }
     if (layoutKey === "review_card") {
       return (
-        <div className="flex flex-col gap-2.5 bg-[#FAF9F7] p-3.5 text-[#18181B]">
-          <div className="flex items-center justify-between">
-            <span className="text-[9px] font-bold tracking-wider text-[#EA5837]">
+        <div className="relative flex aspect-[4/5] flex-col justify-between overflow-hidden p-3.5 text-[#18181B]">
+          <img
+            src={heroPhoto}
+            alt={template.name}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-black/40" />
+          <div className="relative z-10 flex items-center justify-between text-white">
+            <span className="text-[8.5px] font-bold tracking-wider">
               {defaultBadge}
             </span>
-            <span className="text-[10px] tracking-widest text-amber-500">★★★★★</span>
+            <span className="text-[10px] tracking-widest text-amber-400">★★★★★</span>
           </div>
-          <div className="rounded-xl border border-zinc-900/10 bg-white p-3 shadow-sm">
-            <p className="font-serif text-[12.5px] leading-snug text-[#18181B]">
+          <div className="relative z-10 my-auto rounded-xl bg-white/95 p-3 shadow-md backdrop-blur-md">
+            <p className="font-serif text-[13px] leading-snug text-[#18181B]">
               {defaultHeadline}
             </p>
             <p className="mt-1.5 text-[9.5px] text-[#71717A]">— {brandName} customer</p>
+          </div>
+          <div className="relative z-10 text-[9.5px] font-semibold text-white">
+            {brandName}
           </div>
         </div>
       );
     }
     return (
-      <div className="flex flex-col gap-2 bg-[#FAF9F7] p-3.5 text-[#18181B]">
-        <div className="flex items-center justify-between">
-          <span className="text-[8.5px] font-bold tracking-wider text-[#EA5837]">
+      <div className="relative flex aspect-[4/5] flex-col justify-between overflow-hidden p-3.5 text-[#18181B]">
+        <img
+          src={heroPhoto}
+          alt={template.name}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#FAF9F7]/85 via-transparent to-black/50" />
+        <div className="relative z-10">
+          <span className="text-[8.5px] font-bold tracking-widest text-[#EA5837]">
             {defaultBadge}
           </span>
-          <span className="text-[9.5px] font-semibold text-[#71717A]">{brandName}</span>
+          <p className="mt-1 font-serif text-[15px] leading-tight text-[#18181B]">
+            {defaultHeadline}
+          </p>
         </div>
-        <div className="grid h-20 place-items-center rounded-xl border border-zinc-900/10 bg-[#F3F1EC] text-[11px] font-bold text-[#52525B]">
-          {brandName} Hero Visual
-        </div>
-        <div className="space-y-1">
+        <div className="relative z-10 space-y-1">
           {defaultBullets.slice(0, 3).map((bullet, idx) => (
             <div
               key={bullet}
-              className="flex items-center gap-1.5 rounded-md border border-zinc-900/8 bg-white px-2 py-1 text-[9.5px] font-medium"
+              className="flex items-center gap-1.5 rounded-lg bg-white/90 px-2 py-1 text-[9.5px] font-semibold text-[#18181B] shadow-sm backdrop-blur-md"
             >
-              <span className="grid size-3.5 place-items-center rounded bg-[#EA5837] text-[8px] font-bold text-white">
+              <span className="grid size-3.5 place-items-center rounded-full bg-[#18181B] text-[8px] font-bold text-white">
                 {idx + 1}
               </span>
               {bullet}

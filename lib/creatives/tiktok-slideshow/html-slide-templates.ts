@@ -82,49 +82,66 @@ export function buildTikTokSlideHtml(input: HtmlTikTokSlideInput): string {
   if (input.visualMode === "whatsapp_chat") {
     const isOutgoing = ["insight", "solution", "cta"].includes(input.role);
     bodyMarkup = `
-      <div class="slide" style="background:#EFEAE2;background-image:radial-gradient(rgba(17,27,33,0.06) 1.5px,transparent 1.5px);background-size:26px 26px;color:#111B21;display:flex;flex-direction:column;">
-        <div style="background:#075E54;color:#FFFFFF;padding:102px 54px 34px;display:flex;flex-direction:column;gap:24px;">
-          ${progressBarHtml(input.slideNumber, input.totalSlides, "#25D366", "rgba(255,255,255,0.28)")}
+      <div class="slide" style="background:#EFEAE2;background-image:radial-gradient(rgba(17,27,33,0.045) 1.5px,transparent 1.5px);background-size:28px 28px;color:#111B21;display:flex;flex-direction:column;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Plus Jakarta Sans',sans-serif;">
+        <!-- iOS Status Bar + Modern WhatsApp Header -->
+        <div style="background:rgba(246,246,246,0.96);border-bottom:1.5px solid rgba(0,0,0,0.08);padding:52px 48px 26px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:26px;font-weight:700;color:#111B21;margin-bottom:26px;">
+            <span>9:41</span>
+            <div style="display:flex;align-items:center;gap:14px;font-size:22px;">
+              <span>•••</span>
+              <span>5G</span>
+              <span style="display:inline-block;width:42px;height:20px;border:2.5px solid #111B21;border-radius:6px;padding:2px;"><span style="display:block;width:78%;height:100%;background:#111B21;border-radius:2px;"></span></span>
+            </div>
+          </div>
           <div style="display:flex;align-items:center;justify-content:space-between;">
-            <div style="display:flex;align-items:center;gap:22px;">
-              <div style="width:72px;height:72px;border-radius:999px;background:#25D366;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:800;color:#075E54;">${brandName.slice(0, 1).toUpperCase()}</div>
+            <div style="display:flex;align-items:center;gap:20px;">
+              <span style="font-size:44px;font-weight:400;color:#007AFF;line-height:1;">‹</span>
+              <div style="width:68px;height:68px;border-radius:999px;background:#18181B;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:700;">${brandName.slice(0, 1).toUpperCase()}</div>
               <div>
-                <div style="font-size:34px;font-weight:700;">${brandName}</div>
-                <div style="font-size:22px;color:rgba(255,255,255,0.78);">online</div>
+                <div style="font-size:32px;font-weight:700;color:#111B21;letter-spacing:-0.01em;">${brandName}</div>
+                <div style="font-size:22px;color:#667781;">online</div>
               </div>
             </div>
-            <span style="font-size:24px;font-weight:600;color:rgba(255,255,255,0.85);">${padSlide}</span>
+            <div style="display:flex;align-items:center;gap:28px;color:#007AFF;font-size:30px;font-weight:500;">
+              <span>📹</span>
+              <span>📞</span>
+            </div>
           </div>
         </div>
-        <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:28px;padding:64px 56px;">
-          <div style="align-self:center;background:rgba(255,255,255,0.92);color:#54656F;padding:10px 26px;border-radius:16px;font-size:22px;font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,0.06);">
-            ${kicker || "Today"}
+
+        <!-- Chat Thread -->
+        <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:22px;padding:48px 44px;">
+          <div style="align-self:center;background:rgba(255,255,255,0.88);color:#54656F;padding:10px 24px;border-radius:14px;font-size:22px;font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,0.06);">
+            Today
           </div>
-          <div style="align-self:${isOutgoing ? "flex-end" : "flex-start"};max-width:86%;background:${isOutgoing ? "#D9FDD3" : "#FFFFFF"};padding:34px 38px 26px;border-radius:28px;box-shadow:0 8px 26px rgba(17,27,33,0.08);">
-            <p style="margin:0;font-size:48px;font-weight:600;line-height:1.28;color:#111B21;">${headline}</p>
-            <div style="margin-top:14px;text-align:right;font-size:22px;color:#667781;font-weight:500;">6:4${input.slideNumber} pm ${isOutgoing ? "✓✓" : ""}</div>
+          <div style="align-self:${isOutgoing ? "flex-end" : "flex-start"};max-width:82%;background:${isOutgoing ? "#D9FDD3" : "#FFFFFF"};padding:26px 32px 20px;border-radius:24px;border-bottom-${isOutgoing ? "right" : "left"}-radius:6px;box-shadow:0 2px 10px rgba(17,27,33,0.07);">
+            <p style="margin:0;font-size:42px;font-weight:400;line-height:1.3;color:#111B21;">${headline}</p>
+            <div style="margin-top:10px;text-align:right;font-size:21px;color:#667781;">11:4${input.slideNumber} ${isOutgoing ? '<span style="color:#53BDEB;font-weight:700;">✓✓</span>' : ""}</div>
           </div>
           ${
             supporting
-              ? `<div style="align-self:${isOutgoing ? "flex-start" : "flex-end"};max-width:82%;background:${isOutgoing ? "#FFFFFF" : "#D9FDD3"};padding:28px 34px 22px;border-radius:26px;box-shadow:0 6px 20px rgba(17,27,33,0.07);">
-                  <p style="margin:0;font-size:36px;font-weight:500;line-height:1.35;color:#111B21;">${supporting}</p>
-                  <div style="margin-top:12px;text-align:right;font-size:20px;color:#667781;">6:4${Math.min(9, input.slideNumber + 1)} pm ✓✓</div>
+              ? `<div style="align-self:${isOutgoing ? "flex-start" : "flex-end"};max-width:78%;background:${isOutgoing ? "#FFFFFF" : "#D9FDD3"};padding:24px 30px 18px;border-radius:24px;border-bottom-${isOutgoing ? "left" : "right"}-radius:6px;box-shadow:0 2px 10px rgba(17,27,33,0.06);">
+                  <p style="margin:0;font-size:34px;font-weight:400;line-height:1.34;color:#111B21;">${supporting}</p>
+                  <div style="margin-top:10px;text-align:right;font-size:20px;color:#667781;">11:4${Math.min(9, input.slideNumber + 1)} <span style="color:#53BDEB;font-weight:700;">✓✓</span></div>
                 </div>`
               : ""
           }
           ${
             input.photoDataUri
-              ? `<div style="align-self:${isOutgoing ? "flex-end" : "flex-start"};width:76%;background:${isOutgoing ? "#D9FDD3" : "#FFFFFF"};padding:14px;border-radius:26px;box-shadow:0 8px 24px rgba(17,27,33,0.08);">
-                  <img src="${input.photoDataUri}" alt="" style="width:100%;height:520px;object-fit:cover;border-radius:18px;display:block;" />
+              ? `<div style="align-self:${isOutgoing ? "flex-end" : "flex-start"};width:74%;background:${isOutgoing ? "#D9FDD3" : "#FFFFFF"};padding:12px;border-radius:24px;box-shadow:0 4px 18px rgba(17,27,33,0.08);">
+                  <img src="${input.photoDataUri}" alt="" style="width:100%;height:500px;object-fit:cover;border-radius:16px;display:block;" />
                 </div>`
               : ""
           }
         </div>
-        <div style="background:#F0F2F5;padding:28px 44px 120px;display:flex;align-items:center;gap:20px;">
-          <div style="flex:1;background:#FFFFFF;border-radius:999px;padding:22px 34px;font-size:28px;color:#667781;">
+
+        <!-- iOS WhatsApp Input Bar -->
+        <div style="background:#F6F6F6;border-top:1.5px solid rgba(0,0,0,0.07);padding:22px 36px 84px;display:flex;align-items:center;gap:20px;">
+          <span style="font-size:44px;color:#007AFF;font-weight:300;line-height:1;">+</span>
+          <div style="flex:1;background:#FFFFFF;border:1.5px solid rgba(0,0,0,0.08);border-radius:999px;padding:18px 30px;font-size:26px;color:#8E8E93;">
             ${isLast && ctaText ? ctaText : "Message"}
           </div>
-          <div style="width:78px;height:78px;border-radius:999px;background:#00A884;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;">→</div>
+          <div style="width:64px;height:64px;border-radius:999px;background:#25D366;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:700;">↑</div>
         </div>
       </div>`;
   } else if (input.visualMode === "ai_chat_answer") {
@@ -261,39 +278,43 @@ export function buildTikTokSlideHtml(input: HtmlTikTokSlideInput): string {
         </div>
       </div>`;
   } else if (input.visualMode === "tiktok_white_box") {
-    const alignItems =
+    const isIg = input.aspectRatio === "4:5";
+    const safePadding = isIg
+      ? "110px 90px 140px 90px"
+      : "230px 130px 510px 130px";
+    const justify =
       input.textPosition === "top"
         ? "flex-start"
         : input.textPosition === "bottom"
           ? "flex-end"
           : "center";
+    const words = input.headline.trim().split(/\s+/).filter(Boolean);
+    const stripLines: string[] = [];
+    let buf = "";
+    for (const word of words) {
+      if (!buf) buf = word;
+      else if ((buf + " " + word).length <= 22) buf += " " + word;
+      else {
+        stripLines.push(buf);
+        buf = word;
+      }
+    }
+    if (buf) stripLines.push(buf);
+    const fontSize =
+      stripLines.length <= 2 ? 68 : stripLines.length <= 4 ? 60 : 54;
+
     bodyMarkup = `
       <div class="slide" style="background:${dark};position:relative;">
         ${photoBg}
-        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0.48) 0%,rgba(0,0,0,0.12) 38%,rgba(0,0,0,0.18) 70%,rgba(0,0,0,0.68) 100%);"></div>
-        <div style="position:relative;z-index:2;display:flex;flex-direction:column;height:100%;padding:110px 68px 180px;">
-          ${progressBarHtml(input.slideNumber, input.totalSlides, "#FFFFFF", "rgba(255,255,255,0.32)")}
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:28px;">
-            <span style="background:rgba(0,0,0,0.52);color:#fff;padding:10px 24px;border-radius:999px;font-size:24px;font-weight:700;">${input.slideNumber} / ${input.totalSlides}</span>
-            ${kicker ? `<span style="background:${accent};color:#fff;padding:10px 26px;border-radius:999px;font-size:22px;font-weight:800;letter-spacing:0.08em;">${kicker}</span>` : ""}
-          </div>
-          <div style="flex:1;display:flex;flex-direction:column;justify-content:${alignItems};align-items:center;text-align:center;padding:48px 12px;">
-            <div style="max-width:900px;">
-              <span style="display:inline;background:#FFFFFF;color:#111111;font-size:${input.role === "hook" ? 70 : 60}px;font-weight:800;line-height:1.34;padding:12px 26px;border-radius:20px;-webkit-box-decoration-break:clone;box-decoration-break:clone;box-shadow:0 12px 32px rgba(0,0,0,0.22);">${headline}</span>
-            </div>
-            ${
-              supporting
-                ? `<div style="margin-top:28px;max-width:820px;background:rgba(17,17,17,0.78);color:#fff;padding:18px 28px;border-radius:18px;font-size:32px;font-weight:500;line-height:1.4;">${supporting}</div>`
-                : ""
-            }
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="color:rgba(255,255,255,0.9);font-size:26px;font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,0.5);">${brandName}</span>
-            ${
-              isLast && ctaText
-                ? `<span style="background:${accent};color:#fff;padding:22px 42px;border-radius:999px;font-size:32px;font-weight:800;box-shadow:0 12px 30px rgba(0,0,0,0.3);">${ctaText}</span>`
-                : `<span style="background:rgba(255,255,255,0.2);backdrop-filter:blur(8px);color:#fff;padding:14px 30px;border-radius:999px;font-size:26px;font-weight:700;">Swipe →</span>`
-            }
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0.16) 0%,rgba(0,0,0,0.04) 45%,rgba(0,0,0,0.22) 100%);"></div>
+        <div style="position:relative;z-index:2;display:flex;flex-direction:column;justify-content:${justify};align-items:center;height:100%;padding:${safePadding};text-align:center;">
+          <div style="display:flex;flex-direction:column;align-items:center;max-width:820px;">
+            ${stripLines
+              .map(
+                (line, idx) =>
+                  `<span style="display:inline-block;background:#FFFFFF;color:#111111;font-family:'TikTok Sans','Plus Jakarta Sans',sans-serif;font-size:${fontSize}px;font-weight:600;line-height:1.18;letter-spacing:-0.015em;padding:10px 28px;border-radius:18px;${idx > 0 ? "margin-top:-6px;" : ""}box-shadow:0 4px 18px rgba(0,0,0,0.16);">${escapeHtml(line)}</span>`,
+              )
+              .join("")}
           </div>
         </div>
       </div>`;
@@ -302,30 +323,46 @@ export function buildTikTokSlideHtml(input: HtmlTikTokSlideInput): string {
       ? supporting
           .split(/(?<=[.!?])\s+/)
           .filter(Boolean)
-          .slice(0, 3)
+          .slice(0, 4)
       : [];
     bodyMarkup = `
-      <div class="slide" style="background:#FBF9F4;color:#1C1C1E;display:flex;flex-direction:column;padding:108px 72px 150px;">
-        ${progressBarHtml(input.slideNumber, input.totalSlides, "#D97706", "rgba(28,28,30,0.12)")}
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:34px;color:#D97706;font-size:30px;font-weight:600;">
-          <span>‹ Notes</span>
-          <span style="font-size:24px;color:#8E8E93;font-weight:500;">${padSlide}</span>
+      <div class="slide" style="background:#FAF8F3;color:#1C1C1E;display:flex;flex-direction:column;padding:52px 68px 110px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Plus Jakarta Sans',sans-serif;">
+        <!-- iOS Status Bar -->
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:26px;font-weight:700;color:#1C1C1E;">
+          <span>9:41</span>
+          <div style="display:flex;align-items:center;gap:14px;font-size:22px;">
+            <span>•••</span>
+            <span>5G</span>
+            <span style="display:inline-block;width:42px;height:20px;border:2.5px solid #1C1C1E;border-radius:6px;padding:2px;"><span style="display:block;width:82%;height:100%;background:#1C1C1E;border-radius:2px;"></span></span>
+          </div>
         </div>
-        <div style="margin-top:26px;text-align:center;font-size:22px;color:#8E8E93;font-weight:500;">
-          Today at 9:41 AM · ${brandName}
+
+        <!-- Authentic Apple Notes Nav Bar -->
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:36px;color:#E5A100;font-size:32px;font-weight:500;">
+          <span style="display:flex;align-items:center;gap:8px;"><span style="font-size:44px;line-height:0.8;">‹</span> Notes</span>
+          <div style="display:flex;align-items:center;gap:34px;font-size:30px;">
+            <span>⋯</span>
+            <span style="font-weight:600;">Done</span>
+          </div>
         </div>
-        <div style="margin-top:42px;background:#FFFFFF;border:1px solid rgba(28,28,30,0.08);border-radius:32px;padding:56px 52px;box-shadow:0 18px 50px rgba(28,28,30,0.06);flex:1;display:flex;flex-direction:column;">
-          ${kicker ? `<span style="display:inline-flex;align-self:flex-start;background:#FEF3C7;color:#B45309;padding:10px 22px;border-radius:12px;font-size:22px;font-weight:800;letter-spacing:0.08em;">${kicker}</span>` : ""}
-          <h1 style="margin:26px 0 0;font-size:66px;font-weight:800;line-height:1.14;letter-spacing:-0.03em;color:#18181B;">${headline}</h1>
+
+        <div style="margin-top:26px;text-align:center;font-size:23px;color:#8E8E93;font-weight:400;">
+          Today at 9:41 AM
+        </div>
+
+        <!-- Direct Full-Screen Note Content -->
+        <div style="margin-top:46px;flex:1;display:flex;flex-direction:column;">
+          <h1 style="margin:0;font-size:64px;font-weight:700;line-height:1.15;letter-spacing:-0.025em;color:#1C1C1E;">${headline}</h1>
+          <div style="margin-top:34px;height:1.5px;background:rgba(28,28,30,0.08);"></div>
           ${
             bulletItems.length
-              ? `<div style="margin-top:34px;display:flex;flex-direction:column;gap:20px;">
+              ? `<div style="margin-top:38px;display:flex;flex-direction:column;gap:28px;">
                   ${bulletItems
                     .map(
-                      (item) => `
-                    <div style="display:flex;align-items:flex-start;gap:18px;">
-                      <span style="margin-top:6px;width:30px;height:30px;border-radius:999px;background:#F59E0B;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;flex-shrink:0;">✓</span>
-                      <span style="font-size:34px;line-height:1.38;color:#3F3F46;font-weight:500;">${item}</span>
+                      (item, idx) => `
+                    <div style="display:flex;align-items:flex-start;gap:22px;">
+                      <span style="margin-top:8px;width:36px;height:36px;border-radius:999px;${idx === 0 ? "background:#E5A100;color:#FFFFFF;" : "border:2.5px solid #C7C7CC;color:transparent;"}display:inline-flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;flex-shrink:0;">✓</span>
+                      <span style="font-size:38px;line-height:1.38;color:#2C2C2E;font-weight:400;">${item}</span>
                     </div>`,
                     )
                     .join("")}
@@ -334,21 +371,20 @@ export function buildTikTokSlideHtml(input: HtmlTikTokSlideInput): string {
           }
           ${
             input.photoDataUri
-              ? `<div style="margin-top:auto;padding-top:36px;">
-                  <div style="height:560px;border-radius:24px;overflow:hidden;border:1px solid rgba(28,28,30,0.08);">
+              ? `<div style="margin-top:auto;padding-top:42px;">
+                  <div style="height:540px;border-radius:20px;overflow:hidden;border:1px solid rgba(28,28,30,0.08);">
                     <img src="${input.photoDataUri}" alt="" style="width:100%;height:100%;object-fit:cover;" />
                   </div>
                 </div>`
               : ""
           }
         </div>
-        <div style="margin-top:36px;display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-size:26px;font-weight:600;color:#71717A;">${brandName}</span>
-          ${
-            isLast && ctaText
-              ? `<span style="background:${accent};color:#fff;padding:20px 40px;border-radius:999px;font-size:30px;font-weight:800;">${ctaText}</span>`
-              : `<span style="color:#D97706;font-size:28px;font-weight:700;">Swipe for next note →</span>`
-          }
+
+        <!-- Subtle iOS Notes Bottom Toolbar -->
+        <div style="margin-top:36px;padding-top:24px;border-top:1.5px solid rgba(28,28,30,0.08);display:flex;justify-content:space-between;align-items:center;color:#E5A100;font-size:28px;font-weight:500;">
+          <span>Checklist</span>
+          <span style="font-size:22px;color:#8E8E93;">${isLast && ctaText ? ctaText : brandName}</span>
+          <span>✎</span>
         </div>
       </div>`;
   } else if (input.visualMode === "split_before_after") {
@@ -481,35 +517,38 @@ export function buildTikTokSlideHtml(input: HtmlTikTokSlideInput): string {
         </div>
       </div>`;
   } else if (input.visualMode === "native_tiktok") {
+    const isIg = input.aspectRatio === "4:5";
+    const safePadding = isIg
+      ? "110px 90px 140px 90px"
+      : "230px 130px 510px 130px";
     const justify =
       input.textPosition === "top"
         ? "flex-start"
         : input.textPosition === "bottom"
           ? "flex-end"
           : "center";
+    const words = input.headline.trim().split(/\s+/).filter(Boolean);
+    const classicLines: string[] = [];
+    let buf = "";
+    for (const word of words) {
+      if (!buf) buf = word;
+      else if ((buf + " " + word).length <= 22) buf += " " + word;
+      else {
+        classicLines.push(buf);
+        buf = word;
+      }
+    }
+    if (buf) classicLines.push(buf);
+    const fontSize =
+      classicLines.length <= 2 ? 72 : classicLines.length <= 4 ? 64 : 56;
+
     bodyMarkup = `
       <div class="slide" style="background:${dark};position:relative;">
         ${photoBg}
-        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0.52) 0%,rgba(0,0,0,0.15) 38%,rgba(0,0,0,0.22) 70%,rgba(0,0,0,0.72) 100%);"></div>
-        <div style="position:relative;z-index:2;display:flex;flex-direction:column;height:100%;padding:110px 68px 176px;">
-          ${progressBarHtml(input.slideNumber, input.totalSlides, "#FFFFFF", "rgba(255,255,255,0.32)")}
-          <div style="margin-top:26px;">
-            <span style="background:rgba(0,0,0,0.5);color:#fff;padding:10px 24px;border-radius:999px;font-size:24px;font-weight:700;">${input.slideNumber} / ${input.totalSlides}</span>
-          </div>
-          <div style="flex:1;display:flex;flex-direction:column;justify-content:${justify};align-items:center;padding:36px 0;">
-            <div style="width:100%;background:rgba(18,16,22,0.8);border:2px solid rgba(255,255,255,0.16);border-radius:36px;padding:48px 44px;text-align:center;">
-              ${kicker ? `<span style="display:inline-block;background:${accent};color:#fff;padding:10px 28px;border-radius:999px;font-size:22px;font-weight:800;letter-spacing:0.1em;margin-bottom:24px;">${kicker}</span>` : ""}
-              <h1 style="margin:0;font-size:${input.role === "hook" ? 70 : 60}px;font-weight:800;line-height:1.18;color:#FFFFFF;">${headline}</h1>
-              ${supporting ? `<p style="margin:22px 0 0;font-size:32px;line-height:1.4;color:rgba(255,255,255,0.86);">${supporting}</p>` : ""}
-            </div>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="color:rgba(255,255,255,0.88);font-size:26px;font-weight:700;">${brandName}</span>
-            ${
-              isLast && ctaText
-                ? `<span style="background:${accent};color:#fff;padding:22px 42px;border-radius:999px;font-size:32px;font-weight:800;">${ctaText}</span>`
-                : `<span style="background:rgba(255,255,255,0.18);color:#fff;padding:14px 30px;border-radius:999px;font-size:26px;font-weight:700;">Swipe →</span>`
-            }
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0.18) 0%,rgba(0,0,0,0.05) 45%,rgba(0,0,0,0.28) 100%);"></div>
+        <div style="position:relative;z-index:2;display:flex;flex-direction:column;justify-content:${justify};align-items:center;height:100%;padding:${safePadding};text-align:center;">
+          <div style="max-width:820px;font-family:'TikTok Sans','Plus Jakarta Sans',sans-serif;font-size:${fontSize}px;font-weight:700;line-height:1.18;letter-spacing:-0.015em;color:#FFFFFF;-webkit-text-stroke:12px #111111;paint-order:stroke fill;text-shadow:0 6px 24px rgba(0,0,0,0.42);">
+            ${classicLines.map((line) => `<div>${escapeHtml(line)}</div>`).join("")}
           </div>
         </div>
       </div>`;

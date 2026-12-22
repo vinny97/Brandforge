@@ -199,6 +199,7 @@ const VIDEO_OVERLAY_STUDIO_TEMPLATES: StudioTemplate[] = [
     hookFormula: "i used to struggle with [topic] every single week until i tried [brand]",
     defaultPlatform: "TIKTOK",
     isFeatured: true,
+    previewMediaUrl: "/studio-previews/cutting-fruit.jpg",
     videoOverlay: {
       sceneLabel: "Who's cutting",
       sceneOptions: [
@@ -252,6 +253,7 @@ const VIDEO_OVERLAY_STUDIO_TEMPLATES: StudioTemplate[] = [
     hookFormula: "unpopular opinion about [topic] that saved me hours",
     defaultPlatform: "TIKTOK",
     isFeatured: true,
+    previewMediaUrl: "/studio-previews/morning-coffee.jpg",
     videoOverlay: {
       sceneLabel: "Morning scene",
       sceneOptions: [
@@ -304,6 +306,7 @@ const VIDEO_OVERLAY_STUDIO_TEMPLATES: StudioTemplate[] = [
     tagline: "Casual outdoor walk footage with bold hook text people stop to read.",
     hookFormula: "nobody talks about this part of [topic]",
     defaultPlatform: "TIKTOK",
+    previewMediaUrl: "/studio-previews/walking-pov.jpg",
     videoOverlay: {
       sceneLabel: "Walk setting",
       sceneOptions: [
@@ -349,6 +352,7 @@ const VIDEO_OVERLAY_STUDIO_TEMPLATES: StudioTemplate[] = [
     tagline: "Real workspace or laptop B-roll with an honest founder takeaway.",
     hookFormula: "things i stopped overthinking after switching to [brand]",
     defaultPlatform: "TIKTOK",
+    previewMediaUrl: "/studio-previews/desk-focus.jpg",
     videoOverlay: {
       sceneLabel: "Workspace vibe",
       sceneOptions: [
@@ -394,6 +398,7 @@ const VIDEO_OVERLAY_STUDIO_TEMPLATES: StudioTemplate[] = [
     tagline: "Turns your real product photo into a smooth 9:16 video with TikTok captions.",
     hookFormula: "the little detail on [brand] everyone asks about",
     defaultPlatform: "TIKTOK",
+    previewMediaUrl: "/studio-previews/packing-orders.jpg",
     videoOverlay: {
       sceneLabel: "Camera motion",
       sceneOptions: [
@@ -472,6 +477,132 @@ const VIDEO_OVERLAY_STUDIO_TEMPLATES: StudioTemplate[] = [
         "how it looked before vs. 10 minutes after switching to {brand}",
     },
   },
+  {
+    id: "video-friday-dinner-pov",
+    slug: "video-friday-dinner-pov",
+    kind: "VIDEO_OVERLAY",
+    kindLabel: "Video + Text",
+    category: "video_hooks",
+    categoryLabel: "Dining & Local",
+    name: "Friday Night Table",
+    shortLabel: "Friday Table",
+    tagline: "Candlelit restaurant table B-roll with native TikTok hook text for hospitality & cafes.",
+    hookFormula: "trying to pick a Friday dinner spot until you walk into [brand]",
+    defaultPlatform: "TIKTOK",
+    isFeatured: true,
+    previewMediaUrl: "/studio-previews/cafe-plate.jpg",
+    videoOverlay: {
+      sceneLabel: "Table vibe",
+      sceneOptions: [
+        {
+          id: "candlelit_table",
+          label: "Candlelit evening table",
+          detail: "Warm plates, cocktails, and cozy atmosphere.",
+          promptCue:
+            "Vertical 9:16 candid iPhone video of a warm candlelit restaurant table with steaming dishes and craft cocktails, authentic evening dining vibe",
+        },
+        {
+          id: "lunch_pour",
+          label: "Daytime cafe counter",
+          detail: "Bright natural light over fresh plates.",
+          promptCue:
+            "Vertical 9:16 sunlit cafe table video showing fresh handmade plates being set down on warm wood",
+        },
+      ],
+      brollPrompt:
+        "Vertical 9:16 candid iPhone video of a candlelit modern restaurant table with steaming bowls, small plates, and a glowing cocktail",
+      defaultDurationSeconds: 10,
+      defaultOverlayStyle: "white_box",
+      defaultAudioMode: "ambient",
+      previewPalette: {
+        bgFrom: "#241914",
+        bgVia: "#4A3122",
+        bgTo: "#120D0A",
+        accent: "#F59E0B",
+      },
+      sampleOverlayText:
+        "trying to pick a Friday dinner spot until you walk into {brand}",
+    },
+  },
+  {
+    id: "video-morning-walk-routine",
+    slug: "video-morning-walk-routine",
+    kind: "VIDEO_OVERLAY",
+    kindLabel: "Video + Text",
+    category: "video_hooks",
+    categoryLabel: "Routine Hook",
+    name: "Morning Walk Routine",
+    shortLabel: "Morning Walk",
+    tagline: "Sunlit park trail + coffee-in-hand clip for calm wellness or habit hooks.",
+    hookFormula: "the 10-minute morning habit that made my whole week calmer",
+    defaultPlatform: "TIKTOK",
+    previewMediaUrl: "/studio-previews/morning-run.jpg",
+    videoOverlay: {
+      sceneLabel: "Morning mood",
+      sceneOptions: [
+        {
+          id: "park_coffee",
+          label: "Park trail + coffee",
+          detail: "Morning sun rays through trees, coffee in hand.",
+          promptCue:
+            "Vertical 9:16 handheld morning walk along a sunlit park trail holding a takeaway coffee cup, calm refreshing daylight",
+        },
+      ],
+      brollPrompt:
+        "Vertical 9:16 candid morning walk along a sunlit park path with coffee in hand, soft golden sunlight through trees",
+      defaultDurationSeconds: 15,
+      defaultOverlayStyle: "classic_outline",
+      defaultAudioMode: "ambient",
+      previewPalette: {
+        bgFrom: "#1E2A21",
+        bgVia: "#3E5241",
+        bgTo: "#121A14",
+        accent: "#A7F3D0",
+      },
+      sampleOverlayText:
+        "the tiny morning habit that made my whole week feel calmer with {brand}",
+    },
+  },
+  {
+    id: "video-packing-orders",
+    slug: "video-packing-orders",
+    kind: "VIDEO_OVERLAY",
+    kindLabel: "Video + Text",
+    category: "video_hooks",
+    categoryLabel: "Small Business",
+    name: "Packing Orders POV",
+    shortLabel: "Packing Orders",
+    tagline: "Hands wrapping kraft boxes in morning light paired with a candid founder note.",
+    hookFormula: "packing today's orders while answering the #1 question about [brand]",
+    defaultPlatform: "TIKTOK",
+    isFeatured: true,
+    previewMediaUrl: "/studio-previews/packing-orders.jpg",
+    videoOverlay: {
+      sceneLabel: "Packing setup",
+      sceneOptions: [
+        {
+          id: "kraft_twine",
+          label: "Kraft paper & twine",
+          detail: "Sunlit wooden studio table wrapping orders by hand.",
+          promptCue:
+            "Vertical 9:16 elevated POV smartphone video of hands wrapping a craft order in kraft paper and cotton twine on a sunlit oak studio table",
+        },
+      ],
+      brollPrompt:
+        "Vertical 9:16 smartphone video of hands neatly wrapping a small business parcel in kraft paper and cotton twine on a sunlit wooden table",
+      defaultDurationSeconds: 15,
+      defaultOverlayStyle: "classic_outline",
+      defaultAudioMode: "ambient",
+      previewPalette: {
+        bgFrom: "#3D2B1F",
+        bgVia: "#6E4B2E",
+        bgTo: "#241912",
+        accent: "#F5C451",
+      },
+      sampleOverlayText:
+        "packing orders today and honestly the best feeling is when people tell us {brand} saved them hours",
+    },
+  },
 ];
 
 const STATIC_AD_STUDIO_TEMPLATES: StudioTemplate[] = [
@@ -488,6 +619,7 @@ const STATIC_AD_STUDIO_TEMPLATES: StudioTemplate[] = [
     hookFormula: "Why people switch to [brand]",
     defaultPlatform: "INSTAGRAM",
     isFeatured: true,
+    previewMediaUrl: "/studio-previews/product-editorial.jpg",
     staticAd: {
       layoutKey: "us_vs_them",
       defaultAspectRatio: "4:5",
@@ -513,14 +645,16 @@ const STATIC_AD_STUDIO_TEMPLATES: StudioTemplate[] = [
     categoryLabel: "Product Ad",
     name: "Product Callout Diagram",
     shortLabel: "Product Callouts",
-    tagline: "Centered hero showcase with 3 scannable feature callout pills.",
+    tagline: "Full-bleed studio shot with 3 frosted-glass feature callout pins.",
     hookFormula: "3 details people notice first about [brand]",
     defaultPlatform: "INSTAGRAM",
+    isFeatured: true,
+    previewMediaUrl: "/studio-previews/product-editorial.jpg",
     staticAd: {
       layoutKey: "product_callouts",
       defaultAspectRatio: "4:5",
       defaultBadge: "BUILT BETTER",
-      defaultHeadline: "Designed for real everyday use",
+      defaultHeadline: "Designed for real everyday use.",
       defaultSubheadline: "Every detail intentional, nothing extra.",
       defaultBullets: [
         "Thoughtful materials",
@@ -541,9 +675,10 @@ const STATIC_AD_STUDIO_TEMPLATES: StudioTemplate[] = [
     categoryLabel: "Social Proof",
     name: "Customer Quote Card",
     shortLabel: "Customer Quote",
-    tagline: "Clean editorial highlight card turning real customer words into a feed post.",
+    tagline: "Editorial glass quote card over real photography turning reviews into ads.",
     hookFormula: "What customers say after trying [brand]",
     defaultPlatform: "INSTAGRAM",
+    previewMediaUrl: "/studio-previews/product-editorial.jpg",
     staticAd: {
       layoutKey: "review_card",
       defaultAspectRatio: "4:5",
@@ -565,9 +700,10 @@ const STATIC_AD_STUDIO_TEMPLATES: StudioTemplate[] = [
     categoryLabel: "Promo Poster",
     name: "Bold Offer Poster",
     shortLabel: "Offer Poster",
-    tagline: "Editorial announcement card for launches, seasonal drops, or bookings.",
+    tagline: "Full-bleed editorial launch or seasonal announcement card.",
     hookFormula: "Now open at [brand]",
     defaultPlatform: "INSTAGRAM",
+    previewMediaUrl: "/studio-previews/cafe-plate.jpg",
     staticAd: {
       layoutKey: "bold_offer",
       defaultAspectRatio: "4:5",
@@ -576,6 +712,90 @@ const STATIC_AD_STUDIO_TEMPLATES: StudioTemplate[] = [
       defaultSubheadline: "Simple, direct announcement tailored to your brand palette.",
       defaultBullets: ["Limited availability", "Book or shop online"],
       defaultCta: "Visit {brand}",
+      accentHex: "#EA5837",
+      surfaceHex: "#18181B",
+    },
+  },
+  {
+    id: "static-ingredient-spotlight",
+    slug: "static-ingredient-spotlight",
+    kind: "STATIC_AD",
+    kindLabel: "Static Ad",
+    category: "static_ads",
+    categoryLabel: "Editorial Ad",
+    name: "Craft & Ingredient Spotlight",
+    shortLabel: "Craft Spotlight",
+    tagline: "Minimalist luxury product card with 3 glass callouts for beauty, home, or craft brands.",
+    hookFormula: "What actually goes into [brand]",
+    defaultPlatform: "INSTAGRAM",
+    isFeatured: true,
+    previewMediaUrl: "/studio-previews/skincare-flatlay.jpg",
+    staticAd: {
+      layoutKey: "product_callouts",
+      defaultAspectRatio: "4:5",
+      defaultBadge: "PURE & SIMPLE",
+      defaultHeadline: "Nothing extra. Everything intentional.",
+      defaultSubheadline: "Clean studio framing ready for AI Recreate with your product photo.",
+      defaultBullets: [
+        "Small-batch quality",
+        "Zero harsh fillers",
+        "Gentle daily ritual",
+      ],
+      defaultCta: "Discover {brand}",
+      accentHex: "#18181B",
+      surfaceHex: "#FAF9F7",
+    },
+  },
+  {
+    id: "static-three-reasons",
+    slug: "static-three-reasons",
+    kind: "STATIC_AD",
+    kindLabel: "Static Ad",
+    category: "static_ads",
+    categoryLabel: "Product Ad",
+    name: "3 Reasons People Switch",
+    shortLabel: "3 Reasons",
+    tagline: "High-converting 4:5 benefit stack over sunlit editorial product photography.",
+    hookFormula: "3 quiet reasons people switch to [brand]",
+    defaultPlatform: "INSTAGRAM",
+    previewMediaUrl: "/studio-previews/product-editorial.jpg",
+    staticAd: {
+      layoutKey: "product_callouts",
+      defaultAspectRatio: "4:5",
+      defaultBadge: "WHY PEOPLE SWITCH",
+      defaultHeadline: "3 quiet reasons people switch.",
+      defaultSubheadline: "Simple, honest benefits over your real brand photography.",
+      defaultBullets: [
+        "Takes under 5 minutes to start",
+        "Built for real daily routines",
+        "No bloated extras you never use",
+      ],
+      defaultCta: "Try {brand}",
+      accentHex: "#EA5837",
+      surfaceHex: "#FAF9F7",
+    },
+  },
+  {
+    id: "static-menu-spotlight",
+    slug: "static-menu-spotlight",
+    kind: "STATIC_AD",
+    kindLabel: "Static Ad",
+    category: "static_ads",
+    categoryLabel: "Hospitality Ad",
+    name: "Signature Dish / Drop Poster",
+    shortLabel: "Signature Drop",
+    tagline: "Moody editorial feature poster built for restaurants, cafes, and local drops.",
+    hookFormula: "Tonight's table at [brand]",
+    defaultPlatform: "INSTAGRAM",
+    previewMediaUrl: "/studio-previews/cafe-plate.jpg",
+    staticAd: {
+      layoutKey: "bold_offer",
+      defaultAspectRatio: "4:5",
+      defaultBadge: "TONIGHT'S FEATURE",
+      defaultHeadline: "Slow-simmered & served warm.",
+      defaultSubheadline: "Book a table or walk in this weekend.",
+      defaultBullets: ["Fresh daily", "Pre-theatre dining"],
+      defaultCta: "Book {brand}",
       accentHex: "#EA5837",
       surfaceHex: "#18181B",
     },
@@ -596,6 +816,7 @@ const AI_UGC_STUDIO_TEMPLATES: StudioTemplate[] = [
     hookFormula: "okay wait, if you haven't tried [brand] yet listen to this",
     defaultPlatform: "TIKTOK",
     isFeatured: true,
+    previewMediaUrl: "/studio-previews/creator-ugc.jpg",
     aiUgc: {
       personaOptions: [
         {
@@ -640,14 +861,16 @@ const AI_UGC_STUDIO_TEMPLATES: StudioTemplate[] = [
     categoryLabel: "Hot Take",
     name: "Street Hot Take",
     shortLabel: "Hot Take",
-    tagline: "Punchy Q&A hook format with bold lower-third captions that spark comments.",
+    tagline: "Punchy street-interview hook format with bold captions that spark comments.",
     hookFormula: "quick question: what's one switch you'd never go back from?",
     defaultPlatform: "TIKTOK",
+    isFeatured: true,
+    previewMediaUrl: "/studio-previews/street-interview.jpg",
     aiUgc: {
       personaOptions: [
         {
           id: "street_casual",
-          label: "Outdoor Street",
+          label: "Outdoor High Street",
           detail: "Candid sidewalk interview framing in daylight.",
           visualCue:
             "Candid vertical 9:16 outdoor street interview style shot in soft afternoon daylight, expressive natural reaction, authentic handheld camera feel",
@@ -671,25 +894,101 @@ const AI_UGC_STUDIO_TEMPLATES: StudioTemplate[] = [
       },
     },
   },
+  {
+    id: "ugc-founder-story",
+    slug: "ugc-founder-story",
+    kind: "AI_UGC",
+    kindLabel: "AI Creator",
+    category: "ai_creators",
+    categoryLabel: "Founder Story",
+    name: "Founder Behind-the-Scenes",
+    shortLabel: "Founder BTS",
+    tagline: "Warm indie founder-to-camera clip sharing why you built your business.",
+    hookFormula: "why we actually started [brand] (the honest version)",
+    defaultPlatform: "TIKTOK",
+    previewMediaUrl: "/studio-previews/founder-shop.jpg",
+    aiUgc: {
+      personaOptions: [
+        {
+          id: "indie_founder",
+          label: "Studio Founder",
+          detail: "Warm sunlit shop or studio setting in casual attire.",
+          visualCue:
+            "Approachable independent founder speaking warmly to camera inside a bright sunlit studio shop, authentic candid small-business framing",
+        },
+      ],
+      defaultDurationSeconds: 15,
+      defaultOverlayStyle: "subtitle_pill",
+      sampleScript:
+        "everyone assumes we started {brand} with a huge budget — honestly it started with one tiny frustration",
+      previewPalette: {
+        bgFrom: "#2B241E",
+        bgTo: "#171411",
+        accent: "#EA5837",
+      },
+    },
+  },
+  {
+    id: "ugc-honest-first-week",
+    slug: "ugc-honest-first-week",
+    kind: "AI_UGC",
+    kindLabel: "AI Creator",
+    category: "ai_creators",
+    categoryLabel: "First Week",
+    name: "Honest First Week",
+    shortLabel: "First Week",
+    tagline: "Calm, realistic first-week review clip that builds trust without hype.",
+    hookFormula: "one week using [brand] — here is what actually changed",
+    defaultPlatform: "TIKTOK",
+    previewMediaUrl: "/studio-previews/creator-ugc.jpg",
+    aiUgc: {
+      personaOptions: [
+        {
+          id: "everyday_reviewer",
+          label: "Everyday Customer",
+          detail: "Natural home window light, honest conversational tone.",
+          visualCue:
+            "Candid iPhone front-camera portrait of a relatable customer sharing an honest first-week takeaway in a sunlit living room",
+        },
+      ],
+      defaultDurationSeconds: 15,
+      defaultOverlayStyle: "subtitle_pill",
+      sampleScript:
+        "one week using {brand} and the biggest surprise is just how much mental clutter disappeared",
+      previewPalette: {
+        bgFrom: "#2B2623",
+        bgTo: "#181615",
+        accent: "#EA5837",
+      },
+    },
+  },
 ];
 
 export const BUILT_IN_STUDIO_TEMPLATES: StudioTemplate[] = [
-  // Put a balanced mix of featured formats at the top so the masonry gallery feels rich immediately
+  // Curated visual mix at the top so /app/studio feels rich, photographic, and immediately inspiring
   VIDEO_OVERLAY_STUDIO_TEMPLATES[0], // Cutting Fruit
-  ...SLIDESHOW_STUDIO_TEMPLATES.slice(0, 5), // 5 Fastlane iconic slideshows
-  STATIC_AD_STUDIO_TEMPLATES[0], // Us vs. Them
+  STATIC_AD_STUDIO_TEMPLATES[4], // Craft & Ingredient Spotlight
+  ...SLIDESHOW_STUDIO_TEMPLATES.slice(0, 3), // WhatsApp, AI Chat, Plain Text
+  VIDEO_OVERLAY_STUDIO_TEMPLATES[6], // Friday Night Table
+  AI_UGC_STUDIO_TEMPLATES[1], // Street Hot Take
+  STATIC_AD_STUDIO_TEMPLATES[1], // Product Callout Diagram
   VIDEO_OVERLAY_STUDIO_TEMPLATES[1], // Morning Coffee Pour
   AI_UGC_STUDIO_TEMPLATES[0], // Creator Recommendation
-  STATIC_AD_STUDIO_TEMPLATES[1], // Product Callout Diagram
+  VIDEO_OVERLAY_STUDIO_TEMPLATES[8], // Packing Orders POV
+  STATIC_AD_STUDIO_TEMPLATES[0], // Us vs. Them
+  ...SLIDESHOW_STUDIO_TEMPLATES.slice(3, 7), // Email, 3 Signs, iPhone Notes, Polaroid
+  AI_UGC_STUDIO_TEMPLATES[2], // Founder Behind-the-Scenes
+  STATIC_AD_STUDIO_TEMPLATES[6], // Signature Dish / Drop Poster
   VIDEO_OVERLAY_STUDIO_TEMPLATES[2], // Walking POV
-  ...SLIDESHOW_STUDIO_TEMPLATES.slice(5, 9), // 4 Canva-style slideshows
+  STATIC_AD_STUDIO_TEMPLATES[5], // 3 Reasons People Switch
+  VIDEO_OVERLAY_STUDIO_TEMPLATES[7], // Morning Walk Routine
   STATIC_AD_STUDIO_TEMPLATES[2], // Customer Quote Card
   VIDEO_OVERLAY_STUDIO_TEMPLATES[3], // Desk Focus
-  AI_UGC_STUDIO_TEMPLATES[1], // Street Hot Take
-  VIDEO_OVERLAY_STUDIO_TEMPLATES[4], // Product Slow-Pan
+  AI_UGC_STUDIO_TEMPLATES[3], // Honest First Week
   STATIC_AD_STUDIO_TEMPLATES[3], // Bold Offer Poster
+  VIDEO_OVERLAY_STUDIO_TEMPLATES[4], // Product Slow-Pan
   VIDEO_OVERLAY_STUDIO_TEMPLATES[5], // Before / After Reveal
-  ...SLIDESHOW_STUDIO_TEMPLATES.slice(9), // Remaining 8 slideshows
+  ...SLIDESHOW_STUDIO_TEMPLATES.slice(7), // Remaining slideshows
 ];
 
 export function getBuiltInStudioTemplates(): StudioTemplate[] {

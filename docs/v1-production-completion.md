@@ -14,7 +14,7 @@ Local `main` HEAD before this completion WIP: `bdfdb3a` (Adsumo concept layer).
 | Item | Status | Notes |
 |------|--------|--------|
 | Latest local `main` commit | **ready** (code) | Prior ship: `bdfdb3a`; completion WIP local until commit/deploy |
-| Render web deploy commit | **configured but untested** | Confirm build SHA matches after next deploy |
+| Cloud Run web deploy commit | **configured but untested** | Confirm build SHA matches after next deploy |
 | Worker deploy commit | **ready** (config) | `DISABLE_EMBEDDED_WORKER=false`, `JOB_WORKER_ID=brandforge-web-embedded` |
 | Database migrations | **ready** (repo) | Through `202608040003`; confirm applied on Supabase |
 | Production env vars | **ready** | Full inventory below |

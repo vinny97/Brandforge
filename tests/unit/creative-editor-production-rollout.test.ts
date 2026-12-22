@@ -6,12 +6,11 @@ const read = (path: string) => readFileSync(path, "utf8");
 describe("creative editor production rollout", () => {
   it("uses one production feature flag instead of an internal-workspace allowlist", () => {
     const access = read("lib/creative-editor/feature-access.ts");
-    const deployment = read("render.yaml");
+    const features = read("lib/config/features.ts");
 
     expect(access).toContain("isCreativeEditorEnabled()");
     expect(access).not.toContain("getInternalTestWorkspaceForWorkspace");
     expect(access).not.toContain("isCreativeEditorInternalTestingEnabled");
-    expect(deployment).toContain("key: FEATURE_CREATIVE_EDITOR");
-    expect(deployment).toContain('value: "true"');
+    expect(features).toContain("FEATURE_CREATIVE_EDITOR");
   });
 });

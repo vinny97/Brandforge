@@ -32,15 +32,12 @@ describe("autopilot marketing hero", () => {
 describe("X and YouTube Composio connections", () => {
   it("registers the verified auth configs and database providers", () => {
     const environment = source("../../lib/config/env.ts");
-    const render = source("../../render.yaml");
     const migration = source(
       "../../supabase/migrations/202607270001_twitter_youtube_social_connections.sql",
     );
 
     expect(environment).toContain("COMPOSIO_TWITTER_AUTH_CONFIG_ID");
     expect(environment).toContain("COMPOSIO_YOUTUBE_AUTH_CONFIG_ID");
-    expect(render).toContain("ac_UQG8-VznDD0B");
-    expect(render).toContain("ac_yAkyUjh3O7uX");
     expect(migration).toContain("'TWITTER'");
     expect(migration).toContain("'YOUTUBE'");
   });

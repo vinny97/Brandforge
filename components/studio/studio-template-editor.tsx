@@ -206,6 +206,9 @@ export function StudioTemplateEditor({
   const slideshowDef = template.slideshow?.template;
 
   // Shared controls
+  const [creationMode, setCreationMode] = useState<
+    "ai_recreate" | "direct_template"
+  >(template.kind === "STATIC_AD" ? "ai_recreate" : "direct_template");
   const [mentionBusiness, setMentionBusiness] = useState(true);
   const [tone, setTone] = useState<EditorTone>("quick_thought");
   const [platform, setPlatform] = useState<"TIKTOK" | "INSTAGRAM">(
@@ -414,7 +417,9 @@ export function StudioTemplateEditor({
         durationSeconds,
         audioMode,
         palette: template.videoOverlay.previewPalette,
-        clipUrl: template.videoOverlay.reusableBrollUrl ?? template.previewMediaUrl,
+        clipUrl: template.videoOverlay.reusableBrollUrl ?? null,
+        posterUrl:
+          template.previewMediaUrl ?? "/studio-previews/cutting-fruit.jpg",
         isAiCreator: false,
       });
     }
@@ -428,7 +433,8 @@ export function StudioTemplateEditor({
         durationSeconds,
         audioMode,
         palette: template.aiUgc.previewPalette,
-        clipUrl: template.previewMediaUrl,
+        posterUrl:
+          template.previewMediaUrl ?? "/studio-previews/creator-ugc.jpg",
         isAiCreator: true,
       });
     }
@@ -539,9 +545,10 @@ export function StudioTemplateEditor({
 
     if (template.kind === "STATIC_AD") {
       const composedPrompt = [
-        prompt.trim()
-          ? prompt.trim()
-          : `Create a ${staticAspectRatio} ${template.name} static ad`,
+        creationMode === "ai_recreate"
+          ? `Use this ${template.name} layout as visual art direction and recreate a studio-grade ${staticAspectRatio} ad featuring ${brandName}'s real product/brand imagery.`
+          : `Render a clean ${staticAspectRatio} ${template.name} template card.`,
+        prompt.trim() ? prompt.trim() : "",
         `Badge: "${staticBadge}".`,
         `Headline: "${staticHeadline}".`,
         staticSubheadline ? `Subheadline: "${staticSubheadline}".` : "",
@@ -647,6 +654,47 @@ export function StudioTemplateEditor({
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left column: Simple, beginner-friendly stacked cards */}
         <div className="space-y-4 lg:col-span-5">
+          {/* Creation Mode: AI Recreate vs Direct Template */}
+          <section className="rounded-[14px] border border-[rgba(24,24,27,0.09)] bg-white p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#71717A]">
+              How to create this
+            </p>
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setCreationMode("ai_recreate")}
+                className={`rounded-[10px] border p-2.5 text-left transition ${
+                  creationMode === "ai_recreate"
+                    ? "border-[#18181B] bg-[#FAF9F7]"
+                    : "border-[rgba(24,24,27,0.09)] bg-white hover:border-[rgba(24,24,27,0.22)]"
+                }`}
+              >
+                <div className="text-xs font-semibold text-[#18181B]">
+                  AI Recreate
+                </div>
+                <p className="mt-0.5 text-[11px] leading-4 text-[#71717A]">
+                  Use as visual reference with your brand’s real photos.
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreationMode("direct_template")}
+                className={`rounded-[10px] border p-2.5 text-left transition ${
+                  creationMode === "direct_template"
+                    ? "border-[#18181B] bg-[#FAF9F7]"
+                    : "border-[rgba(24,24,27,0.09)] bg-white hover:border-[rgba(24,24,27,0.22)]"
+                }`}
+              >
+                <div className="text-xs font-semibold text-[#18181B]">
+                  Direct Template
+                </div>
+                <p className="mt-0.5 text-[11px] leading-4 text-[#71717A]">
+                  Render this exact layout with your edited text.
+                </p>
+              </button>
+            </div>
+          </section>
+
           {/* Mention your business */}
           <section className="rounded-[14px] border border-[rgba(24,24,27,0.09)] bg-white p-4">
             <div className="flex items-center justify-between gap-3">
