@@ -21,7 +21,17 @@ export type QuickCreateMachine = {
 export type QuickCreateAction =
   | { type: "OPEN"; context: QuickCreateLaunchContext; sessionId: string }
   | { type: "SET_PROMPT"; prompt: string }
+  | { type: "SET_PLATFORM"; platform: string }
   | { type: "SET_FORMAT"; format: QuickCreateFormat }
+  | { type: "SET_SLIDESHOW_TEMPLATE"; templateId?: string }
+  | {
+      type: "SET_SLIDESHOW_VISUAL_MODE";
+      visualMode?:
+        | "native_tiktok"
+        | "branded_editorial"
+        | "bold_contrast"
+        | "product_showcase";
+    }
   | {
       type: "SET_VISUAL_PREFERENCE_OVERRIDE";
       preference: QuickCreateVisualPreferenceOverride;
@@ -121,10 +131,38 @@ export function quickCreateReducer(
           dirty: true,
         },
       };
+    case "SET_PLATFORM":
+      return {
+        ...machine,
+        session: { ...session, platform: action.platform, dirty: true },
+      };
     case "SET_FORMAT":
       return {
         ...machine,
-        session: { ...session, format: action.format, dirty: true },
+        session: {
+          ...session,
+          format: action.format,
+          ...(action.format === "SLIDESHOW" ? { platform: "TIKTOK" } : {}),
+          dirty: true,
+        },
+      };
+    case "SET_SLIDESHOW_TEMPLATE":
+      return {
+        ...machine,
+        session: {
+          ...session,
+          slideshowTemplateId: action.templateId,
+          dirty: true,
+        },
+      };
+    case "SET_SLIDESHOW_VISUAL_MODE":
+      return {
+        ...machine,
+        session: {
+          ...session,
+          slideshowVisualMode: action.visualMode,
+          dirty: true,
+        },
       };
     case "SET_VISUAL_PREFERENCE_OVERRIDE":
       return {

@@ -363,6 +363,24 @@ export async function savePlanPreferences(planId: string, formData: FormData) {
         ? 1
         : 0
       : Math.max(0, Math.min(3, postsPerWeek, Math.round(Number(rawReels) || 0)));
+  const rawSlideshows = formData.get("tiktokSlideshowsPerWeek");
+  const tiktokSlideshowsPerWeek =
+    rawSlideshows === null || rawSlideshows === ""
+      ? postsPerWeek >= 2
+        ? 1
+        : 0
+      : Math.max(
+          0,
+          Math.min(3, postsPerWeek, Math.round(Number(rawSlideshows) || 0)),
+        );
+  const rawSlideshowTemplate = text(
+    formData.get("tiktokSlideshowTemplateId"),
+    80,
+  );
+  const tiktokSlideshowTemplateId =
+    rawSlideshowTemplate && rawSlideshowTemplate !== "auto"
+      ? rawSlideshowTemplate
+      : "auto";
   const defaultPostTime = text(formData.get("defaultPostTime"), 5);
   const timezone = text(formData.get("timezone"), 80);
   if (!Number.isInteger(postsPerWeek) || postsPerWeek < 1 || postsPerWeek > 7)
@@ -384,6 +402,8 @@ export async function savePlanPreferences(planId: string, formData: FormData) {
       content_preferences: {
         notes: text(formData.get("contentPreferences"), 1000),
         reelsPerWeek,
+        tiktokSlideshowsPerWeek,
+        tiktokSlideshowTemplateId,
       },
     })
     .eq("id", planId);

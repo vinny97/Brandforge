@@ -25,6 +25,8 @@ export const INITIAL_TIKTOK_SLIDESHOW_NARRATIVES = [
 export const TIKTOK_SLIDESHOW_VISUAL_MODES = [
   "native_tiktok",
   "branded_editorial",
+  "bold_contrast",
+  "product_showcase",
 ] as const;
 export type TikTokSlideshowVisualMode =
   (typeof TIKTOK_SLIDESHOW_VISUAL_MODES)[number];
@@ -54,7 +56,9 @@ export type TikTokSlideSourceType = (typeof TIKTOK_SLIDE_SOURCE_TYPES)[number];
 export type TikTokSlideshowSlideStrategy = {
   index: number;
   role: TikTokSlideRole;
+  kicker?: string;
   message: string;
+  supportingCopy?: string;
   visualIntent: string;
   preferredSourceTypes: TikTokSlideSourceType[];
   creativeFormat: CreativeFormat;
@@ -73,6 +77,7 @@ export type TikTokSlideshowSlideStrategy = {
 
 export type TikTokSlideshowStrategy = {
   version: 1;
+  templateId?: string;
   narrativeType: TikTokSlideshowNarrativeType;
   visualMode: TikTokSlideshowVisualMode;
   hook: string;

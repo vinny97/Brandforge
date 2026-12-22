@@ -97,6 +97,15 @@ const planRequestSchema = z.object({
     productOrServiceId: z.string().uuid().optional(),
     creativePatternId: z.string().uuid().optional(),
     selectedConceptId: z.string().uuid().optional(),
+    slideshowTemplateId: z.string().max(80).optional(),
+    slideshowVisualMode: z
+      .enum([
+        "native_tiktok",
+        "branded_editorial",
+        "bold_contrast",
+        "product_showcase",
+      ])
+      .optional(),
   }),
 });
 

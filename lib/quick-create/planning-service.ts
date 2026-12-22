@@ -43,7 +43,14 @@ const planInputSchema = z.object({
   ]),
   prompt: z.string().trim().min(3).max(500),
   platform: z.string().trim().min(2).max(40).default("INSTAGRAM"),
-  format: z.enum(["AUTO", "IMAGE", "CAROUSEL", "REEL", "UPLOAD_VIDEO"]),
+  format: z.enum([
+    "AUTO",
+    "IMAGE",
+    "CAROUSEL",
+    "SLIDESHOW",
+    "REEL",
+    "UPLOAD_VIDEO",
+  ]),
   selectedAssetIds: z.array(z.string().uuid()).max(20).default([]),
   /** Optional Manual Create multi-concept comparison (lightweight, no triple render). */
   compareThreeConcepts: z.boolean().optional().default(false),
@@ -60,6 +67,15 @@ const planInputSchema = z.object({
         .enum(["education", "problem_solution", "proof_or_offer"])
         .optional(),
       selectedConceptId: z.string().uuid().optional(),
+      slideshowTemplateId: z.string().max(80).optional(),
+      slideshowVisualMode: z
+        .enum([
+          "native_tiktok",
+          "branded_editorial",
+          "bold_contrast",
+          "product_showcase",
+        ])
+        .optional(),
     })
     .default({}),
 });
@@ -96,13 +112,18 @@ export async function createQuickCreateProposal(
   rawInput: z.input<typeof planInputSchema>,
 ) {
   const input = planInputSchema.parse(rawInput);
-  if (input.platform !== "INSTAGRAM")
+  const normalizedPlatform =
+    input.format === "SLIDESHOW" ? "TIKTOK" : input.platform.toUpperCase();
+  if (!["INSTAGRAM", "TIKTOK"].includes(normalizedPlatform))
     throw new Error(
-      "Quick Create currently supports Instagram posts. Choose Instagram to continue.",
+      "Quick Create currently supports Instagram and TikTok posts. Choose Instagram or TikTok to continue.",
     );
-  if (!["AUTO", "IMAGE", "CAROUSEL", "REEL"].includes(input.format))
+  const effectivePlatform = normalizedPlatform as "INSTAGRAM" | "TIKTOK";
+  if (
+    !["AUTO", "IMAGE", "CAROUSEL", "SLIDESHOW", "REEL"].includes(input.format)
+  )
     throw new Error(
-      "Upload a video is not available in Quick Create yet. Choose Auto, Image, Carousel or Reel.",
+      "Upload a video is not available in Quick Create yet. Choose Auto, Image, Carousel, Slideshow or Reel.",
     );
 
   const database = createSupabaseAdminClient();
@@ -232,12 +253,15 @@ export async function createQuickCreateProposal(
   if (requestedEvent.error) throw requestedEvent.error;
 
   // Pattern-backed posts prefer the pattern format when the user left format on AUTO.
+  // TikTok posts on AUTO default to native Photo Mode slideshows.
   const effectiveFormat =
-    input.format === "AUTO" && patternFormat === "CAROUSEL"
-      ? ("CAROUSEL" as const)
-      : input.format === "AUTO" && patternFormat === "STATIC"
-        ? ("IMAGE" as const)
-        : input.format;
+    input.format === "AUTO" && effectivePlatform === "TIKTOK"
+      ? ("SLIDESHOW" as const)
+      : input.format === "AUTO" && patternFormat === "CAROUSEL"
+        ? ("CAROUSEL" as const)
+        : input.format === "AUTO" && patternFormat === "STATIC"
+          ? ("IMAGE" as const)
+          : input.format;
   const templateCategory = patternFamily
     ? categoryForPatternFamily(patternFamily)
     : categoryForObjective(objectiveForPrompt(prompt));
@@ -277,7 +301,7 @@ export async function createQuickCreateProposal(
         brandId: brand.id,
         userId: input.userId,
         prompt,
-        platform: input.platform,
+        platform: effectivePlatform,
         format: effectiveFormat,
         preferredAssetIds: input.selectedAssetIds,
         approvedAssetCount: input.selectedAssetIds.length,
@@ -308,7 +332,9 @@ export async function createQuickCreateProposal(
       objective,
       offer: prompt,
       additionalInstructions: [
-        "Write a fresh Instagram caption for this exact post. Do not use an em dash. Keep the voice natural and specific rather than polished-but-generic.",
+        effectiveFormat === "SLIDESHOW" || effectivePlatform === "TIKTOK"
+          ? "Write a punchy, scroll-stopping TikTok Photo Mode slideshow hook and natural caption. Keep the voice authentic and specific rather than corporate."
+          : "Write a fresh Instagram caption for this exact post. Do not use an em dash. Keep the voice natural and specific rather than polished-but-generic.",
         recentCaptions.length
           ? `Avoid repeating wording or openings from these recent captions:\n${recentCaptions.map((caption, index) => `${index + 1}. ${caption}`).join("\n")}`
           : "",
@@ -319,7 +345,9 @@ export async function createQuickCreateProposal(
     }),
   );
   const outputFormat: OutputFormat =
-    effectiveFormat === "REEL" ? "INSTAGRAM_STORY" : "INSTAGRAM_PORTRAIT";
+    effectiveFormat === "REEL" || effectiveFormat === "SLIDESHOW"
+      ? "INSTAGRAM_STORY"
+      : "INSTAGRAM_PORTRAIT";
   const assetSelection = await new AssetSelectionService().select({
     workspaceId: input.workspaceId,
     brandId: brand.id,
@@ -378,7 +406,7 @@ export async function createQuickCreateProposal(
   );
   if (settingsError) throw settingsError;
   const estimatedCredits =
-    effectiveFormat === "CAROUSEL"
+    effectiveFormat === "CAROUSEL" || effectiveFormat === "SLIDESHOW"
       ? creditCost("CAROUSEL_GENERATION")
       : effectiveFormat === "REEL"
         ? creditCost("SINGLE_IMAGE_POST") + creditCost("AI_VIDEO_STANDARD_REEL")
@@ -392,7 +420,7 @@ export async function createQuickCreateProposal(
       created_by_user_id: input.userId,
       source: input.source,
       prompt,
-      platform: input.platform,
+      platform: effectivePlatform,
       requested_format:
         effectiveFormat === "AUTO" ? "IMAGE" : effectiveFormat,
       output_format: outputFormat,
@@ -406,6 +434,12 @@ export async function createQuickCreateProposal(
       approval_required: approvalRequired,
       context: {
         ...canonicalContext,
+        ...(input.context.slideshowTemplateId
+          ? { slideshowTemplateId: input.context.slideshowTemplateId }
+          : {}),
+        ...(input.context.slideshowVisualMode
+          ? { slideshowVisualMode: input.context.slideshowVisualMode }
+          : {}),
         contentGenerationMode: "MANUAL",
         compareThreeConcepts: compareThree,
         selectedConceptId: selectedConcept?.id ?? null,
@@ -446,7 +480,7 @@ export async function createQuickCreateProposal(
     metadata: {
       source: input.source,
       format: effectiveFormat === "AUTO" ? "IMAGE" : effectiveFormat,
-      platform: input.platform,
+      platform: effectivePlatform,
       selected_asset_count: selectedAssetIds.length,
       recommendation_accepted: input.format === "AUTO",
       estimated_credits: estimatedCredits,
@@ -483,10 +517,11 @@ export async function createQuickCreateProposal(
     id: proposal.id,
     expiresAt: proposal.expires_at,
     interpretedGoal: brief.objective,
-    platform: "INSTAGRAM" as const,
+    platform: effectivePlatform,
     format: (effectiveFormat === "AUTO" ? "IMAGE" : effectiveFormat) as
       | "IMAGE"
       | "CAROUSEL"
+      | "SLIDESHOW"
       | "REEL",
     outputFormat,
     dimensions: outputDimensions[outputFormat],

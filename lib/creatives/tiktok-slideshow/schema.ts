@@ -10,7 +10,9 @@ import {
 export const tikTokSlideshowSlideStrategySchema = z.strictObject({
   index: z.number().int().min(0).max(7),
   role: z.enum(TIKTOK_SLIDE_ROLES),
+  kicker: z.string().trim().min(1).max(40).optional(),
   message: z.string().trim().min(1).max(280),
+  supportingCopy: z.string().trim().min(1).max(280).optional(),
   visualIntent: z.string().trim().min(1).max(500),
   preferredSourceTypes: z
     .array(z.enum(TIKTOK_SLIDE_SOURCE_TYPES))
@@ -37,6 +39,7 @@ export const tikTokSlideshowSlideStrategySchema = z.strictObject({
 export const tikTokSlideshowStrategySchema = z
   .strictObject({
     version: z.literal(1),
+    templateId: z.string().trim().min(1).max(80).optional(),
     narrativeType: z.enum(TIKTOK_SLIDESHOW_NARRATIVE_TYPES),
     visualMode: z.enum(TIKTOK_SLIDESHOW_VISUAL_MODES),
     hook: z.string().trim().min(1).max(120),

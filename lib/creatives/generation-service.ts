@@ -1347,6 +1347,12 @@ async function runCreativeGenerationInternal(input: {
   requestedTemplateId?: string;
   requestedSourceAssetId?: string;
   requestedImageModel?: string;
+  requestedSlideshowTemplateId?: string;
+  requestedSlideshowVisualMode?:
+    | "native_tiktok"
+    | "branded_editorial"
+    | "bold_contrast"
+    | "product_showcase";
   restoreVersionId?: string;
   campaignExecutionSlotId?: string;
 }) {
@@ -3900,6 +3906,8 @@ async function runCreativeGenerationInternal(input: {
         idempotencyKey: `${effectiveIdempotencyKey}:tiktok-slideshow`,
         visualPreferenceOverride:
           project.slideshow_visual_override ?? "workspace_default",
+        templateId: input.requestedSlideshowTemplateId,
+        visualMode: input.requestedSlideshowVisualMode,
       });
     else if (project.creative_type === "CAROUSEL")
       await persistCarouselSlides({

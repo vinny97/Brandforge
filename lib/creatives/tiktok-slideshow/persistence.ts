@@ -23,6 +23,7 @@ export async function persistTikTokSlideshowStrategy(input: {
     .update({
       multi_slide_config: {
         strategy,
+        templateId: strategy.templateId ?? null,
         platformOutputFormat: "tiktok_slideshow",
         narrativeType: strategy.narrativeType,
         visualMode: strategy.visualMode,
@@ -56,7 +57,13 @@ export async function persistTikTokSlideshowStrategy(input: {
       status: "draft",
       evidence_json: slide.requiredEvidence,
       layout_config: { copyConstraints: slide.copyConstraints },
-      metadata: { creativeFormat: slide.creativeFormat },
+      metadata: {
+        creativeFormat: slide.creativeFormat,
+        kicker: slide.kicker ?? null,
+        supportingCopy: slide.supportingCopy ?? null,
+        templateId: strategy.templateId ?? null,
+        visualMode: strategy.visualMode,
+      },
     })),
   );
   if (slidesError) throw slidesError;

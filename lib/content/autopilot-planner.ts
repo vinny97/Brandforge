@@ -28,6 +28,11 @@ import {
   resolveAutopilotReelsPerWeek,
   selectReelSlotIndices,
 } from "@/lib/brandforge/video/autopilot-reel-service";
+import {
+  resolveAutopilotTikTokSlideshowsPerWeek,
+  resolveAutopilotTikTokSlideshowTemplateId,
+  selectTikTokSlideshowSlotIndices,
+} from "@/lib/creatives/tiktok-slideshow/autopilot-slideshow-service";
 
 const providers = [
   "INSTAGRAM",
@@ -144,6 +149,8 @@ async function createContentSet(input: {
   evidenceOpportunity: AutopilotEvidenceOpportunity;
   approvedAssetCount: number;
   isReel?: boolean;
+  isTikTokSlideshow?: boolean;
+  tikTokSlideshowTemplateId?: string;
   /** Optional backend business-intelligence prompt addendum (seasonal/sports/weather/learning). */
   timelyInstruction?: string | null;
 }) {
@@ -167,6 +174,7 @@ async function createContentSet(input: {
     evidence: input.evidenceOpportunity,
   });
   const isReel = Boolean(input.isReel);
+  const isTikTokSlideshow = Boolean(input.isTikTokSlideshow);
   // Batch GPU policy: when the flag is on and the fleet is configured, this
   // slot's supporting visuals are rendered on Modal instead of staying off.
   const gpuVisualsEnabled =
@@ -179,6 +187,8 @@ async function createContentSet(input: {
     objective,
     audience,
     isReel,
+    isTikTokSlideshow,
+    tikTokSlideshowTemplateId: input.tikTokSlideshowTemplateId ?? null,
     evidence: {
       opportunityId: input.evidenceOpportunity.id,
       source: input.evidenceOpportunity.source,
@@ -268,20 +278,27 @@ async function createContentSet(input: {
     const headline = input.evidenceOpportunity.headline.slice(0, 90);
     const caption = input.evidenceOpportunity.captionSeed.slice(0, 2200);
     const providerUsesReel = isReel && isReelCapableProvider(provider);
+    const providerUsesTikTokSlideshow =
+      !providerUsesReel && provider === "TIKTOK" && isTikTokSlideshow;
     const platformOutputFormat = providerUsesReel
       ? "short_reel"
-      : provider === "INSTAGRAM" &&
-          varietyAssignment?.platformOutputFormat === "instagram_carousel"
-        ? "instagram_carousel"
-        : "single_image";
+      : providerUsesTikTokSlideshow
+        ? "tiktok_slideshow"
+        : provider === "INSTAGRAM" &&
+            varietyAssignment?.platformOutputFormat === "instagram_carousel"
+          ? "instagram_carousel"
+          : "single_image";
     const creativeType = providerUsesReel
       ? "SHORT_REEL"
-      : platformOutputFormat === "instagram_carousel"
-        ? "CAROUSEL"
-        : "IMAGE_POST";
-    const outputFormat = providerUsesReel
-      ? "INSTAGRAM_STORY"
-      : formatFor(provider);
+      : providerUsesTikTokSlideshow
+        ? "TIKTOK_SLIDESHOW"
+        : platformOutputFormat === "instagram_carousel"
+          ? "CAROUSEL"
+          : "IMAGE_POST";
+    const outputFormat =
+      providerUsesReel || providerUsesTikTokSlideshow
+        ? "INSTAGRAM_STORY"
+        : formatFor(provider);
     const { data: project, error: projectError } = await admin
       .from("creative_projects")
       .insert({
@@ -310,6 +327,7 @@ async function createContentSet(input: {
         output_format: outputFormat,
         creative_type: creativeType,
         platform: provider,
+        platform_output_format: platformOutputFormat,
         status: "QUEUED",
         created_by_user_id: input.userId,
       })
@@ -426,6 +444,12 @@ async function createContentSet(input: {
       requestedImageModel: gpuVisualsEnabled
         ? AUTPILOT_BATCH_IMAGE_MODEL
         : undefined,
+      ...(providerUsesTikTokSlideshow
+        ? {
+            requestedSlideshowTemplateId: input.tikTokSlideshowTemplateId,
+            creditAction: "CAROUSEL_GENERATION" as const,
+          }
+        : {}),
     });
     if (queued.status === "CREDIT_BLOCKED") {
       const failureReason =
@@ -664,6 +688,31 @@ export async function planAutopilotPlan(
     reelsToSchedule: missingReels,
   });
 
+  const hasTikTokConnection = connections.some((c) => c.provider === "TIKTOK");
+  const desiredSlideshows = hasTikTokConnection
+    ? resolveAutopilotTikTokSlideshowsPerWeek({
+        postsPerWeek: plan.posts_per_week,
+        contentPreferences: plan.content_preferences,
+      })
+    : 0;
+  const existingSlideshows = (existing ?? []).filter((item) => {
+    const strat = (item as { strategy?: unknown }).strategy;
+    return (
+      Boolean(strat) &&
+      typeof strat === "object" &&
+      (strat as { isTikTokSlideshow?: unknown }).isTikTokSlideshow === true
+    );
+  }).length;
+  const missingSlideshows = Math.max(
+    0,
+    Math.min(missing, desiredSlideshows - existingSlideshows),
+  );
+  const slideshowSlotIndices = selectTikTokSlideshowSlotIndices({
+    totalNewSlots: missing,
+    slideshowsToSchedule: missingSlideshows,
+    excludedIndices: reelSlotIndices,
+  });
+
   // Backend business intelligence (seasonal / sports / weather / owner learning)
   // is injected into generation prompts. Fails safe: flag off, load failure, or
   // nothing meaningful all yield null, and the evidence-only prompt is used.
@@ -698,6 +747,15 @@ export async function planAutopilotPlan(
     });
     if (!evidenceOpportunity) continue;
     selectedTopics.push(evidenceOpportunity.topic);
+    const isTikTokSlideshow = slideshowSlotIndices.has(index);
+    const tikTokSlideshowTemplateId = isTikTokSlideshow
+      ? resolveAutopilotTikTokSlideshowTemplateId({
+          contentPreferences: plan.content_preferences,
+          evidenceType: evidenceOpportunity.evidenceType,
+          narrativeType: varietyAssignments[index]?.narrativeType,
+          slotIndex: index,
+        })
+      : undefined;
     if (
       await createContentSet({
         plan,
@@ -709,6 +767,8 @@ export async function planAutopilotPlan(
         evidenceOpportunity,
         approvedAssetCount: approvedAssetCount ?? 0,
         isReel: reelSlotIndices.has(index),
+        isTikTokSlideshow,
+        tikTokSlideshowTemplateId,
         timelyInstruction,
       })
     )

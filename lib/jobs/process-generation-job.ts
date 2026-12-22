@@ -39,6 +39,15 @@ const creativeJobSchema = z.object({
   requestedTemplateId: z.string().max(160).optional(),
   requestedSourceAssetId: z.string().uuid().optional(),
   requestedImageModel: z.string().max(160).optional(),
+  requestedSlideshowTemplateId: z.string().max(80).optional(),
+  requestedSlideshowVisualMode: z
+    .enum([
+      "native_tiktok",
+      "branded_editorial",
+      "bold_contrast",
+      "product_showcase",
+    ])
+    .optional(),
   restoreVersionId: z.string().uuid().optional(),
   campaignExecutionSlotId: z.string().uuid().optional(),
 });
@@ -313,6 +322,8 @@ export async function processClaimedGenerationJob(input: {
           requestedTemplateId: payload.requestedTemplateId,
           requestedSourceAssetId: payload.requestedSourceAssetId,
           requestedImageModel: payload.requestedImageModel,
+          requestedSlideshowTemplateId: payload.requestedSlideshowTemplateId,
+          requestedSlideshowVisualMode: payload.requestedSlideshowVisualMode,
           restoreVersionId: payload.restoreVersionId,
           campaignExecutionSlotId: payload.campaignExecutionSlotId,
           existingJobId: job.id,

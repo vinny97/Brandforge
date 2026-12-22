@@ -53,6 +53,7 @@ import {
   type AdminVideoModelOption,
 } from "@/lib/quick-create/admin-models";
 import { QuickCreateMediaTray } from "./quick-create-media-tray";
+import { TikTokSlideshowTemplatePicker } from "./tiktok-slideshow-template-picker";
 import type { QuickCreateAction } from "./quick-create-reducer";
 import type {
   QuickCreateFormat,
@@ -1567,7 +1568,18 @@ export function QuickCreateDialog({
                           key={platform.id}
                           type="button"
                           aria-pressed={selected}
-                          onClick={() => setPreviewPlatform(platform.id)}
+                          onClick={() => {
+                            setPreviewPlatform(platform.id);
+                            if (
+                              platform.id === "TIKTOK" ||
+                              platform.id === "INSTAGRAM"
+                            ) {
+                              dispatch({
+                                type: "SET_PLATFORM",
+                                platform: platform.id,
+                              });
+                            }
+                          }}
                           className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold ring-1 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff5c35] ${
                             selected
                               ? "bg-[#2a242b] text-white ring-[#2a242b]"
@@ -1592,7 +1604,9 @@ export function QuickCreateDialog({
                     <div>
                       <h2 className="text-sm font-semibold">Format</h2>
                       <p className="mt-0.5 text-xs text-[#817981]">
-                        Auto is recommended for most posts.
+                        {previewPlatform === "TIKTOK"
+                          ? "Slideshow is recommended for high-reach TikTok Photo Mode posts."
+                          : "Auto is recommended for most posts."}
                       </p>
                     </div>
                     <span className="text-xs font-semibold text-[#756d75]">
@@ -1621,12 +1635,15 @@ export function QuickCreateDialog({
                           type="button"
                           aria-pressed={selected}
                           disabled={!available}
-                          onClick={() =>
+                          onClick={() => {
                             dispatch({
                               type: "SET_FORMAT",
                               format: format.id,
-                            })
-                          }
+                            });
+                            if (format.id === "SLIDESHOW") {
+                              setPreviewPlatform("TIKTOK");
+                            }
+                          }}
                           className={`relative min-h-28 rounded-2xl px-3 py-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff5c35] disabled:cursor-not-allowed disabled:opacity-50 ${
                             selected
                               ? "bg-[#2a242b] text-white shadow-[0_9px_24px_rgba(42,36,43,.16)]"
@@ -1659,6 +1676,26 @@ export function QuickCreateDialog({
                     })}
                   </div>
                 </section>
+                {(session.format === "SLIDESHOW" ||
+                  (previewPlatform === "TIKTOK" &&
+                    session.format === "AUTO")) && (
+                  <TikTokSlideshowTemplatePicker
+                    selectedTemplateId={session.slideshowTemplateId}
+                    selectedVisualMode={session.slideshowVisualMode}
+                    onSelectTemplate={(templateId) =>
+                      dispatch({
+                        type: "SET_SLIDESHOW_TEMPLATE",
+                        templateId,
+                      })
+                    }
+                    onSelectVisualMode={(visualMode) =>
+                      dispatch({
+                        type: "SET_SLIDESHOW_VISUAL_MODE",
+                        visualMode,
+                      })
+                    }
+                  />
+                )}
                 {(session.format === "CAROUSEL" ||
                   session.format === "SLIDESHOW" ||
                   session.format === "AUTO") && (

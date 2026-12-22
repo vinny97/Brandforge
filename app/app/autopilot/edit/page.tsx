@@ -7,6 +7,7 @@ import { savePlanPreferences } from "@/app/actions/autopilot";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/ui/form-field";
+import { TIKTOK_SLIDESHOW_TEMPLATES } from "@/lib/creatives/tiktok-slideshow/templates";
 
 const PRESET_TIMEZONES = [
   ["Europe/London", "London"],
@@ -63,6 +64,8 @@ export default async function EditWeeklyPlanPage({
   const preferences = (plan.content_preferences ?? {}) as {
     notes?: string;
     reelsPerWeek?: number;
+    tiktokSlideshowsPerWeek?: number;
+    tiktokSlideshowTemplateId?: string;
   };
   const defaultReelsPerWeek =
     typeof preferences.reelsPerWeek === "number"
@@ -70,6 +73,17 @@ export default async function EditWeeklyPlanPage({
       : plan.posts_per_week >= 2
         ? 1
         : 0;
+  const defaultSlideshowsPerWeek =
+    typeof preferences.tiktokSlideshowsPerWeek === "number"
+      ? preferences.tiktokSlideshowsPerWeek
+      : plan.posts_per_week >= 2
+        ? 1
+        : 0;
+  const defaultSlideshowTemplateId =
+    typeof preferences.tiktokSlideshowTemplateId === "string" &&
+    preferences.tiktokSlideshowTemplateId.length > 0
+      ? preferences.tiktokSlideshowTemplateId
+      : "auto";
   const timezoneOptions = PRESET_TIMEZONES.some(
     ([value]) => value === plan.timezone,
   )
@@ -165,6 +179,45 @@ export default async function EditWeeklyPlanPage({
                       {value === 0
                         ? "No reels (images only)"
                         : `${value} ${value === 1 ? "reel" : "reels"}/week`}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              <FormField
+                label="TikTok slideshows per week"
+                htmlFor="tiktokSlideshowsPerWeek"
+                hint="Swipeable 9:16 Photo Mode decks for TikTok"
+              >
+                <select
+                  id="tiktokSlideshowsPerWeek"
+                  name="tiktokSlideshowsPerWeek"
+                  defaultValue={String(defaultSlideshowsPerWeek)}
+                  className="h-12 w-full rounded-xl border border-[#d9d7d0] bg-white px-4"
+                >
+                  {[0, 1, 2, 3].map((value) => (
+                    <option key={value} value={value}>
+                      {value === 0
+                        ? "No TikTok slideshows"
+                        : `${value} ${value === 1 ? "slideshow" : "slideshows"}/week`}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              <FormField
+                label="TikTok slideshow template"
+                htmlFor="tiktokSlideshowTemplateId"
+                hint="Rotate viral formats or lock in one template"
+              >
+                <select
+                  id="tiktokSlideshowTemplateId"
+                  name="tiktokSlideshowTemplateId"
+                  defaultValue={defaultSlideshowTemplateId}
+                  className="h-12 w-full rounded-xl border border-[#d9d7d0] bg-white px-4"
+                >
+                  <option value="auto">Auto (rotate viral templates)</option>
+                  {TIKTOK_SLIDESHOW_TEMPLATES.map((template) => (
+                    <option key={template.id} value={template.id}>
+                      {template.name} ({template.categoryLabel})
                     </option>
                   ))}
                 </select>

@@ -2,14 +2,8 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import { renderStructuredVisual } from "@/lib/creatives/structured";
 import { persistCreativeStrategy } from "@/lib/creatives/strategy";
-import type {
-  Brand,
-  GeneratedCreativeBrief,
-  OutputFormat,
-} from "@/lib/domain/types";
-import { TemplateStaticCreativeRenderer } from "@/lib/rendering/renderer";
+import type { Brand, GeneratedCreativeBrief } from "@/lib/domain/types";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SupabaseAssetStorage } from "@/lib/storage/supabase";
 import type { SlideshowVisualPreferenceOverride } from "@/lib/creatives/settings";
@@ -19,6 +13,8 @@ import { mapTikTokSlideToCreativeStrategy } from "./map-slide-strategy";
 import { persistTikTokSlideshowStrategy } from "./persistence";
 import { produceTikTokSlideshowSlideSources } from "./produce-slide-sources";
 import { tikTokSlideshowStrategySchema } from "./schema";
+import { renderTikTokSlideshowSlide } from "./slide-renderer";
+import type { TikTokSlideRole, TikTokSlideshowVisualMode } from "./types";
 
 async function downloadAsset(input: {
   assetId: string;
@@ -42,29 +38,6 @@ async function downloadAsset(input: {
   return Buffer.from(await data.arrayBuffer());
 }
 
-function slideBrief(input: {
-  base: GeneratedCreativeBrief;
-  message: string;
-  role: string;
-  caption: string;
-  hashtags: string[];
-}): GeneratedCreativeBrief {
-  return {
-    ...input.base,
-    headline: input.message.slice(0, 120),
-    supportingCopy: null,
-    callToAction:
-      input.role === "cta" ? input.base.callToAction : "Swipe to continue",
-    caption: input.caption,
-    hashtags: input.hashtags,
-    visualConcept: `A vertical TikTok slideshow ${input.role} slide`,
-    compositionDirection:
-      "Vertical 9:16 composition with a clear focal point and generous text-safe space.",
-    templateFamily:
-      input.role === "hook" ? "bold-headline" : "product-spotlight",
-  };
-}
-
 export async function produceInitialTikTokSlideshow(input: {
   workspaceId: string;
   brand: Brand;
@@ -75,6 +48,9 @@ export async function produceInitialTikTokSlideshow(input: {
   userId: string;
   idempotencyKey: string;
   visualPreferenceOverride?: SlideshowVisualPreferenceOverride;
+  templateId?: string | null;
+  visualMode?: TikTokSlideshowVisualMode;
+  requestedSlideCount?: number;
 }) {
   const database = createSupabaseAdminClient();
   const { data: approvedAssets, error: assetsError } = await database
@@ -91,7 +67,11 @@ export async function produceInitialTikTokSlideshow(input: {
     objective: input.brief.objective,
     hook: input.brief.headline,
     angle: input.brief.visualConcept,
-    requestedSlideCount: 5,
+    supportingCopy: input.brief.supportingCopy,
+    callToAction: input.brief.callToAction,
+    templateId: input.templateId,
+    visualMode: input.visualMode,
+    requestedSlideCount: input.requestedSlideCount,
     hasProductScreenshots: (approvedAssets ?? []).some(
       (asset) => asset.type === "SCREENSHOT",
     ),
@@ -128,7 +108,7 @@ export async function produceInitialTikTokSlideshow(input: {
   });
   const { data: slides, error: slidesError } = await database
     .from("carousel_slides")
-    .select("id,slide_number,role,headline,source_asset_id")
+    .select("id,slide_number,role,headline,source_asset_id,text_position")
     .eq("creative_version_id", input.creativeVersionId)
     .order("slide_number", { ascending: true });
   if (slidesError) throw slidesError;
@@ -145,51 +125,37 @@ export async function produceInitialTikTokSlideshow(input: {
   const outputAssetIds: string[] = [];
   for (const slide of slides ?? []) {
     const slideStrategy = strategy.slides[slide.slide_number - 1];
-    const brief = slideBrief({
-      base: input.brief,
-      message: slide.headline || slideStrategy.message,
-      role: slide.role || slideStrategy.role,
-      caption: strategy.caption.description,
-      hashtags: strategy.caption.hashtags,
-    });
     const sourceImage = slide.source_asset_id
       ? await downloadAsset({
           assetId: slide.source_asset_id,
           workspaceId: input.workspaceId,
           brandId: input.brand.id,
         })
-      : Buffer.from(
-          (
-            await renderStructuredVisual({
-              visual: {
-                type: "checklist",
-                headline: brief.headline,
-                items: [slideStrategy.visualIntent],
-                cta: brief.callToAction,
-              },
-              brand: {
-                primaryColour: input.brand.primary_colour,
-                accentColour: input.brand.accent_colour,
-                backgroundColour: input.brand.dark_background_colour,
-                foregroundColour: input.brand.light_background_colour,
-              },
-              format: "INSTAGRAM_STORY",
-            })
-          ).bytes,
-        );
-    const rendered = await new TemplateStaticCreativeRenderer().render({
-      brand: input.brand,
-      brief,
+      : null;
+
+    const rendered = await renderTikTokSlideshowSlide({
+      visualMode: strategy.visualMode,
+      role: (slide.role || slideStrategy.role) as TikTokSlideRole,
+      slideNumber: slide.slide_number,
+      totalSlides: strategy.slideCount,
+      kicker: slideStrategy.kicker,
+      headline: slide.headline || slideStrategy.message,
+      supportingCopy: slideStrategy.supportingCopy,
+      callToAction: input.brief.callToAction,
+      textPosition:
+        (slide.text_position as "top" | "middle" | "bottom" | null) ??
+        slideStrategy.textPosition,
+      brandName: input.brand.name,
+      colors: {
+        primary: input.brand.primary_colour,
+        accent: input.brand.accent_colour,
+        dark: input.brand.dark_background_colour,
+        light: input.brand.light_background_colour,
+      },
       sourceImage,
       logo,
-      outputFormat: "INSTAGRAM_STORY" satisfies OutputFormat,
-      options: {
-        templateKey: brief.templateFamily,
-        logoVisible: true,
-        textAlignment: "left",
-        focalPosition: "center",
-      },
     });
+
     const assetId = randomUUID();
     const uploaded = await storage.upload({
       workspaceId: input.workspaceId,
@@ -213,7 +179,9 @@ export async function produceInitialTikTokSlideshow(input: {
       height: rendered.height,
       file_size_bytes: rendered.bytes.byteLength,
       metadata: {
-        renderer: "tiktok-slideshow-v1",
+        renderer: "tiktok-slideshow-v2",
+        templateId: strategy.templateId ?? null,
+        visualMode: strategy.visualMode,
         slideshowSlide: slide.slide_number,
         sourceAssetId: slide.source_asset_id,
       },
@@ -261,7 +229,7 @@ export async function rerenderTikTokSlideshowSlide(input: {
       .single(),
     database
       .from("carousel_slides")
-      .select("id,slide_number,role,headline,source_asset_id")
+      .select("id,slide_number,role,headline,source_asset_id,text_position")
       .eq("creative_version_id", input.creativeVersionId)
       .eq("slide_number", input.slideNumber)
       .single(),
@@ -280,38 +248,13 @@ export async function rerenderTikTokSlideshowSlide(input: {
   const strategy = tikTokSlideshowStrategySchema.parse(config.strategy);
   const slide = slideResult.data;
   const slideStrategy = strategy.slides[slide.slide_number - 1];
-  const brief = slideBrief({
-    base: baseBrief,
-    message: slide.headline || slideStrategy.message,
-    role: slide.role || slideStrategy.role,
-    caption: strategy.caption.description,
-    hashtags: strategy.caption.hashtags,
-  });
   const sourceImage = slide.source_asset_id
     ? await downloadAsset({
         assetId: slide.source_asset_id,
         workspaceId: input.workspaceId,
         brandId: input.brandId,
       })
-    : Buffer.from(
-        (
-          await renderStructuredVisual({
-            visual: {
-              type: "checklist",
-              headline: brief.headline,
-              items: [slideStrategy.visualIntent],
-              cta: brief.callToAction,
-            },
-            brand: {
-              primaryColour: brand.primary_colour,
-              accentColour: brand.accent_colour,
-              backgroundColour: brand.dark_background_colour,
-              foregroundColour: brand.light_background_colour,
-            },
-            format: "INSTAGRAM_STORY",
-          })
-        ).bytes,
-      );
+    : null;
   const logo = brand.logo_asset_id
     ? await downloadAsset({
         assetId: brand.logo_asset_id,
@@ -319,18 +262,27 @@ export async function rerenderTikTokSlideshowSlide(input: {
         brandId: input.brandId,
       })
     : undefined;
-  const rendered = await new TemplateStaticCreativeRenderer().render({
-    brand,
-    brief,
+  const rendered = await renderTikTokSlideshowSlide({
+    visualMode: strategy.visualMode,
+    role: (slide.role || slideStrategy.role) as TikTokSlideRole,
+    slideNumber: slide.slide_number,
+    totalSlides: strategy.slideCount,
+    kicker: slideStrategy.kicker,
+    headline: slide.headline || slideStrategy.message,
+    supportingCopy: slideStrategy.supportingCopy,
+    callToAction: baseBrief.callToAction,
+    textPosition:
+      (slide.text_position as "top" | "middle" | "bottom" | null) ??
+      slideStrategy.textPosition,
+    brandName: brand.name,
+    colors: {
+      primary: brand.primary_colour,
+      accent: brand.accent_colour,
+      dark: brand.dark_background_colour,
+      light: brand.light_background_colour,
+    },
     sourceImage,
     logo,
-    outputFormat: "INSTAGRAM_STORY",
-    options: {
-      templateKey: brief.templateFamily,
-      logoVisible: true,
-      textAlignment: "left",
-      focalPosition: "center",
-    },
   });
   const assetId = randomUUID();
   const uploaded = await new SupabaseAssetStorage().upload({
@@ -355,7 +307,9 @@ export async function rerenderTikTokSlideshowSlide(input: {
     height: rendered.height,
     file_size_bytes: rendered.bytes.byteLength,
     metadata: {
-      renderer: "tiktok-slideshow-v1",
+      renderer: "tiktok-slideshow-v2",
+      templateId: strategy.templateId ?? null,
+      visualMode: strategy.visualMode,
       slideshowSlide: slide.slide_number,
       sourceAssetId: slide.source_asset_id,
       replacement: true,

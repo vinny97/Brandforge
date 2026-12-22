@@ -23,7 +23,7 @@ describe("customer TikTok slideshow production wiring", () => {
     expect(generation).toContain("produceInitialTikTokSlideshow");
     expect(production).toContain("persistTikTokSlideshowStrategy");
     expect(production).toContain("produceTikTokSlideshowSlideSources");
-    expect(production).toContain('renderer: "tiktok-slideshow-v1"');
+    expect(production).toContain('renderer: "tiktok-slideshow-v2"');
   });
 
   it("rerenders only the replaced slide and refreshes the version output set", () => {

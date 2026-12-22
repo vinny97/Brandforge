@@ -24,13 +24,20 @@ export async function reserveAndQueueAutopilotGeneration(input: {
    * generated on our own GPU fleet. See lib/ai-media/auto-routing.ts.
    */
   requestedImageModel?: string;
+  requestedSlideshowTemplateId?: string;
+  requestedSlideshowVisualMode?:
+    | "native_tiktok"
+    | "branded_editorial"
+    | "bold_contrast"
+    | "product_showcase";
+  creditAction?: "SINGLE_IMAGE_POST" | "CAROUSEL_GENERATION";
 }) {
   const idempotencyKey = autopilotGenerationJobKey(input.postIdempotencyKey);
   try {
     await reserveCredits({
       workspaceId: input.workspaceId,
       userId: input.userId,
-      action: "SINGLE_IMAGE_POST",
+      action: input.creditAction ?? "SINGLE_IMAGE_POST",
       idempotencyKey,
       contentItemId: input.projectId,
       metadata: {
@@ -65,6 +72,16 @@ export async function reserveAndQueueAutopilotGeneration(input: {
         provider: input.provider,
         ...(input.requestedImageModel
           ? { requestedImageModel: input.requestedImageModel }
+          : {}),
+        ...(input.requestedSlideshowTemplateId
+          ? {
+              requestedSlideshowTemplateId: input.requestedSlideshowTemplateId,
+            }
+          : {}),
+        ...(input.requestedSlideshowVisualMode
+          ? {
+              requestedSlideshowVisualMode: input.requestedSlideshowVisualMode,
+            }
           : {}),
       },
       next_attempt_at: new Date().toISOString(),

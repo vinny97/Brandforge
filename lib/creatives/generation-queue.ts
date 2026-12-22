@@ -26,6 +26,12 @@ export type QueuedGenerationInput = {
   requestedTemplateId?: string;
   requestedSourceAssetId?: string;
   requestedImageModel?: string;
+  requestedSlideshowTemplateId?: string;
+  requestedSlideshowVisualMode?:
+    | "native_tiktok"
+    | "branded_editorial"
+    | "bold_contrast"
+    | "product_showcase";
   restoreVersionId?: string;
   campaignExecutionSlotId?: string;
 };

@@ -326,6 +326,12 @@ export function QuickCreateProvider({
             suggestedDate: session.suggestedDate,
             productOrServiceId: session.productOrServiceId,
             creativePatternId: session.creativePatternId,
+            ...(session.slideshowTemplateId
+              ? { slideshowTemplateId: session.slideshowTemplateId }
+              : {}),
+            ...(session.slideshowVisualMode
+              ? { slideshowVisualMode: session.slideshowVisualMode }
+              : {}),
           },
         });
         proposalCreated = true;

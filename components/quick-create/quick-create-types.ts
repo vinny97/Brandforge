@@ -165,6 +165,12 @@ export type QuickCreateSession = {
   prompt: string;
   platform: string;
   format: QuickCreateFormat;
+  slideshowTemplateId?: string;
+  slideshowVisualMode?:
+    | "native_tiktok"
+    | "branded_editorial"
+    | "bold_contrast"
+    | "product_showcase";
   visualPreferenceOverride: QuickCreateVisualPreferenceOverride;
   adminImageModel?: AdminImageModelOption;
   adminVideoModel?: AdminVideoModelOption;

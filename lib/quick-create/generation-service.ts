@@ -169,6 +169,18 @@ export async function confirmQuickCreateProposal(input: {
           typeof proposalContext.adminImageModel === "string"
             ? proposalContext.adminImageModel
             : undefined,
+        requestedSlideshowTemplateId:
+          typeof proposalContext.slideshowTemplateId === "string"
+            ? proposalContext.slideshowTemplateId
+            : undefined,
+        requestedSlideshowVisualMode:
+          typeof proposalContext.slideshowVisualMode === "string"
+            ? (proposalContext.slideshowVisualMode as
+                | "native_tiktok"
+                | "branded_editorial"
+                | "bold_contrast"
+                | "product_showcase")
+            : undefined,
       },
     });
   } catch (queueError) {
