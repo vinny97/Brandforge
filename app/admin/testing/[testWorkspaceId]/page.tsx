@@ -589,6 +589,29 @@ export default async function TestWorkspacePage({
           </Link>
         </div>
       </Card>
+      <Card className="mt-4 overflow-hidden border-[#18181B]/[0.09] bg-[#FFFFFF] p-6">
+        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="max-w-2xl">
+            <span className="inline-flex size-10 items-center justify-center rounded-xl bg-[#FFF3EF] text-[#EA5837]">
+              <Sparkles size={20} />
+            </span>
+            <h2 className="mt-4 text-xl font-semibold text-[#18181B]">
+              Vision-to-JSON Blueprint Converter
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-[#52525B]">
+              Browse your 901 Supabase ad references, convert any layout into
+              validated editable JSON, compare side-by-side, and open straight
+              in the drag-and-drop editor.
+            </p>
+          </div>
+          <Link
+            href={`/app/testing/${testWorkspaceId}/blueprints`}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#EA5837] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#D44828]"
+          >
+            Open blueprint converter <ArrowRight size={16} />
+          </Link>
+        </div>
+      </Card>
       <Card className="mt-4 overflow-hidden border-[#d9c9e5] bg-[#fbf8fd] p-6">
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
           <div className="max-w-2xl">
