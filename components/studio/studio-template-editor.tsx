@@ -226,6 +226,14 @@ export function StudioTemplateEditor({
   );
   const [prompt, setPrompt] = useState("");
   const [hasCustomEdits, setHasCustomEdits] = useState(false);
+  const [staticRenderLoading, setStaticRenderLoading] = useState(false);
+  const [staticRenderError, setStaticRenderError] = useState<string | null>(null);
+  const [staticRenderResult, setStaticRenderResult] = useState<{
+    previewDataUrl: string;
+    engineUsed: string;
+    latencyMs: number;
+    libraryUrl: string | null;
+  } | null>(null);
 
   // Slideshow state
   const [visualMode, setVisualMode] = useState<TikTokSlideshowVisualMode>(
@@ -504,7 +512,7 @@ export function StudioTemplateEditor({
     slideAspectRatio,
   ]);
 
-  function launchGeneration(intent: "save" | "schedule") {
+  async function launchGeneration(intent: "save" | "schedule") {
     const toneMeta =
       TONE_OPTIONS.find((item) => item.id === tone) ?? TONE_OPTIONS[1];
     const tomorrow = new Date();
@@ -549,33 +557,49 @@ export function StudioTemplateEditor({
     }
 
     if (template.kind === "STATIC_AD") {
-      const composedPrompt = [
-        creationMode === "ai_recreate"
-          ? `Use this ${template.name} layout as visual art direction and recreate a studio-grade ${staticAspectRatio} ad featuring ${brandName}'s real product/brand imagery.`
-          : `Render a clean ${staticAspectRatio} ${template.name} template card.`,
-        prompt.trim() ? prompt.trim() : "",
-        `Badge: "${staticBadge}".`,
-        `Headline: "${staticHeadline}".`,
-        staticSubheadline ? `Subheadline: "${staticSubheadline}".` : "",
-        staticBullets.filter(Boolean).length
-          ? `Key points: ${staticBullets.filter(Boolean).join(" • ")}.`
-          : "",
-        staticCta ? `CTA: "${staticCta}".` : "",
-        mentionBusiness
-          ? `Feature ${brandName} prominently.`
-          : "Keep brand mention subtle.",
-      ]
-        .filter(Boolean)
-        .join(" ");
-
-      openQuickCreate({
-        workspaceId,
-        source: "STUDIO",
-        platform,
-        initialFormat: "IMAGE",
-        initialPrompt: composedPrompt.slice(0, 1200),
-        suggestedDate,
-      });
+      setStaticRenderLoading(true);
+      setStaticRenderError(null);
+      try {
+        const response = await fetch("/api/studio/render-static", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            workspaceId,
+            mode:
+              creationMode === "ai_recreate"
+                ? "ai_reference_recreate"
+                : "playwright_html",
+            layoutKey: template.staticAd?.layoutKey ?? "product_callouts",
+            aspectRatio: staticAspectRatio,
+            templateName: template.name,
+            templatePreviewUrl: template.previewMediaUrl,
+            badge: staticBadge,
+            headline: staticHeadline,
+            subheadline: staticSubheadline,
+            bullets: staticBullets.filter(Boolean),
+            cta: staticCta,
+            accentColor,
+            extraDirection: prompt.trim() || undefined,
+            saveToLibrary: true,
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || `Render failed (${response.status})`);
+        }
+        setStaticRenderResult({
+          previewDataUrl: data.previewDataUrl,
+          engineUsed: data.engineUsed,
+          latencyMs: data.latencyMs,
+          libraryUrl: data.createdProject?.libraryUrl ?? "/app/library",
+        });
+      } catch (err) {
+        setStaticRenderError(
+          err instanceof Error ? err.message : "Failed to render static ad.",
+        );
+      } finally {
+        setStaticRenderLoading(false);
+      }
       return;
     }
 
@@ -1474,16 +1498,52 @@ export function StudioTemplateEditor({
 
               <button
                 type="button"
-                onClick={() => launchGeneration("save")}
-                className="mt-4 inline-flex h-10 items-center gap-2 rounded-[10px] bg-[#18181B] px-5 text-xs font-semibold text-white transition hover:bg-[#EA5837]"
+                disabled={staticRenderLoading}
+                onClick={() => void launchGeneration("save")}
+                className="mt-4 inline-flex h-10 items-center gap-2 rounded-[10px] bg-[#18181B] px-5 text-xs font-semibold text-white transition hover:bg-[#EA5837] disabled:opacity-50"
               >
                 <Wand2 size={14} />
-                {template.kind === "SLIDESHOW"
-                  ? `Generate full ${slideCount}-slide post`
-                  : template.kind === "STATIC_AD"
-                    ? "Generate static ad"
-                    : `Generate ${durationSeconds}s video`}
+                {staticRenderLoading
+                  ? creationMode === "ai_recreate"
+                    ? "Recreating with AI…"
+                    : "Rendering crisp PNG…"
+                  : template.kind === "SLIDESHOW"
+                    ? `Generate full ${slideCount}-slide post`
+                    : template.kind === "STATIC_AD"
+                      ? creationMode === "ai_recreate"
+                        ? "AI Recreate & save to Library"
+                        : "Render crisp PNG & save"
+                      : `Generate ${durationSeconds}s video`}
               </button>
+
+              {staticRenderError ? (
+                <p className="mt-3 max-w-md rounded-xl border border-[#C84B28]/25 bg-[#FFF3EF] px-3.5 py-2.5 text-center text-xs text-[#B53D20]">
+                  {staticRenderError}
+                </p>
+              ) : null}
+
+              {staticRenderResult ? (
+                <div className="mt-4 w-full max-w-sm overflow-hidden rounded-2xl border border-[#18181B]/[0.09] bg-white p-3 text-left">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-[#246B45]">
+                      Saved to Library ({Math.round(staticRenderResult.latencyMs / 100) / 10}s)
+                    </span>
+                    {staticRenderResult.libraryUrl ? (
+                      <Link
+                        href={staticRenderResult.libraryUrl}
+                        className="text-[11px] font-semibold text-[#EA5837] hover:underline"
+                      >
+                        Open in Library →
+                      </Link>
+                    ) : null}
+                  </div>
+                  <img
+                    src={staticRenderResult.previewDataUrl}
+                    alt="Rendered static ad"
+                    className="mt-2.5 w-full rounded-xl border border-[#18181B]/[0.08]"
+                  />
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
