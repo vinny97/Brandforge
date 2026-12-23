@@ -242,16 +242,17 @@ export function normalizeVisionLayersToSchema(input: {
         : semanticRoleMap[slot]) as "HEADLINE" | "BODY_TEXT" | "CTA" | "BADGE" | "LOGO";
 
       const fontSizeRatio = clamp(
-        Number(raw.fontSizeRatio ?? (slot === "headline" ? 0.062 : slot === "supportingText" ? 0.032 : 0.026)),
+        Number(raw.fontSizeRatio ?? (slot === "headline" ? 0.056 : slot === "supportingText" ? 0.03 : 0.022)),
         0.015,
-        0.12,
-        0.045,
+        0.09,
+        0.042,
       );
+      const safeMinCap = slot === "headline" ? 0.02 : 0.012;
       const minFontSizeRatio = clamp(
-        Number(raw.minFontSizeRatio ?? fontSizeRatio * 0.7),
+        Math.min(Number(raw.minFontSizeRatio ?? fontSizeRatio * 0.5), safeMinCap),
         0.012,
         Math.min(0.08, fontSizeRatio),
-        Math.min(0.08, fontSizeRatio * 0.72),
+        Math.min(0.08, safeMinCap),
       );
       const alignment = (["LEFT", "CENTER", "RIGHT"].includes(String(raw.alignment ?? ""))
         ? String(raw.alignment)
@@ -264,6 +265,16 @@ export function normalizeVisionLayersToSchema(input: {
           ? "CENTER"
           : "TOP") as "TOP" | "CENTER" | "BOTTOM";
 
+      const safeMargin = clamp(input.safeMarginRatio, 0.03, 0.12, 0.05);
+      const baseRect = sanitizeRect(raw.rect, { x: 0.08, y: 0.1, width: 0.84, height: 0.16 });
+      const minHeight = slot === "headline" ? 0.14 : slot === "supportingText" ? 0.1 : 0.055;
+      const minWidth = slot === "headline" || slot === "supportingText" ? 0.56 : 0.36;
+      const maxSpan = 1 - safeMargin * 2;
+      const finalWidth = Math.min(maxSpan, Math.max(baseRect.width, minWidth));
+      const finalHeight = Math.min(maxSpan, Math.max(baseRect.height, minHeight));
+      const finalX = clamp(baseRect.x, safeMargin, 1 - safeMargin - finalWidth, safeMargin);
+      const finalY = clamp(baseRect.y, safeMargin, 1 - safeMargin - finalHeight, safeMargin);
+
       normalizedLayers.push({
         kind: "TEXT",
         elementKey: sanitizeElementKey(raw.elementKey, `${slot}Text`, usedKeys),
@@ -273,7 +284,12 @@ export function normalizeVisionLayersToSchema(input: {
             : slot,
         semanticRole,
         slot,
-        rect: sanitizeRect(raw.rect, { x: 0.08, y: 0.1, width: 0.84, height: 0.16 }),
+        rect: {
+          x: Number(finalX.toFixed(4)),
+          y: Number(finalY.toFixed(4)),
+          width: Number(finalWidth.toFixed(4)),
+          height: Number(finalHeight.toFixed(4)),
+        },
         fontSizeRatio: Number(fontSizeRatio.toFixed(4)),
         minFontSizeRatio: Number(minFontSizeRatio.toFixed(4)),
         weight: Number(raw.weight) === 400 ? 400 : 700,
@@ -281,7 +297,10 @@ export function normalizeVisionLayersToSchema(input: {
         letterSpacing: Number(clamp(Number(raw.letterSpacing ?? 0), -4, 12, 0).toFixed(2)),
         alignment,
         verticalAlignment,
-        maximumLines: Math.round(clamp(Number(raw.maximumLines ?? (slot === "headline" ? 3 : 2)), 1, 6, 2)),
+        maximumLines: Math.max(
+          slot === "headline" || slot === "supportingText" ? 3 : slot === "badge" ? 2 : 1,
+          Math.round(clamp(Number(raw.maximumLines ?? (slot === "headline" ? 3 : 2)), 1, 6, 2)),
+        ),
         colourToken: sanitizeColourToken(raw.colourToken, "brand.foreground"),
         backgroundColourToken: raw.backgroundColourToken
           ? sanitizeColourToken(raw.backgroundColourToken, "brand.primary")
@@ -296,11 +315,24 @@ export function normalizeVisionLayersToSchema(input: {
     }
   }
 
-  // Ensure a canvas background exists first
-  if (!normalizedLayers.some((l) => l.kind === "SHAPE" && l.semanticRole === "BACKGROUND")) {
+  // Ensure a canvas background with exact elementKey "canvasBackground" exists first
+  const existingBgIndex = normalizedLayers.findIndex(
+    (l) => l.kind === "SHAPE" && l.semanticRole === "BACKGROUND",
+  );
+  if (existingBgIndex >= 0) {
+    const bgLayer = normalizedLayers[existingBgIndex];
+    if (bgLayer.kind === "SHAPE") {
+      bgLayer.elementKey = "canvasBackground";
+      bgLayer.rect = { x: 0, y: 0, width: 1, height: 1 };
+    }
+    if (existingBgIndex > 0) {
+      normalizedLayers.splice(existingBgIndex, 1);
+      normalizedLayers.unshift(bgLayer);
+    }
+  } else {
     normalizedLayers.unshift({
       kind: "SHAPE",
-      elementKey: sanitizeElementKey("canvasBackground", "canvasBg", usedKeys),
+      elementKey: "canvasBackground",
       name: "Canvas background",
       semanticRole: "BACKGROUND",
       rect: { x: 0, y: 0, width: 1, height: 1 },
@@ -414,32 +446,14 @@ function stripJsonFences(text: string): string {
   return fenceMatch ? fenceMatch[1].trim() : trimmed;
 }
 
-/**
- * Converts an ad reference image into a validated BrandForge JSON blueprint
- * using Gemini Vision.
- */
-export async function convertImageToBlueprint(input: {
-  imageBytes: Uint8Array;
+async function callGeminiVision(input: {
+  apiKey: string;
+  model: string;
+  prompt: string;
+  base64Image: string;
   mimeType: string;
-  referenceId?: string;
-  apiKey?: string;
-  model?: string;
-}): Promise<VisionBlueprintExtraction> {
-  const env = getServerEnvironment();
-  const apiKey =
-    input.apiKey?.trim() ||
-    env.GOOGLE_API_KEY?.trim() ||
-    env.GEMINI_API_KEY?.trim();
-
-  if (!apiKey) {
-    throw new Error(
-      "GOOGLE_API_KEY or GEMINI_API_KEY is required to run Vision-to-JSON Blueprint conversion.",
-    );
-  }
-
-  const model = input.model?.trim() || "gemini-2.5-flash";
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
+}): Promise<string> {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(input.model)}:generateContent?key=${encodeURIComponent(input.apiKey)}`;
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -448,11 +462,11 @@ export async function convertImageToBlueprint(input: {
         {
           role: "user",
           parts: [
-            { text: buildVisionPrompt() },
+            { text: input.prompt },
             {
               inlineData: {
-                mimeType: input.mimeType || "image/jpeg",
-                data: Buffer.from(input.imageBytes).toString("base64"),
+                mimeType: input.mimeType,
+                data: input.base64Image,
               },
             },
           ],
@@ -465,26 +479,147 @@ export async function convertImageToBlueprint(input: {
     }),
     signal: AbortSignal.timeout(45_000),
   });
-
   if (!response.ok) {
     const errText = await response.text().catch(() => "");
-    throw new Error(
-      `Gemini Vision blueprint extraction failed (HTTP ${response.status}): ${errText.slice(0, 300)}`,
-    );
+    throw new Error(`Gemini Vision HTTP ${response.status}: ${errText.slice(0, 220)}`);
   }
-
   const payload = (await response.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
   };
   const rawText = payload.candidates?.[0]?.content?.parts
     ?.map((part) => part.text ?? "")
     .join("")
     .trim();
+  if (!rawText) throw new Error("Gemini Vision returned empty content.");
+  return rawText;
+}
+
+async function callOpenAiCompatibleVision(input: {
+  endpoint: string;
+  apiKey: string;
+  model: string;
+  prompt: string;
+  base64Image: string;
+  mimeType: string;
+}): Promise<string> {
+  const response = await fetch(input.endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${input.apiKey}`,
+    },
+    body: JSON.stringify({
+      model: input.model,
+      temperature: 0.2,
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: input.prompt },
+            {
+              type: "image_url",
+              image_url: {
+                url: `data:${input.mimeType};base64,${input.base64Image}`,
+              },
+            },
+          ],
+        },
+      ],
+    }),
+    signal: AbortSignal.timeout(45_000),
+  });
+  if (!response.ok) {
+    const errText = await response.text().catch(() => "");
+    throw new Error(`Vision API HTTP ${response.status}: ${errText.slice(0, 220)}`);
+  }
+  const payload = (await response.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const rawText = payload.choices?.[0]?.message?.content?.trim();
+  if (!rawText) throw new Error("Vision API returned empty content.");
+  return rawText;
+}
+
+/**
+ * Converts an ad reference image into a validated BrandForge JSON blueprint
+ * using Gemini Vision, with automatic OpenAI / OpenRouter Vision fallback.
+ */
+export async function convertImageToBlueprint(input: {
+  imageBytes: Uint8Array;
+  mimeType: string;
+  referenceId?: string;
+  apiKey?: string;
+  model?: string;
+}): Promise<VisionBlueprintExtraction> {
+  const env = getServerEnvironment();
+  const prompt = buildVisionPrompt();
+  const mimeType = input.mimeType || "image/jpeg";
+  const base64Image = Buffer.from(input.imageBytes).toString("base64");
+
+  const errors: string[] = [];
+  let rawText: string | null = null;
+
+  const geminiKey = input.apiKey?.trim() || env.GEMINI_API_KEY?.trim();
+  if (geminiKey && !rawText) {
+    try {
+      rawText = await callGeminiVision({
+        apiKey: geminiKey,
+        model: input.model?.trim() || "gemini-2.5-flash",
+        prompt,
+        base64Image,
+        mimeType,
+      });
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  const openaiKey = env.OPENAI_API_KEY?.trim();
+  if (openaiKey && !rawText) {
+    try {
+      rawText = await callOpenAiCompatibleVision({
+        endpoint: "https://api.openai.com/v1/chat/completions",
+        apiKey: openaiKey,
+        model: "gpt-4o-mini",
+        prompt,
+        base64Image,
+        mimeType,
+      });
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  const openrouterKey = env.OPENROUTER_API_KEY?.trim();
+  if (openrouterKey && !rawText) {
+    const openRouterModels = [
+      "openai/gpt-4o-mini",
+      "google/gemini-2.0-flash-001",
+    ];
+    for (const orModel of openRouterModels) {
+      if (rawText) break;
+      try {
+        rawText = await callOpenAiCompatibleVision({
+          endpoint: "https://openrouter.ai/api/v1/chat/completions",
+          apiKey: openrouterKey,
+          model: orModel,
+          prompt,
+          base64Image,
+          mimeType,
+        });
+      } catch (err) {
+        errors.push(`${orModel}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
 
   if (!rawText) {
-    throw new Error("Gemini Vision returned an empty blueprint response.");
+    throw new Error(
+      errors.length
+        ? `Vision blueprint extraction failed across providers: ${errors.join(" | ")}`
+        : "No Vision API key configured (GEMINI_API_KEY, OPENAI_API_KEY, or OPENROUTER_API_KEY).",
+    );
   }
 
   const parsedJson = JSON.parse(stripJsonFences(rawText));

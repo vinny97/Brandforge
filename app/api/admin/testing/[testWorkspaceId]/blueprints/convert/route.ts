@@ -153,16 +153,39 @@ export async function POST(
 
     let createdProject: { id: string; editorUrl: string } | null = null;
     if (parsed.data.createEditablePost) {
+      const finalAssetId = randomUUID();
+      const rawBytes = Buffer.from(renderedResult.rendered.bytes);
       const uploaded = await storage.upload({
         workspaceId: testWorkspace.workspace_id,
         brandId: brand.id,
         projectId,
-        assetId: creativeVersionId,
+        assetId: finalAssetId,
         kind: "final",
-        bytes: Buffer.from(renderedResult.rendered.bytes),
+        bytes: rawBytes,
         mimeType: "image/png",
-        fileName: "v1.png",
+        fileName: ".png",
       });
+
+      const { error: assetError } = await database.from("assets").insert({
+        id: finalAssetId,
+        workspace_id: testWorkspace.workspace_id,
+        brand_id: brand.id,
+        type: "FINAL_CREATIVE",
+        source: "RENDERED",
+        storage_bucket: uploaded.bucket,
+        storage_path: uploaded.path,
+        mime_type: "image/png",
+        width: renderedResult.rendered.width,
+        height: renderedResult.rendered.height,
+        file_size_bytes: rawBytes.byteLength,
+        approval_status: "APPROVED",
+        eligibility_status: "READY_TO_USE",
+        metadata: {
+          templateKey: extraction.templateKey,
+          source: "vision_blueprint_converter",
+        },
+      });
+      if (assetError) throw assetError;
 
       const { error: projectError } = await database
         .from("creative_projects")
@@ -171,55 +194,75 @@ export async function POST(
           workspace_id: testWorkspace.workspace_id,
           brand_id: brand.id,
           title: `${extraction.name} (Blueprint Test)`,
-          creative_type: "SINGLE_IMAGE",
-          channel: "INSTAGRAM",
+          objective: "PRODUCT_PROMO",
+          creative_type: "IMAGE_POST",
           output_format: parsed.data.outputFormat,
-          status: "DRAFT",
+          status: "READY",
           created_by_user_id: user.id,
         });
+      if (projectError) throw projectError;
 
-      if (!projectError) {
-        const { error: versionError } = await database
-          .from("creative_versions")
-          .insert({
-            id: creativeVersionId,
-            project_id: projectId,
-            workspace_id: testWorkspace.workspace_id,
-            version_number: 1,
-            storage_path: uploaded.path,
-            mime_type: "image/png",
-            width: renderedResult.rendered.width,
-            height: renderedResult.rendered.height,
-            template_key: extraction.templateKey,
-            template_version: 1,
-            renderer_version: "sharp-svg-v2",
-            is_current: true,
-            created_by_user_id: user.id,
-          });
+      const { error: versionError } = await database
+        .from("creative_versions")
+        .insert({
+          id: creativeVersionId,
+          project_id: projectId,
+          version_number: 1,
+          change_type: "INITIAL_GENERATION",
+          headline: extraction.sampleCopy.headline,
+          supporting_copy: extraction.sampleCopy.supportingText ?? "",
+          call_to_action: extraction.sampleCopy.cta ?? "Learn more",
+          caption: extraction.sampleCopy.headline,
+          hashtags: [],
+          creative_brief: { summary: extraction.description },
+          template_key: "product-spotlight",
+          final_asset_id: finalAssetId,
+          output_asset_ids: [finalAssetId],
+          source_asset_ids: assetRow ? [assetRow.id] : [],
+          created_by_user_id: user.id,
+          generation_metadata: {
+            source: "vision_blueprint_converter",
+            storedTemplateKey: extraction.templateKey,
+            templateReferenceId: reference.id,
+          },
+        });
+      if (versionError) throw versionError;
 
-        if (!versionError) {
-          await database.from("creative_documents").insert({
-            id: documentId,
-            workspace_id: testWorkspace.workspace_id,
-            brand_id: brand.id,
-            project_id: projectId,
-            base_creative_version_id: creativeVersionId,
-            saved_creative_version_id: creativeVersionId,
-            schema_version: 1,
-            status: "SAVED",
-            revision: 0,
-            document_json: renderedResult.document,
-            document_checksum: renderedResult.documentChecksum,
-            visual_checksum: renderedResult.visualChecksum,
-            created_by_user_id: user.id,
-          });
+      await database
+        .from("creative_projects")
+        .update({ current_version_id: creativeVersionId })
+        .eq("id", projectId);
 
-          createdProject = {
-            id: projectId,
-            editorUrl: `/app/projects/${projectId}/editor`,
-          };
-        }
-      }
+      const nowIso = new Date().toISOString();
+      await database.from("editable_creative_documents").insert({
+        id: documentId,
+        workspace_id: testWorkspace.workspace_id,
+        brand_id: brand.id,
+        project_id: projectId,
+        base_creative_version_id: creativeVersionId,
+        saved_creative_version_id: creativeVersionId,
+        generated_document_id: documentId,
+        status: "SAVED",
+        schema_version: renderedResult.document.schemaVersion,
+        template_id: renderedResult.document.template.id,
+        template_version: renderedResult.document.template.version,
+        renderer_version: renderedResult.document.rendererVersion,
+        width: renderedResult.document.format.width,
+        height: renderedResult.document.format.height,
+        revision: 0,
+        document_json: renderedResult.document,
+        document_checksum: renderedResult.documentChecksum,
+        visual_checksum: renderedResult.visualChecksum,
+        created_by: user.id,
+        updated_by: user.id,
+        created_at: nowIso,
+        updated_at: nowIso,
+      });
+
+      createdProject = {
+        id: projectId,
+        editorUrl: `/app/projects/${projectId}/editor`,
+      };
     }
 
     const previewDataUrl = `data:image/png;base64,${Buffer.from(
