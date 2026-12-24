@@ -51,4 +51,21 @@ describe("business-research offering & description filter", () => {
       "Grand Sultan is a restaurant in Milton Keynes, known for flame-grilled lamb skewers and mixed mezze platter.",
     );
   });
+
+  it("strips Wix placeholder products, markdown link fragments, and All Products nav labels", () => {
+    const raw = [
+      "All Products",
+      "I'm a product",
+      "Live Music",
+      "Quiz",
+      "Winter Garden",
+      "i-m-a-product-1) [I'm a product\\ \\ Price£20",
+      "i-m-a-product-2) [I'm a product\\ \\ Price£10",
+    ];
+    expect(meaningfulOfferingCandidates(raw)).toEqual([
+      "Live Music",
+      "Quiz",
+      "Winter Garden",
+    ]);
+  });
 });
