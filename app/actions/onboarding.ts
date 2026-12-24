@@ -168,12 +168,33 @@ export async function createWorkspaceAndBrand(formData: FormData) {
   const businessName = String(formData.get("businessName") ?? "").trim();
   const workspaceName =
     String(formData.get("workspaceName") ?? "").trim() || businessName;
-  const websiteUrl = websiteFromForm(formData.get("websiteUrl"));
   const businessCategory = textFromForm(formData, "businessCategory", 120);
   const location = textFromForm(formData, "location", 120);
   const returnTo = safeOnboardingReturnPath(
     String(formData.get("returnTo") ?? ""),
   );
+
+  const redirectToWorkspaceError = (message: string): never => {
+    const query = new URLSearchParams({ error: message });
+    if (returnTo && returnTo !== "/app") query.set("returnTo", returnTo);
+    redirect(`/app/onboarding?${query.toString()}`);
+  };
+
+  if (workspaceName.length < 2 || businessName.length < 2) {
+    redirectToWorkspaceError("Enter your business name (at least 2 characters).");
+  }
+
+  let websiteUrl = "";
+  try {
+    websiteUrl = websiteFromForm(formData.get("websiteUrl"));
+  } catch (error) {
+    redirectToWorkspaceError(
+      error instanceof Error && error.message
+        ? error.message
+        : "Enter a public website address, such as example.com.",
+    );
+  }
+
   const manualSocialUrls = [
     ...new Set(
       publicProfileFields
@@ -183,15 +204,16 @@ export async function createWorkspaceAndBrand(formData: FormData) {
               formData.get(profile.legacyField) ??
               "",
           );
-          return value
-            ? websiteFromForm(publicProfileUrl(profile.platform, value))
-            : "";
+          if (!value.trim()) return "";
+          try {
+            return websiteFromForm(publicProfileUrl(profile.platform, value));
+          } catch {
+            return "";
+          }
         })
         .filter(Boolean),
     ),
   ];
-  if (workspaceName.length < 2 || businessName.length < 2)
-    throw new Error("Enter a workspace and business name.");
   const admin = createSupabaseAdminClient();
   const slug = `${slugify(workspaceName)}-${randomUUID().slice(0, 6)}`;
   const onboardingEnabled = isPostRegistrationOnboardingEnabled();

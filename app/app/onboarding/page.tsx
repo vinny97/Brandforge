@@ -175,6 +175,7 @@ export default async function OnboardingPage({
     returnTo?: string;
     onboardingClaim?: string;
     claimToken?: string;
+    error?: string;
   }>;
 }) {
   const user = await requireUser();
@@ -847,6 +848,14 @@ export default async function OnboardingPage({
                 <input type="hidden" name="returnTo" value={params.returnTo} />
               )}
               <OnboardingClaimField />
+              {params.error && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-[#C84B28]/25 bg-[#FFF3EF] px-4 py-3 text-sm font-medium text-[#B53D20]"
+                >
+                  {params.error}
+                </div>
+              )}
               {claimPrefill && (
                 <div className="rounded-2xl border border-[#e5d9ee] bg-[#faf6ff] p-4 text-sm text-[#5a4a66]">
                   Website scan loaded
