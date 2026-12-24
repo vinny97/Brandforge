@@ -14,7 +14,10 @@ import { annualPricePence, PLAN_CONFIG } from "@/lib/billing/plans";
 import { ensureWorkspaceBilling } from "@/lib/billing/credits";
 import { getWorkspaceBilling } from "@/lib/billing/stripe";
 import { getInternalTestWorkspaceForWorkspace } from "@/lib/internal-testing/access";
-import { canUseFreeTestAccount } from "@/lib/config/features";
+import {
+  canUseFreeTestAccount,
+  isConversionOnboardingEnabledForWorkspace,
+} from "@/lib/config/features";
 import { activateFreeTestAccount } from "@/app/actions/free-test-account";
 import { ContentPreview } from "@/components/onboarding/content-preview";
 import { countPlannedOnboardingIdeas } from "@/lib/onboarding/conversion/activation";
@@ -69,6 +72,9 @@ export default async function SubscribePage({
   const subscription = await getWorkspaceBilling(membership.workspace_id);
   if (billingStatusAllowsAccess(subscription?.status)) redirect(returnTo);
 
+  const conversionOnboardingEnabled = isConversionOnboardingEnabledForWorkspace(
+    membership.workspace_id,
+  );
   let preview: Awaited<ReturnType<typeof listOnboardingPreview>> = null;
   let previewBrand: { id: string; name: string | null } | null = null;
   let plannedIdeaCount = 0;
@@ -89,7 +95,7 @@ export default async function SubscribePage({
       if (brand) {
         previewBrand = brand;
         preview = await listOnboardingPreview(admin, brand.id, {
-          ensureReadyUserId: user.id,
+          ensureReadyUserId: conversionOnboardingEnabled ? user.id : undefined,
           workspaceId: membership.workspace_id,
         });
         plannedIdeaCount = await countPlannedOnboardingIdeas(admin, brand.id);
@@ -101,7 +107,7 @@ export default async function SubscribePage({
     // step will keep polling and retrying without exposing an empty paywall.
     previewReady = false;
   }
-  if (previewBrand && !previewReady) {
+  if (conversionOnboardingEnabled && previewBrand && !previewReady) {
     const next = new URLSearchParams({
       brandId: previewBrand.id,
       step: "creating",
