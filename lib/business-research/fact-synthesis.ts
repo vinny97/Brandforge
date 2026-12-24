@@ -127,7 +127,7 @@ function packEvidenceForModel(pack: BusinessEvidencePack) {
 function deterministicProfile(
   pack: BusinessEvidencePack,
 ): SynthesizedBusinessProfile {
-  const offerings = pack.acceptedOfferings.slice(0, 8);
+  const offerings = meaningfulOfferingCandidates(pack.acceptedOfferings).slice(0, 8);
   const about =
     pack.aboutSnippets
       .map((snippet) => sourceBusinessDescription(snippet))

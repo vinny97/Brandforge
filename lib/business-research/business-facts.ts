@@ -9,6 +9,7 @@ import {
 } from "./structured-extraction";
 import { rankOfferingCandidates, type OfferingScore } from "./score-offering-candidate";
 import { extractBusinessFacts } from "./extraction";
+import { meaningfulOfferingCandidates } from "./synthesis";
 
 export type EvidenceSource = {
   id?: string;
@@ -306,10 +307,9 @@ export function buildBusinessEvidencePack(input: {
     .filter((item): item is OfferingScore => Boolean(item))
     .sort((a, b) => b.score - a.score);
 
-  const acceptedOfferings = offerings
-    .filter((item) => item.accept)
-    .map((item) => item.name)
-    .slice(0, 16);
+  const acceptedOfferings = meaningfulOfferingCandidates(
+    offerings.filter((item) => item.accept).map((item) => item.name),
+  ).slice(0, 16);
 
   for (const item of offerings.filter((o) => o.accept).slice(0, 16)) {
     facts.push({

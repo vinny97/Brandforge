@@ -32,11 +32,11 @@ const offeringBoilerplate =
  * These must never become products/services for previews.
  */
 const offeringContentJunk =
-  /(?:\bvs\.?\b|compared to|top\s*\d+|how to\b|why you need|what happens if|complete guide|everything you need|green card|uscis|blog|article|faq|testimonial|customer stor(?:y|ies)|see what our|get help with|send money to|exchange rate|fee comparison|from the united states to|around the world|\bas seen in\b|\bif you like this\b|\byou.?ll also love\b|\bover\s+[\d,]+\s+reviews?\b|\b\d[\d,]*\+?\s+reviews?\b|nutritional\s+info|ingredients?\b|what.?s in your|megamenu|undefined items?|is blocked)/i;
+  /(?:\bvs\.?\b|compared to|top\s*\d+|how to\b|why you need|what happens if|complete guide|everything you need|green card|uscis|blog|article|faq|testimonial|customer stor(?:y|ies)|see what our|what (?:our |the )?(?:customers|guests|clients|diners|visitors|people) say|hear from our|recognition\s*(?:&|and)?\s*awards?|awards?\s*(?:&|and)\s*recognition|\bour awards?\b|reserve (?:a |your )?table(?:\s+today|\s+now)?|book (?:a |your )?(?:table|appointment|now|today)|make a reservation|get help with|send money to|exchange rate|fee comparison|from the united states to|around the world|\bas seen in\b|\bif you like this\b|\byou.?ll also love\b|\bover\s+[\d,]+\s+reviews?\b|\b\d[\d,]*\+?\s+reviews?\b|nutritional\s+info|ingredients?\b|what.?s in your|megamenu|undefined items?|is blocked)/i;
 
 /** Navigation, chrome, and non-product labels that should never become offerings. */
 const offeringNavChrome =
-  /^(?:home|homepage|page|pages|cart|shopping\s*cart|basket|bag|menu|nav|navigation|footer|header|sidebar|account|my\s*account|profile|login|log\s*in|sign\s*in|sign\s*up|register|search|filter|sort|view|shop|store|checkout|wishlist|favourites|favorites|contact|about|about\s*us|blog|news|faq|help|support|privacy|terms|cookies?|policy|policies|settings|dashboard|admin|back|next|previous|continue|submit|apply|buy\s*now|add\s*to\s*cart|quantity|size|colour|color|shipping|delivery|returns?|gift\s*card|newsletter|subscribe|follow\s*us|share|like|comment|instagram|facebook|tiktok|twitter|linkedin|youtube|whatsapp|email|phone|call\s*us|book\s*now|order\s*now|find\s*us|location|map|hours|opening\s*times|www|http|https|com|net|org|ingredients?|nutritional\s+info|reviews?|as\s+seen\s+in)$/i;
+  /^(?:home|homepage|page|pages|cart|shopping\s*cart|basket|bag|menu|nav|navigation|footer|header|sidebar|account|my\s*account|profile|login|log\s*in|sign\s*in|sign\s*up|register|search|filter|sort|view|shop|store|checkout|wishlist|favourites|favorites|contact|about|about\s*us|blog|news|faq|help|support|privacy|terms|cookies?|policy|policies|settings|dashboard|admin|back|next|previous|continue|submit|apply|buy\s*now|add\s*to\s*cart|quantity|size|colour|color|shipping|delivery|returns?|gift\s*card|newsletter|subscribe|follow\s*us|share|like|comment|instagram|facebook|tiktok|twitter|linkedin|youtube|whatsapp|email|phone|call\s*us|book\s*now|order\s*now|find\s*us|location|map|hours|opening\s*(?:times|hours)|www|http|https|com|net|org|ingredients?|nutritional\s+info|reviews?|as\s+seen\s+in|awards?|recognition|reservations?)$/i;
 
 /** URL / host fragments that scrape in as fake products (e.g. "www"). */
 const offeringUrlJunk =
@@ -61,7 +61,7 @@ const offeringSectionChrome =
   /^(?:from\s+the\s+|to\s+the\s+|in\s+the\s+|at\s+the\s+|of\s+the\s+|on\s+the\s+|by\s+the\s+|for\s+the\s+|with\s+the\s+|our\s+|your\s+|the\s+)/i;
 
 const offeringWelcomeChrome =
-  /^(?:welcome\s+to\b|meet\s+(?:the|us|our)\b|about\s+us\b|our\s+story\b|get\s+in\s+touch\b|find\s+us\b|visit\s+us\b|follow\s+us\b|join\s+us\b|see\s+(?:more|all|menu)\b|view\s+(?:more|all|menu)\b|explore\s+(?:more|our|the)\b|discover\s+(?:more|our|the)\b)/i;
+  /^(?:welcome\s+to\b|meet\s+(?:the|us|our)\b|about\s+us\b|our\s+story\b|get\s+in\s+touch\b|find\s+us\b|visit\s+us\b|follow\s+us\b|join\s+us\b|reserve\s+(?:a|your)\s+table\b|book\s+(?:a|your)\s+(?:table|now|today)\b|what\s+our\s+(?:customers|guests|clients)\s+say\b|see\s+(?:more|all|menu)\b|view\s+(?:more|all|menu)\b|explore\s+(?:more|our|the)\b|discover\s+(?:more|our|the)\b)/i;
 
 /** Descriptions that still look machine-assembled rather than human. */
 const nonHumanSounding =
@@ -179,7 +179,8 @@ export function deterministicBusinessDescription(input: {
   if (!hasRealOffering) return null;
 
   const category = input.category?.trim().toLowerCase();
-  const location = input.location?.trim();
+  const rawLocation = input.location?.trim();
+  const location = rawLocation ? conciseLocationForSentence(rawLocation) : undefined;
   const list = formatOfferingList(offerings);
   let sentence: string;
   if (category && location) {
@@ -194,6 +195,29 @@ export function deterministicBusinessDescription(input: {
 
   sentence = normalizeBusinessCopy(sentence).slice(0, 500);
   return soundsHuman(sentence) ? sentence : null;
+}
+
+/**
+ * Turns a verbose postal address ("12th Street, 15 Savoy Crescent, Theatre
+ * District, Milton Keynes MK9 3PU") into a natural city/area name ("Milton
+ * Keynes") for one-sentence business descriptions.
+ */
+function conciseLocationForSentence(location: string): string {
+  const parts = location
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length <= 1) return location;
+  // Take the last non-country segment and strip trailing UK/US postcodes
+  const last = parts[parts.length - 1]
+    .replace(/\b(?:UK|United Kingdom|England|Scotland|Wales|USA|United States)\b$/i, "")
+    .trim();
+  const candidate = last || parts[parts.length - 2] || location;
+  const withoutPostcode = candidate
+    .replace(/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/gi, "")
+    .replace(/\b\d{5}(?:-\d{4})?\b/g, "")
+    .trim();
+  return withoutPostcode.length >= 2 ? withoutPostcode : location;
 }
 
 export function sourceBusinessDescription(value?: string | null) {
