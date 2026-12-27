@@ -42,6 +42,14 @@ import {
   publicProfileUrl,
 } from "@/lib/onboarding/public-profiles";
 import { BusinessResearchService } from "@/lib/business-research/service";
+import { isStripeBillingEnabled } from "@/lib/billing/config";
+import {
+  billingGateIsRequired,
+  billingStatusAllowsAccess,
+} from "@/lib/billing/policies";
+import { getWorkspaceBilling } from "@/lib/billing/stripe";
+import { getInternalTestWorkspaceForWorkspace } from "@/lib/internal-testing/access";
+import { isInternalAdminEmail } from "@/lib/brandforge/page-context";
 
 function slugify(value: string) {
   return (
@@ -1067,24 +1075,38 @@ export async function confirmCoreBusinessProfile(formData: FormData) {
     websiteUrl &&
     (isFastDeepBusinessScanEnabled() || isFirecrawlBusinessScanEnabled())
   ) {
-    try {
-      await new BusinessResearchService(admin).startDeepScan({
-        workspaceId: brand.workspace_id,
-        brandId,
-        userId: user.id,
-        requestedUrl: websiteUrl,
-      });
-    } catch (error) {
-      console.warn("Background enrichment could not be queued", {
-        brandId,
-        code:
-          error instanceof Error
-            ? error.name
-            : "BUSINESS_DEEP_SCAN_QUEUE_FAILED",
-      });
-    }
+    after(async () => {
+      try {
+        await new BusinessResearchService(createSupabaseAdminClient()).startDeepScan({
+          workspaceId: brand.workspace_id,
+          brandId,
+          userId: user.id,
+          requestedUrl: websiteUrl,
+        });
+      } catch (error) {
+        console.warn("Background enrichment could not be queued", {
+          brandId,
+          code:
+            error instanceof Error
+              ? error.name
+              : "BUSINESS_DEEP_SCAN_QUEUE_FAILED",
+        });
+      }
+    });
   }
   revalidatePath("/app");
+  if (
+    !isInternalAdminEmail(user.email) &&
+    billingGateIsRequired(isStripeBillingEnabled())
+  ) {
+    const [currentTestWorkspace, billing] = await Promise.all([
+      getInternalTestWorkspaceForWorkspace(brand.workspace_id),
+      getWorkspaceBilling(brand.workspace_id),
+    ]);
+    if (!currentTestWorkspace && !billingStatusAllowsAccess(billing?.status)) {
+      redirect(`/app/subscribe?returnTo=${encodeURIComponent(returnTo)}`);
+    }
+  }
   redirect(returnTo);
 }
 

@@ -34,6 +34,7 @@ import {
 import { resolvePostAuthDestinationForUser } from "@/lib/onboarding/destination";
 import { isBusinessIntelligenceAvailableForWorkspace } from "@/lib/opportunities/rollout";
 import { isInternalAdminEmail } from "@/lib/brandforge/page-context";
+import { SetupRouteRedirect } from "@/components/brandforge/setup-route-redirect";
 
 export default async function AuthenticatedLayout({
   children,
@@ -50,8 +51,10 @@ export default async function AuthenticatedLayout({
   const currentTestWorkspace = membership
     ? await getInternalTestWorkspaceForWorkspace(membership.workspace_id)
     : null;
+  const requestHeaders = await headers();
   const requestPath =
-    (await headers()).get("x-brandforge-request-path") ?? "/app";
+    requestHeaders.get("x-brandforge-request-path") ?? "/app";
+  const isRscRequest = requestHeaders.get("rsc") === "1";
   const isSetupRoute =
     requestPath.startsWith("/app/onboarding") ||
     requestPath.startsWith("/app/subscribe");
@@ -61,7 +64,10 @@ export default async function AuthenticatedLayout({
     requestedPath: requestPath,
     internalTestWorkspace: Boolean(currentTestWorkspace),
   });
-  if (onboardingDestination !== requestPath) redirect(onboardingDestination);
+  if (onboardingDestination !== requestPath) {
+    if (isRscRequest) return <SetupRouteRedirect to={onboardingDestination} />;
+    redirect(onboardingDestination);
+  }
   const quickCreateInternalRollout = Boolean(
     currentTestWorkspace?.status === "ACTIVE" &&
     currentTestWorkspace.billing_mode === "INTERNAL_TEST" &&
@@ -80,7 +86,9 @@ export default async function AuthenticatedLayout({
   ) {
     const billing = await getWorkspaceBilling(membership.workspace_id);
     if (!billingStatusAllowsAccess(billing?.status)) {
-      redirect(`/app/subscribe?returnTo=${encodeURIComponent(requestPath)}`);
+      const subscribeUrl = `/app/subscribe?returnTo=${encodeURIComponent(requestPath)}`;
+      if (isRscRequest) return <SetupRouteRedirect to={subscribeUrl} />;
+      redirect(subscribeUrl);
     }
   }
   const admin = createSupabaseAdminClient();
