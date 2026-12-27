@@ -1,6 +1,7 @@
 import { Loader2, LockKeyhole, RefreshCw } from "lucide-react";
 import { InstagramPostMockup } from "@/components/onboarding/instagram-post-mockup";
 import { UpgradeMoment } from "@/components/onboarding/upgrade-moment";
+import { PreviewPostCarousel } from "@/components/onboarding/preview-post-carousel";
 import { canShowUpgradeMoment } from "@/lib/onboarding/conversion/quality-gate";
 import {
   FREE_PREVIEW_RENDER_COUNT,
@@ -140,9 +141,6 @@ function FreePreviewCard({
   if (useInstagramMock) {
     return (
       <div className="flex flex-col items-center gap-2">
-        <p className="w-full max-w-[340px] text-center text-[11px] font-bold uppercase tracking-[.12em] text-[#8255a5]">
-          {purpose}
-        </p>
         <InstagramPostMockup
           brandName={brandName}
           imageUrl={state === "ready" ? item.image_url : null}
@@ -163,33 +161,18 @@ function FreePreviewCard({
               label="Retry post"
               pendingLabel="Retrying this post…"
               variant="outline"
-              className="h-10 w-full border-[#f0d9d3] text-xs font-bold text-[#6b3a32] sm:w-full"
+              className="h-10 w-full border-[#18181B]/15 text-xs font-semibold text-[#18181B] sm:w-full"
             />
           </form>
-        ) : (
-          <div className="w-full max-w-[340px] rounded-xl border border-[#ebe6ea] bg-[#fdfcff] px-3 py-2.5 text-left">
-            <p className="text-[11px] font-semibold text-[#51485a]">
-              Why this exists
-            </p>
-            <p className="mt-1 text-[11px] leading-4 text-[#77707d]">
-              {whyThisPostExists(item)}
-            </p>
-            <p className="mt-1.5 text-[10px] font-medium text-[#8a8391]">
-              {sourceSummary(item)}
-            </p>
-          </div>
-        )}
+        ) : null}
       </div>
     );
   }
 
   if (state === "ready" && item.image_url) {
     return (
-      <article className="rounded-[24px] border border-[#ded9e1] bg-white/97 p-4 shadow-[0_14px_36px_rgba(35,31,49,.08)] backdrop-blur-sm sm:p-5">
-        <p className="text-[11px] font-bold uppercase tracking-[.12em] text-[#8255a5]">
-          {purpose}
-        </p>
-        <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-[.12em] text-[#a89bb0]">
+      <article className="rounded-2xl border border-[#18181B]/[0.09] bg-white p-4 shadow-[0_1px_2px_rgba(24,24,27,0.03)] sm:p-5">
+        <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#71717A]">
           <span>{item.platform.replaceAll("_", " ")}</span>
           <span>{item.format.replaceAll("_", " ")}</span>
         </div>
@@ -407,7 +390,7 @@ export function ContentPreview({
         item.access_state === "FREE_PREVIEW" ||
         item.access_state === "UNLOCKED",
     )
-    .slice(0, FREE_PREVIEW_RENDER_COUNT);
+    .slice(0, Math.max(3, FREE_PREVIEW_RENDER_COUNT));
   const locked = preview.items.filter((item) => item.access_state === "LOCKED");
   // Tease the immediate next three posts. Showing a smaller, believable
   // first-week sequence is more persuasive than a wall of generic locks.
@@ -452,16 +435,24 @@ export function ContentPreview({
       </div>
 
       <section aria-label="Your free preview posts">
-        <div className="mx-auto grid max-w-3xl gap-5 sm:grid-cols-2">
-          {free.map((item) => (
-            <FreePreviewCard
-              key={item.id}
-              item={item}
-              brandId={brandId}
-              brandName={brandName}
-            />
-          ))}
-        </div>
+        <PreviewPostCarousel
+          slides={free.map((item) => ({
+            id: item.id,
+            purpose: freePreviewPurposeLabel(
+              item.visual_treatment_label,
+              item.content_pillar,
+            ),
+            whyText: whyThisPostExists(item),
+            sourceText: sourceSummary(item),
+            card: (
+              <FreePreviewCard
+                item={item}
+                brandId={brandId}
+                brandName={brandName}
+              />
+            ),
+          }))}
+        />
       </section>
 
       {showLockedPlan ? (
