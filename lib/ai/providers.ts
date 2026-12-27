@@ -403,10 +403,15 @@ export class CascadingCreativeImageProvider implements CreativeImageProvider {
 
 export class OpenAICreativeImageProvider implements CreativeImageProvider {
   private readonly env = getServerEnvironment();
-  private readonly client = new OpenAI({ apiKey: this.env.OPENAI_API_KEY });
+  private readonly client = new OpenAI({
+    apiKey: this.env.OPENAI_API_KEY,
+    timeout: 45_000,
+    maxRetries: 0,
+  });
   async generateImage({
     brief,
     format,
+    colours,
   }: {
     brief: GeneratedCreativeBrief;
     format: string;
@@ -446,31 +451,72 @@ export class OpenAICreativeImageProvider implements CreativeImageProvider {
         request_id?: string;
         message?: string;
       };
-      console.error("Image generation failed", {
+      console.error("OpenAI image generation failed", {
         code: providerError.code,
         status: providerError.status,
         requestId: providerError.request_id,
         message: providerError.message,
       });
+      if (this.env.OPENROUTER_API_KEY) {
+        console.warn("Falling back from OpenAI image provider to OpenRouter Riverflow");
+        return new OpenRouterCreativeImageProvider().generateImage({
+          brief,
+          format,
+          colours,
+        });
+      }
       throw new ImageGenerationError();
     }
   }
 }
 
-type OpenRouterImageResponse = {
-  data?: Array<{
-    b64_json?: string;
-    media_type?: string;
-  }>;
-  model?: string;
-  usage?: Record<string, unknown>;
-};
+function extractOpenRouterImageUrl(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") return null;
+  const root = payload as Record<string, unknown>;
+  if (Array.isArray(root.data)) {
+    const first = root.data[0] as Record<string, unknown> | undefined;
+    if (typeof first?.b64_json === "string" && first.b64_json) {
+      return `data:image/png;base64,${first.b64_json}`;
+    }
+    if (typeof first?.url === "string" && first.url) return first.url;
+  }
+  const choices = Array.isArray(root.choices) ? root.choices : [];
+  for (const choice of choices) {
+    const msg = (choice as Record<string, unknown>)?.message as
+      | Record<string, unknown>
+      | undefined;
+    if (!msg) continue;
+    const images = Array.isArray(msg.images) ? msg.images : [];
+    for (const img of images) {
+      if (typeof img === "string" && img.trim()) return img.trim();
+      if (img && typeof img === "object") {
+        const rec = img as Record<string, unknown>;
+        const imageUrl = rec.image_url as Record<string, unknown> | string | undefined;
+        if (typeof imageUrl === "string" && imageUrl) return imageUrl;
+        if (
+          imageUrl &&
+          typeof imageUrl === "object" &&
+          typeof imageUrl.url === "string" &&
+          imageUrl.url
+        ) {
+          return imageUrl.url;
+        }
+        if (typeof rec.url === "string" && rec.url) return rec.url;
+        if (typeof rec.b64_json === "string" && rec.b64_json) {
+          return `data:image/png;base64,${rec.b64_json}`;
+        }
+      }
+    }
+  }
+  return null;
+}
 
 export class OpenRouterCreativeImageProvider implements CreativeImageProvider {
   private readonly env = getServerEnvironment();
 
   async generateImage({
     brief,
+    format,
   }: {
     brief: GeneratedCreativeBrief;
     format: string;
@@ -480,36 +526,75 @@ export class OpenRouterCreativeImageProvider implements CreativeImageProvider {
       if (!this.env.OPENROUTER_API_KEY)
         throw new Error("OpenRouter is not configured.");
 
-      const response = await fetch("https://openrouter.ai/api/v1/images", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${this.env.OPENROUTER_API_KEY}`,
-          "Content-Type": "application/json",
-          ...(this.env.OPENROUTER_SITE_URL
-            ? { "HTTP-Referer": this.env.OPENROUTER_SITE_URL }
-            : {}),
-          "X-Title": this.env.OPENROUTER_APP_NAME,
+      const model =
+        this.env.RIVERFLOW_STANDARD_MODEL ||
+        this.env.OPENROUTER_IMAGE_MODEL ||
+        "sourceful/riverflow-v2.5-fast";
+      const aspectRatio =
+        format === "FACEBOOK_LANDSCAPE"
+          ? "16:9"
+          : format === "INSTAGRAM_SQUARE"
+            ? "1:1"
+            : format === "INSTAGRAM_STORY" || format === "TIKTOK_SLIDESHOW"
+              ? "9:16"
+              : "4:5";
+
+      const response = await fetch(
+        "https://openrouter.ai/api/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${this.env.OPENROUTER_API_KEY}`,
+            "Content-Type": "application/json",
+            ...(this.env.OPENROUTER_SITE_URL
+              ? { "HTTP-Referer": this.env.OPENROUTER_SITE_URL }
+              : {}),
+            "X-Title": this.env.OPENROUTER_APP_NAME,
+          },
+          body: JSON.stringify({
+            model,
+            modalities: ["image", "text"],
+            image_config: { aspect_ratio: aspectRatio },
+            messages: [
+              {
+                role: "user",
+                content: brief.imagePrompt,
+              },
+            ],
+          }),
+          signal: AbortSignal.timeout(75_000),
         },
-        body: JSON.stringify({
-          model: this.env.OPENROUTER_IMAGE_MODEL,
-          prompt: brief.imagePrompt,
-        }),
-        signal: AbortSignal.timeout(120_000),
-      });
+      );
       if (!response.ok) {
+        const errText = await response.text().catch(() => "");
         console.error("OpenRouter image request failed", {
           status: response.status,
+          model,
           requestId: response.headers.get("x-request-id"),
+          body: errText.slice(0, 300),
         });
         throw new Error(`OpenRouter returned HTTP ${response.status}.`);
       }
 
-      const payload = (await response.json()) as OpenRouterImageResponse;
-      const encoded = payload.data?.[0]?.b64_json;
-      if (!encoded) throw new Error("Image data was missing.");
-      const bytes = await sharp(Buffer.from(encoded, "base64"))
-        .png()
-        .toBuffer();
+      const payload = (await response.json()) as Record<string, unknown>;
+      const imageUrl = extractOpenRouterImageUrl(payload);
+      if (!imageUrl) throw new Error("Image data was missing from OpenRouter response.");
+
+      let rawBuffer: Buffer;
+      if (imageUrl.startsWith("data:")) {
+        const commaIdx = imageUrl.indexOf(",");
+        rawBuffer = Buffer.from(imageUrl.slice(commaIdx + 1), "base64");
+      } else {
+        const imgRes = await fetch(imageUrl, {
+          signal: AbortSignal.timeout(30_000),
+        });
+        if (!imgRes.ok) {
+          throw new Error(`Failed to download OpenRouter image (${imgRes.status}).`);
+        }
+        rawBuffer = Buffer.from(await imgRes.arrayBuffer());
+      }
+
+      const bytes = await sharp(rawBuffer).png().toBuffer();
       const metadata = await sharp(bytes).metadata();
       if (!metadata.width || !metadata.height)
         throw new Error("Generated image dimensions were missing.");
@@ -520,7 +605,7 @@ export class OpenRouterCreativeImageProvider implements CreativeImageProvider {
         width: metadata.width,
         height: metadata.height,
         provider: "openrouter",
-        model: payload.model || this.env.OPENROUTER_IMAGE_MODEL,
+        model: typeof payload.model === "string" ? payload.model : model,
         providerRequestId: response.headers.get("x-request-id") || undefined,
         metadata: payload.usage ? { usage: payload.usage } : {},
       };

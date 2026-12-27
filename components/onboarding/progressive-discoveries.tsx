@@ -255,45 +255,45 @@ export function ProgressiveDiscoveries({
       : `Post ${Math.min(readyCount + 1, targetCount)} of ${targetCount} in progress · ${readyCount} of ${targetCount} ready`;
 
   return (
-    <div className="mx-auto w-full max-w-3xl animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none">
-      {/* Crisp editorial header */}
+    <div className="mx-auto w-full max-w-3xl animate-[scan-reveal-in_320ms_ease-out] motion-reduce:animate-none">
+      {/* Crisp editorial header — unified with scan, review, and intelligence steps */}
       <div className="text-center">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#e85d35]">
+        <p className="text-[12px] font-medium text-[#EA5837]">
           {ready ? "Studio complete" : "BrandForge Studio"}
         </p>
-        <h1 className="mt-1.5 text-[1.45rem] font-semibold tracking-[-0.04em] text-[#171716] sm:text-[1.85rem]">
+        <h1 className="mt-2 font-serif text-[clamp(1.85rem,3.6vw,2.65rem)] font-normal leading-[1.08] tracking-[-0.02em] text-[#18181B]">
           {showRecovery
             ? "We hit a snag creating your posts"
             : stageLabel}
         </h1>
-        <p className="mx-auto mt-1.5 max-w-lg text-sm leading-6 text-[#6c6760]">
+        <p className="mx-auto mt-2 max-w-lg text-[14.5px] leading-6 text-[#52525B]">
           {showRecovery
             ? "Retry the failed post below — your completed posts stay saved."
             : stageSubline}
         </p>
       </div>
 
-      {/* Unified progress bar */}
+      {/* Unified subtle status line */}
       <div className="mx-auto mt-5 max-w-xl">
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#eae4dc]">
+        <div className="h-1 w-full overflow-hidden rounded-full bg-[#18181B]/[0.08]">
           <div
             className={cn(
               "h-full rounded-full transition-[width] duration-700 ease-out",
               showRecovery && allFailed
-                ? "bg-[#c84b28]"
+                ? "bg-[#EA5837]"
                 : ready
-                  ? "bg-[#246b45]"
-                  : "bg-[#171716]",
+                  ? "bg-[#15803D]"
+                  : "bg-[#18181B]",
             )}
             style={{ width: `${progress}%` }}
           />
         </div>
-        <div className="mt-2 flex items-center justify-between text-[11px] font-medium text-[#7c766f]">
+        <div className="mt-2 flex items-center justify-between text-[12px] font-medium text-[#71717A]">
           <span className="inline-flex items-center gap-1.5">
             {ready ? (
-              <Check size={12} className="text-[#246b45]" strokeWidth={3} />
+              <Check size={12} className="text-[#15803D]" strokeWidth={3} />
             ) : (
-              <LoaderCircle size={12} className="animate-spin text-[#e85d35]" />
+              <LoaderCircle size={12} className="animate-spin text-[#EA5837]" />
             )}
             {ready
               ? `All ${targetCount} posts verified`
@@ -306,10 +306,10 @@ export function ProgressiveDiscoveries({
       {/* Main two-column studio layout on desktop, stacked cleanly on mobile */}
       <div className="mt-6 grid gap-4 md:grid-cols-[1.1fr_0.9fr] md:items-start">
         {/* Left: Live animated craft showcase */}
-        <div className="rounded-3xl border border-[#e7e2da] bg-white/95 p-5 shadow-[0_16px_42px_rgba(23,23,22,0.05)]">
+        <div className="rounded-2xl border border-[#18181B]/[0.09] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.03)]">
           <div className="mb-4 flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#847e77]">
-              Live Studio View
+            <span className="text-[12px] font-medium text-[#71717A]">
+              Live studio preview
             </span>
             <div className="flex items-center gap-1.5" aria-hidden="true">
               {[0, 1, 2].map((dot) => (
@@ -320,8 +320,8 @@ export function ProgressiveDiscoveries({
                   className={cn(
                     "h-1.5 rounded-full transition-all",
                     sceneIndex === dot
-                      ? "w-5 bg-[#171716]"
-                      : "w-1.5 bg-[#dcd6cc] hover:bg-[#bfb6a8]",
+                      ? "w-5 bg-[#EA5837]"
+                      : "w-1.5 bg-[#18181B]/15 hover:bg-[#18181B]/30",
                   )}
                 />
               ))}
@@ -330,7 +330,7 @@ export function ProgressiveDiscoveries({
 
           <div
             key={sceneIndex}
-            className="animate-[onboarding-fade-in_320ms_ease-out] motion-reduce:animate-none"
+            className="animate-[scan-reveal-in_320ms_ease-out] motion-reduce:animate-none"
           >
             {sceneIndex === 0 ? (
               <PostArtboardsScene
@@ -345,7 +345,7 @@ export function ProgressiveDiscoveries({
             )}
           </div>
 
-          <p className="mt-4 text-center text-xs text-[#7c766f]">
+          <p className="mt-4 text-center text-xs text-[#71717A]">
             {sceneIndex === 0
               ? "Each post is checked for legibility, brand fit, and clean layout before you see it."
               : sceneIndex === 1
@@ -354,13 +354,13 @@ export function ProgressiveDiscoveries({
           </p>
 
           {showRecovery ? (
-            <div className="mt-4 flex flex-col gap-2 border-t border-[#efeae2] pt-4">
+            <div className="mt-4 flex flex-col gap-2 border-t border-[#18181B]/[0.08] pt-4">
               <button
                 type="button"
                 disabled={pending}
                 aria-busy={pending || undefined}
                 onClick={() => runRecovery("failed_only")}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#171716] px-5 text-sm font-semibold text-white transition hover:bg-black disabled:cursor-wait disabled:opacity-70"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#18181B] px-5 text-sm font-semibold text-white transition hover:bg-black disabled:cursor-wait disabled:opacity-70"
               >
                 {pending ? "Retrying failed posts…" : "Retry failed posts"}
               </button>
@@ -369,24 +369,24 @@ export function ProgressiveDiscoveries({
                 disabled={pending}
                 aria-busy={pending || undefined}
                 onClick={() => runRecovery("all")}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#dcd6cc] bg-white px-5 text-xs font-semibold text-[#171716] transition hover:bg-[#faf8f5] disabled:cursor-wait disabled:opacity-70"
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#18181B]/[0.12] bg-white px-5 text-xs font-semibold text-[#18181B] transition hover:bg-[#F3F1EC] disabled:cursor-wait disabled:opacity-70"
               >
                 {pending ? "Regenerating…" : "Regenerate all posts"}
               </button>
               {showSupport ? (
                 <a
                   href="mailto:hello@brand-forge.co.uk?subject=Onboarding%20preview%20stuck"
-                  className="mt-1 text-center text-xs font-medium text-[#75706a] underline underline-offset-2 hover:text-[#171716]"
+                  className="mt-1 text-center text-xs font-medium text-[#71717A] underline underline-offset-2 hover:text-[#18181B]"
                 >
                   Contact support
                 </a>
               ) : null}
             </div>
           ) : ready ? (
-            <div className="mt-4 border-t border-[#efeae2] pt-4">
+            <div className="mt-4 border-t border-[#18181B]/[0.08] pt-4">
               <Link
                 href={continueHref}
-                className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#171716] px-5 text-sm font-semibold text-white transition hover:bg-black"
+                className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#18181B] px-5 text-sm font-semibold text-white transition hover:bg-black"
               >
                 See your first posts →
               </Link>
@@ -395,15 +395,15 @@ export function ProgressiveDiscoveries({
         </div>
 
         {/* Right: Quick optional questions so the user stays engaged while posts finish */}
-        <div className="rounded-3xl border border-[#e7e2da] bg-[#fbfaf7] p-5 text-left">
+        <div className="rounded-2xl border border-[#18181B]/[0.09] bg-white p-5 text-left shadow-[0_1px_2px_rgba(24,24,27,0.03)]">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#847e77]">
+            <span className="text-[12px] font-medium text-[#71717A]">
               While we finish
             </span>
             {savingBonus ? (
-              <span className="text-[11px] text-[#7c766f]">Saving…</span>
+              <span className="text-[11px] text-[#71717A]">Saving…</span>
             ) : bonusStep < 3 ? (
-              <span className="text-[11px] text-[#7c766f]">
+              <span className="text-[11px] text-[#71717A]">
                 {bonusStep + 1} of 3 · Optional
               </span>
             ) : null}

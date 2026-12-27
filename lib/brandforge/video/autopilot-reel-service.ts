@@ -376,6 +376,7 @@ export async function runAutopilotReelGeneration(input: {
         project_id: project.id,
         version_number: 1,
         change_type: "AUTOPILOT_VARIANT",
+        template_key: "autopilot_reel",
         headline: beats[0]?.headline ?? project.title,
         supporting_copy: beats[0]?.body ?? null,
         call_to_action: callToAction,
