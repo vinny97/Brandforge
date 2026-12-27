@@ -83,18 +83,18 @@ function buildDiscoveries(
   const pages = d?.pages_processed ?? scan?.pages_processed ?? 0;
   const running = scan?.status === "RUNNING" || scan?.status === "QUEUED";
 
+  const hasScannedPages = pages > 0 || scanComplete;
+
   const items: DiscoveryItem[] = [
     {
       id: "business",
       label: name ? "Business identified" : "Business website reviewed",
       detail: name || (scanComplete ? "Ready for you to confirm" : undefined),
       status:
-        name || scanComplete
+        (name && hasScannedPages) || scanComplete
           ? "done"
           : running
-            ? pages > 0 || scan?.status === "RUNNING"
-              ? "active"
-              : "pending"
+            ? "active"
             : "pending",
     },
     {
@@ -124,11 +124,10 @@ function buildDiscoveries(
         : scanComplete
           ? "We’ll ask you to confirm your style"
           : undefined,
-      status: hasStyle
-        ? "done"
-        : scanComplete
+      status:
+        (hasStyle && hasScannedPages) || scanComplete
           ? "done"
-          : pages > 0
+          : running
             ? "active"
             : "pending",
     },

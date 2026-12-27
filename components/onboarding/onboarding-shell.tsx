@@ -53,20 +53,6 @@ export function OnboardingShell({
 
   return (
     <div className="relative flex min-h-0 w-full flex-1 flex-col">
-      {isScanStep ? (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-0 bg-[#FAF9F7]"
-        />
-      ) : (
-        <link
-          rel="preload"
-          as="image"
-          href="/onboarding/sky-social.webp"
-          type="image/webp"
-        />
-      )}
-
       {/* Progress + optional back — hidden completely on full-screen scan reveal */}
       {!isScanStep && (
         <div className="mx-auto w-full max-w-3xl shrink-0 px-0 pb-1.5 pt-0.5">
@@ -98,7 +84,7 @@ export function OnboardingShell({
           isScanStep ? "max-w-4xl" : shellMaxWidthClass(width),
           isLoadingStep
             ? "justify-center py-3 sm:py-3"
-            : "justify-start py-3 sm:py-4",
+            : "justify-start py-3 sm:py-5",
         )}
       >
         <div
@@ -111,14 +97,14 @@ export function OnboardingShell({
             <div
               className={cn(
                 "text-center",
-                isLoadingStep ? "mb-3" : "mb-4 sm:mb-5",
+                isLoadingStep ? "mb-3" : "mb-5 sm:mb-6",
               )}
             >
-              <h1 className="mx-auto max-w-2xl text-[1.4rem] font-semibold leading-tight tracking-[-0.03em] text-[#18181B] sm:text-[1.8rem]">
+              <h1 className="mx-auto max-w-2xl font-serif text-[clamp(1.85rem,3.6vw,2.65rem)] font-normal leading-[1.08] tracking-[-0.02em] text-[#18181B]">
                 {title}
               </h1>
               {description ? (
-                <p className="mx-auto mt-1.5 max-w-lg text-sm leading-6 text-[#52525B]">
+                <p className="mx-auto mt-2 max-w-lg text-[14.5px] leading-6 text-[#52525B]">
                   {description}
                   {businessName && step === "preview" ? (
                     <>

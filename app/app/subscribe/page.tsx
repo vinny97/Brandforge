@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { CalendarDays, Check, LockKeyhole, Send, Sparkles } from "lucide-react";
+import { CalendarDays, Check, LockKeyhole, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CheckoutLoadingButton } from "@/components/billing/checkout-loading-button";
 import { requireUser } from "@/lib/auth/require-user";
@@ -119,25 +119,24 @@ export default async function SubscribePage({
   const billingReady = isStripeBillingEnabled();
 
   return (
-    <div className="bg-[#faf9f5] px-1 py-4 text-[#171716] sm:px-6 sm:py-10">
+    <div className="bg-[#FAF9F7] px-1 py-4 text-[#18181B] sm:px-6 sm:py-10">
       <div className="mx-auto max-w-6xl">
-        <section className="mx-auto mt-2 max-w-3xl text-center sm:mt-8">
-          <p className="text-xs font-bold uppercase tracking-[.16em] text-[#c24a2d]">
-            Unlock after your free preview
+        <section className="mx-auto mt-2 max-w-3xl text-center sm:mt-6">
+          <p className="text-[12px] font-medium text-[#EA5837]">
+            Unlock your workspace
           </p>
-          <h1 className="mt-2.5 text-3xl font-semibold leading-tight tracking-[-.05em] sm:mt-3 sm:text-5xl">
+          <h1 className="mt-2 font-serif text-[clamp(2.1rem,4.5vw,3.35rem)] font-normal leading-[1.06] tracking-[-0.02em] text-[#18181B]">
             Choose your plan to unlock BrandForge.
           </h1>
-          <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-[#6c6962] sm:mt-4 sm:text-base sm:leading-7">
-            Your two personalised posts are ready, built from your confirmed
-            business details. Subscribe to keep these posts and unlock the rest
-            of your content calendar, scheduling and publishing. Checkout is
-            handled securely by Stripe and you can cancel anytime.
+          <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-[#52525B] sm:mt-4 sm:text-[15.5px] sm:leading-7">
+            Your personalised posts are ready, built from your confirmed
+            business details. Subscribe to keep them and unlock your full
+            content calendar, scheduling, and publishing. Cancel anytime.
           </p>
           <div className="mt-4 lg:hidden">
             <a
               href="#plans"
-              className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#181816] px-5 text-sm font-semibold text-white"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#18181B] px-5 text-sm font-semibold text-white"
             >
               Jump to plans ↓
             </a>
@@ -207,13 +206,13 @@ export default async function SubscribePage({
 
 function PreviewPreparing() {
   return (
-    <div className="rounded-[28px] border border-[#e7e3ea] bg-white/95 p-6 text-center shadow-[0_16px_40px_rgba(35,31,49,.06)] sm:p-8">
-      <Sparkles className="mx-auto text-[#8255a5]" size={27} />
-      <h2 className="mt-3 text-xl font-semibold tracking-[-.04em]">
+    <div className="rounded-2xl border border-[#18181B]/[0.09] bg-white p-6 text-center shadow-[0_1px_2px_rgba(24,24,27,0.03)] sm:p-8">
+      <p className="text-[12px] font-medium text-[#EA5837]">Preparing preview</p>
+      <h2 className="mt-2 font-serif text-[1.75rem] font-normal leading-[1.1] tracking-[-0.02em] text-[#18181B]">
         Your personalised preview is on its way
       </h2>
-      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#6c6962]">
-        We&apos;ll reveal two finished posts here as soon as your confirmed
+      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#52525B]">
+        We&apos;ll reveal your finished posts here as soon as your confirmed
         brand details reach the creative queue.
       </p>
     </div>
@@ -322,25 +321,25 @@ function CheckoutPlanPicker({
         );
       })}
 
-      <div className="rounded-[24px] border border-[#e1d9ea] bg-[#fdfaff] p-5">
-        <div className="flex items-center gap-2 text-sm font-semibold text-[#342c3d]">
-          <CalendarDays size={17} className="text-[#8255a5]" />
+      <div className="rounded-2xl border border-[#18181B]/[0.09] bg-[#F3F1EC] p-5">
+        <div className="flex items-center gap-2 text-sm font-semibold text-[#18181B]">
+          <CalendarDays size={17} className="text-[#EA5837]" />
           Your first week, ready to schedule
         </div>
-        <div className="mt-4 grid grid-cols-3 gap-2 text-center text-[10px] font-semibold text-[#6d6176]">
+        <div className="mt-4 grid grid-cols-3 gap-2 text-center text-[11px] font-medium text-[#52525B]">
           {["Mon", "Wed", "Fri"].map((day, index) => (
             <div
               key={day}
-              className="rounded-xl border border-[#e5ddec] bg-white p-2"
+              className="rounded-xl border border-[#18181B]/[0.08] bg-white p-2.5"
             >
               <span>{day}</span>
-              <div className="mt-2 flex justify-center gap-1 text-[#8255a5]">
-                {index === 1 ? <Send size={12} /> : <Sparkles size={12} />}
+              <div className="mt-2 flex justify-center gap-1 text-[#EA5837]">
+                {index === 1 ? <Send size={12} /> : <Check size={12} />}
               </div>
             </div>
           ))}
         </div>
-        <p className="mt-3 text-xs leading-5 text-[#766c7e]">
+        <p className="mt-3 text-xs leading-5 text-[#71717A]">
           Edit once, then schedule for Instagram and TikTok from one calendar.
         </p>
       </div>

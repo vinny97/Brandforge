@@ -65,8 +65,8 @@ export function CoreBusinessReview({
             role="status"
             className={`rounded-2xl border px-4 py-3 text-sm leading-6 ${
               lowConfidence
-                ? "border-[#f0d9a8] bg-[#fff8eb] text-[#7a5a1a]"
-                : "border-[#e4d9f0] bg-[#f8f4fc] text-[#5c4a72]"
+                ? "border-amber-200 bg-amber-50/70 text-amber-950"
+                : "border-[#18181B]/[0.1] bg-[#F3F1EC] text-[#18181B]"
             }`}
           >
             <p className="font-semibold">
@@ -75,13 +75,13 @@ export function CoreBusinessReview({
                 : "Please check this — some details may need a quick edit."}
             </p>
             {understanding?.uncertaintyNotes?.length ? (
-              <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-xs">
+              <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-xs text-[#52525B]">
                 {understanding.uncertaintyNotes.slice(0, 3).map((note) => (
                   <li key={note}>{note}</li>
                 ))}
               </ul>
             ) : (
-              <p className="mt-1 text-xs">
+              <p className="mt-1 text-xs text-[#52525B]">
                 Edit anything that looks off before continuing — we only use
                 what you confirm.
               </p>
@@ -89,11 +89,11 @@ export function CoreBusinessReview({
           </div>
         )}
 
-        <Card className="p-4 shadow-[0_12px_40px_rgba(35,31,49,.05)] sm:p-6">
-          <h2 className="text-base font-semibold tracking-[-0.02em] text-[#2a2430]">
+        <Card className="rounded-2xl border-[#18181B]/[0.09] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.03)] sm:p-6">
+          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[#18181B]">
             What we understood
           </h2>
-          <p className="mt-1 text-sm text-[#6c6962]">
+          <p className="mt-1 text-sm text-[#71717A]">
             From your public website pages. Correct anything that isn&apos;t
             right.
           </p>
@@ -148,13 +148,13 @@ export function CoreBusinessReview({
                 placeholder="e.g. Neighbourhood coffee shop known for flat whites, pastries and weekend brunch."
               />
               {!descriptionValue.trim() ? (
-                <p className="mt-2 text-xs leading-5 text-[#74606A]">
+                <p className="mt-2 text-xs leading-5 text-[#71717A]">
                   We left this blank because we could not draft a confident
                   summary from the site. A short sentence in your own words
                   works best.
                 </p>
               ) : (
-                <p className="mt-2 text-xs leading-5 text-[#74606A]">
+                <p className="mt-2 text-xs leading-5 text-[#71717A]">
                   One factual sentence. This is what we use to sound like your
                   business in content.
                 </p>
@@ -163,8 +163,8 @@ export function CoreBusinessReview({
           </div>
 
           {understanding?.location ? (
-            <p className="mt-3 text-xs text-[#6c6962]">
-              <span className="font-semibold text-[#2a2430]">
+            <p className="mt-3 text-xs text-[#71717A]">
+              <span className="font-semibold text-[#18181B]">
                 Market / location:
               </span>{" "}
               {understanding.location}
@@ -172,11 +172,11 @@ export function CoreBusinessReview({
           ) : null}
         </Card>
 
-        <Card className="p-4 shadow-[0_12px_40px_rgba(35,31,49,.05)] sm:p-6">
-          <h2 className="text-base font-semibold tracking-[-0.02em] text-[#2a2430]">
+        <Card className="rounded-2xl border-[#18181B]/[0.09] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.03)] sm:p-6">
+          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[#18181B]">
             What you offer
           </h2>
-          <p className="mt-1.5 text-sm text-[#6c6962]">
+          <p className="mt-1 text-sm text-[#71717A]">
             Concrete products or services customers can buy or book — not page
             titles or slogans.
           </p>

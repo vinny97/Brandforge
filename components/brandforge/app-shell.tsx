@@ -84,27 +84,10 @@ export function AppShell({
         isAdmin={isAdmin}
       >
         <div
-          className={`relative flex min-h-dvh flex-col text-[#171716] ${
-            isOnboarding
-              ? "bg-transparent sm:h-dvh sm:max-h-dvh sm:overflow-hidden"
-              : "bg-[#faf9f5]"
+          className={`relative flex min-h-dvh flex-col bg-[#FAF9F7] text-[#18181B] ${
+            isOnboarding ? "sm:h-dvh sm:max-h-dvh sm:overflow-hidden" : ""
           }`}
         >
-          {isOnboarding ? (
-            <>
-              <div
-                aria-hidden="true"
-                className="pointer-events-none fixed inset-0 -z-20 bg-[#fff4eb] bg-cover bg-center bg-no-repeat"
-                style={{
-                  backgroundImage: "url(/onboarding/sky-social.webp)",
-                }}
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none fixed inset-0 -z-10 bg-gradient-to-b from-[#fff8f2]/50 via-[#fff8f2]/35 to-[#fff8f2]/65"
-              />
-            </>
-          ) : null}
           {/* Single thin top bar — logo + sign out only (no second logo in step shell) */}
           <header className="relative z-[20] shrink-0 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:px-6 sm:pt-3">
             <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">

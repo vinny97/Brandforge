@@ -1,16 +1,10 @@
 import Link from "next/link";
-import {
-  ArrowRight,
-  CheckCircle2,
-  Image,
-  Lightbulb,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, CheckCircle2, Image, Lightbulb } from "lucide-react";
 
 type Finding = {
   label: string;
   detail: string;
-  Icon: typeof Sparkles;
+  Icon: typeof CheckCircle2;
 };
 
 /**
@@ -66,47 +60,47 @@ export function BrandIntelligenceReveal({
   if (returnTo) query.set("returnTo", returnTo);
 
   return (
-    <div className="mx-auto w-full max-w-2xl animate-[onboarding-fade-in_360ms_ease-out] motion-reduce:animate-none">
+    <div className="mx-auto w-full max-w-2xl animate-[scan-reveal-in_380ms_ease-out] motion-reduce:animate-none">
       <div className="text-center">
-        <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#f4eafa] text-[#8255a5] shadow-[0_10px_28px_rgba(92,59,112,.12)] sm:size-14">
-          <Sparkles size={23} />
-        </span>
-        <p className="mt-4 text-[11px] font-bold uppercase tracking-[.15em] text-[#8255a5] sm:mt-5">
-          Your BrandForge intelligence
+        <p className="text-[12px] font-medium text-[#EA5837]">
+          Your BrandForge brief
         </p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-[-.045em] text-[#171716] sm:text-4xl">
+        <h1 className="mt-2 font-serif text-[clamp(2rem,4vw,2.85rem)] font-normal leading-[1.08] tracking-[-0.02em] text-[#18181B]">
           We&apos;re already building your marketing brain
         </h1>
-        <p className="mx-auto mt-2.5 max-w-xl text-sm leading-6 text-[#6c6962] sm:mt-3">
-          Here&apos;s what we found about {businessName}. You&apos;ll add the
-          final context that makes it commercially useful.
+        <p className="mx-auto mt-3 max-w-xl text-[15px] leading-6 text-[#52525B]">
+          Here&apos;s what we confirmed for {businessName}. Next, add your own
+          photos and preferences so every post feels unmistakably yours.
         </p>
       </div>
 
-      <div className="mt-5 grid gap-3 sm:mt-7">
-        {findings.map(({ label, detail, Icon }) => (
+      <div className="mt-6 grid gap-3 sm:mt-8">
+        {findings.map(({ label, detail, Icon }, index) => (
           <div
             key={label}
-            className="flex gap-3 rounded-2xl border border-[#e6e0e8] bg-white/95 p-4 shadow-[0_8px_24px_rgba(35,31,49,.05)]"
+            className="flex gap-3.5 rounded-2xl border border-[#18181B]/[0.09] bg-white p-4 shadow-[0_1px_2px_rgba(24,24,27,0.03)] animate-[scan-reveal-in_360ms_ease-out_both] sm:p-5"
+            style={{ animationDelay: `${index * 75}ms` }}
           >
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#fff2e8] text-[#c26b2b]">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#FFF3EF] text-[#EA5837]">
               <Icon size={17} />
             </span>
             <div>
-              <p className="text-sm font-semibold text-[#2a2430]">{label}</p>
-              <p className="mt-1 text-sm leading-5 text-[#6c6962]">{detail}</p>
+              <p className="text-[14px] font-semibold text-[#18181B]">
+                {label}
+              </p>
+              <p className="mt-1 text-sm leading-5 text-[#52525B]">{detail}</p>
             </div>
           </div>
         ))}
       </div>
 
-      <div className="mt-5 rounded-2xl border border-[#e6d9ef] bg-[#fbf7fd] p-4 text-sm leading-6 text-[#5f5168]">
-        <p className="font-semibold text-[#372c40]">What happens next</p>
+      <div className="mt-5 rounded-2xl border border-[#18181B]/[0.08] bg-[#F3F1EC] p-4 text-sm leading-6 text-[#52525B] sm:p-5">
+        <p className="font-semibold text-[#18181B]">What happens next</p>
         <p className="mt-1">
           We&apos;ll combine{" "}
           {visualStyle ? `${visualStyle.toLowerCase()} direction, ` : ""}your
-          real visuals, commercial goal and audience into a short strategy brief
-          before creating your first posts.
+          real visuals, commercial goal and audience into a focused strategy
+          brief before creating your first posts.
           {hasInstagram
             ? " We also found your public Instagram profile and will use only high-level visual cues, never copy or repost its content."
             : ""}
@@ -115,7 +109,7 @@ export function BrandIntelligenceReveal({
 
       <Link
         href={`/app/onboarding?${query.toString()}`}
-        className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#171716] px-6 text-sm font-semibold text-white transition hover:bg-[#302b34]"
+        className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#18181B] px-6 text-sm font-semibold text-white transition hover:bg-black"
       >
         Choose my best visuals <ArrowRight size={17} />
       </Link>

@@ -1,4 +1,4 @@
-import { Loader2, LockKeyhole, RefreshCw, Sparkles } from "lucide-react";
+import { Loader2, LockKeyhole, RefreshCw } from "lucide-react";
 import { InstagramPostMockup } from "@/components/onboarding/instagram-post-mockup";
 import { UpgradeMoment } from "@/components/onboarding/upgrade-moment";
 import { canShowUpgradeMoment } from "@/lib/onboarding/conversion/quality-gate";
@@ -67,29 +67,28 @@ function sourceSummary(item: PreviewItem) {
 function LockedPlanCard({ item }: { item: PreviewItem }) {
   const teaser = teaserText(item);
   return (
-    <article className="relative overflow-hidden rounded-2xl border border-[#e0dce3] bg-white/95 p-3.5 shadow-[0_8px_22px_rgba(35,31,49,.05)]">
-      <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-[.12em] text-[#8255a5]">
+    <article className="relative overflow-hidden rounded-2xl border border-[#18181B]/[0.09] bg-white p-3.5 shadow-[0_1px_2px_rgba(24,24,27,0.03)]">
+      <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#71717A]">
         <span className="truncate">
           {item.platform.replaceAll("_", " ")} ·{" "}
           {item.format.replaceAll("_", " ")}
         </span>
-        <LockKeyhole size={13} className="shrink-0 text-[#8a8391]" />
+        <LockKeyhole size={13} className="shrink-0 text-[#71717A]" />
       </div>
-      <div className="relative mt-2.5 aspect-[4/5] overflow-hidden rounded-xl bg-[linear-gradient(145deg,#3a3344,#6b4d82)]">
-        <div className="absolute inset-0 bg-white/10 backdrop-blur-[5px]" />
-        <p className="absolute inset-x-3 bottom-10 select-none text-base font-semibold leading-snug tracking-[-.03em] text-white/40 blur-[1.5px]">
+      <div className="relative mt-2.5 aspect-[4/5] overflow-hidden rounded-xl bg-[#18181B]">
+        <p className="absolute inset-x-3 bottom-10 select-none text-base font-semibold leading-snug tracking-[-.02em] text-white/25 blur-[1.5px]">
           {teaser}
         </p>
         <div className="absolute inset-0 grid place-items-center">
-          <span className="rounded-full bg-black/45 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[.12em] text-white">
+          <span className="rounded-lg border border-white/15 bg-black/55 px-2.5 py-1 text-[11px] font-medium text-white">
             Locked
           </span>
         </div>
       </div>
-      <p className="mt-2 line-clamp-1 text-xs font-medium text-[#302b34]">
+      <p className="mt-2 line-clamp-1 text-xs font-medium text-[#18181B]">
         {teaser}
       </p>
-      <p className="mt-0.5 line-clamp-1 text-[11px] text-[#8a8391]">
+      <p className="mt-0.5 line-clamp-1 text-[11px] text-[#71717A]">
         {item.content_pillar}
       </p>
     </article>
@@ -361,16 +360,18 @@ export function ContentPreview({
 }) {
   if (!preview) {
     return (
-      <div className="mx-auto w-full max-w-3xl rounded-[28px] border border-[#e7e3ea] bg-white/95 p-5 shadow-[0_18px_50px_rgba(35,31,49,.07)] backdrop-blur-sm sm:p-7">
+      <div className="mx-auto w-full max-w-3xl rounded-2xl border border-[#18181B]/[0.09] bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.03)] sm:p-8">
         <div className="text-center">
-          <Sparkles className="mx-auto text-[#8255a5]" size={28} />
-          <h2 className="mt-3 text-xl font-semibold tracking-[-.05em] sm:text-2xl">
-            Building your three personalised posts
+          <p className="text-[12px] font-medium text-[#EA5837]">
+            Preparing your first posts
+          </p>
+          <h2 className="mt-2 font-serif text-[1.75rem] font-normal leading-[1.1] tracking-[-0.02em] text-[#18181B] sm:text-[2.1rem]">
+            Building your personalised posts
           </h2>
-          <p className="mt-2 text-sm leading-6 text-[#6c6962]">
-            We&apos;re turning your confirmed business details into three
-            finished image posts for your first week of content. They will
-            appear here automatically.
+          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#52525B]">
+            We&apos;re turning your confirmed business details into finished
+            image posts for your first week of content. They will appear here
+            automatically.
           </p>
         </div>
         <div className="mt-6 grid gap-4 sm:grid-cols-3">
@@ -378,15 +379,21 @@ export function ContentPreview({
             "Your business, made clear",
             "Useful content for your audience",
             "A reason to get in touch",
-          ].map((label) => (
+          ].map((label, index) => (
             <div
               key={label}
-              className="rounded-2xl border border-[#e4dfe7] p-3"
+              className="rounded-2xl border border-[#18181B]/[0.08] bg-[#FAF9F7] p-3"
             >
-              <p className="text-center text-[10px] font-bold uppercase tracking-[.12em] text-[#8255a5]">
+              <p className="text-center text-[11px] font-medium text-[#52525B]">
                 {label}
               </p>
-              <div className="mt-3 aspect-[4/5] animate-pulse rounded-xl bg-[linear-gradient(145deg,#2f2a38,#5c4670)]" />
+              <div className="relative mt-3 aspect-[4/5] overflow-hidden rounded-xl bg-[#EAE6DF]">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[scan-sheen_2.1s_ease-in-out_infinite] motion-reduce:hidden"
+                  style={{ animationDelay: `${index * 220}ms` }}
+                />
+              </div>
             </div>
           ))}
         </div>
@@ -426,18 +433,18 @@ export function ContentPreview({
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col pb-6">
-      <div className="mb-4 text-center sm:mb-5">
-        <h1 className="text-[1.5rem] font-semibold tracking-[-0.045em] text-[#171716] sm:text-[1.85rem]">
+      <div className="mb-5 text-center sm:mb-6">
+        <h1 className="font-serif text-[clamp(1.75rem,3.6vw,2.5rem)] font-normal leading-[1.08] tracking-[-0.02em] text-[#18181B]">
           {status.title}
         </h1>
-        <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#6c6962]">
+        <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#52525B]">
           {status.detail}
         </p>
         <span
-          className={`mt-2.5 inline-flex rounded-full px-3 py-1 text-xs font-bold ${
+          className={`mt-3 inline-flex rounded-full px-3 py-1 text-xs font-medium ${
             status.badgeTone === "warm"
-              ? "bg-[#fff0eb] text-[#9d402a]"
-              : "bg-[#eaf7ee] text-[#2f7046]"
+              ? "bg-[#FFF3EF] text-[#EA5837]"
+              : "bg-[#DCFCE7] text-[#15803D]"
           }`}
         >
           {status.badge}
@@ -460,18 +467,18 @@ export function ContentPreview({
       {showLockedPlan ? (
         <section
           aria-label="Locked content plan"
-          className="mt-8 animate-[onboarding-fade-in_360ms_ease-out] motion-reduce:animate-none"
+          className="mt-8 animate-[scan-reveal-in_360ms_ease-out] motion-reduce:animate-none"
         >
           <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
             <div>
-              <p className="text-sm font-semibold text-[#2a2430]">
+              <p className="text-sm font-semibold text-[#18181B]">
                 Your content plan is waiting
               </p>
-              <p className="mt-1 text-xs text-[#777382]">
+              <p className="mt-1 text-xs text-[#71717A]">
                 +{plusCount} more ideas. Unlock to open, edit and schedule them.
               </p>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f1e7f8] px-3 py-1 text-[11px] font-bold text-[#794d98]">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#18181B]/[0.09] bg-[#F3F1EC] px-2.5 py-1 text-[11px] font-medium text-[#52525B]">
               <LockKeyhole size={12} /> Locked
             </span>
           </div>
