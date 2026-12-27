@@ -390,7 +390,7 @@ export function ContentPreview({
         item.access_state === "FREE_PREVIEW" ||
         item.access_state === "UNLOCKED",
     )
-    .slice(0, Math.max(3, FREE_PREVIEW_RENDER_COUNT));
+    .slice(0, Math.max(4, FREE_PREVIEW_RENDER_COUNT));
   const locked = preview.items.filter((item) => item.access_state === "LOCKED");
   // Tease the immediate next three posts. Showing a smaller, believable
   // first-week sequence is more persuasive than a wall of generic locks.

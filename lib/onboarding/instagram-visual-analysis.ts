@@ -916,6 +916,50 @@ async function requestGeminiVision(input: {
   return content;
 }
 
+async function requestOpenRouterVision(input: {
+  apiKey: string;
+  userText: string;
+  image: { mimeType: string; data: string };
+}) {
+  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${input.apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: "openai/gpt-4o-mini",
+      temperature: 0,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: GEMINI_SYSTEM_INSTRUCTION },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: input.userText },
+            {
+              type: "image_url",
+              image_url: {
+                url: `data:${input.image.mimeType};base64,${input.image.data}`,
+              },
+            },
+          ],
+        },
+      ],
+    }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok) {
+    throw new Error(`OpenRouter vision failed (${response.status}).`);
+  }
+  const body = (await response.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const content = body.choices?.[0]?.message?.content;
+  if (!content) throw new Error("OpenRouter vision returned empty content.");
+  return content;
+}
+
 async function analysePostWithVision(
   post: InstagramPost,
   context: {
@@ -928,6 +972,7 @@ async function analysePostWithVision(
   const image = await imageToInlineData(post.imageUrl);
   const model = geminiModelId(context.model);
   const userText = visionUserPrompt(post, post.caption.slice(0, 800));
+  const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
   const run = async (mode: "studio" | "vertex", apiKey: string) => {
     const content = await requestGeminiVision({
       mode,
@@ -941,14 +986,13 @@ async function analysePostWithVision(
     return instagramPostAnalysisSchema.parse(parseJsonContent(content));
   };
 
-  let studioError: unknown = null;
+  let lastError: unknown = null;
   if (context.studioApiKey) {
     try {
       return await run("studio", context.studioApiKey);
     } catch (error) {
-      studioError = error;
-      if (!context.vertex) throw error;
-      console.warn("Instagram Gemini API analysis failed; falling back to Vertex", {
+      lastError = error;
+      console.warn("Instagram Gemini API analysis failed; trying fallback", {
         reason: error instanceof Error ? error.message.slice(0, 180) : "UNKNOWN",
       });
     }
@@ -957,21 +1001,23 @@ async function analysePostWithVision(
     try {
       return await run("vertex", context.vertex.apiKey);
     } catch (error) {
-      if (!studioError) throw error;
-      const studioReason =
-        studioError instanceof Error
-          ? studioError.message.slice(0, 140)
-          : "unknown";
-      const vertexReason =
-        error instanceof Error ? error.message.slice(0, 140) : "unknown";
-      throw new Error(
-        `Gemini API failed (${studioReason}); Vertex fallback failed (${vertexReason}).`,
-      );
+      lastError = error;
+      console.warn("Instagram Vertex vision failed; trying OpenRouter fallback", {
+        reason: error instanceof Error ? error.message.slice(0, 180) : "UNKNOWN",
+      });
     }
   }
-  throw studioError instanceof Error
-    ? studioError
-    : new Error("No Gemini vision provider is configured.");
+  if (openRouterKey) {
+    const content = await requestOpenRouterVision({
+      apiKey: openRouterKey,
+      userText,
+      image,
+    });
+    return instagramPostAnalysisSchema.parse(parseJsonContent(content));
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("No vision provider is configured for Instagram analysis.");
 }
 
 async function mapWithConcurrency<T, R>(

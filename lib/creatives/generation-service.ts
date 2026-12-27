@@ -2281,46 +2281,190 @@ async function runCreativeGenerationInternal(input: {
           .filter((part) => part.length >= 6 && part.length <= 64)
           .slice(0, 3);
 
+        let heroRecreateRendered: {
+          bytes: Buffer;
+          mimeType: "image/png";
+          width: number;
+          height: number;
+          modelUsed: string;
+          referenceId: string;
+        } | null = null;
+        const isHeroSpotlightPost =
+          isFreeOnboardingPreview &&
+          Boolean(sourceBytes) &&
+          Boolean(process.env.OPENROUTER_API_KEY?.trim()) &&
+          (String(project.title || "").toLowerCase().startsWith("spotlight:") ||
+            goalLower.includes("awareness") ||
+            goalLower.includes("launch"));
+
+        if (isHeroSpotlightPost && sourceBytes) {
+          try {
+            const industryToken = String(brand.industry || "")
+              .trim()
+              .split(/\s+/)[0]
+              ?.toLowerCase();
+            let refQuery = admin
+              .from("template_references")
+              .select("id,storage_path,industry_hint,quality_score")
+              .not("storage_path", "is", null)
+              .order("quality_score", { ascending: false, nullsFirst: false })
+              .limit(12);
+            if (industryToken && industryToken.length >= 3) {
+              refQuery = refQuery.ilike("industry_hint", `%${industryToken}%`);
+            }
+            let { data: refRows } = await refQuery;
+            if (!refRows?.length) {
+              const fallbackRefs = await admin
+                .from("template_references")
+                .select("id,storage_path,industry_hint,quality_score")
+                .not("storage_path", "is", null)
+                .order("quality_score", { ascending: false, nullsFirst: false })
+                .limit(12);
+              refRows = fallbackRefs.data ?? [];
+            }
+            const chosenRef = refRows?.length
+              ? refRows[hashSeed % refRows.length]
+              : null;
+            if (chosenRef?.storage_path) {
+              const { data: refBlob } = await admin.storage
+                .from("template-references")
+                .download(chosenRef.storage_path);
+              if (refBlob) {
+                const refBytes = new Uint8Array(await refBlob.arrayBuffer());
+                const { recreateAdFromReference } = await import(
+                  "@/lib/studio/ai-reference-recreate"
+                );
+                const recreated = await recreateAdFromReference({
+                  referenceAdBytes: refBytes,
+                  brandPhotoBytes: new Uint8Array(sourceBytes),
+                  brandName: brand.name,
+                  badge:
+                    project.content_pillar?.trim() ||
+                    brand.industry?.trim() ||
+                    undefined,
+                  headline: brief.headline,
+                  subheadline: brief.supportingCopy ?? undefined,
+                  cta: brief.callToAction ?? "Learn more",
+                  primaryColor: brand.primary_colour || "#18181B",
+                  accentColor: brand.accent_colour || "#EA5837",
+                  aspectRatio,
+                });
+                const normalizedPng = await sharp(recreated.bytes).png().toBuffer();
+                const meta = await sharp(normalizedPng).metadata();
+                heroRecreateRendered = {
+                  bytes: normalizedPng,
+                  mimeType: "image/png",
+                  width: meta.width ?? recreated.width,
+                  height: meta.height ?? recreated.height,
+                  modelUsed: recreated.modelUsed,
+                  referenceId: chosenRef.id,
+                };
+              }
+            }
+          } catch (recreateErr) {
+            console.warn(
+              "Onboarding AI Reference Recreate failed; falling back to Playwright editorial",
+              {
+                projectId: project.id,
+                message:
+                  recreateErr instanceof Error ? recreateErr.message : "unknown",
+              },
+            );
+          }
+
+          // Kick off strictly non-blocking Modal GPU I2V + AI vision QA bonus reel
+          if (sourceAssetId) {
+            void import("@/lib/onboarding/bonus-gpu-reel")
+              .then(({ tryGenerateBonusOnboardingGpuReel }) =>
+                tryGenerateBonusOnboardingGpuReel({
+                  database: admin,
+                  workspaceId: project.workspace_id,
+                  brandId: brand.id,
+                  userId: input.userId,
+                  brandName: brand.name,
+                  industry: brand.industry,
+                  sourceAssetId: sourceAssetId!,
+                  headline: brief.headline,
+                  caption: brief.caption,
+                }),
+              )
+              .catch(() => {});
+          }
+        }
+
         let playwrightRendered: {
           bytes: Buffer;
           mimeType: "image/png";
           width: number;
           height: number;
         } | null = null;
-        try {
-          const { renderStaticAdWithPlaywright } = await import(
-            "@/lib/studio/playwright-ad-renderer"
-          );
-          const pwResult = await renderStaticAdWithPlaywright({
-            layoutKey: selectedLayoutKey,
-            aspectRatio,
-            brandName: brand.name,
-            badge:
-              project.content_pillar?.trim() ||
-              brand.industry?.trim() ||
-              brand.name,
-            headline: brief.headline,
-            subheadline: brief.supportingCopy ?? "",
-            bullets: rawBullets,
-            cta: brief.callToAction ?? "Learn more",
-            accentColor: brand.accent_colour || "#EA5837",
-            primaryColor: brand.primary_colour || "#18181B",
-            photoDataUri,
-          });
-          playwrightRendered = {
-            bytes: pwResult.bytes,
-            mimeType: pwResult.mimeType,
-            width: pwResult.width,
-            height: pwResult.height,
-          };
-        } catch (pwError) {
-          console.warn("Onboarding Playwright editorial render failed; falling back to stored template", {
-            projectId: project.id,
-            message: pwError instanceof Error ? pwError.message : "unknown",
-          });
+        if (!heroRecreateRendered) {
+          try {
+            const { renderStaticAdWithPlaywright } = await import(
+              "@/lib/studio/playwright-ad-renderer"
+            );
+            const pwResult = await renderStaticAdWithPlaywright({
+              layoutKey: selectedLayoutKey,
+              aspectRatio,
+              brandName: brand.name,
+              badge:
+                project.content_pillar?.trim() ||
+                brand.industry?.trim() ||
+                brand.name,
+              headline: brief.headline,
+              subheadline: brief.supportingCopy ?? "",
+              bullets: rawBullets,
+              cta: brief.callToAction ?? "Learn more",
+              accentColor: brand.accent_colour || "#EA5837",
+              primaryColor: brand.primary_colour || "#18181B",
+              photoDataUri,
+            });
+            playwrightRendered = {
+              bytes: pwResult.bytes,
+              mimeType: pwResult.mimeType,
+              width: pwResult.width,
+              height: pwResult.height,
+            };
+          } catch (pwError) {
+            console.warn("Onboarding Playwright editorial render failed; falling back to stored template", {
+              projectId: project.id,
+              message: pwError instanceof Error ? pwError.message : "unknown",
+            });
+          }
         }
 
-        if (playwrightRendered) {
+        if (heroRecreateRendered) {
+          rendered = {
+            bytes: heroRecreateRendered.bytes,
+            mimeType: heroRecreateRendered.mimeType,
+            width: heroRecreateRendered.width,
+            height: heroRecreateRendered.height,
+          };
+          imageProvider = "brandforge-ai-reference-recreate";
+          imageModel = heroRecreateRendered.modelUsed;
+          templateRenderMetadata = {
+            rendererVersion: "onboarding-ai-reference-recreate-v1",
+            tier,
+            templateKey: "ai-reference-recreate",
+            referenceId: heroRecreateRendered.referenceId,
+            aiAttemptModel: generated.model,
+            visualQualityReview: generated.review,
+          };
+          renderRecipeContext = {
+            onboardingVisualSource: onboardingVisualSourcePlan?.kind ?? "NONE",
+            onboardingVisualTier: tier,
+            sourceSelection: {
+              type: "ai_reference_recreate",
+              assetId: sourceAssetId,
+              referenceAssetId: heroRecreateRendered.referenceId,
+              aiAttemptModel: heroRecreateRendered.modelUsed,
+            },
+            finishingLayer: "ai-reference-recreate-v1",
+            visualQualityReview: generated.review,
+            aiUsage: generated.usage,
+          };
+          organicFallbackApplied = true;
+        } else if (playwrightRendered) {
           rendered = playwrightRendered;
           imageProvider = "brandforge-playwright-editorial";
           imageModel = selectedLayoutKey;
