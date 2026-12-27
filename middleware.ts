@@ -10,14 +10,7 @@ export function middleware(request: NextRequest) {
     );
     return NextResponse.redirect(redirectUrl);
   }
-  const requestHeaders = new Headers(request.headers);
-  requestHeaders.set(
-    "x-brandforge-request-path",
-    `${request.nextUrl.pathname}${request.nextUrl.search}`,
-  );
-  return updateSupabaseSession(
-    new NextRequest(request, { headers: requestHeaders }),
-  );
+  return updateSupabaseSession(request);
 }
 
 export const config = {

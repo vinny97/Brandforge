@@ -74,7 +74,8 @@ export function evaluateTargetedResearchReadiness(input: {
     (pagesProcessed >= 3 && offeringCount >= 1);
   const confidenceOk =
     typeof input.extractionConfidence !== "number" ||
-    input.extractionConfidence >= 0.35;
+    input.extractionConfidence >= 0.35 ||
+    (usefulEvidence && offeringCount >= 2 && input.extractionConfidence >= 0.25);
 
   const reasons = [
     ...(!completed ? ["research_not_complete"] : []),

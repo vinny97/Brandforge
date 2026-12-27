@@ -1,12 +1,25 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+function buildForwardRequestHeaders(request: NextRequest) {
+  const headers = new Headers(request.headers);
+  const cleanSearch = new URLSearchParams(request.nextUrl.search);
+  cleanSearch.delete("_rsc");
+  const query = cleanSearch.toString();
+  const cleanPath = `${request.nextUrl.pathname}${query ? `?${query}` : ""}`;
+  headers.set("x-brandforge-request-path", cleanPath);
+  return headers;
+}
+
 export async function updateSupabaseSession(request: NextRequest) {
+  const requestHeaders = buildForwardRequestHeaders(request);
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return NextResponse.next({ request });
+  if (!url || !key) {
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  }
 
-  let response = NextResponse.next({ request });
+  let response = NextResponse.next({ request: { headers: requestHeaders } });
   const supabase = createServerClient(url, key, {
     cookies: {
       getAll: () => request.cookies.getAll(),
@@ -14,7 +27,10 @@ export async function updateSupabaseSession(request: NextRequest) {
         cookiesToSet.forEach(({ name, value }) =>
           request.cookies.set(name, value),
         );
-        response = NextResponse.next({ request });
+        const updatedHeaders = buildForwardRequestHeaders(request);
+        response = NextResponse.next({
+          request: { headers: updatedHeaders },
+        });
         cookiesToSet.forEach(({ name, value, options }) =>
           response.cookies.set(name, value, options),
         );

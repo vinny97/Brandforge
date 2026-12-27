@@ -106,7 +106,7 @@ export function AppShell({
             </>
           ) : null}
           {/* Single thin top bar — logo + sign out only (no second logo in step shell) */}
-          <header className="relative z-[1] shrink-0 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-6">
+          <header className="relative z-[1] shrink-0 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:px-6 sm:pt-3">
             <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
               <BrandMark href="/app/onboarding" />
               <form action={signOut}>
@@ -122,7 +122,7 @@ export function AppShell({
           </header>
           {/* Natural scroll on mobile and checkout; desktop onboarding delegates scroll to OnboardingShell */}
           <main
-            className={`relative z-[1] flex min-h-0 flex-1 flex-col px-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-0 sm:px-6 sm:pb-4 ${
+            className={`relative z-[1] flex min-h-0 flex-1 flex-col px-3.5 pb-[calc(env(safe-area-inset-bottom)+4.5rem)] pt-0 sm:px-6 sm:pb-4 ${
               isOnboarding ? "sm:overflow-hidden" : ""
             }`}
           >
