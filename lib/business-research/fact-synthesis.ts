@@ -12,7 +12,6 @@ import {
   validateBusinessDescription,
 } from "./synthesis";
 import type { BusinessEvidencePack } from "./business-facts";
-import { DEFAULT_OPENROUTER_TEXT_MODEL } from "@/lib/ai/openrouter-text-client";
 
 /**
  * Schema returned by OpenRouter free-model synthesis.
@@ -203,6 +202,7 @@ export async function synthesizeBusinessProfileFromEvidence(
     const { completeStructuredJson } =
       await import("@/lib/ai/structured-completion");
     const evidence = packEvidenceForModel(pack);
+    const FAST_HUMAN_JUDGE_MODEL = "openai/gpt-4o-mini";
     const SYNTHESIS_LLM_TIMEOUT_MS = 18_000;
     let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
     const result = await Promise.race([
@@ -210,26 +210,32 @@ export async function synthesizeBusinessProfileFromEvidence(
         schema: synthesizedBusinessProfileSchema,
         schemaName: "business_profile_from_evidence",
         purpose: "business_profile",
-        // Vertex uses GEMINI_BUSINESS_PROFILE_MODEL; OpenRouter free is fallback.
-        openRouterModel: DEFAULT_OPENROUTER_TEXT_MODEL,
+        // Fast, low-cost paid OpenRouter model (~2s, ~$0.0002/business) so
+        // onboarding synthesis never stalls on free-tier queues.
+        openRouterModel: FAST_HUMAN_JUDGE_MODEL,
         system: [
-          "You are BrandForge's business research analyst.",
-          "You receive cleaned website evidence (Firecrawl multi-page text + structured facts).",
+          "You are BrandForge's human-level business research analyst.",
+          "You receive scraped website evidence from a small business whose website may be messy, incomplete, or built on Wix/Squarespace/WordPress.",
           "Return JSON with these keys:",
           "business_description (string|null), primary_offering (string|null),",
           "main_offerings (string[]),",
           "business_model (string|null), location_market (string|null),",
           "key_differentiators (string[]), content_safe_claims (string[]),",
           "classification (string|null), confidence (0-1 number).",
-          "HARD RULE: Use only supplied evidence. If evidence is missing, return null/empty rather than infer.",
-          "Do not write marketing fluff. Do not invent products, locations, or claims.",
-          "main_offerings / primary_offering: concrete things a customer can buy or book.",
-          "Prefer names from candidateOfferings. Never invent offerings not in evidence.",
-          "Never use section titles like 'From the Café', 'Our Solutions', or welcome lines.",
-          "Never use generic phrases like 'helping people succeed' or 'innovative solutions'.",
-          "content_safe_claims: only claims explicitly supported by evidence (not invented).",
-          "business_description: one clear factual sentence, max 220 characters when present.",
-          "If evidence is weak: null description, empty arrays, low confidence.",
+          "HUMAN-JUDGE RULE FOR OFFERINGS (CRITICAL):",
+          "For every item in main_offerings and primary_offering, ask yourself like a real human:",
+          "'Would a real customer actually walk in, buy, eat, drink, or book this?'",
+          "STRICTLY REJECT website-builder placeholders ('I'm a product', 'Sample Product', 'Lorem ipsum'),",
+          "page/section headings ('What Our Customers Say', 'Recognition Awards', 'From the Kitchen', 'Our Story', 'Gallery'),",
+          "booking or nav CTAs ('Reserve Your Table Today', 'Book Now', 'All Products', 'Shop All', 'Contact Us'),",
+          "and broken markdown or price fragments.",
+          "You may extract real concrete offerings mentioned in aboutSnippets, candidateOfferings, or weakOfferingHints, but NEVER invent anything not supported by the supplied text.",
+          "Use clean, natural Title Case names (2-45 chars each, max 8 items).",
+          "BUSINESS DESCRIPTION RULE:",
+          "Write one clear, warm, factual sentence (max 200 chars) explaining what the business actually is, where it is (town/city only — NEVER paste a full street address or postcode), and what real things customers go there for.",
+          "Never use generic marketing fluff like 'helping people succeed' or 'innovative solutions'.",
+          "content_safe_claims: only factual claims explicitly supported by evidence.",
+          "If evidence is genuinely empty/unreadable: return null description, empty arrays, and low confidence.",
         ].join(" "),
         user: evidence,
       }).finally(() => {
@@ -244,21 +250,38 @@ export async function synthesizeBusinessProfileFromEvidence(
     ]);
 
     const data = result.data as SynthesizedBusinessProfile;
-    const allow = new Set(
-      pack.acceptedOfferings.map((name) => name.toLowerCase()),
-    );
+    const evidenceCorpus = [
+      ...pack.acceptedOfferings,
+      ...pack.offerings.map((o) => o.name),
+      ...pack.aboutSnippets,
+      ...pack.keyDifferentiators,
+      ...pack.claims,
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    const isGroundedInEvidence = (offering: string) => {
+      const normalized = offering.toLowerCase().trim();
+      if (!normalized) return false;
+      if (evidenceCorpus.includes(normalized)) return true;
+      const tokens = normalized
+        .split(/\s+/)
+        .filter((token) => token.length >= 4);
+      if (tokens.length === 0) return false;
+      const hits = tokens.filter((token) => evidenceCorpus.includes(token));
+      return hits.length >= Math.ceil(tokens.length * 0.6);
+    };
+
     const modelOfferings = meaningfulOfferingCandidates(data.offerings ?? [])
-      .filter((name) => allow.size === 0 || allow.has(name.toLowerCase()))
-      .slice(0, 12);
-    // If allowlist exists, never invent; if model returns nothing valid use pack.
+      .filter(isGroundedInEvidence)
+      .slice(0, 10);
+
+    const safeFallbackOfferings = meaningfulOfferingCandidates(
+      pack.acceptedOfferings,
+    ).slice(0, 8);
+
     const finalOfferings =
-      allow.size > 0
-        ? modelOfferings.length > 0
-          ? modelOfferings.filter((name) => allow.has(name.toLowerCase()))
-          : pack.acceptedOfferings.slice(0, 8)
-        : modelOfferings.length > 0
-          ? modelOfferings
-          : pack.acceptedOfferings.slice(0, 8);
+      modelOfferings.length > 0 ? modelOfferings : safeFallbackOfferings;
 
     let description = data.description?.trim() || null;
     if (description) {
@@ -273,12 +296,12 @@ export async function synthesizeBusinessProfileFromEvidence(
     if (!description) description = fallback.description;
 
     let primaryOffering = data.primaryOffering?.trim() || null;
-    if (
-      primaryOffering &&
-      allow.size > 0 &&
-      !allow.has(primaryOffering.toLowerCase())
-    ) {
-      primaryOffering = null;
+    if (primaryOffering) {
+      const cleanedPrimary = meaningfulOfferingCandidates([primaryOffering])[0];
+      primaryOffering =
+        cleanedPrimary && isGroundedInEvidence(cleanedPrimary)
+          ? cleanedPrimary
+          : null;
     }
     if (!primaryOffering) primaryOffering = finalOfferings[0] ?? null;
 
