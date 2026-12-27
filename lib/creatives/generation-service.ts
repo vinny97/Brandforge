@@ -2248,62 +2248,161 @@ async function runCreativeGenerationInternal(input: {
           };
           fallbackPrimaryAsset = aiGeneratedSourceAsset;
         }
-        const templateKey = READY_TO_USE_STORED_TEMPLATES[0].templateKey;
-        const corrected = await renderStoredLayeredTemplate({
-          templateKey,
-          format: project.output_format as OutputFormat,
-          brand: {
-            name: brand.name,
-            primaryColour: brand.primary_colour,
-            accentColour: brand.accent_colour,
-            backgroundColour: brand.dark_background_colour,
-            foregroundColour: brand.light_background_colour,
-          },
-          copy: {
+        const sourceBytes =
+          fallbackPrimaryAsset?.id ? assetMap.get(fallbackPrimaryAsset.id) : undefined;
+        const photoDataUri = sourceBytes
+          ? `data:image/png;base64,${Buffer.from(sourceBytes).toString("base64")}`
+          : null;
+        const formatStr = String(project.output_format || "");
+        const aspectRatio: "4:5" | "9:16" =
+          formatStr === "INSTAGRAM_STORY" || formatStr === "TIKTOK_SLIDESHOW"
+            ? "9:16"
+            : "4:5";
+        const layoutPool = [
+          "bold_offer",
+          "product_callouts",
+          "review_card",
+        ] as const;
+        const hashSeed = String(project.id || brief.headline || "")
+          .split("")
+          .reduce((acc: number, ch: string) => acc + ch.charCodeAt(0), 0);
+        const goalLower = String(
+          creativeStrategy?.contentGoal ?? project.objective ?? "",
+        ).toLowerCase();
+        const selectedLayoutKey =
+          goalLower.includes("trust") || goalLower.includes("proof")
+            ? "review_card"
+            : goalLower.includes("educat") || goalLower.includes("product")
+              ? "product_callouts"
+              : layoutPool[hashSeed % layoutPool.length];
+        const rawBullets = (brief.supportingCopy ?? "")
+          .split(/[.\n•]+/)
+          .map((part) => part.trim())
+          .filter((part) => part.length >= 6 && part.length <= 64)
+          .slice(0, 3);
+
+        let playwrightRendered: {
+          bytes: Buffer;
+          mimeType: "image/png";
+          width: number;
+          height: number;
+        } | null = null;
+        try {
+          const { renderStaticAdWithPlaywright } = await import(
+            "@/lib/studio/playwright-ad-renderer"
+          );
+          const pwResult = await renderStaticAdWithPlaywright({
+            layoutKey: selectedLayoutKey,
+            aspectRatio,
+            brandName: brand.name,
+            badge:
+              project.content_pillar?.trim() ||
+              brand.industry?.trim() ||
+              brand.name,
             headline: brief.headline,
-            supportingText: brief.supportingCopy ?? undefined,
-            cta: brief.callToAction,
-          },
-          primaryAsset: fallbackPrimaryAsset,
-          documentId: randomUUID(),
-          workspaceId: project.workspace_id,
-          brandId: brand.id,
-          projectId: project.id,
-          creativeVersionId: randomUUID(),
-          createdBy: input.userId,
-          assets: assetMap,
-          output: "png",
-        });
-        rendered = {
-          bytes: corrected.rendered.bytes,
-          mimeType: corrected.rendered.mimeType,
-          width: corrected.rendered.width,
-          height: corrected.rendered.height,
-        };
-        forcedStoredLayeredDocument = corrected.document;
-        imageProvider = "brandforge-stored-layered";
-        imageModel = templateKey;
-        templateRenderMetadata = {
-          rendererVersion: "onboarding-qa-renderer-correction-v1",
-          tier,
-          templateKey,
-          aiAttemptModel: generated.model,
-          visualQualityReview: generated.review,
-        };
-        renderRecipeContext = {
-          onboardingVisualSource: onboardingVisualSourcePlan?.kind ?? "NONE",
-          onboardingVisualTier: tier,
-          sourceSelection: {
-            type: "renderer_qa_correction",
-            assetId: sourceAssetId,
-            referenceAssetId,
+            subheadline: brief.supportingCopy ?? "",
+            bullets: rawBullets,
+            cta: brief.callToAction ?? "Learn more",
+            accentColor: brand.accent_colour || "#EA5837",
+            primaryColor: brand.primary_colour || "#18181B",
+            photoDataUri,
+          });
+          playwrightRendered = {
+            bytes: pwResult.bytes,
+            mimeType: pwResult.mimeType,
+            width: pwResult.width,
+            height: pwResult.height,
+          };
+        } catch (pwError) {
+          console.warn("Onboarding Playwright editorial render failed; falling back to stored template", {
+            projectId: project.id,
+            message: pwError instanceof Error ? pwError.message : "unknown",
+          });
+        }
+
+        if (playwrightRendered) {
+          rendered = playwrightRendered;
+          imageProvider = "brandforge-playwright-editorial";
+          imageModel = selectedLayoutKey;
+          templateRenderMetadata = {
+            rendererVersion: "onboarding-playwright-editorial-v1",
+            tier,
+            templateKey: selectedLayoutKey,
             aiAttemptModel: generated.model,
-          },
-          finishingLayer: "stored-layered-correction",
-          visualQualityReview: generated.review,
-          aiUsage: generated.usage,
-        };
-        organicFallbackApplied = true;
+            visualQualityReview: generated.review,
+          };
+          renderRecipeContext = {
+            onboardingVisualSource: onboardingVisualSourcePlan?.kind ?? "NONE",
+            onboardingVisualTier: tier,
+            sourceSelection: {
+              type: "playwright_editorial",
+              assetId: sourceAssetId,
+              referenceAssetId,
+              aiAttemptModel: generated.model,
+            },
+            finishingLayer: "playwright-editorial-v1",
+            visualQualityReview: generated.review,
+            aiUsage: generated.usage,
+          };
+          organicFallbackApplied = true;
+        } else {
+          const templateKey = READY_TO_USE_STORED_TEMPLATES[0].templateKey;
+          const corrected = await renderStoredLayeredTemplate({
+            templateKey,
+            format: project.output_format as OutputFormat,
+            brand: {
+              name: brand.name,
+              primaryColour: brand.primary_colour,
+              accentColour: brand.accent_colour,
+              backgroundColour: brand.dark_background_colour,
+              foregroundColour: brand.light_background_colour,
+            },
+            copy: {
+              headline: brief.headline,
+              supportingText: brief.supportingCopy ?? undefined,
+              cta: brief.callToAction,
+            },
+            primaryAsset: fallbackPrimaryAsset,
+            documentId: randomUUID(),
+            workspaceId: project.workspace_id,
+            brandId: brand.id,
+            projectId: project.id,
+            creativeVersionId: randomUUID(),
+            createdBy: input.userId,
+            assets: assetMap,
+            output: "png",
+          });
+          rendered = {
+            bytes: corrected.rendered.bytes,
+            mimeType: corrected.rendered.mimeType,
+            width: corrected.rendered.width,
+            height: corrected.rendered.height,
+          };
+          forcedStoredLayeredDocument = corrected.document;
+          imageProvider = "brandforge-stored-layered";
+          imageModel = templateKey;
+          templateRenderMetadata = {
+            rendererVersion: "onboarding-qa-renderer-correction-v1",
+            tier,
+            templateKey,
+            aiAttemptModel: generated.model,
+            visualQualityReview: generated.review,
+          };
+          renderRecipeContext = {
+            onboardingVisualSource: onboardingVisualSourcePlan?.kind ?? "NONE",
+            onboardingVisualTier: tier,
+            sourceSelection: {
+              type: "renderer_qa_correction",
+              assetId: sourceAssetId,
+              referenceAssetId,
+              aiAttemptModel: generated.model,
+            },
+            finishingLayer: "stored-layered-correction",
+            visualQualityReview: generated.review,
+            aiUsage: generated.usage,
+          };
+          organicFallbackApplied = true;
+        }
       } else {
         const aiAssetId = randomUUID();
         const storage = new SupabaseAssetStorage();
