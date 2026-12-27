@@ -27,15 +27,15 @@ const completedDiscoveries: DiscoveryItem[] = [
 describe("onboarding discovery pacing", () => {
   it("reveals backend discoveries one at a time", () => {
     expect(paceDiscoveries(completedDiscoveries, 0)).toMatchObject([
-      { id: "business", status: "active" },
-      { id: "style", status: "pending", detail: undefined },
+      { id: "style", status: "active" },
+      { id: "business", status: "pending", detail: undefined },
       { id: "offerings", status: "pending", detail: undefined },
       { id: "images", status: "pending", detail: undefined },
     ]);
 
     expect(paceDiscoveries(completedDiscoveries, 1)).toMatchObject([
-      { id: "business", status: "done" },
-      { id: "style", status: "active" },
+      { id: "style", status: "done" },
+      { id: "business", status: "active" },
       { id: "offerings", status: "pending", detail: undefined },
       { id: "images", status: "pending", detail: undefined },
     ]);

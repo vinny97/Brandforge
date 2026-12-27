@@ -7,7 +7,6 @@ import {
   DiscoveryList,
   type DiscoveryItem,
 } from "@/components/onboarding/discovery-list";
-import { WaitingExperience, type WaitingTip } from "./waiting-experience";
 
 type ScanDiscoveries = {
   business_name?: string | null;
@@ -15,6 +14,9 @@ type ScanDiscoveries = {
   offerings?: string[];
   image_count?: number;
   has_brand_style?: boolean;
+  colours?: string[];
+  fonts?: string[];
+  logo_url?: string | null;
   pages_processed?: number;
   short_description?: string | null;
 };
@@ -52,34 +54,14 @@ const EXPECTED_SCAN_SECONDS = 90;
  * state with a support escape hatch instead of polling silently forever.
  */
 const SYNTHESIS_STALL_SECONDS = 240;
-/** Keep the discovery card calm even when the scan returns several facts at once. */
-// Give each confirmed finding enough time to register before revealing the next.
+/** Hold each revealed chapter long enough to register before transitioning to the next. */
 const DISCOVERY_REVEAL_DELAY_MS = 2_400;
 const DISCOVERY_REVEAL_ORDER = [
-  "business",
   "style",
+  "business",
   "offerings",
   "images",
 ] as const;
-
-const tips: WaitingTip[] = [
-  {
-    title: "Real photos stop the scroll",
-    body: "You can upload photos of your workspace, team, or products next — posts with real imagery consistently outperform stock.",
-  },
-  {
-    title: "You stay in full control",
-    body: "Nothing publishes automatically without your say-so. Review, edit, or swap any caption or visual before it goes live.",
-  },
-  {
-    title: "A calm weekly rhythm wins",
-    body: "Three consistent, on-brand posts a week build more trust than scrambling for last-minute ideas once a month.",
-  },
-  {
-    title: "Built from your public website",
-    body: "We only read public pages from your site so every post reflects your real services, tone, and offers.",
-  },
-];
 
 function scanElapsedSeconds(scan: Scan | null, now: number) {
   if (!scan?.started_at) return 0;
@@ -295,33 +277,11 @@ export function FastScanProgress({
     return Math.max(0, elapsedSeconds - EXPECTED_SCAN_SECONDS);
   })();
 
-  const softSlow =
-    !complete && !failed && elapsedSeconds >= EXPECTED_SCAN_SECONDS;
-
-  // Scan done but profile synthesis never started/finished: the client would
-  // otherwise poll forever with no way out.
   const synthesisStalled =
     !complete &&
     !failed &&
     scanComplete &&
     synthesisWaitSeconds >= SYNTHESIS_STALL_SECONDS;
-
-  const progress = complete
-    ? 100
-    : failed
-      ? 12
-      : Math.min(
-          92,
-          Math.round(
-            scanComplete
-              ? 70 +
-                  Math.min(
-                    25,
-                    (synthesisWaitSeconds / EXPECTED_SCAN_SECONDS) * 25,
-                  )
-              : (elapsedSeconds / EXPECTED_SCAN_SECONDS) * 70,
-          ),
-        );
 
   const reviewUrl = useMemo(() => {
     const params = new URLSearchParams({
@@ -385,21 +345,22 @@ export function FastScanProgress({
   const previewImages = useMemo(
     () =>
       (scan?.assets ?? [])
-        .filter((asset) => asset.candidate_type !== "SCREENSHOT")
+        .filter((asset) => asset.candidate_type !== "SCREENSHOT" && asset.candidate_type !== "LOGO")
         .map((asset) => asset.preview_url)
         .filter((url): url is string => Boolean(url))
         .slice(0, 8),
     [scan?.assets],
   );
 
+  const canonicalUrl = scan?.canonical_url;
   const websiteHost = useMemo(() => {
-    if (!scan?.canonical_url) return null;
+    if (!canonicalUrl) return null;
     try {
-      return new URL(scan.canonical_url).hostname;
+      return new URL(canonicalUrl).hostname.replace(/^www\./, "");
     } catch {
       return null;
     }
-  }, [scan?.canonical_url]);
+  }, [canonicalUrl]);
 
   const readinessReasons = scan?.content_readiness_reasons ?? [];
   const manualInputDetail = readinessReasons.includes("research_not_multi_page")
@@ -408,96 +369,91 @@ export function FastScanProgress({
       ? "We weren’t quite sure about some of the details we read, so please check and correct anything that looks off."
       : "Your website didn’t give us enough reusable detail to write posts automatically. Check what we found and fill in anything that’s missing.";
 
-  const statusTitle = failed
-    ? needsManualInput
-      ? "A few details need your confirmation"
-      : "We couldn’t finish this step"
-    : complete
-      ? "Business profile ready"
-      : synthesisStalled
-        ? "Finishing your business profile"
-        : scanComplete || softSlow
-          ? "Polishing your business profile"
-          : scan?.status === "QUEUED"
-            ? "Connecting to your website"
-            : "Building your brand profile";
-
-  const statusDetail = failed
-    ? needsManualInput
-      ? manualInputDetail
-      : (scan?.failure_code ??
-        scan?.profile_synthesis_error ??
-        "You can continue and edit details yourself.")
-    : pollWarning
-      ? "Reconnecting automatically…"
-      : complete
-        ? "We found enough information to create your content."
-        : synthesisStalled
-          ? "Almost there — we’re finishing the last profile details in the background."
-          : "Putting the finishing touches on your brand profile and images.";
+  const allChaptersRevealed =
+    revealedDiscoveryCount >= DISCOVERY_REVEAL_ORDER.length;
 
   useEffect(() => {
     if (!complete) return;
+    if (!allChaptersRevealed) return;
     const timer = window.setTimeout(() => {
       router.replace(reviewUrl);
-    }, 800);
+    }, 900);
     return () => window.clearTimeout(timer);
-  }, [complete, reviewUrl, router]);
+  }, [complete, allChaptersRevealed, reviewUrl, router]);
+
+  if (failed || synthesisStalled) {
+    return (
+      <div className="mx-auto flex min-h-[calc(100dvh-11rem)] w-full max-w-lg flex-col items-center justify-center px-4 text-center animate-[scan-reveal-in_360ms_ease-out]">
+        <div className="w-full rounded-2xl border border-[#18181B]/[0.09] bg-white p-7 sm:p-9">
+          <p className="text-[12px] font-medium text-[#EA5837]">
+            {failed
+              ? needsManualInput
+                ? "Quick confirmation needed"
+                : "Scan interrupted"
+              : "Taking a little longer"}
+          </p>
+          <h1 className="mt-2 font-serif text-[2rem] leading-[1.1] tracking-[-0.02em] text-[#18181B]">
+            {failed
+              ? needsManualInput
+                ? "Let’s confirm your business details"
+                : "We couldn’t finish that scan"
+              : "Finishing your business profile"}
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-[#52525B]">
+            {failed
+              ? needsManualInput
+                ? manualInputDetail
+                : (scan?.failure_code ??
+                  scan?.profile_synthesis_error ??
+                  "You can continue and edit your details directly.")
+              : "We’re finishing the last details in the background."}
+          </p>
+          <div className="mt-6">
+            {failed ? (
+              <Link
+                href={failedReviewUrl}
+                className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#18181B] px-5 text-sm font-semibold text-white transition hover:bg-black"
+              >
+                Review and confirm details →
+              </Link>
+            ) : (
+              <a
+                href="mailto:hello@brand-forge.co.uk?subject=Business%20scan%20stuck"
+                className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[#18181B]/15 bg-[#FAF9F7] px-5 text-sm font-medium text-[#18181B] transition hover:bg-[#F3F1EC]"
+              >
+                Email us and we’ll finish it for you
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <WaitingExperience
-      title={
-        failed
-          ? needsManualInput
-            ? "Let’s confirm your business details"
-            : "We couldn’t finish that scan"
-          : complete
-            ? "Business profile ready"
-            : "Getting to know your business"
-      }
-      subtitle={
-        failed
-          ? needsManualInput
-            ? "Review what we found and add anything the website didn’t explain clearly."
-            : "You can continue manually and refine details yourself."
-          : complete
-            ? "Taking you to your business review…"
-            : "Capturing your look, offerings, and real photos so your first posts sound like you."
-      }
-      estimate={
-        !complete && !failed && !synthesisStalled
-          ? "Under a minute"
-          : undefined
-      }
-      statusTitle={statusTitle}
-      statusDetail={statusDetail}
-      progress={progress}
-      tips={tips}
-      done={complete}
-      failed={failed}
-      action={
-        failed ? (
-          <Link
-            href={failedReviewUrl}
-            className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#18181B] px-5 text-sm font-semibold text-white transition hover:bg-black"
-          >
-            Review and confirm details →
-          </Link>
-        ) : synthesisStalled ? (
-          <a
-            href="mailto:hello@brand-forge.co.uk?subject=Business%20scan%20stuck"
-            className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[#18181B]/15 bg-[#FAF9F7] px-5 text-sm font-medium text-[#18181B] transition hover:bg-[#F3F1EC]"
-          >
-            Email us and we’ll finish it for you
-          </a>
-        ) : null
-      }
-    >
+    <div className="w-full">
+      <span className="sr-only">
+        {pollWarning
+          ? "Reconnecting automatically"
+          : "Analysing your website. Under a minute."}
+      </span>
       <DiscoveryList
         items={discoveries}
         previewImages={previewImages}
         websiteHost={websiteHost}
+        editorialData={{
+          businessName: scan?.discoveries?.business_name,
+          shortDescription: scan?.discoveries?.short_description,
+          colours: scan?.discoveries?.colours,
+          fonts: scan?.discoveries?.fonts,
+          logoUrl: scan?.discoveries?.logo_url,
+          offerings: scan?.discoveries?.offerings,
+          imageCount:
+            scan?.discoveries?.image_count ??
+            scan?.image_count ??
+            previewImages.length,
+        }}
       />
-    </WaitingExperience>
+    </div>
   );
 }

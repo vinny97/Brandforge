@@ -106,7 +106,7 @@ export function AppShell({
             </>
           ) : null}
           {/* Single thin top bar — logo + sign out only (no second logo in step shell) */}
-          <header className="relative z-[1] shrink-0 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:px-6 sm:pt-3">
+          <header className="relative z-[20] shrink-0 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:px-6 sm:pt-3">
             <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
               <BrandMark href="/app/onboarding" />
               <form action={signOut}>

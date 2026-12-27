@@ -77,7 +77,7 @@ export async function GET(
       .maybeSingle(),
     database
       .from("brands")
-      .select("name,industry,short_description,primary_colour")
+      .select("name,industry,short_description,primary_colour,secondary_colour,accent_colour,heading_font,body_font")
       .eq("id", run.brand_id)
       .maybeSingle(),
     database
@@ -147,15 +147,42 @@ export async function GET(
   const cleanedOfferings = meaningfulOfferingCandidates([
     ...(offerings ?? []).map((row) => row.name),
     ...summaryOfferings,
-  ]).slice(0, 4);
+  ]).slice(0, 6);
 
   const imageCount =
     (assets ?? []).filter((a) => a.candidate_type !== "SCREENSHOT").length ||
     (typeof summary.image_count === "number" ? summary.image_count : 0);
+  const rawColours = [
+    brand?.primary_colour,
+    brand?.secondary_colour,
+    brand?.accent_colour,
+    ...(Array.isArray(summary.colours) ? summary.colours : []),
+  ]
+    .map((c) => (typeof c === "string" ? c.trim() : ""))
+    .filter((c) => /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(c));
+  const uniqueColours: string[] = [];
+  for (const hex of rawColours) {
+    if (!uniqueColours.some((existing) => existing.toLowerCase() === hex.toLowerCase())) {
+      uniqueColours.push(hex);
+    }
+    if (uniqueColours.length >= 4) break;
+  }
+  const rawFonts = [
+    brand?.heading_font,
+    brand?.body_font,
+    ...(Array.isArray(summary.fonts) ? summary.fonts : []),
+  ]
+    .map((f) => (typeof f === "string" ? f.trim() : ""))
+    .filter(Boolean);
+  const uniqueFonts = Array.from(new Set(rawFonts)).slice(0, 2);
+  const logoPreviewUrl =
+    previews.find((a) => a.candidate_type === "LOGO" && a.preview_url)?.preview_url ?? null;
+  const synthesizedDescription =
+    typeof profileSynthesis?.businessDescription === "string"
+      ? profileSynthesis.businessDescription.trim()
+      : "";
   const hasBrandStyle = Boolean(
-    brand?.primary_colour ||
-    (Array.isArray(summary.colours) && summary.colours.length > 0) ||
-    (Array.isArray(summary.fonts) && summary.fonts.length > 0),
+    uniqueColours.length > 0 || uniqueFonts.length > 0 || logoPreviewUrl,
   );
   const pagesProcessed =
     run.pages_processed ??
@@ -219,8 +246,12 @@ export async function GET(
       offerings: cleanedOfferings,
       image_count: imageCount,
       has_brand_style: hasBrandStyle,
+      colours: uniqueColours,
+      fonts: uniqueFonts,
+      logo_url: logoPreviewUrl,
       pages_processed: pagesProcessed,
-      short_description: brand?.short_description?.trim() || null,
+      short_description:
+        synthesizedDescription || brand?.short_description?.trim() || null,
     },
     selected_page_count: pagesProcessed,
     image_count: imageCount,

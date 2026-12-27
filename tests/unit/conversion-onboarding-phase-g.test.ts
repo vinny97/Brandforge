@@ -36,13 +36,14 @@ describe("conversion onboarding Phase G smoke", () => {
     expect(extractOnboardingClaim({})).toBeNull();
   });
 
-  it("requires an explicit workspace allowlist", () => {
+  it("enables for all workspaces when allowlist is empty, or restricts when allowlist is set", () => {
     process.env.FEATURE_CONVERSION_ONBOARDING_V1 = "true";
     process.env.CONVERSION_ONBOARDING_WORKSPACE_ALLOWLIST = "";
     expect(isConversionOnboardingV1Enabled()).toBe(true);
     expect(isConversionOnboardingEnabledForWorkspace("any-workspace")).toBe(
-      false,
+      true,
     );
+    expect(isConversionOnboardingEnabledForWorkspace(null)).toBe(false);
 
     process.env.CONVERSION_ONBOARDING_WORKSPACE_ALLOWLIST = "ws-a, ws-b";
     expect(isConversionOnboardingEnabledForWorkspace("ws-a")).toBe(true);

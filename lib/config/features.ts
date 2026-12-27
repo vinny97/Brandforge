@@ -289,22 +289,23 @@ export function isConversionOnboardingV1Enabled() {
 }
 
 /**
- * Staged rollout for a customer-facing experimental journey. Both the feature
- * flag and an explicit workspace allowlist are required. This prevents a
- * missing environment variable from rolling it out to real customers.
+ * Enables the full conversion onboarding journey (Intelligence → Photos →
+ * Preferences → Free Preview → Subscribe) whenever FEATURE_CONVERSION_ONBOARDING_V1
+ * is enabled. If CONVERSION_ONBOARDING_WORKSPACE_ALLOWLIST is also set, rollout
+ * is restricted to those workspace IDs.
  */
 export function isConversionOnboardingEnabledForWorkspace(
   workspaceId?: string | null,
 ) {
   if (!isConversionOnboardingV1Enabled()) return false;
+  if (!workspaceId) return false;
   const allowlist = (
     process.env.CONVERSION_ONBOARDING_WORKSPACE_ALLOWLIST ?? ""
   )
     .split(",")
     .map((value) => value.trim())
     .filter(Boolean);
-  if (!allowlist.length) return false;
-  if (!workspaceId) return false;
+  if (!allowlist.length) return true;
   return allowlist.includes(workspaceId);
 }
 

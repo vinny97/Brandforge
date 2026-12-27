@@ -1,5 +1,20 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-serif: var(--font-instrument-serif), Georgia, "Times New Roman", serif;
+}
+
+@keyframes scan-reveal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 :root {
   --background: #f7f5ef;
   --foreground: #181816;

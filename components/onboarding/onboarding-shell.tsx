@@ -41,51 +41,61 @@ export function OnboardingShell({
 }) {
   const meta = getOnboardingStepMeta(step);
   const width = widthOverride ?? meta.width;
-  const hideHeader = hideHeaderOverride ?? meta.hideHeader ?? false;
+  const isScanStep = step === "scan";
+  const hideHeader = hideHeaderOverride ?? meta.hideHeader ?? isScanStep;
   const title = titleOverride ?? meta.title;
   const description = descriptionOverride ?? meta.description;
   const isLoadingStep =
-    compact || meta.loadingStep || step === "scan" || step === "creating";
+    compact || meta.loadingStep || isScanStep || step === "creating";
   // Short steps centre vertically when they fit, and still scroll cleanly when taller than the viewport.
   const centreContent =
     (isLoadingStep || hideHeader || step === "workspace") && step !== "preview";
 
   return (
     <div className="relative flex min-h-0 w-full flex-1 flex-col">
-      <link
-        rel="preload"
-        as="image"
-        href="/onboarding/sky-social.webp"
-        type="image/webp"
-      />
-
-      {/* Progress + optional back — stays at top of content area */}
-      <div className="mx-auto w-full max-w-3xl shrink-0 px-0 pb-1.5 pt-0.5">
-        <div className="mb-1.5 flex min-h-[1.75rem] items-center justify-end sm:mb-2 sm:min-h-[1.25rem]">
-          {backHref ? (
-            <Link
-              href={backHref}
-              className="-mr-2 inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-[#71717A] transition hover:text-[#18181B] sm:mr-0 sm:min-h-0 sm:px-0"
-            >
-              <ArrowLeft size={14} aria-hidden />
-              {backLabel}
-            </Link>
-          ) : (
-            <span className="sr-only">Onboarding</span>
-          )}
-        </div>
-        <OnboardingProgress
-          phase={meta.phase}
-          activeIndex={meta.progressIndex}
-          compact
+      {isScanStep ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 bg-[#FAF9F7]"
         />
-      </div>
+      ) : (
+        <link
+          rel="preload"
+          as="image"
+          href="/onboarding/sky-social.webp"
+          type="image/webp"
+        />
+      )}
+
+      {/* Progress + optional back — hidden completely on full-screen scan reveal */}
+      {!isScanStep && (
+        <div className="mx-auto w-full max-w-3xl shrink-0 px-0 pb-1.5 pt-0.5">
+          <div className="mb-1.5 flex min-h-[1.75rem] items-center justify-end sm:mb-2 sm:min-h-[1.25rem]">
+            {backHref ? (
+              <Link
+                href={backHref}
+                className="-mr-2 inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-[#71717A] transition hover:text-[#18181B] sm:mr-0 sm:min-h-0 sm:px-0"
+              >
+                <ArrowLeft size={14} aria-hidden />
+                {backLabel}
+              </Link>
+            ) : (
+              <span className="sr-only">Onboarding</span>
+            )}
+          </div>
+          <OnboardingProgress
+            phase={meta.phase}
+            activeIndex={meta.progressIndex}
+            compact
+          />
+        </div>
+      )}
 
       {/* Remaining viewport: centre short steps via my-auto without clipping overflow; always allow scroll */}
       <div
         className={cn(
-          "mx-auto flex w-full min-h-0 flex-1 flex-col overscroll-y-contain sm:overflow-y-auto",
-          shellMaxWidthClass(width),
+          "relative z-10 mx-auto flex w-full min-h-0 flex-1 flex-col overscroll-y-contain sm:overflow-y-auto",
+          isScanStep ? "max-w-4xl" : shellMaxWidthClass(width),
           isLoadingStep
             ? "justify-center py-3 sm:py-3"
             : "justify-start py-3 sm:py-4",
