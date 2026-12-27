@@ -412,10 +412,14 @@ export class OpenAICreativeImageProvider implements CreativeImageProvider {
     brief,
     format,
     colours,
+    gpuContext,
+    idempotencyKey,
   }: {
     brief: GeneratedCreativeBrief;
     format: string;
     colours: string[];
+    gpuContext?: { workspaceId: string; brandId?: string | null; userId?: string | null };
+    idempotencyKey?: string;
   }) {
     try {
       const portrait =
@@ -457,12 +461,14 @@ export class OpenAICreativeImageProvider implements CreativeImageProvider {
         requestId: providerError.request_id,
         message: providerError.message,
       });
-      if (this.env.OPENROUTER_API_KEY) {
-        console.warn("Falling back from OpenAI image provider to OpenRouter Riverflow");
+      if (this.env.OPENROUTER_API_KEY || this.env.MODAL_QWEN_IMAGE_URL) {
+        console.warn("Falling back from OpenAI image provider to OpenRouter / Modal GPU");
         return new OpenRouterCreativeImageProvider().generateImage({
           brief,
           format,
           colours,
+          gpuContext,
+          idempotencyKey,
         });
       }
       throw new ImageGenerationError();
@@ -517,11 +523,24 @@ export class OpenRouterCreativeImageProvider implements CreativeImageProvider {
   async generateImage({
     brief,
     format,
+    gpuContext,
+    idempotencyKey,
   }: {
     brief: GeneratedCreativeBrief;
     format: string;
     colours: string[];
+    gpuContext?: { workspaceId: string; brandId?: string | null; userId?: string | null };
+    idempotencyKey?: string;
   }) {
+    const aspectRatio =
+      format === "FACEBOOK_LANDSCAPE"
+        ? "16:9"
+        : format === "INSTAGRAM_SQUARE"
+          ? "1:1"
+          : format === "INSTAGRAM_STORY" || format === "TIKTOK_SLIDESHOW"
+            ? "9:16"
+            : "4:5";
+
     try {
       if (!this.env.OPENROUTER_API_KEY)
         throw new Error("OpenRouter is not configured.");
@@ -530,14 +549,6 @@ export class OpenRouterCreativeImageProvider implements CreativeImageProvider {
         this.env.RIVERFLOW_STANDARD_MODEL ||
         this.env.OPENROUTER_IMAGE_MODEL ||
         "sourceful/riverflow-v2.5-fast";
-      const aspectRatio =
-        format === "FACEBOOK_LANDSCAPE"
-          ? "16:9"
-          : format === "INSTAGRAM_SQUARE"
-            ? "1:1"
-            : format === "INSTAGRAM_STORY" || format === "TIKTOK_SLIDESHOW"
-              ? "9:16"
-              : "4:5";
 
       const response = await fetch(
         "https://openrouter.ai/api/v1/chat/completions",
@@ -616,6 +627,57 @@ export class OpenRouterCreativeImageProvider implements CreativeImageProvider {
             ? { name: error.name, message: error.message }
             : "Unknown error",
       });
+      if (gpuContext?.brandId && gpuContext?.userId && this.env.MODAL_QWEN_IMAGE_URL) {
+        try {
+          console.warn("Falling back from OpenRouter image provider to Modal GPU (qwen-image-modal)");
+          const { ModalImageAdapter } = await import("@/lib/ai-media/providers/modal-image");
+          const modal = new ModalImageAdapter();
+          if (modal.isConfigured()) {
+            const modalWidth = aspectRatio === "16:9" ? 1344 : 1080;
+            const modalHeight =
+              aspectRatio === "9:16"
+                ? 1920
+                : aspectRatio === "1:1"
+                  ? 1080
+                  : aspectRatio === "16:9"
+                    ? 768
+                    : 1350;
+            const modalResult = await modal.generate({
+              modelKey: "qwen-image-modal",
+              providerModelId: modal.resolveProviderModelId(),
+              prompt: brief.imagePrompt,
+              aspectRatio,
+              width: modalWidth,
+              height: modalHeight,
+              quality: "standard",
+              gpuContext: {
+                workspaceId: gpuContext.workspaceId,
+                brandId: gpuContext.brandId,
+                userId: gpuContext.userId,
+              },
+              idempotencyKey: idempotencyKey ?? `modal-fallback:${Date.now()}`,
+            });
+            const bytes = await sharp(modalResult.imageBuffer).png().toBuffer();
+            const metadata = await sharp(bytes).metadata();
+            return {
+              bytes,
+              mimeType: "image/png" as const,
+              width: metadata.width ?? modalResult.width,
+              height: metadata.height ?? modalResult.height,
+              provider: "modal",
+              model: modalResult.providerModelId ?? "qwen-image-modal",
+              metadata: modalResult.metadata ?? {},
+            };
+          }
+        } catch (modalError) {
+          console.error("Modal GPU image fallback failed", {
+            error:
+              modalError instanceof Error
+                ? { name: modalError.name, message: modalError.message }
+                : "Unknown error",
+          });
+        }
+      }
       throw new ImageGenerationError();
     }
   }
