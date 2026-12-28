@@ -1059,7 +1059,13 @@ function toFirecrawlStructuredFacts(
     ];
   });
   return {
-    businessName: extraction.business_name ?? null,
+    businessName: extraction.business_name
+      ? extraction.business_name
+          .replace(/\s*\((?:copy|draft|old|test|new\s+site|v\d+)\)\s*$/i, "")
+          .replace(/\s*[-–—|]\s*(?:copy|draft|home(?:page)?)\s*$/i, "")
+          .replace(/\s+/g, " ")
+          .trim() || null
+      : null,
     descriptionEvidence: extraction.business_description_evidence ?? [],
     products,
     services,

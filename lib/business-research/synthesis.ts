@@ -32,7 +32,7 @@ const offeringBoilerplate =
  * These must never become products/services for previews.
  */
 const offeringContentJunk =
-  /(?:\bvs\.?\b|compared to|top\s*\d+|how to\b|why you need|what happens if|complete guide|everything you need|green card|uscis|blog|article|faq|testimonial|customer stor(?:y|ies)|see what our|what (?:our |the )?(?:customers|guests|clients|diners|visitors|people) say|hear from our|recognition\s*(?:&|and)?\s*awards?|awards?\s*(?:&|and)\s*recognition|\bour awards?\b|reserve (?:a |your )?table(?:\s+today|\s+now)?|book (?:a |your )?(?:table|appointment|now|today)|make a reservation|get help with|send money to|exchange rate|fee comparison|from the united states to|around the world|\bas seen in\b|\bif you like this\b|\byou.?ll also love\b|\bover\s+[\d,]+\s+reviews?\b|\b\d[\d,]*\+?\s+reviews?\b|nutritional\s+info|ingredients?\b|what.?s in your|megamenu|undefined items?|is blocked|i['’]?m a product|i-m-a-product|sample product|example product|price\s*[£$€]|(?:festive|christmas|holiday|bank\s+holiday|seasonal|temporary|temp)\s+(?:closure|closed|hours|opening\s+times|notice|announcement)|\bclosure\s+notice\b|\bopening\s+(?:hours|times)\s+notice\b|\bclosed\s+(?:on|for|dec|jan|christmas|boxing\s+day|new\s+year)|\bimportant\s+notice\b|\bservice\s+update\b|\bprivacy\s+notice\b|\bcookie\s+notice\b|[\[\]\\])/i;
+  /(?:\bvs\.?\b|compared to|top\s*\d+|how to\b|why you need|what happens if|complete guide|everything you need|green card|uscis|blog|article|faq|testimonial|customer stor(?:y|ies)|see what our|what (?:our |the )?(?:customers|guests|clients|diners|visitors|people) say|hear from our|recognition\s*(?:&|and)?\s*awards?|awards?\s*(?:&|and)\s*recognition|\bour awards?\b|reserve (?:a |your )?table(?:\s+today|\s+now)?|book (?:a |your )?(?:table|appointment|now|today)|make a reservation|get help with|send money to|exchange rate|fee comparison|from the united states to|around the world|\bas seen in\b|\bif you like this\b|\byou.?ll also love\b|\bover\s+[\d,]+\s+reviews?\b|\b\d[\d,]*\+?\s+reviews?\b|nutritional\s+info|ingredients?\b|what.?s in your|megamenu|undefined items?|is blocked|i['’]?m a product|i-m-a-product|sample product|example product|price\s*[£$€]|(?:festive|christmas|holiday|bank\s+holiday|seasonal|temporary|temp)\s+(?:closure|closed|hours|opening\s+times|notice|announcement)|\bclosure\s+notice\b|\bopening\s+(?:hours|times)\s+notice\b|\bclosed\s+(?:on|for|dec|jan|christmas|boxing\s+day|new\s+year)|\bimportant\s+notice\b|\bservice\s+update\b|\bprivacy\s+notice\b|\bcookie\s+notice\b|\bprice\s+increase\b|\bmissed\s+appointments?\b|\bcancellation\s+(?:fee|policy|notice)\b|\bswitched\s+our\s+till\b|[\[\]\\])/i;
 
 /** Navigation, chrome, and non-product labels that should never become offerings. */
 const offeringNavChrome =
@@ -69,6 +69,22 @@ const nonHumanSounding =
 
 /** Reject en/em dashes in customer-facing copy (prefer commas or rewrites). */
 const hasEmOrEnDash = /[–—]/;
+
+/**
+ * Cleans accidental website-builder draft suffixes from extracted business names
+ * (e.g. "CANAL STREET COFFEE MK (Copy)" → "CANAL STREET COFFEE MK").
+ */
+export function sanitizeExtractedBusinessName(
+  raw: string | null | undefined,
+): string | null {
+  if (!raw) return null;
+  const cleaned = raw
+    .replace(/\s*\((?:copy|draft|old|test|new\s+site|v\d+)\)\s*$/i, "")
+    .replace(/\s*[-–—|]\s*(?:copy|draft|home(?:page)?)\s*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned || null;
+}
 
 export function normalizeBusinessCopy(value: string) {
   return value

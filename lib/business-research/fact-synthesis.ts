@@ -228,7 +228,7 @@ export async function synthesizeBusinessProfileFromEvidence(
           "STRICTLY REJECT website-builder placeholders ('I'm a product', 'Sample Product', 'Lorem ipsum'),",
           "page/section headings ('What Our Customers Say', 'Recognition Awards', 'From the Kitchen', 'Our Story', 'Gallery'),",
           "booking or nav CTAs ('Reserve Your Table Today', 'Book Now', 'All Products', 'Shop All', 'Contact Us'),",
-          "temporary operational or holiday notices ('Festive Closure Notice', 'Christmas Hours', 'Bank Holiday Closure', 'Closed Dec 24-25', 'Important Notice'),",
+          "temporary operational, pricing, or holiday notices ('Festive Closure Notice', 'Christmas Hours', 'Bank Holiday Closure', 'Closed Dec 24-25', 'NOTICE! PRICE INCREASE!', 'Cancellation Policy', 'Important Notice', 'Till Switch'),",
           "and broken markdown or price fragments.",
           "You may extract real concrete offerings mentioned in aboutSnippets, candidateOfferings, or weakOfferingHints, but NEVER invent anything not supported by the supplied text.",
           "If the business is a restaurant, pub, smokehouse, or café, make sure main_offerings includes their signature food/cuisine items (e.g. American BBQ, Smoked Brisket, Sharing Platters, Sunday Roast) as well as drinks if evidenced — never return only drinks when food is clearly served.",

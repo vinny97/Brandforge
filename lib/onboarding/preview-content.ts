@@ -343,6 +343,17 @@ function isRawFaqHeadline(title: string) {
   );
 }
 
+/**
+ * Sombre or sensitive services (e.g. Funeral Flowers on a florist, Emergency Extraction
+ * on a dentist) are real services, but should never be auto-picked as upbeat hero
+ * onboarding promo posts when celebratory/everyday offerings exist.
+ */
+function isSensitiveOnboardingTopic(text: string) {
+  return /\b(?:funeral|sympathy|bereavement|condolence|cremation|coffin|memorial\s+tribute|emergency\s+extraction|root\s+canal|debt\s+collection|divorce\s+litigation)\b/i.test(
+    text,
+  );
+}
+
 /** Turn Firecrawl findings into ranked concepts before generic planning seeds. */
 function evidenceOpportunityItems(input: {
   opportunities: WebsiteContentOpportunity[];
@@ -373,6 +384,9 @@ function evidenceOpportunityItems(input: {
       const isFaq =
         opportunity.opportunityType === "FAQ" ||
         isRawFaqHeadline(opportunity.title);
+      const isSensitive = isSensitiveOnboardingTopic(
+        `${opportunity.title} ${opportunity.summary}`,
+      );
       const carouselPreferred =
         opportunity.recommendedFormats.includes("CAROUSEL") &&
         (opportunity.opportunityType === "FAQ" ||
@@ -402,12 +416,14 @@ function evidenceOpportunityItems(input: {
           "Highlights a real strength from your business that helps new customers choose you.",
         recommendedDay: index + 1,
         templateKey: opportunityTemplate(opportunity.opportunityType),
-        previewScore: isFaq
-          ? 6.2
-          : 9.5 +
-            opportunity.relevanceScore * 0.7 +
-            opportunity.evidenceConfidence * 0.8 +
-            (mentionsPrimaryOffer ? 2.5 : 0),
+        previewScore: isSensitive
+          ? 4.5
+          : isFaq
+            ? 6.2
+            : 9.5 +
+              opportunity.relevanceScore * 0.7 +
+              opportunity.evidenceConfidence * 0.8 +
+              (mentionsPrimaryOffer ? 2.5 : 0),
         accessState: "LOCKED",
         sourceUrls: [...new Set(opportunity.sourceUrls)].slice(0, 6),
       } satisfies PreviewContentItem;
@@ -443,19 +459,30 @@ export function buildPreviewContent(input: {
   businessModel: BusinessModel;
   items: PreviewContentItem[];
 } {
+  const cleanName =
+    input.name
+      .replace(/\s*\((?:copy|draft|old|test|new\s+site|v\d+)\)\s*$/i, "")
+      .replace(/\s*[-–—|]\s*(?:copy|draft|home(?:page)?)\s*$/i, "")
+      .replace(/\s+/g, " ")
+      .trim() || input.name;
   const businessModel = inferBusinessModelFromProfile({
-    name: input.name,
+    name: cleanName,
     businessType: input.businessType,
     industry: input.industry,
     description: input.shortDescription,
     businessModel: input.businessModel,
   });
   const businessType = previewBusinessTypeFromModel(businessModel);
-  const offering = firstUseful(input.offerings, input.name);
+  const nonSensitiveOfferings = input.offerings.filter(
+    (item) => !isSensitiveOnboardingTopic(item),
+  );
+  const preferredOfferings =
+    nonSensitiveOfferings.length > 0 ? nonSensitiveOfferings : input.offerings;
+  const offering = firstUseful(preferredOfferings, cleanName);
   // Prefer real profile fields only — never plant weak fallbacks into seed copy.
   const audience = input.targetAudience?.trim() || null;
   const description =
-    input.shortDescription?.trim() || `${input.name} offers ${offering}.`;
+    input.shortDescription?.trim() || `${cleanName} offers ${offering}.`;
   const cta = input.cta?.trim() || "Learn more";
   const role = businessType === "LOCAL_SERVICE" ? "service" : "offering";
   // Business-specific planning seeds — generation will replace copy when ready.
