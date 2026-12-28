@@ -67,10 +67,16 @@ export function evaluateTargetedResearchReadiness(input: {
   );
   const offeringCount = Math.max(0, input.offeringCount ?? 0);
   const completed = input.status === "COMPLETED";
-  const multiPage = pagesProcessed >= 2;
+  const singlePageWithRichEvidence =
+    pagesProcessed >= 1 &&
+    (offeringCount >= 2 ||
+      safeCreativeEvidenceCount >= 2 ||
+      contentOpportunityCount >= 2);
+  const multiPage = pagesProcessed >= 2 || singlePageWithRichEvidence;
   const usefulEvidence =
     safeCreativeEvidenceCount >= 2 ||
     contentOpportunityCount >= 2 ||
+    (pagesProcessed >= 1 && offeringCount >= 2) ||
     (pagesProcessed >= 3 && offeringCount >= 1);
   const confidenceOk =
     typeof input.extractionConfidence !== "number" ||

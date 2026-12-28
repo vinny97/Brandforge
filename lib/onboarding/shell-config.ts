@@ -171,14 +171,14 @@ export function getOnboardingStepMeta(step: string): OnboardingStepMeta {
 export function shellMaxWidthClass(width: OnboardingShellWidth): string {
   switch (width) {
     case "form":
-      return "max-w-[40rem]"; // 640px
+      return "max-w-[42rem]"; // 672px
     case "review":
-      return "max-w-[47.5rem]"; // 760px
+      return "max-w-5xl"; // 1024px — fits 2-column layouts above the fold on desktop
     case "preview":
       return "max-w-[70rem]"; // 1120px
     case "wide":
       return "max-w-5xl";
     default:
-      return "max-w-[40rem]";
+      return "max-w-[42rem]";
   }
 }

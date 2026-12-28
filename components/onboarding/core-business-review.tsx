@@ -89,127 +89,122 @@ export function CoreBusinessReview({
           </div>
         )}
 
-        <Card className="rounded-2xl border-[#18181B]/[0.09] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.03)] sm:p-6">
-          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[#18181B]">
-            What we understood
-          </h2>
-          <p className="mt-1 text-sm text-[#71717A]">
-            From your public website pages. Correct anything that isn&apos;t
-            right.
-          </p>
+        <div className="grid gap-4 lg:grid-cols-[1.15fr_0.85fr] lg:items-start">
+          <Card className="rounded-2xl border-[#18181B]/[0.09] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.03)] sm:p-6">
+            <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[#18181B]">
+              What we understood
+            </h2>
+            <p className="mt-1 text-sm text-[#71717A]">
+              From your public website pages. Correct anything that isn&apos;t
+              right.
+            </p>
 
-          <div className="mt-4 grid gap-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FormField label="Business name" htmlFor="name">
+            <div className="mt-4 grid gap-3.5">
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <FormField label="Business name" htmlFor="name">
+                  <Input
+                    id="name"
+                    name="name"
+                    required
+                    defaultValue={String(brand.name ?? "")}
+                  />
+                </FormField>
+                <FormField label="Category" htmlFor="industry">
+                  <Input
+                    id="industry"
+                    name="industry"
+                    required
+                    defaultValue={String(
+                      understanding?.category ?? brand.industry ?? "",
+                    )}
+                    placeholder="Restaurant, SaaS, local service…"
+                  />
+                </FormField>
+              </div>
+
+              <FormField label="Website" htmlFor="websiteUrl">
                 <Input
-                  id="name"
-                  name="name"
-                  required
-                  defaultValue={String(brand.name ?? "")}
+                  id="websiteUrl"
+                  name="websiteUrl"
+                  type="url"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  defaultValue={String(brand.website_url ?? "")}
                 />
               </FormField>
-              <FormField label="Category" htmlFor="industry">
-                <Input
-                  id="industry"
-                  name="industry"
+
+              <FormField
+                label="What the business does"
+                htmlFor="shortDescription"
+              >
+                <Textarea
+                  id="shortDescription"
+                  name="shortDescription"
                   required
-                  defaultValue={String(
-                    understanding?.category ?? brand.industry ?? "",
-                  )}
-                  placeholder="Restaurant, SaaS, local service…"
+                  rows={3}
+                  minLength={10}
+                  maxLength={500}
+                  defaultValue={descriptionValue}
+                  placeholder="e.g. Neighbourhood coffee shop known for flat whites, pastries and weekend brunch."
                 />
+                {!descriptionValue.trim() ? (
+                  <p className="mt-1.5 text-xs leading-5 text-[#71717A]">
+                    We left this blank because we could not draft a confident
+                    summary from the site. A short sentence in your own words
+                    works best.
+                  </p>
+                ) : (
+                  <p className="mt-1.5 text-xs leading-5 text-[#71717A]">
+                    One factual sentence used to sound like your business.
+                  </p>
+                )}
               </FormField>
             </div>
 
-            <FormField label="Website" htmlFor="websiteUrl">
-              <Input
-                id="websiteUrl"
-                name="websiteUrl"
-                type="url"
-                inputMode="url"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                defaultValue={String(brand.website_url ?? "")}
-              />
-            </FormField>
+            {understanding?.location ? (
+              <p className="mt-3 text-xs text-[#71717A]">
+                <span className="font-semibold text-[#18181B]">
+                  Market / location:
+                </span>{" "}
+                {understanding.location}
+              </p>
+            ) : null}
+          </Card>
 
-            <FormField
-              label="What the business does"
-              htmlFor="shortDescription"
-            >
-              <Textarea
-                id="shortDescription"
-                name="shortDescription"
-                required
-                minLength={10}
-                maxLength={500}
-                defaultValue={descriptionValue}
-                placeholder="e.g. Neighbourhood coffee shop known for flat whites, pastries and weekend brunch."
-              />
-              {!descriptionValue.trim() ? (
-                <p className="mt-2 text-xs leading-5 text-[#71717A]">
-                  We left this blank because we could not draft a confident
-                  summary from the site. A short sentence in your own words
-                  works best.
-                </p>
-              ) : (
-                <p className="mt-2 text-xs leading-5 text-[#71717A]">
-                  One factual sentence. This is what we use to sound like your
-                  business in content.
-                </p>
-              )}
-            </FormField>
-          </div>
+          <div className="flex flex-col gap-4">
+            <Card className="rounded-2xl border-[#18181B]/[0.09] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.03)] sm:p-6">
+              <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[#18181B]">
+                What you offer
+              </h2>
+              <p className="mt-1 text-sm text-[#71717A]">
+                Concrete products or services customers can buy or book.
+              </p>
+              <div className="mt-4">
+                <TagMultiSelect
+                  id="offerings"
+                  name="offerings"
+                  label="Products and services"
+                  defaultTags={
+                    offeringNames.length
+                      ? offeringNames
+                      : (understanding?.offerings ?? [])
+                  }
+                  placeholder="Add a product or service and press Enter"
+                  maxTags={24}
+                  hint="We only keep items we can support from your site. Type to add more."
+                />
+              </div>
+            </Card>
 
-          {understanding?.location ? (
-            <p className="mt-3 text-xs text-[#71717A]">
-              <span className="font-semibold text-[#18181B]">
-                Market / location:
-              </span>{" "}
-              {understanding.location}
-            </p>
-          ) : null}
-        </Card>
-
-        <Card className="rounded-2xl border-[#18181B]/[0.09] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.03)] sm:p-6">
-          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[#18181B]">
-            What you offer
-          </h2>
-          <p className="mt-1 text-sm text-[#71717A]">
-            Concrete products or services customers can buy or book — not page
-            titles or slogans.
-          </p>
-          <div className="mt-4">
-            <TagMultiSelect
-              id="offerings"
-              name="offerings"
-              label="Products and services"
-              defaultTags={
-                offeringNames.length
-                  ? offeringNames
-                  : (understanding?.offerings ?? [])
-              }
-              placeholder="Add a product or service and press Enter"
-              maxTags={24}
-              hint="We only keep items we can support from your site. Type to add more."
+            <OnboardingSubmitButton
+              label="Confirm my business"
+              pendingLabel="Saving your business…"
+              className="w-full"
             />
           </div>
-        </Card>
-
-        {errorMessage && (
-          <p
-            role="alert"
-            className="rounded-2xl border border-[#f4c5b8] bg-[#fff1ed] px-4 py-3 text-sm font-medium text-[#9f3219]"
-          >
-            {errorMessage}
-          </p>
-        )}
-
-        <OnboardingSubmitButton
-          label="Confirm my business"
-          pendingLabel="Saving your business…"
-        />
+        </div>
       </form>
     </div>
   );
