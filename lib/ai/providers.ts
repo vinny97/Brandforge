@@ -541,6 +541,59 @@ export class OpenRouterCreativeImageProvider implements CreativeImageProvider {
             ? "9:16"
             : "4:5";
 
+    // Primary text-to-image route: use our Modal GPU (qwen-image-modal) first
+    // when configured, falling back seamlessly to OpenRouter Riverflow on error.
+    if (gpuContext?.brandId && gpuContext?.userId && this.env.MODAL_QWEN_IMAGE_URL) {
+      try {
+        const { ModalImageAdapter } = await import("@/lib/ai-media/providers/modal-image");
+        const modal = new ModalImageAdapter();
+        if (modal.isConfigured()) {
+          const modalWidth = aspectRatio === "16:9" ? 1344 : 1080;
+          const modalHeight =
+            aspectRatio === "9:16"
+              ? 1920
+              : aspectRatio === "1:1"
+                ? 1080
+                : aspectRatio === "16:9"
+                  ? 768
+                  : 1350;
+          const modalResult = await modal.generate({
+            modelKey: "qwen-image-modal",
+            providerModelId: modal.resolveProviderModelId(),
+            prompt: brief.imagePrompt,
+            aspectRatio,
+            width: modalWidth,
+            height: modalHeight,
+            quality: "standard",
+            gpuContext: {
+              workspaceId: gpuContext.workspaceId,
+              brandId: gpuContext.brandId,
+              userId: gpuContext.userId,
+            },
+            idempotencyKey: idempotencyKey ?? `modal-t2i:${Date.now()}`,
+          });
+          const bytes = await sharp(modalResult.imageBuffer).png().toBuffer();
+          const metadata = await sharp(bytes).metadata();
+          return {
+            bytes,
+            mimeType: "image/png" as const,
+            width: metadata.width ?? modalResult.width,
+            height: metadata.height ?? modalResult.height,
+            provider: "modal",
+            model: modalResult.providerModelId ?? "qwen-image-modal",
+            metadata: modalResult.metadata ?? {},
+          };
+        }
+      } catch (modalError) {
+        console.warn("Modal GPU text-to-image failed; falling back to OpenRouter", {
+          error:
+            modalError instanceof Error
+              ? { name: modalError.name, message: modalError.message }
+              : "Unknown error",
+        });
+      }
+    }
+
     try {
       if (!this.env.OPENROUTER_API_KEY)
         throw new Error("OpenRouter is not configured.");
@@ -627,57 +680,6 @@ export class OpenRouterCreativeImageProvider implements CreativeImageProvider {
             ? { name: error.name, message: error.message }
             : "Unknown error",
       });
-      if (gpuContext?.brandId && gpuContext?.userId && this.env.MODAL_QWEN_IMAGE_URL) {
-        try {
-          console.warn("Falling back from OpenRouter image provider to Modal GPU (qwen-image-modal)");
-          const { ModalImageAdapter } = await import("@/lib/ai-media/providers/modal-image");
-          const modal = new ModalImageAdapter();
-          if (modal.isConfigured()) {
-            const modalWidth = aspectRatio === "16:9" ? 1344 : 1080;
-            const modalHeight =
-              aspectRatio === "9:16"
-                ? 1920
-                : aspectRatio === "1:1"
-                  ? 1080
-                  : aspectRatio === "16:9"
-                    ? 768
-                    : 1350;
-            const modalResult = await modal.generate({
-              modelKey: "qwen-image-modal",
-              providerModelId: modal.resolveProviderModelId(),
-              prompt: brief.imagePrompt,
-              aspectRatio,
-              width: modalWidth,
-              height: modalHeight,
-              quality: "standard",
-              gpuContext: {
-                workspaceId: gpuContext.workspaceId,
-                brandId: gpuContext.brandId,
-                userId: gpuContext.userId,
-              },
-              idempotencyKey: idempotencyKey ?? `modal-fallback:${Date.now()}`,
-            });
-            const bytes = await sharp(modalResult.imageBuffer).png().toBuffer();
-            const metadata = await sharp(bytes).metadata();
-            return {
-              bytes,
-              mimeType: "image/png" as const,
-              width: metadata.width ?? modalResult.width,
-              height: metadata.height ?? modalResult.height,
-              provider: "modal",
-              model: modalResult.providerModelId ?? "qwen-image-modal",
-              metadata: modalResult.metadata ?? {},
-            };
-          }
-        } catch (modalError) {
-          console.error("Modal GPU image fallback failed", {
-            error:
-              modalError instanceof Error
-                ? { name: modalError.name, message: modalError.message }
-                : "Unknown error",
-          });
-        }
-      }
       throw new ImageGenerationError();
     }
   }
