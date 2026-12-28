@@ -62,7 +62,7 @@ export async function generatePersonalizedOutreachEmail(input: {
 }): Promise<GeminiOutreachDraft> {
   const offerAngle =
     input.offerAngle?.trim() ||
-    "BrandForge scans your website and builds 2 free, ready-to-approve social media posts in your brand's voice (no credit card needed) at https://brand-forge.co.uk";
+    "BrandForge scans your website and builds 3 free, ready-to-approve social media posts in your brand's voice (no credit card needed) at https://brand-forge.co.uk";
 
   const system = `You are writing a short, warm, human UK B2B outreach email on behalf of ${input.senderName} at BrandForge (https://brand-forge.co.uk).
 Return valid JSON ONLY with keys: "websiteSummary", "services", "subject", "bodyText".`;
@@ -87,7 +87,7 @@ Tasks:
 4. Write "bodyText": a concise 85-125 word plain-English UK email that:
    - Opens with a genuine, specific observation about their business from the website text (or their Google rating/city).
    - Briefly explains how BrandForge helps busy small businesses keep Instagram/TikTok consistent by planning a week of posts from their website so they just review and approve.
-   - Invites them to try the free website preview (2 free posts, no card required) at https://brand-forge.co.uk.
+   - Invites them to try the free website preview (3 free posts, no card required) at https://brand-forge.co.uk.
    - Signs off cleanly as "${input.senderName}" and ends with a polite 1-line opt-out: "If this isn't relevant right now, just reply 'no thanks' and I won't email again."
    - Never sounds pushy, robotic, or overly salesy.`;
 
@@ -97,14 +97,14 @@ Tasks:
 
   if (isOpenRouterTextConfigured(env)) {
     try {
-      const freeResult = await generateOpenRouterStructuredJson({
+      const result = await generateOpenRouterStructuredJson({
         schema: outreachDraftSchema,
         schemaName: "outreach_email_draft",
         system,
         user,
-        model: "openrouter/free",
+        model: "openai/gpt-4o-mini",
       });
-      parsed = freeResult.data;
+      parsed = result.data;
     } catch (error) {
       openRouterError = error;
     }

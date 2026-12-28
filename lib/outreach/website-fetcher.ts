@@ -18,7 +18,7 @@ const EMAIL_REGEX =
   /\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,10}\b/g;
 
 const IGNORED_EMAIL_PATTERN =
-  /^(?:noreply|no-reply|donotreply|do-not-reply|postmaster|mailer-daemon|abuse|privacy|gdpr|dpo|webmaster|root|admin@wordpress)|@(?:example\.|sentry\.io|wixpress\.com|squarespace\.com|shopify\.com|wordpress\.|googleusercontent\.com|googleapis\.com|w3\.org|schema\.org|cloudflare\.com|facebook\.com|instagram\.com)|\.(?:png|jpg|jpeg|webp|gif|svg|css|js)$/i;
+  /^(?:noreply|no-reply|donotreply|do-not-reply|postmaster|mailer-daemon|abuse|privacy|gdpr|dpo|webmaster|root|admin@wordpress)|@(?:example\.|(?:[\w-]+\.)*sentry\.io|(?:[\w-]+\.)*wixpress\.com|squarespace\.com|shopify\.com|wordpress\.|googleusercontent\.com|googleapis\.com|w3\.org|schema\.org|cloudflare\.com|facebook\.com|instagram\.com)|\.(?:png|jpg|jpeg|webp|gif|svg|css|js)$/i;
 
 const PREFERRED_LOCAL_PARTS = [
   "hello",
