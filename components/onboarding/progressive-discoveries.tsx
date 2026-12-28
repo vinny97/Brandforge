@@ -3,9 +3,13 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, LoaderCircle } from "lucide-react";
+import { Check } from "lucide-react";
 import { retryOnboardingPreview } from "@/app/actions/onboarding-preview";
 import type { BrandVisualContext } from "@/components/onboarding/brand-craft-scenes";
+import {
+  BrandBrainMicroBeat,
+  BrandBrainVisualizer,
+} from "@/components/onboarding/brand-brain-visualizer";
 import { FREE_PREVIEW_READY_THRESHOLD } from "@/lib/onboarding/conversion/free-preview-policy";
 import { cn } from "@/lib/utils";
 
@@ -73,6 +77,7 @@ const TOTAL_QUESTIONS = 5;
  */
 export function ProgressiveDiscoveries({
   brandId,
+  brand,
   runId,
   continueHref,
   returnTo,
@@ -94,6 +99,11 @@ export function ProgressiveDiscoveries({
 
   // Optional personalisation steps (0..4); step 5 means questions done.
   const [bonusStep, setBonusStep] = useState<number>(0);
+  const [transitionBeat, setTransitionBeat] = useState<{
+    label: string;
+    value: string;
+    stepNumber: number;
+  } | null>(null);
   const [selectedFrequency, setSelectedFrequency] = useState<string | null>(
     null,
   );
@@ -102,6 +112,17 @@ export function ProgressiveDiscoveries({
   const [selectedStrengths, setSelectedStrengths] = useState<string[]>([]);
   const [selectedCta, setSelectedCta] = useState<string | null>(null);
   const [savingBonus, setSavingBonus] = useState(false);
+
+  const advanceWithBeat = (
+    nextStep: number,
+    beat: { label: string; value: string; stepNumber: number },
+  ) => {
+    setTransitionBeat(beat);
+    window.setTimeout(() => {
+      setTransitionBeat(null);
+      setBonusStep(nextStep);
+    }, 1350);
+  };
 
   useEffect(() => {
     const tick = window.setInterval(() => {
@@ -195,7 +216,13 @@ export function ProgressiveDiscoveries({
   const handleSelectFrequency = (value: string) => {
     setSelectedFrequency(value);
     void saveBonusPayload({ postingFrequency: value });
-    setBonusStep(1);
+    const label =
+      frequencyOptions.find((o) => o.value === value)?.label ?? value;
+    advanceWithBeat(1, {
+      label: "Calibrating your weekly cadence",
+      value: label,
+      stepNumber: 1,
+    });
   };
 
   const togglePriority = (label: string) => {
@@ -211,14 +238,24 @@ export function ProgressiveDiscoveries({
   const handleSavePriorities = () => {
     if (selectedPriorities.length > 0) {
       void saveBonusPayload({ contentPriorities: selectedPriorities });
+      advanceWithBeat(2, {
+        label: "Syncing your content pillars",
+        value: selectedPriorities.join(" · "),
+        stepNumber: 2,
+      });
+    } else {
+      setBonusStep(2);
     }
-    setBonusStep(2);
   };
 
   const handleSelectTiming = (timing: string) => {
     setSelectedTiming(timing);
     void saveBonusPayload({ peakAudienceTiming: timing });
-    setBonusStep(3);
+    advanceWithBeat(3, {
+      label: "Mapping peak audience windows",
+      value: timing,
+      stepNumber: 3,
+    });
   };
 
   const toggleStrength = (label: string) => {
@@ -234,14 +271,24 @@ export function ProgressiveDiscoveries({
   const handleSaveStrengths = () => {
     if (selectedStrengths.length > 0) {
       void saveBonusPayload({ brandStrengths: selectedStrengths });
+      advanceWithBeat(4, {
+        label: "Weaving strengths into your voice model",
+        value: selectedStrengths.join(" · "),
+        stepNumber: 4,
+      });
+    } else {
+      setBonusStep(4);
     }
-    setBonusStep(4);
   };
 
   const handleSelectCta = (cta: string) => {
     setSelectedCta(cta);
     void saveBonusPayload({ defaultCta: cta });
-    setBonusStep(TOTAL_QUESTIONS);
+    advanceWithBeat(TOTAL_QUESTIONS, {
+      label: "Locking conversion call-to-action",
+      value: cta,
+      stepNumber: 5,
+    });
   };
 
   const handleSkipStep = () => {
@@ -258,6 +305,18 @@ export function ProgressiveDiscoveries({
       await retryOnboardingPreview(formData);
     });
   };
+
+  // Animated 1.35s Brand Brain micro-beat right after each answer
+  if (transitionBeat) {
+    return (
+      <BrandBrainMicroBeat
+        label={transitionBeat.label}
+        value={transitionBeat.value}
+        stepNumber={transitionBeat.stepNumber}
+        totalSteps={TOTAL_QUESTIONS}
+      />
+    );
+  }
 
   // Phase 1: Clean, focused optional personalisation questions (posts build silently in background)
   if (bonusStep < TOTAL_QUESTIONS) {
@@ -466,71 +525,67 @@ export function ProgressiveDiscoveries({
     );
   }
 
-  // Phase 2: User finished all questions — if ready, redirect immediately; otherwise show calm finishing card
+  // Phase 2: User finished all questions — animated 3-stage Brand Brain synthesis while final polish completes
   return (
-    <div className="mx-auto w-full max-w-md animate-[scan-reveal-in_320ms_ease-out] text-center motion-reduce:animate-none">
-      <div className="rounded-2xl border border-[#18181B]/[0.09] bg-white p-8 shadow-[0_1px_2px_rgba(24,24,27,0.03)]">
-        <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-[#FAF9F7] ring-1 ring-[#18181B]/[0.08]">
-          {ready ? (
-            <Check size={20} className="text-[#15803D]" strokeWidth={2.75} />
-          ) : (
-            <LoaderCircle size={20} className="animate-spin text-[#EA5837]" />
-          )}
-        </div>
-        <h1 className="mt-4 font-serif text-[clamp(1.6rem,3vw,2.1rem)] font-normal leading-[1.12] tracking-[-0.02em] text-[#18181B]">
-          {showRecovery
-            ? "We hit a snag preparing your posts"
-            : ready
-              ? "Your first posts are ready"
-              : "Putting the final touches together"}
-        </h1>
-        <p className="mx-auto mt-2 text-sm leading-6 text-[#52525B]">
-          {showRecovery
-            ? "Retry below — your preferences and completed posts are saved."
-            : ready
-              ? "Opening your preview…"
-              : "Your preferences are saved. Opening your first posts in a moment."}
-        </p>
-
+    <div className="mx-auto w-full max-w-xl animate-[scan-reveal-in_320ms_ease-out] text-center motion-reduce:animate-none">
+      <div className="rounded-2xl border border-[#18181B]/[0.09] bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.03)] sm:p-7">
         {showRecovery ? (
-          <div className="mt-6 flex flex-col gap-2">
-            <button
-              type="button"
-              disabled={pending}
-              aria-busy={pending || undefined}
-              onClick={() => runRecovery("failed_only")}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#18181B] px-5 text-sm font-semibold text-white transition hover:bg-black disabled:cursor-wait disabled:opacity-70"
-            >
-              {pending ? "Retrying…" : "Try again"}
-            </button>
-            <button
-              type="button"
-              disabled={pending}
-              aria-busy={pending || undefined}
-              onClick={() => runRecovery("all")}
-              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#18181B]/[0.12] bg-white px-5 text-xs font-semibold text-[#18181B] transition hover:bg-[#F3F1EC] disabled:cursor-wait disabled:opacity-70"
-            >
-              {pending ? "Regenerating…" : "Regenerate posts"}
-            </button>
-            {showSupport ? (
-              <a
-                href="mailto:hello@brand-forge.co.uk?subject=Onboarding%20preview%20stuck"
-                className="mt-1 text-center text-xs font-medium text-[#71717A] underline underline-offset-2 hover:text-[#18181B]"
+          <>
+            <h1 className="font-serif text-[clamp(1.6rem,3vw,2.1rem)] font-normal leading-[1.12] tracking-[-0.02em] text-[#18181B]">
+              We hit a snag preparing your posts
+            </h1>
+            <p className="mx-auto mt-2 text-sm leading-6 text-[#52525B]">
+              Retry below — your preferences and completed posts are saved.
+            </p>
+            <div className="mt-6 flex flex-col gap-2">
+              <button
+                type="button"
+                disabled={pending}
+                aria-busy={pending || undefined}
+                onClick={() => runRecovery("failed_only")}
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#18181B] px-5 text-sm font-semibold text-white transition hover:bg-black disabled:cursor-wait disabled:opacity-70"
               >
-                Contact support
-              </a>
+                {pending ? "Retrying…" : "Try again"}
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                aria-busy={pending || undefined}
+                onClick={() => runRecovery("all")}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#18181B]/[0.12] bg-white px-5 text-xs font-semibold text-[#18181B] transition hover:bg-[#F3F1EC] disabled:cursor-wait disabled:opacity-70"
+              >
+                {pending ? "Regenerating…" : "Regenerate posts"}
+              </button>
+              {showSupport ? (
+                <a
+                  href="mailto:hello@brand-forge.co.uk?subject=Onboarding%20preview%20stuck"
+                  className="mt-1 text-center text-xs font-medium text-[#71717A] underline underline-offset-2 hover:text-[#18181B]"
+                >
+                  Contact support
+                </a>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <>
+            <BrandBrainVisualizer
+              ready={ready}
+              brandName={brand?.name}
+              primaryColour={brand?.primaryColour}
+              accentColour={brand?.accentColour}
+            />
+            {ready ? (
+              <div className="mt-5">
+                <Link
+                  href={continueHref}
+                  className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#18181B] px-5 text-sm font-semibold text-white transition hover:bg-black"
+                >
+                  See your first posts →
+                </Link>
+              </div>
             ) : null}
-          </div>
-        ) : ready ? (
-          <div className="mt-6">
-            <Link
-              href={continueHref}
-              className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#18181B] px-5 text-sm font-semibold text-white transition hover:bg-black"
-            >
-              See your first posts →
-            </Link>
-          </div>
-        ) : null}
+          </>
+        )}
       </div>
     </div>
   );
