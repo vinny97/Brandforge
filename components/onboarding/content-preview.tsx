@@ -338,15 +338,26 @@ function statusCopy(input: {
   };
 }
 
+export type ContentPreviewBrandSummary = {
+  industry?: string | null;
+  shortDescription?: string | null;
+  websiteUrl?: string | null;
+  primaryColour?: string | null;
+  accentColour?: string | null;
+  offerings?: string[];
+};
+
 export function ContentPreview({
   brandId,
   brandName,
+  brandSummary,
   preview,
   plannedIdeaCount = 0,
   showUpgrade = true,
 }: {
   brandId: string;
   brandName?: string | null;
+  brandSummary?: ContentPreviewBrandSummary | null;
   preview: { period_label: string; items: PreviewItem[] } | null;
   /** @deprecated Feedback/approve controls were removed from free preview. */
   swipeEnabled?: boolean;
@@ -427,6 +438,26 @@ export function ContentPreview({
   const showLockedPlan =
     !unlocked && lockedVisible.length > 0 && upgradeGate.ready;
 
+  const paletteSwatches = [
+    brandSummary?.primaryColour,
+    brandSummary?.accentColour,
+  ].filter((c): c is string => Boolean(c && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(c.trim())));
+  const summaryOfferings = (brandSummary?.offerings ?? []).filter(Boolean).slice(0, 6);
+  const hasBrandSidebar = Boolean(
+    brandSummary &&
+      (brandSummary.shortDescription ||
+        summaryOfferings.length > 0 ||
+        paletteSwatches.length > 0),
+  );
+  const hostLabel = (() => {
+    if (!brandSummary?.websiteUrl) return null;
+    try {
+      return new URL(brandSummary.websiteUrl).hostname.replace(/^www\./, "");
+    } catch {
+      return brandSummary.websiteUrl;
+    }
+  })();
+
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col pb-6">
       <div className="mb-5 text-center sm:mb-6">
@@ -447,25 +478,113 @@ export function ContentPreview({
         </span>
       </div>
 
-      <section aria-label="Your free preview posts">
-        <PreviewPostCarousel
-          slides={free.map((item) => ({
-            id: item.id,
-            purpose: freePreviewPurposeLabel(
-              item.visual_treatment_label,
-              item.content_pillar,
-            ),
-            whyText: whyThisPostExists(item),
-            sourceText: sourceSummary(item),
-            card: (
-              <FreePreviewCard
-                item={item}
-                brandId={brandId}
-                brandName={brandName}
-              />
-            ),
-          }))}
-        />
+      {/* Phase 4 Completed Bento Showcase: Hero Posts + Brand Identity Summary */}
+      <section
+        aria-label="Your free preview posts"
+        className={
+          hasBrandSidebar
+            ? "grid items-start gap-6 lg:grid-cols-12"
+            : "w-full"
+        }
+      >
+        <div className={hasBrandSidebar ? "lg:col-span-7" : "w-full"}>
+          <PreviewPostCarousel
+            slides={free.map((item) => ({
+              id: item.id,
+              purpose: freePreviewPurposeLabel(
+                item.visual_treatment_label,
+                item.content_pillar,
+              ),
+              whyText: whyThisPostExists(item),
+              sourceText: sourceSummary(item),
+              card: (
+                <FreePreviewCard
+                  item={item}
+                  brandId={brandId}
+                  brandName={brandName}
+                />
+              ),
+            }))}
+          />
+        </div>
+
+        {hasBrandSidebar ? (
+          <aside className="flex flex-col gap-3.5 lg:col-span-5 lg:pt-11">
+            {/* Brand Identity Bento Card */}
+            <div className="rounded-2xl border border-[#18181B]/[0.09] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.03)]">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#EA5837]">
+                    Brand identity
+                  </p>
+                  <h2 className="mt-1 truncate font-serif text-xl font-normal text-[#18181B]">
+                    {brandName || "Your brand"}
+                  </h2>
+                  {(brandSummary?.industry || hostLabel) && (
+                    <p className="mt-0.5 truncate text-xs text-[#71717A]">
+                      {[brandSummary?.industry, hostLabel].filter(Boolean).join(" · ")}
+                    </p>
+                  )}
+                </div>
+                {paletteSwatches.length > 0 && (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {paletteSwatches.map((hex) => (
+                      <span
+                        key={hex}
+                        title={hex}
+                        className="size-6 rounded-lg border border-[#18181B]/12 shadow-xs"
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {brandSummary?.shortDescription && (
+                <p className="mt-3 text-xs leading-5 text-[#52525B]">
+                  {brandSummary.shortDescription}
+                </p>
+              )}
+
+              {summaryOfferings.length > 0 && (
+                <div className="mt-3.5 border-t border-[#18181B]/[0.06] pt-3">
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#71717A]">
+                    Featured offerings
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {summaryOfferings.map((offering) => (
+                      <span
+                        key={offering}
+                        className="rounded-full border border-[#18181B]/[0.08] bg-[#FAF9F7] px-2.5 py-0.5 text-[11px] font-medium text-[#18181B]"
+                      >
+                        {offering}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Content Format Breakdown Bento Card */}
+            <div className="rounded-2xl border border-[#18181B]/[0.08] bg-[#FAF9F7] p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#71717A]">
+                Included in your preview
+              </p>
+              <ul className="mt-2.5 space-y-2 text-xs text-[#52525B]">
+                {free.map((item, idx) => (
+                  <li key={item.id} className="flex items-center justify-between gap-2">
+                    <span className="truncate font-medium text-[#18181B]">
+                      {idx + 1}. {item.headline || item.topic}
+                    </span>
+                    <span className="shrink-0 rounded-md bg-white px-2 py-0.5 text-[10px] font-medium text-[#71717A] border border-[#18181B]/[0.07]">
+                      {item.format.replaceAll("_", " ")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </aside>
+        ) : null}
       </section>
 
       {showLockedPlan ? (

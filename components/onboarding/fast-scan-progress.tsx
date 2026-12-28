@@ -3,10 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import {
-  DiscoveryList,
-  type DiscoveryItem,
-} from "@/components/onboarding/discovery-list";
+import type { DiscoveryItem } from "@/components/onboarding/discovery-list";
+import { OnboardingDiscoveryStage } from "@/components/onboarding/onboarding-discovery-stage";
 
 type ScanDiscoveries = {
   business_name?: string | null;
@@ -341,6 +339,24 @@ export function FastScanProgress({
     );
   }, [rawDiscoveries, revealedDiscoveryCount, currentDiscovery]);
 
+  const screenshotUrl = useMemo(
+    () =>
+      (scan?.assets ?? []).find(
+        (asset) => asset.candidate_type === "SCREENSHOT" && asset.preview_url,
+      )?.preview_url ?? null,
+    [scan?.assets],
+  );
+
+  const logoUrl = useMemo(
+    () =>
+      scan?.discoveries?.logo_url ??
+      (scan?.assets ?? []).find(
+        (asset) => asset.candidate_type === "LOGO" && asset.preview_url,
+      )?.preview_url ??
+      null,
+    [scan?.assets, scan?.discoveries?.logo_url],
+  );
+
   const previewImages = useMemo(
     () =>
       (scan?.assets ?? [])
@@ -436,22 +452,27 @@ export function FastScanProgress({
           ? "Reconnecting automatically"
           : "Analysing your website. Under a minute."}
       </span>
-      <DiscoveryList
+      <OnboardingDiscoveryStage
         items={discoveries}
-        previewImages={previewImages}
         websiteHost={websiteHost}
-        editorialData={{
-          businessName: scan?.discoveries?.business_name,
-          shortDescription: scan?.discoveries?.short_description,
-          colours: scan?.discoveries?.colours,
-          fonts: scan?.discoveries?.fonts,
-          logoUrl: scan?.discoveries?.logo_url,
-          offerings: scan?.discoveries?.offerings,
-          imageCount:
-            scan?.discoveries?.image_count ??
-            scan?.image_count ??
-            previewImages.length,
-        }}
+        canonicalUrl={canonicalUrl ?? null}
+        screenshotUrl={screenshotUrl}
+        logoUrl={logoUrl}
+        previewImages={previewImages}
+        pagesProcessed={
+          scan?.discoveries?.pages_processed ?? scan?.pages_processed ?? 0
+        }
+        businessName={scan?.discoveries?.business_name}
+        shortDescription={scan?.discoveries?.short_description}
+        colours={scan?.discoveries?.colours}
+        fonts={scan?.discoveries?.fonts}
+        offerings={scan?.discoveries?.offerings}
+        imageCount={
+          scan?.discoveries?.image_count ??
+          scan?.image_count ??
+          previewImages.length
+        }
+        pollWarning={pollWarning}
       />
     </div>
   );

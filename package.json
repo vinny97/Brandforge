@@ -66,6 +66,7 @@
     "fabric": "7.4.0",
     "hyperframes": "0.10.52",
     "lucide-react": "^1.25.0",
+    "motion": "^15.0.3",
     "next": "16.4.6",
     "openai": "^6.48.0",
     "postcss": "8.5.19",

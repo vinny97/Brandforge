@@ -1287,6 +1287,25 @@ export default async function OnboardingPage({
               ? brand.name
               : String(brand.name ?? "")
           }
+          brandSummary={{
+            industry:
+              typeof brand.industry === "string" ? brand.industry : null,
+            shortDescription:
+              typeof brand.short_description === "string"
+                ? brand.short_description
+                : null,
+            websiteUrl:
+              typeof brand.website_url === "string" ? brand.website_url : null,
+            primaryColour:
+              typeof brand.primary_colour === "string"
+                ? brand.primary_colour
+                : null,
+            accentColour:
+              typeof brand.accent_colour === "string"
+                ? brand.accent_colour
+                : null,
+            offerings: reviewOfferings.map((item) => item.name),
+          }}
           preview={contentPreview}
           plannedIdeaCount={plannedIdeaCount}
         />
