@@ -96,7 +96,7 @@ const stepMeta: Record<string, OnboardingStepMeta> = {
     stepLabel: "Preferences",
     title: "What should your content focus on?",
     description: "A few choices help posts feel right for your brand.",
-    width: "form",
+    width: "review",
   },
   creating: {
     phase: "prepay",

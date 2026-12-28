@@ -423,31 +423,9 @@ export function PersonalisationPreferences({
               ? "Your BrandForge brief"
               : "Calibrating your studio"}
         </span>
-        {bgBuild.started ? (
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-              bgBuild.ready
-                ? "border-[#c7e2d1] bg-[#eef8f1] text-[#246b45]"
-                : "border-[#e7e2da] bg-white/90 text-[#5a554e]"
-            }`}
-          >
-            {bgBuild.ready ? (
-              <>
-                <Check size={11} strokeWidth={3} />
-                All {FREE_PREVIEW_READY_THRESHOLD} posts ready
-              </>
-            ) : (
-              <>
-                <LoaderCircle size={11} className="animate-spin text-[#e85d35]" />
-                Building posts in background ({bgBuild.readyCount}/
-                {FREE_PREVIEW_READY_THRESHOLD})
-              </>
-            )}
-          </span>
-        ) : null}
       </div>
 
-      <Card className="min-h-[21rem] rounded-3xl border-[#e7e2da] bg-white/95 p-5 shadow-[0_18px_48px_rgba(23,23,22,0.06)] sm:min-h-[24rem] sm:p-7">
+      <Card className="rounded-2xl border-[#18181B]/[0.09] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.03)] sm:p-6">
         {step === "goal" ? (
           <Question
             title="What would you most like your content to do?"
@@ -652,40 +630,37 @@ export function PersonalisationPreferences({
 
         {step === "brief" ? (
           <div className="animate-[onboarding-fade-in_280ms_ease-out] motion-reduce:animate-none">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7a746c]">
-              Your BrandForge brief
-            </p>
-            <h2 className="mt-1.5 text-xl font-semibold tracking-[-0.035em] text-[#171716] sm:text-2xl">
-              A deliberate first week, not random posts
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-[#6c6760]">
-              Built from your confirmed website facts, brand palette, and goals.
-              Nothing is ever published without your approval.
-            </p>
-
-            <div className="mt-4">
-              <AudienceAngleScene
-                brand={brand}
-                goalLabel={goalLabel}
-                offerLabel={offerLabel}
-                audienceLabel={audienceLabel}
-              />
+            <div className="grid gap-4 md:grid-cols-[1.15fr_0.85fr] md:items-center">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#EA5837]">
+                  Your BrandForge brief
+                </p>
+                <h2 className="mt-1 font-serif text-2xl font-normal tracking-[-0.02em] text-[#18181B]">
+                  A deliberate first week, not random posts
+                </h2>
+                <p className="mt-1.5 text-sm leading-6 text-[#52525B]">
+                  Built from your confirmed website facts, brand palette, and
+                  goals. Nothing is ever published without your approval.
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <BriefTile label="Visual style" value={visualLabel} />
+                  <BriefTile label="Brand voice" value={voiceLabel} />
+                </div>
+              </div>
+              <div className="flex flex-col gap-3">
+                <AudienceAngleScene
+                  brand={brand}
+                  goalLabel={goalLabel}
+                  offerLabel={offerLabel}
+                  audienceLabel={audienceLabel}
+                />
+                <OnboardingSubmitButton
+                  label="Continue"
+                  pendingLabel="Saving your direction…"
+                  className="w-full"
+                />
+              </div>
             </div>
-
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
-              <BriefTile label="Visual style" value={visualLabel} />
-              <BriefTile label="Brand voice" value={voiceLabel} />
-            </div>
-
-            <OnboardingSubmitButton
-              label={
-                bgBuild.ready
-                  ? `See my ${FREE_PREVIEW_READY_THRESHOLD} tailored posts`
-                  : `Continue to my ${FREE_PREVIEW_READY_THRESHOLD} posts`
-              }
-              pendingLabel="Opening your studio…"
-              className="mt-5 w-full"
-            />
           </div>
         ) : null}
 

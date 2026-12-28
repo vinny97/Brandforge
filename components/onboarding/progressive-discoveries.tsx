@@ -43,14 +43,31 @@ const priorityOptions = [
 ] as const;
 
 const ctaOptions = [
-  "Learn more",
   "Book now",
   "Visit our site",
+  "Learn more",
   "Send us a message",
 ] as const;
 
+const peakTimingOptions = [
+  "Weekends",
+  "Weekday evenings",
+  "Weekday mornings & lunch",
+  "Evenly across the week",
+] as const;
+
+const strengthOptions = [
+  "Quality & craft",
+  "Warm atmosphere & service",
+  "Great value",
+  "Unique local favourite",
+  "Fast & convenient",
+] as const;
+
+const TOTAL_QUESTIONS = 5;
+
 /**
- * Asks quick optional personalisation questions while the first preview posts
+ * Asks 5 quick optional personalisation questions while the first preview posts
  * build silently in the background. Never tells the user they are waiting on
  * a loading screen unless they finish all questions before generation completes.
  */
@@ -75,12 +92,14 @@ export function ProgressiveDiscoveries({
     null,
   );
 
-  // Optional personalisation steps (0, 1, 2); step 3 means questions done.
-  const [bonusStep, setBonusStep] = useState<0 | 1 | 2 | 3>(0);
+  // Optional personalisation steps (0..4); step 5 means questions done.
+  const [bonusStep, setBonusStep] = useState<number>(0);
   const [selectedFrequency, setSelectedFrequency] = useState<string | null>(
     null,
   );
   const [selectedPriorities, setSelectedPriorities] = useState<string[]>([]);
+  const [selectedTiming, setSelectedTiming] = useState<string | null>(null);
+  const [selectedStrengths, setSelectedStrengths] = useState<string[]>([]);
   const [selectedCta, setSelectedCta] = useState<string | null>(null);
   const [savingBonus, setSavingBonus] = useState(false);
 
@@ -146,7 +165,7 @@ export function ProgressiveDiscoveries({
 
   // Navigate as soon as the user finishes (or skips) the optional questions AND posts are ready.
   useEffect(() => {
-    if (bonusStep === 3 && ready) {
+    if (bonusStep >= TOTAL_QUESTIONS && ready) {
       router.replace(continueHref);
     }
   }, [bonusStep, continueHref, ready, router]);
@@ -196,14 +215,37 @@ export function ProgressiveDiscoveries({
     setBonusStep(2);
   };
 
-  const handleSelectCta = (cta: string) => {
-    setSelectedCta(cta);
-    void saveBonusPayload({ defaultCta: cta });
+  const handleSelectTiming = (timing: string) => {
+    setSelectedTiming(timing);
+    void saveBonusPayload({ peakAudienceTiming: timing });
     setBonusStep(3);
   };
 
+  const toggleStrength = (label: string) => {
+    setSelectedStrengths((prev) =>
+      prev.includes(label)
+        ? prev.filter((item) => item !== label)
+        : prev.length < 3
+          ? [...prev, label]
+          : prev,
+    );
+  };
+
+  const handleSaveStrengths = () => {
+    if (selectedStrengths.length > 0) {
+      void saveBonusPayload({ brandStrengths: selectedStrengths });
+    }
+    setBonusStep(4);
+  };
+
+  const handleSelectCta = (cta: string) => {
+    setSelectedCta(cta);
+    void saveBonusPayload({ defaultCta: cta });
+    setBonusStep(TOTAL_QUESTIONS);
+  };
+
   const handleSkipStep = () => {
-    setBonusStep((prev) => (prev < 3 ? ((prev + 1) as 0 | 1 | 2 | 3) : 3));
+    setBonusStep((prev) => Math.min(TOTAL_QUESTIONS, prev + 1));
   };
 
   const runRecovery = (mode: "failed_only" | "all") => {
@@ -218,30 +260,38 @@ export function ProgressiveDiscoveries({
   };
 
   // Phase 1: Clean, focused optional personalisation questions (posts build silently in background)
-  if (bonusStep < 3) {
+  if (bonusStep < TOTAL_QUESTIONS) {
     return (
-      <div className="mx-auto w-full max-w-lg animate-[scan-reveal-in_320ms_ease-out] motion-reduce:animate-none">
+      <div className="mx-auto w-full max-w-xl animate-[scan-reveal-in_320ms_ease-out] motion-reduce:animate-none">
         <div className="text-center">
           <p className="text-[12px] font-medium text-[#EA5837]">
-            Personalise your plan · {bonusStep + 1} of 3
+            Personalise your plan · {bonusStep + 1} of {TOTAL_QUESTIONS}
           </p>
-          <h1 className="mt-2 font-serif text-[clamp(1.85rem,3.6vw,2.5rem)] font-normal leading-[1.1] tracking-[-0.02em] text-[#18181B]">
+          <h1 className="mt-1.5 font-serif text-[clamp(1.85rem,3.4vw,2.45rem)] font-normal leading-[1.1] tracking-[-0.02em] text-[#18181B]">
             {bonusStep === 0
               ? "How often would you like to post?"
               : bonusStep === 1
                 ? "Which angles do you want more of?"
-                : "What should your default call-to-action be?"}
+                : bonusStep === 2
+                  ? "When are your customers most active?"
+                  : bonusStep === 3
+                    ? "What do customers love most about you?"
+                    : "What should your default call-to-action be?"}
           </h1>
-          <p className="mx-auto mt-2 max-w-md text-[14.5px] leading-6 text-[#52525B]">
+          <p className="mx-auto mt-1.5 max-w-md text-[14.5px] leading-6 text-[#52525B]">
             {bonusStep === 0
               ? "We’ll use this to pace your weekly content calendar."
               : bonusStep === 1
                 ? "Pick up to 3 themes to prioritise in your upcoming weeks."
-                : "You can still customise the call-to-action on any individual post."}
+                : bonusStep === 2
+                  ? "We’ll schedule your strongest posts right before peak demand."
+                  : bonusStep === 3
+                    ? "Pick up to 3 strengths we should weave into your captions."
+                    : "You can still customise the call-to-action on any individual post."}
           </p>
         </div>
 
-        <div className="mt-6 rounded-2xl border border-[#18181B]/[0.09] bg-white p-6 text-left shadow-[0_1px_2px_rgba(24,24,27,0.03)]">
+        <div className="mt-5 rounded-2xl border border-[#18181B]/[0.09] bg-white p-6 text-left shadow-[0_1px_2px_rgba(24,24,27,0.03)]">
           {bonusStep === 0 ? (
             <div className="grid gap-2.5 animate-[onboarding-fade-in_240ms_ease-out] motion-reduce:animate-none">
               {frequencyOptions.map((option) => (
@@ -250,7 +300,7 @@ export function ProgressiveDiscoveries({
                   type="button"
                   onClick={() => handleSelectFrequency(option.value)}
                   className={cn(
-                    "flex items-center justify-between rounded-xl border px-4 py-3.5 text-left text-sm font-medium transition",
+                    "flex items-center justify-between rounded-xl border px-4 py-3 text-left text-sm font-medium transition",
                     selectedFrequency === option.value
                       ? "border-[#18181B] bg-[#18181B] text-white"
                       : "border-[#18181B]/[0.1] bg-white text-[#18181B] hover:border-[#18181B]/30 hover:bg-[#FAF9F7]",
@@ -304,13 +354,71 @@ export function ProgressiveDiscoveries({
 
           {bonusStep === 2 ? (
             <div className="grid gap-2.5 animate-[onboarding-fade-in_240ms_ease-out] motion-reduce:animate-none">
+              {peakTimingOptions.map((timing) => (
+                <button
+                  key={timing}
+                  type="button"
+                  onClick={() => handleSelectTiming(timing)}
+                  className={cn(
+                    "flex items-center justify-between rounded-xl border px-4 py-3 text-left text-sm font-medium transition",
+                    selectedTiming === timing
+                      ? "border-[#18181B] bg-[#18181B] text-white"
+                      : "border-[#18181B]/[0.1] bg-white text-[#18181B] hover:border-[#18181B]/30 hover:bg-[#FAF9F7]",
+                  )}
+                >
+                  <span>{timing}</span>
+                  <Check
+                    size={15}
+                    className={
+                      selectedTiming === timing ? "opacity-100" : "opacity-0"
+                    }
+                  />
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {bonusStep === 3 ? (
+            <div className="animate-[onboarding-fade-in_240ms_ease-out] motion-reduce:animate-none">
+              <div className="flex flex-wrap gap-2">
+                {strengthOptions.map((option) => {
+                  const active = selectedStrengths.includes(option);
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => toggleStrength(option)}
+                      className={cn(
+                        "rounded-full border px-4 py-2 text-sm font-medium transition",
+                        active
+                          ? "border-[#18181B] bg-[#18181B] text-white"
+                          : "border-[#18181B]/[0.12] bg-white text-[#18181B] hover:border-[#18181B]/35 hover:bg-[#FAF9F7]",
+                      )}
+                    >
+                      {option}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={handleSaveStrengths}
+                className="mt-5 inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#18181B] px-5 text-sm font-semibold text-white transition hover:bg-black"
+              >
+                {selectedStrengths.length > 0 ? "Continue" : "Skip"}
+              </button>
+            </div>
+          ) : null}
+
+          {bonusStep === 4 ? (
+            <div className="grid gap-2.5 animate-[onboarding-fade-in_240ms_ease-out] motion-reduce:animate-none">
               {ctaOptions.map((cta) => (
                 <button
                   key={cta}
                   type="button"
                   onClick={() => handleSelectCta(cta)}
                   className={cn(
-                    "flex items-center justify-between rounded-xl border px-4 py-3.5 text-left text-sm font-medium transition",
+                    "flex items-center justify-between rounded-xl border px-4 py-3 text-left text-sm font-medium transition",
                     selectedCta === cta
                       ? "border-[#18181B] bg-[#18181B] text-white"
                       : "border-[#18181B]/[0.1] bg-white text-[#18181B] hover:border-[#18181B]/30 hover:bg-[#FAF9F7]",
@@ -330,7 +438,7 @@ export function ProgressiveDiscoveries({
 
           <div className="mt-5 flex items-center justify-between border-t border-[#18181B]/[0.07] pt-4">
             <div className="flex items-center gap-1.5" aria-hidden="true">
-              {[0, 1, 2].map((dot) => (
+              {Array.from({ length: TOTAL_QUESTIONS }).map((_, dot) => (
                 <span
                   key={dot}
                   className={cn(
