@@ -45,12 +45,25 @@ function teaserText(item: PreviewItem) {
   return `${raw.slice(0, 42).trim()}…`;
 }
 
-function whyThisPostExists(item: PreviewItem) {
-  const purpose = freePreviewPurposeLabel(
-    item.visual_treatment_label,
-    item.content_pillar,
+function cleanCustomerRationale(raw?: string | null): string {
+  const text = (raw ?? "").trim();
+  if (!text) return "Built around your business details, audience, and brand direction.";
+  const cleaned = text
+    .replace(/Backend seasonal intelligence suggested this angle:[^.]*\.\s*/gi, "")
+    .replace(/Curated seasonal concept\s*[—–-]\s*final copy must stay grounded in verified offerings\.?\s*/gi, "")
+    .replace(/Rendered as a branded Hyperframes video reel with background music\.?\s*/gi, "")
+    .replace(/Visual:\s*[^.]+\.?\s*/gi, "")
+    .replace(/Selected from a concrete opportunity found in the business website scan\.?\s*/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return (
+    cleaned ||
+    "Crafted to showcase what makes your business stand out to new customers."
   );
-  return `${purpose}. ${item.rationale || "Built around your chosen offer and audience."}`;
+}
+
+function whyThisPostExists(item: PreviewItem) {
+  return cleanCustomerRationale(item.rationale);
 }
 
 function sourceSummary(item: PreviewItem) {

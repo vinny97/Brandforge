@@ -1,16 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, LoaderCircle } from "lucide-react";
 import { retryOnboardingPreview } from "@/app/actions/onboarding-preview";
-import {
-  BrandStyleScene,
-  PaletteExtractionScene,
-  PostArtboardsScene,
-  type BrandVisualContext,
-} from "@/components/onboarding/brand-craft-scenes";
+import type { BrandVisualContext } from "@/components/onboarding/brand-craft-scenes";
 import { FREE_PREVIEW_READY_THRESHOLD } from "@/lib/onboarding/conversion/free-preview-policy";
 import { cn } from "@/lib/utils";
 
@@ -31,8 +26,6 @@ type PreviewStatus = {
 };
 
 const SOFT_TIMEOUT_MS = 100_000;
-const HARD_TIMEOUT_MS = 190_000;
-const SCENE_ROTATION_MS = 5_200;
 
 const frequencyOptions = [
   { value: "THREE_PER_WEEK", label: "2–3 times a week" },
@@ -57,13 +50,12 @@ const ctaOptions = [
 ] as const;
 
 /**
- * Interactive Brand Studio experience while the worker finishes generating
- * the first preview posts. Cycles through bespoke brand-craft animations and
- * gathers helpful extra preferences so the user never sits staring at a spinner.
+ * Asks quick optional personalisation questions while the first preview posts
+ * build silently in the background. Never tells the user they are waiting on
+ * a loading screen unless they finish all questions before generation completes.
  */
 export function ProgressiveDiscoveries({
   brandId,
-  brand,
   runId,
   continueHref,
   returnTo,
@@ -79,12 +71,11 @@ export function ProgressiveDiscoveries({
   const [startedAt] = useState(() => Date.now());
   const [elapsedMs, setElapsedMs] = useState(0);
   const [retryCount, setRetryCount] = useState(0);
-  const [sceneIndex, setSceneIndex] = useState(0);
   const [previewStatus, setPreviewStatus] = useState<PreviewStatus | null>(
     null,
   );
 
-  // Interactive bonus questions while worker finishes in background
+  // Optional personalisation steps (0, 1, 2); step 3 means questions done.
   const [bonusStep, setBonusStep] = useState<0 | 1 | 2 | 3>(0);
   const [selectedFrequency, setSelectedFrequency] = useState<string | null>(
     null,
@@ -101,17 +92,6 @@ export function ProgressiveDiscoveries({
   }, [startedAt]);
 
   useEffect(() => {
-    const reduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    if (reduced) return;
-    const timer = window.setInterval(() => {
-      setSceneIndex((current) => (current + 1) % 3);
-    }, SCENE_ROTATION_MS);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
     let stopped = false;
 
     const pollPreview = async () => {
@@ -125,11 +105,6 @@ export function ProgressiveDiscoveries({
         if (stopped) return;
         setPreviewStatus(data);
 
-        if (data.ready) {
-          stopped = true;
-          router.replace(continueHref);
-          return;
-        }
         if (data.needsProfileReview) {
           const reason = data.quickCheckFields?.includes("description")
             ? "Add a short description of what your business does (at least 10 characters) so we can create your first posts."
@@ -159,7 +134,7 @@ export function ProgressiveDiscoveries({
       stopped = true;
       window.clearInterval(interval);
     };
-  }, [brandId, continueHref, returnTo, router, runId]);
+  }, [brandId, returnTo, router, runId]);
 
   const targetCount = Math.max(
     FREE_PREVIEW_READY_THRESHOLD,
@@ -169,20 +144,18 @@ export function ProgressiveDiscoveries({
   const failedCount = previewStatus?.failedCount ?? 0;
   const ready = Boolean(previewStatus?.ready);
 
-  const progress = useMemo(() => {
-    if (ready) return 100;
-    const postRatio = (readyCount / targetCount) * 74;
-    const elapsedEase = Math.min(18, Math.round(elapsedMs / 3500));
-    return Math.min(96, Math.max(14, Math.round(14 + postRatio + elapsedEase)));
-  }, [elapsedMs, ready, readyCount, targetCount]);
+  // Navigate as soon as the user finishes (or skips) the optional questions AND posts are ready.
+  useEffect(() => {
+    if (bonusStep === 3 && ready) {
+      router.replace(continueHref);
+    }
+  }, [bonusStep, continueHref, ready, router]);
 
-  const hardTimeout = elapsedMs >= HARD_TIMEOUT_MS;
   const softTimeout = elapsedMs >= SOFT_TIMEOUT_MS;
   const allFailed = failedCount >= targetCount && readyCount === 0;
   const someFailed = failedCount >= 1 && readyCount < targetCount;
   const hungWithNone = softTimeout && readyCount === 0;
   const showRecovery = !ready && (allFailed || someFailed || hungWithNone);
-  const takingLonger = hardTimeout && !showRecovery && !ready;
   const showSupport = showRecovery && retryCount >= 2;
 
   const saveBonusPayload = async (payload: Record<string, unknown>) => {
@@ -194,7 +167,7 @@ export function ProgressiveDiscoveries({
         body: JSON.stringify({ brandId, ...payload }),
       });
     } catch {
-      // Best-effort; never interrupt studio progress
+      // Best-effort; never interrupt onboarding
     } finally {
       setSavingBonus(false);
     }
@@ -229,6 +202,10 @@ export function ProgressiveDiscoveries({
     setBonusStep(3);
   };
 
+  const handleSkipStep = () => {
+    setBonusStep((prev) => (prev < 3 ? ((prev + 1) as 0 | 1 | 2 | 3) : 3));
+  };
+
   const runRecovery = (mode: "failed_only" | "all") => {
     const formData = new FormData();
     formData.set("brandId", brandId);
@@ -240,220 +217,62 @@ export function ProgressiveDiscoveries({
     });
   };
 
-  const stageLabel = ready
-    ? "Your first posts are ready"
-    : sceneIndex === 0
-      ? "Designing your first posts"
-      : sceneIndex === 1
-        ? "Applying your brand palette"
-        : "Refining your brand style";
-
-  const stageSubline = ready
-    ? "Opening your preview…"
-    : takingLonger || softTimeout
-      ? "Still polishing your visuals — almost there."
-      : `Post ${Math.min(readyCount + 1, targetCount)} of ${targetCount} in progress · ${readyCount} of ${targetCount} ready`;
-
-  return (
-    <div className="mx-auto w-full max-w-3xl animate-[scan-reveal-in_320ms_ease-out] motion-reduce:animate-none">
-      {/* Crisp editorial header — unified with scan, review, and intelligence steps */}
-      <div className="text-center">
-        <p className="text-[12px] font-medium text-[#EA5837]">
-          {ready ? "Studio complete" : "BrandForge Studio"}
-        </p>
-        <h1 className="mt-2 font-serif text-[clamp(1.85rem,3.6vw,2.65rem)] font-normal leading-[1.08] tracking-[-0.02em] text-[#18181B]">
-          {showRecovery
-            ? "We hit a snag creating your posts"
-            : stageLabel}
-        </h1>
-        <p className="mx-auto mt-2 max-w-lg text-[14.5px] leading-6 text-[#52525B]">
-          {showRecovery
-            ? "Retry the failed post below — your completed posts stay saved."
-            : stageSubline}
-        </p>
-      </div>
-
-      {/* Unified subtle status line */}
-      <div className="mx-auto mt-5 max-w-xl">
-        <div className="h-1 w-full overflow-hidden rounded-full bg-[#18181B]/[0.08]">
-          <div
-            className={cn(
-              "h-full rounded-full transition-[width] duration-700 ease-out",
-              showRecovery && allFailed
-                ? "bg-[#EA5837]"
-                : ready
-                  ? "bg-[#15803D]"
-                  : "bg-[#18181B]",
-            )}
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-        <div className="mt-2 flex items-center justify-between text-[12px] font-medium text-[#71717A]">
-          <span className="inline-flex items-center gap-1.5">
-            {ready ? (
-              <Check size={12} className="text-[#15803D]" strokeWidth={3} />
-            ) : (
-              <LoaderCircle size={12} className="animate-spin text-[#EA5837]" />
-            )}
-            {ready
-              ? `All ${targetCount} posts verified`
-              : `${readyCount} of ${targetCount} posts ready`}
-          </span>
-          <span>Nothing publishes without your approval</span>
-        </div>
-      </div>
-
-      {/* Main two-column studio layout on desktop, stacked cleanly on mobile */}
-      <div className="mt-6 grid gap-4 md:grid-cols-[1.1fr_0.9fr] md:items-start">
-        {/* Left: Live animated craft showcase */}
-        <div className="rounded-2xl border border-[#18181B]/[0.09] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.03)]">
-          <div className="mb-4 flex items-center justify-between">
-            <span className="text-[12px] font-medium text-[#71717A]">
-              Live studio preview
-            </span>
-            <div className="flex items-center gap-1.5" aria-hidden="true">
-              {[0, 1, 2].map((dot) => (
-                <button
-                  key={dot}
-                  type="button"
-                  onClick={() => setSceneIndex(dot)}
-                  className={cn(
-                    "h-1.5 rounded-full transition-all",
-                    sceneIndex === dot
-                      ? "w-5 bg-[#EA5837]"
-                      : "w-1.5 bg-[#18181B]/15 hover:bg-[#18181B]/30",
-                  )}
-                />
-              ))}
-            </div>
-          </div>
-
-          <div
-            key={sceneIndex}
-            className="animate-[scan-reveal-in_320ms_ease-out] motion-reduce:animate-none"
-          >
-            {sceneIndex === 0 ? (
-              <PostArtboardsScene
-                brand={brand}
-                readyCount={readyCount}
-                totalCount={targetCount}
-              />
-            ) : sceneIndex === 1 ? (
-              <PaletteExtractionScene brand={brand} compact />
-            ) : (
-              <BrandStyleScene brand={brand} />
-            )}
-          </div>
-
-          <p className="mt-4 text-center text-xs text-[#71717A]">
-            {sceneIndex === 0
-              ? "Each post is checked for legibility, brand fit, and clean layout before you see it."
-              : sceneIndex === 1
-                ? "Using your confirmed brand colours with balanced contrast across every post."
-                : "Locking in typography, spacing, and visual hierarchy for your feed."}
+  // Phase 1: Clean, focused optional personalisation questions (posts build silently in background)
+  if (bonusStep < 3) {
+    return (
+      <div className="mx-auto w-full max-w-lg animate-[scan-reveal-in_320ms_ease-out] motion-reduce:animate-none">
+        <div className="text-center">
+          <p className="text-[12px] font-medium text-[#EA5837]">
+            Personalise your plan · {bonusStep + 1} of 3
           </p>
-
-          {showRecovery ? (
-            <div className="mt-4 flex flex-col gap-2 border-t border-[#18181B]/[0.08] pt-4">
-              <button
-                type="button"
-                disabled={pending}
-                aria-busy={pending || undefined}
-                onClick={() => runRecovery("failed_only")}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#18181B] px-5 text-sm font-semibold text-white transition hover:bg-black disabled:cursor-wait disabled:opacity-70"
-              >
-                {pending ? "Retrying failed posts…" : "Retry failed posts"}
-              </button>
-              <button
-                type="button"
-                disabled={pending}
-                aria-busy={pending || undefined}
-                onClick={() => runRecovery("all")}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#18181B]/[0.12] bg-white px-5 text-xs font-semibold text-[#18181B] transition hover:bg-[#F3F1EC] disabled:cursor-wait disabled:opacity-70"
-              >
-                {pending ? "Regenerating…" : "Regenerate all posts"}
-              </button>
-              {showSupport ? (
-                <a
-                  href="mailto:hello@brand-forge.co.uk?subject=Onboarding%20preview%20stuck"
-                  className="mt-1 text-center text-xs font-medium text-[#71717A] underline underline-offset-2 hover:text-[#18181B]"
-                >
-                  Contact support
-                </a>
-              ) : null}
-            </div>
-          ) : ready ? (
-            <div className="mt-4 border-t border-[#18181B]/[0.08] pt-4">
-              <Link
-                href={continueHref}
-                className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#18181B] px-5 text-sm font-semibold text-white transition hover:bg-black"
-              >
-                See your first posts →
-              </Link>
-            </div>
-          ) : null}
+          <h1 className="mt-2 font-serif text-[clamp(1.85rem,3.6vw,2.5rem)] font-normal leading-[1.1] tracking-[-0.02em] text-[#18181B]">
+            {bonusStep === 0
+              ? "How often would you like to post?"
+              : bonusStep === 1
+                ? "Which angles do you want more of?"
+                : "What should your default call-to-action be?"}
+          </h1>
+          <p className="mx-auto mt-2 max-w-md text-[14.5px] leading-6 text-[#52525B]">
+            {bonusStep === 0
+              ? "We’ll use this to pace your weekly content calendar."
+              : bonusStep === 1
+                ? "Pick up to 3 themes to prioritise in your upcoming weeks."
+                : "You can still customise the call-to-action on any individual post."}
+          </p>
         </div>
 
-        {/* Right: Quick optional questions so the user stays engaged while posts finish */}
-        <div className="rounded-2xl border border-[#18181B]/[0.09] bg-white p-5 text-left shadow-[0_1px_2px_rgba(24,24,27,0.03)]">
-          <div className="flex items-center justify-between">
-            <span className="text-[12px] font-medium text-[#71717A]">
-              While we finish
-            </span>
-            {savingBonus ? (
-              <span className="text-[11px] text-[#71717A]">Saving…</span>
-            ) : bonusStep < 3 ? (
-              <span className="text-[11px] text-[#71717A]">
-                {bonusStep + 1} of 3 · Optional
-              </span>
-            ) : null}
-          </div>
-
+        <div className="mt-6 rounded-2xl border border-[#18181B]/[0.09] bg-white p-6 text-left shadow-[0_1px_2px_rgba(24,24,27,0.03)]">
           {bonusStep === 0 ? (
-            <div className="mt-3 animate-[onboarding-fade-in_240ms_ease-out] motion-reduce:animate-none">
-              <h2 className="text-base font-semibold tracking-[-0.02em] text-[#171716]">
-                How often would you like to post?
-              </h2>
-              <p className="mt-1 text-xs leading-5 text-[#6c6760]">
-                We’ll use this to pace your weekly content calendar.
-              </p>
-              <div className="mt-3.5 grid gap-2">
-                {frequencyOptions.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => handleSelectFrequency(option.value)}
-                    className={cn(
-                      "flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition",
+            <div className="grid gap-2.5 animate-[onboarding-fade-in_240ms_ease-out] motion-reduce:animate-none">
+              {frequencyOptions.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => handleSelectFrequency(option.value)}
+                  className={cn(
+                    "flex items-center justify-between rounded-xl border px-4 py-3.5 text-left text-sm font-medium transition",
+                    selectedFrequency === option.value
+                      ? "border-[#18181B] bg-[#18181B] text-white"
+                      : "border-[#18181B]/[0.1] bg-white text-[#18181B] hover:border-[#18181B]/30 hover:bg-[#FAF9F7]",
+                  )}
+                >
+                  <span>{option.label}</span>
+                  <Check
+                    size={15}
+                    className={
                       selectedFrequency === option.value
-                        ? "border-[#171716] bg-[#171716] text-white"
-                        : "border-[#e7e2da] bg-white text-[#1e1d1b] hover:border-[#cfc7bc]",
-                    )}
-                  >
-                    <span>{option.label}</span>
-                    <Check
-                      size={13}
-                      className={
-                        selectedFrequency === option.value
-                          ? "opacity-100"
-                          : "opacity-0"
-                      }
-                    />
-                  </button>
-                ))}
-              </div>
+                        ? "opacity-100"
+                        : "opacity-0"
+                    }
+                  />
+                </button>
+              ))}
             </div>
           ) : null}
 
           {bonusStep === 1 ? (
-            <div className="mt-3 animate-[onboarding-fade-in_240ms_ease-out] motion-reduce:animate-none">
-              <h2 className="text-base font-semibold tracking-[-0.02em] text-[#171716]">
-                Which angles do you want more of?
-              </h2>
-              <p className="mt-1 text-xs leading-5 text-[#6c6760]">
-                Pick up to 3 themes for your upcoming weeks.
-              </p>
-              <div className="mt-3.5 flex flex-wrap gap-2">
+            <div className="animate-[onboarding-fade-in_240ms_ease-out] motion-reduce:animate-none">
+              <div className="flex flex-wrap gap-2">
                 {priorityOptions.map((option) => {
                   const active = selectedPriorities.includes(option);
                   return (
@@ -462,10 +281,10 @@ export function ProgressiveDiscoveries({
                       type="button"
                       onClick={() => togglePriority(option)}
                       className={cn(
-                        "rounded-full border px-3 py-1.5 text-xs font-semibold transition",
+                        "rounded-full border px-4 py-2 text-sm font-medium transition",
                         active
-                          ? "border-[#171716] bg-[#171716] text-white"
-                          : "border-[#e2dcd3] bg-white text-[#2a2825] hover:border-[#bfb6a8]",
+                          ? "border-[#18181B] bg-[#18181B] text-white"
+                          : "border-[#18181B]/[0.12] bg-white text-[#18181B] hover:border-[#18181B]/35 hover:bg-[#FAF9F7]",
                       )}
                     >
                       {option}
@@ -476,63 +295,134 @@ export function ProgressiveDiscoveries({
               <button
                 type="button"
                 onClick={handleSavePriorities}
-                className="mt-4 inline-flex h-9 w-full items-center justify-center rounded-full bg-[#171716] px-4 text-xs font-semibold text-white transition hover:bg-black"
+                className="mt-5 inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#18181B] px-5 text-sm font-semibold text-white transition hover:bg-black"
               >
-                {selectedPriorities.length > 0 ? "Save & next" : "Skip"}
+                {selectedPriorities.length > 0 ? "Continue" : "Skip"}
               </button>
             </div>
           ) : null}
 
           {bonusStep === 2 ? (
-            <div className="mt-3 animate-[onboarding-fade-in_240ms_ease-out] motion-reduce:animate-none">
-              <h2 className="text-base font-semibold tracking-[-0.02em] text-[#171716]">
-                What should your default call-to-action be?
-              </h2>
-              <p className="mt-1 text-xs leading-5 text-[#6c6760]">
-                You can still customise the CTA on any individual post.
-              </p>
-              <div className="mt-3.5 grid gap-2">
-                {ctaOptions.map((cta) => (
-                  <button
-                    key={cta}
-                    type="button"
-                    onClick={() => handleSelectCta(cta)}
-                    className={cn(
-                      "flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition",
-                      selectedCta === cta
-                        ? "border-[#171716] bg-[#171716] text-white"
-                        : "border-[#e7e2da] bg-white text-[#1e1d1b] hover:border-[#cfc7bc]",
-                    )}
-                  >
-                    <span>{cta}</span>
-                    <Check
-                      size={13}
-                      className={
-                        selectedCta === cta ? "opacity-100" : "opacity-0"
-                      }
-                    />
-                  </button>
-                ))}
-              </div>
+            <div className="grid gap-2.5 animate-[onboarding-fade-in_240ms_ease-out] motion-reduce:animate-none">
+              {ctaOptions.map((cta) => (
+                <button
+                  key={cta}
+                  type="button"
+                  onClick={() => handleSelectCta(cta)}
+                  className={cn(
+                    "flex items-center justify-between rounded-xl border px-4 py-3.5 text-left text-sm font-medium transition",
+                    selectedCta === cta
+                      ? "border-[#18181B] bg-[#18181B] text-white"
+                      : "border-[#18181B]/[0.1] bg-white text-[#18181B] hover:border-[#18181B]/30 hover:bg-[#FAF9F7]",
+                  )}
+                >
+                  <span>{cta}</span>
+                  <Check
+                    size={15}
+                    className={
+                      selectedCta === cta ? "opacity-100" : "opacity-0"
+                    }
+                  />
+                </button>
+              ))}
             </div>
           ) : null}
 
-          {bonusStep === 3 ? (
-            <div className="mt-3 animate-[onboarding-fade-in_240ms_ease-out] motion-reduce:animate-none">
-              <div className="inline-flex size-9 items-center justify-center rounded-full bg-[#eaf6ee] text-[#246b45]">
-                <Check size={17} strokeWidth={2.75} />
-              </div>
-              <h2 className="mt-3 text-base font-semibold tracking-[-0.02em] text-[#171716]">
-                All set — your preferences are saved
-              </h2>
-              <p className="mt-1 text-xs leading-5 text-[#6c6760]">
-                Your weekly plan will follow this cadence and CTA automatically.
-                We’ll open your first {targetCount} posts the moment they finish
-                quality review.
-              </p>
+          <div className="mt-5 flex items-center justify-between border-t border-[#18181B]/[0.07] pt-4">
+            <div className="flex items-center gap-1.5" aria-hidden="true">
+              {[0, 1, 2].map((dot) => (
+                <span
+                  key={dot}
+                  className={cn(
+                    "h-1.5 rounded-full transition-all",
+                    bonusStep === dot
+                      ? "w-5 bg-[#EA5837]"
+                      : dot < bonusStep
+                        ? "w-1.5 bg-[#18181B]"
+                        : "w-1.5 bg-[#18181B]/15",
+                  )}
+                />
+              ))}
             </div>
-          ) : null}
+            <button
+              type="button"
+              onClick={handleSkipStep}
+              disabled={savingBonus}
+              className="text-xs font-medium text-[#71717A] transition hover:text-[#18181B]"
+            >
+              Skip this question
+            </button>
+          </div>
         </div>
+      </div>
+    );
+  }
+
+  // Phase 2: User finished all questions — if ready, redirect immediately; otherwise show calm finishing card
+  return (
+    <div className="mx-auto w-full max-w-md animate-[scan-reveal-in_320ms_ease-out] text-center motion-reduce:animate-none">
+      <div className="rounded-2xl border border-[#18181B]/[0.09] bg-white p-8 shadow-[0_1px_2px_rgba(24,24,27,0.03)]">
+        <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-[#FAF9F7] ring-1 ring-[#18181B]/[0.08]">
+          {ready ? (
+            <Check size={20} className="text-[#15803D]" strokeWidth={2.75} />
+          ) : (
+            <LoaderCircle size={20} className="animate-spin text-[#EA5837]" />
+          )}
+        </div>
+        <h1 className="mt-4 font-serif text-[clamp(1.6rem,3vw,2.1rem)] font-normal leading-[1.12] tracking-[-0.02em] text-[#18181B]">
+          {showRecovery
+            ? "We hit a snag preparing your posts"
+            : ready
+              ? "Your first posts are ready"
+              : "Putting the final touches together"}
+        </h1>
+        <p className="mx-auto mt-2 text-sm leading-6 text-[#52525B]">
+          {showRecovery
+            ? "Retry below — your preferences and completed posts are saved."
+            : ready
+              ? "Opening your preview…"
+              : "Your preferences are saved. Opening your first posts in a moment."}
+        </p>
+
+        {showRecovery ? (
+          <div className="mt-6 flex flex-col gap-2">
+            <button
+              type="button"
+              disabled={pending}
+              aria-busy={pending || undefined}
+              onClick={() => runRecovery("failed_only")}
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#18181B] px-5 text-sm font-semibold text-white transition hover:bg-black disabled:cursor-wait disabled:opacity-70"
+            >
+              {pending ? "Retrying…" : "Try again"}
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              aria-busy={pending || undefined}
+              onClick={() => runRecovery("all")}
+              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#18181B]/[0.12] bg-white px-5 text-xs font-semibold text-[#18181B] transition hover:bg-[#F3F1EC] disabled:cursor-wait disabled:opacity-70"
+            >
+              {pending ? "Regenerating…" : "Regenerate posts"}
+            </button>
+            {showSupport ? (
+              <a
+                href="mailto:hello@brand-forge.co.uk?subject=Onboarding%20preview%20stuck"
+                className="mt-1 text-center text-xs font-medium text-[#71717A] underline underline-offset-2 hover:text-[#18181B]"
+              >
+                Contact support
+              </a>
+            ) : null}
+          </div>
+        ) : ready ? (
+          <div className="mt-6">
+            <Link
+              href={continueHref}
+              className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#18181B] px-5 text-sm font-semibold text-white transition hover:bg-black"
+            >
+              See your first posts →
+            </Link>
+          </div>
+        ) : null}
       </div>
     </div>
   );

@@ -31,11 +31,15 @@ export function InstagramPostMockup({
   const name = brandName?.trim() || "Your brand";
   const initial = name.charAt(0).toLocaleUpperCase() || "B";
   const isCarousel = (format ?? "").toUpperCase().includes("CAROUSEL");
-  // The third free preview slot is a Hyperframes reel: the "image" URL is an
-  // mp4, which an <img> would render as a broken frame.
+  const isImageUrl = Boolean(
+    imageUrl && /\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(imageUrl),
+  );
+  const isVideoUrl = Boolean(
+    imageUrl && /\.(mp4|webm|mov|m4v)(\?|$)/i.test(imageUrl),
+  );
   const isReel =
-    (format ?? "").toUpperCase().includes("REEL") ||
-    Boolean(imageUrl && /\.mp4(\?|$)/i.test(imageUrl));
+    isVideoUrl ||
+    ((format ?? "").toUpperCase().includes("REEL") && !isImageUrl);
   const body =
     caption?.trim() ||
     headline?.trim() ||
@@ -68,9 +72,11 @@ export function InstagramPostMockup({
             <video
               src={imageUrl}
               controls
+              autoPlay
               playsInline
               loop
               muted
+              preload="metadata"
               aria-label={
                 headline ? `${headline} reel preview` : "Instagram reel preview"
               }

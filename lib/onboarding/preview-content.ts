@@ -323,13 +323,24 @@ function seasonalPreviewItems(input: {
         .replace(/\s+/g, " ")
         .slice(0, 500),
       cta: input.cta,
-      rationale: `Backend seasonal intelligence suggested this angle: ${hint.slice(0, 220)} Curated seasonal concept — final copy must stay grounded in verified offerings.`,
+      rationale:
+        "Timely seasonal angle tailored to what your customers are looking for right now.",
       recommendedDay: 1,
       templateKey: "seasonal-special",
       previewScore: 10.4,
       accessState: "LOCKED",
     } satisfies PreviewContentItem;
   });
+}
+
+function isRawFaqHeadline(title: string) {
+  const t = title.trim();
+  return (
+    t.endsWith("?") ||
+    /^(what|where|when|how|do i|is there|does|can i|are there|is\s+[a-z])/i.test(
+      t,
+    )
+  );
 }
 
 /** Turn Firecrawl findings into ranked concepts before generic planning seeds. */
@@ -359,6 +370,9 @@ function evidenceOpportunityItems(input: {
     })
     .slice(0, 12)
     .map((opportunity, index) => {
+      const isFaq =
+        opportunity.opportunityType === "FAQ" ||
+        isRawFaqHeadline(opportunity.title);
       const carouselPreferred =
         opportunity.recommendedFormats.includes("CAROUSEL") &&
         (opportunity.opportunityType === "FAQ" ||
@@ -385,14 +399,15 @@ function evidenceOpportunityItems(input: {
           .slice(0, 500),
         cta: input.cta,
         rationale:
-          "Selected from a concrete opportunity found in the business website scan.",
+          "Highlights a real strength from your business that helps new customers choose you.",
         recommendedDay: index + 1,
         templateKey: opportunityTemplate(opportunity.opportunityType),
-        previewScore:
-          9.5 +
-          opportunity.relevanceScore * 0.7 +
-          opportunity.evidenceConfidence * 0.8 +
-          (mentionsPrimaryOffer ? 2.5 : 0),
+        previewScore: isFaq
+          ? 6.2
+          : 9.5 +
+            opportunity.relevanceScore * 0.7 +
+            opportunity.evidenceConfidence * 0.8 +
+            (mentionsPrimaryOffer ? 2.5 : 0),
         accessState: "LOCKED",
         sourceUrls: [...new Set(opportunity.sourceUrls)].slice(0, 6),
       } satisfies PreviewContentItem;
@@ -631,7 +646,8 @@ export function buildPreviewContent(input: {
           platform: "INSTAGRAM" as const,
           format: "SHORT_REEL" as const,
           templateKey: "hyperframes-branded-reel",
-          rationale: `${item.rationale} Rendered as a branded Hyperframes video reel with background music.`,
+          rationale:
+            "Short-form motion reel paced to stop thumbs on Instagram and TikTok.",
         }
       : item,
   );

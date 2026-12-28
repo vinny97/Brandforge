@@ -83,7 +83,7 @@ describe("background onboarding preview", () => {
     const subscribe = source("app/app/subscribe/page.tsx");
     expect(onboarding).toContain('step === "creating"');
     expect(onboarding).toContain("<ProgressiveDiscoveries");
-    expect(progress).toContain("if (data.ready)");
+    expect(progress).toContain("if (bonusStep === 3 && ready)");
     expect(progress).not.toContain("data.ready || data.freeCount > 0");
     expect(subscribe).toContain("canShowUpgradeMoment");
     expect(subscribe).toContain("previewBrand && !previewReady");
@@ -121,7 +121,7 @@ describe("background onboarding preview", () => {
       "components/onboarding/progressive-discoveries.tsx",
     );
     expect(discoveries).toContain(
-      "const takingLonger = hardTimeout && !showRecovery && !ready",
+      "const showRecovery = !ready && (allFailed || someFailed || hungWithNone)",
     );
     expect(discoveries).not.toContain(
       "const showRecovery = hardTimeout || allFailed || someFailed || hungWithNone",

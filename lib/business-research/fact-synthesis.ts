@@ -230,6 +230,8 @@ export async function synthesizeBusinessProfileFromEvidence(
           "booking or nav CTAs ('Reserve Your Table Today', 'Book Now', 'All Products', 'Shop All', 'Contact Us'),",
           "and broken markdown or price fragments.",
           "You may extract real concrete offerings mentioned in aboutSnippets, candidateOfferings, or weakOfferingHints, but NEVER invent anything not supported by the supplied text.",
+          "If the business is a restaurant, pub, smokehouse, or café, make sure main_offerings includes their signature food/cuisine items (e.g. American BBQ, Smoked Brisket, Sharing Platters, Sunday Roast) as well as drinks if evidenced — never return only drinks when food is clearly served.",
+          "Always include primary_offering as the first item in main_offerings.",
           "Use clean, natural Title Case names (2-45 chars each, max 8 items).",
           "BUSINESS DESCRIPTION RULE:",
           "Write one clear, warm, factual sentence (max 200 chars) explaining what the business actually is, where it is (town/city only — NEVER paste a full street address or postcode), and what real things customers go there for.",
@@ -250,26 +252,45 @@ export async function synthesizeBusinessProfileFromEvidence(
     ]);
 
     const data = result.data as SynthesizedBusinessProfile;
-    const evidenceCorpus = [
+    const rawCorpus = [
       ...pack.acceptedOfferings,
       ...pack.offerings.map((o) => o.name),
       ...pack.aboutSnippets,
       ...pack.keyDifferentiators,
       ...pack.claims,
+      ...pack.targetCustomers,
+      pack.categoryHint ?? "",
     ]
       .join(" ")
       .toLowerCase();
+
+    // Normalize common abbreviations/synonyms so e.g. "BBQ" matches "Barbecue"
+    const evidenceCorpus = `${rawCorpus} ${
+      /\bbarbecue\b/.test(rawCorpus) ? "bbq" : ""
+    } ${/\bbbq\b/.test(rawCorpus) ? "barbecue" : ""}`;
+
+    const STOP_WORDS = new Set([
+      "the",
+      "and",
+      "for",
+      "our",
+      "with",
+      "from",
+      "your",
+      "all",
+      "new",
+    ]);
 
     const isGroundedInEvidence = (offering: string) => {
       const normalized = offering.toLowerCase().trim();
       if (!normalized) return false;
       if (evidenceCorpus.includes(normalized)) return true;
       const tokens = normalized
-        .split(/\s+/)
-        .filter((token) => token.length >= 4);
+        .split(/[^a-z0-9]+/)
+        .filter((token) => token.length >= 3 && !STOP_WORDS.has(token));
       if (tokens.length === 0) return false;
       const hits = tokens.filter((token) => evidenceCorpus.includes(token));
-      return hits.length >= Math.ceil(tokens.length * 0.6);
+      return hits.length >= Math.ceil(tokens.length * 0.5);
     };
 
     const modelOfferings = meaningfulOfferingCandidates(data.offerings ?? [])
@@ -280,8 +301,35 @@ export async function synthesizeBusinessProfileFromEvidence(
       pack.acceptedOfferings,
     ).slice(0, 8);
 
-    const finalOfferings =
+    let primaryOffering = data.primaryOffering?.trim() || null;
+    if (primaryOffering) {
+      const cleanedPrimary = meaningfulOfferingCandidates([primaryOffering])[0];
+      primaryOffering =
+        cleanedPrimary && isGroundedInEvidence(cleanedPrimary)
+          ? cleanedPrimary
+          : null;
+    }
+
+    const baseOfferings =
       modelOfferings.length > 0 ? modelOfferings : safeFallbackOfferings;
+
+    const finalOfferings: string[] = [];
+    const seenOfferings = new Set<string>();
+    const pushOffering = (item: string | null | undefined) => {
+      const trimmed = item?.trim();
+      if (!trimmed) return;
+      const key = trimmed.toLowerCase();
+      if (seenOfferings.has(key)) return;
+      seenOfferings.add(key);
+      finalOfferings.push(trimmed);
+    };
+    pushOffering(primaryOffering);
+    for (const item of baseOfferings) {
+      pushOffering(item);
+      if (finalOfferings.length >= 8) break;
+    }
+
+    if (!primaryOffering) primaryOffering = finalOfferings[0] ?? null;
 
     let description = data.description?.trim() || null;
     if (description) {
@@ -294,16 +342,6 @@ export async function synthesizeBusinessProfileFromEvidence(
       description = check.valid ? (check.description ?? null) : null;
     }
     if (!description) description = fallback.description;
-
-    let primaryOffering = data.primaryOffering?.trim() || null;
-    if (primaryOffering) {
-      const cleanedPrimary = meaningfulOfferingCandidates([primaryOffering])[0];
-      primaryOffering =
-        cleanedPrimary && isGroundedInEvidence(cleanedPrimary)
-          ? cleanedPrimary
-          : null;
-    }
-    if (!primaryOffering) primaryOffering = finalOfferings[0] ?? null;
 
     const differentiators = (
       data.keyDifferentiators?.length

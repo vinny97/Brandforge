@@ -2138,7 +2138,17 @@ async function runCreativeGenerationInternal(input: {
           : onboardingVisualSourcePlan?.kind === "VERIFIED_WEBSITE"
             ? onboardingVisualSourcePlan.promotedAssetIds
             : (onboardingVisualSourcePlan?.assetIds ?? []);
-      const referenceAssetId = referenceAssetIds[0] ?? null;
+      const hashSeed = String(project.id || brief.headline || "")
+        .split("")
+        .reduce((acc: number, ch: string) => acc + ch.charCodeAt(0), 0);
+      // Ensure distinct real photos across the 3 onboarding posts whenever 2+ photos exist.
+      const chosenAssetIndex =
+        referenceAssetIds.length <= 1
+          ? 0
+          : tier === "PRIMARY"
+            ? 0
+            : 1 + (hashSeed % (referenceAssetIds.length - 1));
+      const referenceAssetId = referenceAssetIds[chosenAssetIndex] ?? null;
       const referenceAsset = referenceAssetId
         ? (productionAssetData?.find(
             (asset) => asset.id === referenceAssetId,
@@ -2159,462 +2169,365 @@ async function runCreativeGenerationInternal(input: {
             mimeType: referenceAsset.mime_type,
           }
         : undefined;
-      const generated = await generateCompleteOnboardingAiPost({
-          gpuContext: { workspaceId: project.workspace_id, brandId: brand.id, userId: input.userId },
-          idempotencyKey: `onboarding:${job.id}:generateCompleteOnboardingAiPost`,
-        tier,
-        outputFormat: project.output_format,
-        brand: {
-          name: brand.name,
-          visualStyle: brand.visual_style,
-          primaryColour: brand.primary_colour,
-          accentColour: brand.accent_colour,
-        },
-        brief,
-        referenceImage,
-      });
 
-      if (!generated.qaPassed) {
-        console.warn("onboarding_ai_qa_failed_using_renderer_correction", {
-          projectId: project.id,
-          model: generated.model,
-          reasons: generated.review.reasons,
-        });
-        const assetMap = new Map<string, Uint8Array>();
-        let fallbackPrimaryAsset:
-          | { id: string; width: number; height: number }
-          | undefined;
-        if (referenceAsset && referenceImage) {
-          const refMeta = await sharp(referenceImage.bytes).metadata();
-          assetMap.set(referenceAsset.id, referenceImage.bytes);
-          sourceAssetId = referenceAsset.id;
-          fallbackPrimaryAsset = {
-            id: referenceAsset.id,
-            width: refMeta.width ?? 1080,
-            height: refMeta.height ?? 1350,
-          };
-        } else {
-          const cleanBg = await generateCleanOnboardingBackground({
-          gpuContext: { workspaceId: project.workspace_id, brandId: brand.id, userId: input.userId },
-          idempotencyKey: `onboarding:${job.id}:generateCleanOnboardingBackground`,
-            outputFormat: project.output_format,
-            brand: {
-              name: brand.name,
-              visualStyle: brand.visual_style,
-              primaryColour: brand.primary_colour,
-              accentColour: brand.accent_colour,
-            },
-            brief,
-            referenceImage,
-          });
-          const bgAssetId = randomUUID();
-          const storage = new SupabaseAssetStorage();
-          const storedBg = await storage.upload({
+      const assetMap = new Map<string, Uint8Array>();
+      let fallbackPrimaryAsset:
+        | { id: string; width: number; height: number }
+        | undefined;
+      if (referenceAsset && referenceImage) {
+        const refMeta = await sharp(referenceImage.bytes).metadata();
+        assetMap.set(referenceAsset.id, referenceImage.bytes);
+        sourceAssetId = referenceAsset.id;
+        fallbackPrimaryAsset = {
+          id: referenceAsset.id,
+          width: refMeta.width ?? 1080,
+          height: refMeta.height ?? 1350,
+        };
+      } else {
+        const cleanBg = await generateCleanOnboardingBackground({
+          gpuContext: {
             workspaceId: project.workspace_id,
-            projectId: project.id,
-            assetId: bgAssetId,
-            kind: "generated",
-            bytes: cleanBg.bytes,
-            mimeType: "image/png",
-            fileName: ".png",
-          });
-          const { error: bgInsertError } = await admin.from("assets").insert({
-            id: bgAssetId,
-            workspace_id: project.workspace_id,
-            brand_id: brand.id,
-            type: "GENERATED_IMAGE",
-            source: "AI_GENERATED",
-            storage_bucket: storedBg.bucket,
-            storage_path: storedBg.path,
-            mime_type: "image/png",
-            width: cleanBg.width,
-            height: cleanBg.height,
-            file_size_bytes: cleanBg.bytes.byteLength,
-            approval_status: "APPROVED",
-            eligibility_status: "READY_TO_USE",
-            metadata: {
-              provider: cleanBg.provider,
-              model: cleanBg.model,
-              role: "onboarding-qa-correction-background",
-            },
-          });
-          if (bgInsertError) throw bgInsertError;
-          assetMap.set(bgAssetId, cleanBg.bytes);
-          sourceAssetId = bgAssetId;
-          aiGeneratedSourceAsset = {
-            id: bgAssetId,
-            width: cleanBg.width,
-            height: cleanBg.height,
-          };
-          fallbackPrimaryAsset = aiGeneratedSourceAsset;
-        }
-        const sourceBytes =
-          fallbackPrimaryAsset?.id ? assetMap.get(fallbackPrimaryAsset.id) : undefined;
-        const photoDataUri = sourceBytes
-          ? `data:image/png;base64,${Buffer.from(sourceBytes).toString("base64")}`
-          : null;
-        const formatStr = String(project.output_format || "");
-        const aspectRatio: "4:5" | "9:16" =
-          formatStr === "INSTAGRAM_STORY" || formatStr === "TIKTOK_SLIDESHOW"
-            ? "9:16"
-            : "4:5";
-        const layoutPool = [
-          "bold_offer",
-          "product_callouts",
-          "review_card",
-        ] as const;
-        const hashSeed = String(project.id || brief.headline || "")
-          .split("")
-          .reduce((acc: number, ch: string) => acc + ch.charCodeAt(0), 0);
-        const goalLower = String(
-          creativeStrategy?.contentGoal ?? project.objective ?? "",
-        ).toLowerCase();
-        const selectedLayoutKey =
-          goalLower.includes("trust") || goalLower.includes("proof")
-            ? "review_card"
-            : goalLower.includes("educat") || goalLower.includes("product")
-              ? "product_callouts"
-              : layoutPool[hashSeed % layoutPool.length];
-        const rawBullets = (brief.supportingCopy ?? "")
-          .split(/[.\n•]+/)
-          .map((part) => part.trim())
-          .filter((part) => part.length >= 6 && part.length <= 64)
-          .slice(0, 3);
+            brandId: brand.id,
+            userId: input.userId,
+          },
+          idempotencyKey: `onboarding:${job.id}:generateCleanOnboardingBackground`,
+          outputFormat: project.output_format,
+          brand: {
+            name: brand.name,
+            visualStyle: brand.visual_style,
+            primaryColour: brand.primary_colour,
+            accentColour: brand.accent_colour,
+          },
+          brief,
+          referenceImage,
+        });
+        const bgAssetId = randomUUID();
+        const storage = new SupabaseAssetStorage();
+        const storedBg = await storage.upload({
+          workspaceId: project.workspace_id,
+          projectId: project.id,
+          assetId: bgAssetId,
+          kind: "generated",
+          bytes: cleanBg.bytes,
+          mimeType: "image/png",
+          fileName: ".png",
+        });
+        const { error: bgInsertError } = await admin.from("assets").insert({
+          id: bgAssetId,
+          workspace_id: project.workspace_id,
+          brand_id: brand.id,
+          type: "GENERATED_IMAGE",
+          source: "AI_GENERATED",
+          storage_bucket: storedBg.bucket,
+          storage_path: storedBg.path,
+          mime_type: "image/png",
+          width: cleanBg.width,
+          height: cleanBg.height,
+          file_size_bytes: cleanBg.bytes.byteLength,
+          approval_status: "APPROVED",
+          eligibility_status: "READY_TO_USE",
+          metadata: {
+            provider: cleanBg.provider,
+            model: cleanBg.model,
+            role: "onboarding-clean-background",
+          },
+        });
+        if (bgInsertError) throw bgInsertError;
+        assetMap.set(bgAssetId, cleanBg.bytes);
+        sourceAssetId = bgAssetId;
+        aiGeneratedSourceAsset = {
+          id: bgAssetId,
+          width: cleanBg.width,
+          height: cleanBg.height,
+        };
+        fallbackPrimaryAsset = aiGeneratedSourceAsset;
+      }
 
-        let heroRecreateRendered: {
-          bytes: Buffer;
-          mimeType: "image/png";
-          width: number;
-          height: number;
-          modelUsed: string;
-          referenceId: string;
-        } | null = null;
-        const isHeroSpotlightPost =
-          isFreeOnboardingPreview &&
-          Boolean(sourceBytes) &&
-          Boolean(process.env.OPENROUTER_API_KEY?.trim()) &&
-          (String(project.title || "").toLowerCase().startsWith("spotlight:") ||
-            goalLower.includes("awareness") ||
-            goalLower.includes("launch"));
+      const sourceBytes = fallbackPrimaryAsset?.id
+        ? assetMap.get(fallbackPrimaryAsset.id)
+        : undefined;
+      const photoDataUri = sourceBytes
+        ? `data:image/png;base64,${Buffer.from(sourceBytes).toString("base64")}`
+        : null;
+      const formatStr = String(project.output_format || "");
+      const aspectRatio: "4:5" | "9:16" =
+        formatStr === "INSTAGRAM_STORY" || formatStr === "TIKTOK_SLIDESHOW"
+          ? "9:16"
+          : "4:5";
+      const goalLower = String(
+        creativeStrategy?.contentGoal ?? project.objective ?? "",
+      ).toLowerCase();
+      // Filter out robotic/generic placeholder bullets like "Check the official menu"
+      const rawBullets = (brief.supportingCopy ?? "")
+        .split(/[.\n•]+/)
+        .map((part) => part.trim())
+        .filter(
+          (part) =>
+            part.length >= 10 &&
+            part.length <= 60 &&
+            !/check the official menu|visit our website|learn more|click the link|current selection/i.test(
+              part,
+            ),
+        )
+        .slice(0, 3);
+      // Photo-first layouts only: never slap a fake 5-star review_card over food/products.
+      const selectedLayoutKey: "bold_offer" | "product_callouts" =
+        rawBullets.length >= 2 &&
+        (goalLower.includes("educat") || goalLower.includes("product"))
+          ? "product_callouts"
+          : "bold_offer";
 
-        if (isHeroSpotlightPost && sourceBytes) {
-          try {
-            const industryToken = String(brand.industry || "")
-              .trim()
-              .split(/\s+/)[0]
-              ?.toLowerCase();
-            let refQuery = admin
+      // Smart Option C: Hero Post #1 (PRIMARY tier) uses true AI Reference Recreate
+      // from the 901 agency template_references + the brand's real photo via OpenRouter Riverflow.
+      let heroRecreateRendered: {
+        bytes: Buffer;
+        mimeType: "image/png";
+        width: number;
+        height: number;
+        modelUsed: string;
+        referenceId: string;
+      } | null = null;
+      const isHeroSpotlightPost =
+        tier === "PRIMARY" &&
+        Boolean(sourceBytes) &&
+        Boolean(process.env.OPENROUTER_API_KEY?.trim());
+
+      if (isHeroSpotlightPost && sourceBytes) {
+        try {
+          const industryToken = String(brand.industry || "")
+            .trim()
+            .split(/\s+/)[0]
+            ?.toLowerCase();
+          let refQuery = admin
+            .from("template_references")
+            .select("id,storage_path,industry_hint,quality_score")
+            .not("storage_path", "is", null)
+            .order("quality_score", { ascending: false, nullsFirst: false })
+            .limit(12);
+          if (industryToken && industryToken.length >= 3) {
+            refQuery = refQuery.ilike("industry_hint", `%${industryToken}%`);
+          }
+          let { data: refRows } = await refQuery;
+          if (!refRows?.length) {
+            const fallbackRefs = await admin
               .from("template_references")
               .select("id,storage_path,industry_hint,quality_score")
               .not("storage_path", "is", null)
               .order("quality_score", { ascending: false, nullsFirst: false })
               .limit(12);
-            if (industryToken && industryToken.length >= 3) {
-              refQuery = refQuery.ilike("industry_hint", `%${industryToken}%`);
-            }
-            let { data: refRows } = await refQuery;
-            if (!refRows?.length) {
-              const fallbackRefs = await admin
-                .from("template_references")
-                .select("id,storage_path,industry_hint,quality_score")
-                .not("storage_path", "is", null)
-                .order("quality_score", { ascending: false, nullsFirst: false })
-                .limit(12);
-              refRows = fallbackRefs.data ?? [];
-            }
-            const chosenRef = refRows?.length
-              ? refRows[hashSeed % refRows.length]
-              : null;
-            if (chosenRef?.storage_path) {
-              const { data: refBlob } = await admin.storage
-                .from("template-references")
-                .download(chosenRef.storage_path);
-              if (refBlob) {
-                const refBytes = new Uint8Array(await refBlob.arrayBuffer());
-                const { recreateAdFromReference } = await import(
-                  "@/lib/studio/ai-reference-recreate"
-                );
-                const recreated = await recreateAdFromReference({
-                  referenceAdBytes: refBytes,
-                  brandPhotoBytes: new Uint8Array(sourceBytes),
-                  brandName: brand.name,
-                  badge:
-                    project.content_pillar?.trim() ||
-                    brand.industry?.trim() ||
-                    undefined,
-                  headline: brief.headline,
-                  subheadline: brief.supportingCopy ?? undefined,
-                  cta: brief.callToAction ?? "Learn more",
-                  primaryColor: brand.primary_colour || "#18181B",
-                  accentColor: brand.accent_colour || "#EA5837",
-                  aspectRatio,
-                });
-                const normalizedPng = await sharp(recreated.bytes).png().toBuffer();
-                const meta = await sharp(normalizedPng).metadata();
-                heroRecreateRendered = {
-                  bytes: normalizedPng,
-                  mimeType: "image/png",
-                  width: meta.width ?? recreated.width,
-                  height: meta.height ?? recreated.height,
-                  modelUsed: recreated.modelUsed,
-                  referenceId: chosenRef.id,
-                };
-              }
-            }
-          } catch (recreateErr) {
-            console.warn(
-              "Onboarding AI Reference Recreate failed; falling back to Playwright editorial",
-              {
-                projectId: project.id,
-                message:
-                  recreateErr instanceof Error ? recreateErr.message : "unknown",
-              },
-            );
+            refRows = fallbackRefs.data ?? [];
           }
-
-          // Kick off strictly non-blocking Modal GPU I2V + AI vision QA bonus reel
-          if (sourceAssetId) {
-            void import("@/lib/onboarding/bonus-gpu-reel")
-              .then(({ tryGenerateBonusOnboardingGpuReel }) =>
-                tryGenerateBonusOnboardingGpuReel({
-                  database: admin,
-                  workspaceId: project.workspace_id,
-                  brandId: brand.id,
-                  userId: input.userId,
-                  brandName: brand.name,
-                  industry: brand.industry,
-                  sourceAssetId: sourceAssetId!,
-                  headline: brief.headline,
-                  caption: brief.caption,
-                }),
-              )
-              .catch(() => {});
+          const chosenRef = refRows?.length
+            ? refRows[hashSeed % refRows.length]
+            : null;
+          if (chosenRef?.storage_path) {
+            const { data: refBlob } = await admin.storage
+              .from("template-references")
+              .download(chosenRef.storage_path);
+            if (refBlob) {
+              const refBytes = new Uint8Array(await refBlob.arrayBuffer());
+              const { recreateAdFromReference } = await import(
+                "@/lib/studio/ai-reference-recreate"
+              );
+              const recreated = await recreateAdFromReference({
+                referenceAdBytes: refBytes,
+                brandPhotoBytes: new Uint8Array(sourceBytes),
+                brandName: brand.name,
+                badge:
+                  project.content_pillar?.trim() ||
+                  brand.industry?.trim() ||
+                  undefined,
+                headline: brief.headline,
+                subheadline: brief.supportingCopy ?? undefined,
+                cta: brief.callToAction ?? "Learn more",
+                primaryColor: brand.primary_colour || "#18181B",
+                accentColor: brand.accent_colour || "#EA5837",
+                aspectRatio,
+              });
+              const normalizedPng = await sharp(recreated.bytes).png().toBuffer();
+              const meta = await sharp(normalizedPng).metadata();
+              heroRecreateRendered = {
+                bytes: normalizedPng,
+                mimeType: "image/png",
+                width: meta.width ?? recreated.width,
+                height: meta.height ?? recreated.height,
+                modelUsed: recreated.modelUsed,
+                referenceId: chosenRef.id,
+              };
+            }
           }
+        } catch (recreateErr) {
+          console.warn(
+            "Onboarding AI Reference Recreate failed; falling back to Playwright editorial",
+            {
+              projectId: project.id,
+              message:
+                recreateErr instanceof Error ? recreateErr.message : "unknown",
+            },
+          );
         }
 
-        let playwrightRendered: {
-          bytes: Buffer;
-          mimeType: "image/png";
-          width: number;
-          height: number;
-        } | null = null;
-        if (!heroRecreateRendered) {
-          try {
-            const { renderStaticAdWithPlaywright } = await import(
-              "@/lib/studio/playwright-ad-renderer"
-            );
-            const pwResult = await renderStaticAdWithPlaywright({
-              layoutKey: selectedLayoutKey,
-              aspectRatio,
-              brandName: brand.name,
-              badge:
-                project.content_pillar?.trim() ||
-                brand.industry?.trim() ||
-                brand.name,
-              headline: brief.headline,
-              subheadline: brief.supportingCopy ?? "",
-              bullets: rawBullets,
-              cta: brief.callToAction ?? "Learn more",
-              accentColor: brand.accent_colour || "#EA5837",
-              primaryColor: brand.primary_colour || "#18181B",
-              photoDataUri,
-            });
-            playwrightRendered = {
-              bytes: pwResult.bytes,
-              mimeType: pwResult.mimeType,
-              width: pwResult.width,
-              height: pwResult.height,
-            };
-          } catch (pwError) {
-            console.warn("Onboarding Playwright editorial render failed; falling back to stored template", {
+        // Kick off strictly non-blocking Modal GPU I2V + AI vision QA bonus reel
+        if (sourceAssetId) {
+          void import("@/lib/onboarding/bonus-gpu-reel")
+            .then(({ tryGenerateBonusOnboardingGpuReel }) =>
+              tryGenerateBonusOnboardingGpuReel({
+                database: admin,
+                workspaceId: project.workspace_id,
+                brandId: brand.id,
+                userId: input.userId,
+                brandName: brand.name,
+                industry: brand.industry,
+                sourceAssetId: sourceAssetId!,
+                headline: brief.headline,
+                caption: brief.caption,
+              }),
+            )
+            .catch(() => {});
+        }
+      }
+
+      let playwrightRendered: {
+        bytes: Buffer;
+        mimeType: "image/png";
+        width: number;
+        height: number;
+      } | null = null;
+      if (!heroRecreateRendered) {
+        try {
+          const { renderStaticAdWithPlaywright } = await import(
+            "@/lib/studio/playwright-ad-renderer"
+          );
+          const pwResult = await renderStaticAdWithPlaywright({
+            layoutKey: selectedLayoutKey,
+            aspectRatio,
+            brandName: brand.name,
+            badge:
+              project.content_pillar?.trim() ||
+              brand.industry?.trim() ||
+              brand.name,
+            headline: brief.headline,
+            subheadline: brief.supportingCopy ?? "",
+            bullets: rawBullets,
+            cta: brief.callToAction ?? "Learn more",
+            accentColor: brand.accent_colour || "#EA5837",
+            primaryColor: brand.primary_colour || "#18181B",
+            photoDataUri,
+          });
+          playwrightRendered = {
+            bytes: pwResult.bytes,
+            mimeType: pwResult.mimeType,
+            width: pwResult.width,
+            height: pwResult.height,
+          };
+        } catch (pwError) {
+          console.warn(
+            "Onboarding Playwright editorial render failed; falling back to stored template",
+            {
               projectId: project.id,
               message: pwError instanceof Error ? pwError.message : "unknown",
-            });
-          }
+            },
+          );
         }
+      }
 
-        if (heroRecreateRendered) {
-          rendered = {
-            bytes: heroRecreateRendered.bytes,
-            mimeType: heroRecreateRendered.mimeType,
-            width: heroRecreateRendered.width,
-            height: heroRecreateRendered.height,
-          };
-          imageProvider = "brandforge-ai-reference-recreate";
-          imageModel = heroRecreateRendered.modelUsed;
-          templateRenderMetadata = {
-            rendererVersion: "onboarding-ai-reference-recreate-v1",
-            tier,
-            templateKey: "ai-reference-recreate",
-            referenceId: heroRecreateRendered.referenceId,
-            aiAttemptModel: generated.model,
-            visualQualityReview: generated.review,
-          };
-          renderRecipeContext = {
-            onboardingVisualSource: onboardingVisualSourcePlan?.kind ?? "NONE",
-            onboardingVisualTier: tier,
-            sourceSelection: {
-              type: "ai_reference_recreate",
-              assetId: sourceAssetId,
-              referenceAssetId: heroRecreateRendered.referenceId,
-              aiAttemptModel: heroRecreateRendered.modelUsed,
-            },
-            finishingLayer: "ai-reference-recreate-v1",
-            visualQualityReview: generated.review,
-            aiUsage: generated.usage,
-          };
-          organicFallbackApplied = true;
-        } else if (playwrightRendered) {
-          rendered = playwrightRendered;
-          imageProvider = "brandforge-playwright-editorial";
-          imageModel = selectedLayoutKey;
-          templateRenderMetadata = {
-            rendererVersion: "onboarding-playwright-editorial-v1",
-            tier,
-            templateKey: selectedLayoutKey,
-            aiAttemptModel: generated.model,
-            visualQualityReview: generated.review,
-          };
-          renderRecipeContext = {
-            onboardingVisualSource: onboardingVisualSourcePlan?.kind ?? "NONE",
-            onboardingVisualTier: tier,
-            sourceSelection: {
-              type: "playwright_editorial",
-              assetId: sourceAssetId,
-              referenceAssetId,
-              aiAttemptModel: generated.model,
-            },
-            finishingLayer: "playwright-editorial-v1",
-            visualQualityReview: generated.review,
-            aiUsage: generated.usage,
-          };
-          organicFallbackApplied = true;
-        } else {
-          const templateKey = READY_TO_USE_STORED_TEMPLATES[0].templateKey;
-          const corrected = await renderStoredLayeredTemplate({
-            templateKey,
-            format: project.output_format as OutputFormat,
-            brand: {
-              name: brand.name,
-              primaryColour: brand.primary_colour,
-              accentColour: brand.accent_colour,
-              backgroundColour: brand.dark_background_colour,
-              foregroundColour: brand.light_background_colour,
-            },
-            copy: {
-              headline: brief.headline,
-              supportingText: brief.supportingCopy ?? undefined,
-              cta: brief.callToAction,
-            },
-            primaryAsset: fallbackPrimaryAsset,
-            documentId: randomUUID(),
-            workspaceId: project.workspace_id,
-            brandId: brand.id,
-            projectId: project.id,
-            creativeVersionId: randomUUID(),
-            createdBy: input.userId,
-            assets: assetMap,
-            output: "png",
-          });
-          rendered = {
-            bytes: corrected.rendered.bytes,
-            mimeType: corrected.rendered.mimeType,
-            width: corrected.rendered.width,
-            height: corrected.rendered.height,
-          };
-          forcedStoredLayeredDocument = corrected.document;
-          imageProvider = "brandforge-stored-layered";
-          imageModel = templateKey;
-          templateRenderMetadata = {
-            rendererVersion: "onboarding-qa-renderer-correction-v1",
-            tier,
-            templateKey,
-            aiAttemptModel: generated.model,
-            visualQualityReview: generated.review,
-          };
-          renderRecipeContext = {
-            onboardingVisualSource: onboardingVisualSourcePlan?.kind ?? "NONE",
-            onboardingVisualTier: tier,
-            sourceSelection: {
-              type: "renderer_qa_correction",
-              assetId: sourceAssetId,
-              referenceAssetId,
-              aiAttemptModel: generated.model,
-            },
-            finishingLayer: "stored-layered-correction",
-            visualQualityReview: generated.review,
-            aiUsage: generated.usage,
-          };
-          organicFallbackApplied = true;
-        }
-      } else {
-        const aiAssetId = randomUUID();
-        const storage = new SupabaseAssetStorage();
-        const stored = await storage.upload({
-          workspaceId: project.workspace_id,
-          projectId: project.id,
-          assetId: aiAssetId,
-          kind: "generated",
-          bytes: generated.bytes,
-          mimeType: "image/png",
-          fileName: ".png",
-        });
-        const { error: generatedAssetError } = await admin.from("assets").insert({
-          id: aiAssetId,
-          workspace_id: project.workspace_id,
-          brand_id: brand.id,
-          type: "GENERATED_IMAGE",
-          source: "AI_GENERATED",
-          storage_bucket: stored.bucket,
-          storage_path: stored.path,
-          mime_type: "image/png",
-          width: generated.width,
-          height: generated.height,
-          file_size_bytes: generated.bytes.byteLength,
-          approval_status: "APPROVED",
-          eligibility_status: "READY_TO_USE",
-          metadata: {
-            provider: generated.usage.provider,
-            model: generated.model,
-            promptVersion: "onboarding-complete-post-v4",
-            visualQualityReview: generated.review,
-            referenceAssetId,
-            referenceSource: onboardingVisualSourcePlan?.kind ?? "NONE",
-          },
-        });
-        if (generatedAssetError) throw generatedAssetError;
-        sourceAssetId = aiAssetId;
-        aiGeneratedSourceAsset = {
-          id: aiAssetId,
-          width: generated.width,
-          height: generated.height,
-        };
+      if (heroRecreateRendered) {
         rendered = {
-          bytes: generated.bytes,
-          mimeType: "image/png",
-          width: generated.width,
-          height: generated.height,
+          bytes: heroRecreateRendered.bytes,
+          mimeType: heroRecreateRendered.mimeType,
+          width: heroRecreateRendered.width,
+          height: heroRecreateRendered.height,
         };
-        imageProvider = generated.usage.provider;
-        imageModel = generated.model;
+        imageProvider = "brandforge-ai-reference-recreate";
+        imageModel = heroRecreateRendered.modelUsed;
         templateRenderMetadata = {
-          rendererVersion: "onboarding-complete-ai-post-v4",
+          rendererVersion: "onboarding-ai-reference-recreate-v2",
           tier,
-          visualQualityReview: generated.review,
+          templateKey: "ai-reference-recreate",
+          referenceId: heroRecreateRendered.referenceId,
         };
         renderRecipeContext = {
           onboardingVisualSource: onboardingVisualSourcePlan?.kind ?? "NONE",
           onboardingVisualTier: tier,
           sourceSelection: {
-            type: "ai_complete_post",
-            assetId: aiAssetId,
-            referenceAssetId,
-            provider: generated.usage.provider,
-            model: generated.model,
+            type: "ai_reference_recreate",
+            assetId: sourceAssetId,
+            referenceAssetId: heroRecreateRendered.referenceId,
+            aiAttemptModel: heroRecreateRendered.modelUsed,
           },
-          finishingLayer: "ai-complete-post",
-          visualQualityReview: generated.review,
-          aiUsage: generated.usage,
+          finishingLayer: "ai-reference-recreate-v2",
+        };
+        organicFallbackApplied = true;
+      } else if (playwrightRendered) {
+        rendered = playwrightRendered;
+        imageProvider = "brandforge-playwright-editorial";
+        imageModel = selectedLayoutKey;
+        templateRenderMetadata = {
+          rendererVersion: "onboarding-playwright-editorial-v2",
+          tier,
+          templateKey: selectedLayoutKey,
+        };
+        renderRecipeContext = {
+          onboardingVisualSource: onboardingVisualSourcePlan?.kind ?? "NONE",
+          onboardingVisualTier: tier,
+          sourceSelection: {
+            type: "playwright_editorial",
+            assetId: sourceAssetId,
+            referenceAssetId,
+          },
+          finishingLayer: "playwright-editorial-v2",
+        };
+        organicFallbackApplied = true;
+      } else {
+        const templateKey = READY_TO_USE_STORED_TEMPLATES[0].templateKey;
+        const corrected = await renderStoredLayeredTemplate({
+          templateKey,
+          format: project.output_format as OutputFormat,
+          brand: {
+            name: brand.name,
+            primaryColour: brand.primary_colour,
+            accentColour: brand.accent_colour,
+            backgroundColour: brand.dark_background_colour,
+            foregroundColour: brand.light_background_colour,
+          },
+          copy: {
+            headline: brief.headline,
+            supportingText: brief.supportingCopy ?? undefined,
+            cta: brief.callToAction,
+          },
+          primaryAsset: fallbackPrimaryAsset,
+          documentId: randomUUID(),
+          workspaceId: project.workspace_id,
+          brandId: brand.id,
+          projectId: project.id,
+          creativeVersionId: randomUUID(),
+          createdBy: input.userId,
+          assets: assetMap,
+          output: "png",
+        });
+        rendered = {
+          bytes: corrected.rendered.bytes,
+          mimeType: corrected.rendered.mimeType,
+          width: corrected.rendered.width,
+          height: corrected.rendered.height,
+        };
+        forcedStoredLayeredDocument = corrected.document;
+        imageProvider = "brandforge-stored-layered";
+        imageModel = templateKey;
+        templateRenderMetadata = {
+          rendererVersion: "onboarding-stored-layered-fallback-v2",
+          tier,
+          templateKey,
+        };
+        renderRecipeContext = {
+          onboardingVisualSource: onboardingVisualSourcePlan?.kind ?? "NONE",
+          onboardingVisualTier: tier,
+          sourceSelection: {
+            type: "stored_layered_fallback",
+            assetId: sourceAssetId,
+            referenceAssetId,
+          },
+          finishingLayer: "stored-layered-fallback",
         };
         organicFallbackApplied = true;
       }
