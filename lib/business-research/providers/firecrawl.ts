@@ -532,9 +532,28 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
       options.structuredJson || Boolean(options.specialisedJsonKind);
 
     const lightweightFormats: unknown[] = ["markdown", "links", "images"];
+    const looksLikeBotChallengeOrBlocked = (
+      md: string,
+      pageTitle?: string,
+    ): boolean => {
+      const trimmed = md.trim();
+      if (trimmed.length < 80) return true;
+      const sample = `${pageTitle ?? ""}\n${trimmed.slice(0, 1200)}`;
+      if (
+        trimmed.length < 1800 &&
+        /(?:attention required|just a moment|cloudflare|access denied|403 forbidden|enable javascript and cookies|verify you are human|checking your browser|bot protection|incapsula|sucuri|ddos protection)/i.test(
+          sample,
+        )
+      ) {
+        return true;
+      }
+      return false;
+    };
+
     let response: FirecrawlResponse;
     let usedStructuredJson = options.structuredJson;
     let usedSpecialisedJson = Boolean(options.specialisedJsonKind);
+    let usedStealthProxy = false;
     try {
       response = await this.request("/scrape", {
         url,
@@ -561,28 +580,47 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
             timeout: 30_000,
           });
         } catch {
-          response = await this.request("/scrape", {
-            url,
-            formats: lightweightFormats,
-            onlyMainContent: true,
-            onlyCleanContent: false,
-            blockAds: true,
-            removeBase64Images: true,
-            timeout: 25_000,
-          });
+          try {
+            response = await this.request("/scrape", {
+              url,
+              formats: lightweightFormats,
+              onlyMainContent: true,
+              onlyCleanContent: false,
+              blockAds: true,
+              removeBase64Images: true,
+              timeout: 25_000,
+            });
+          } catch {
+            // Bot-protected / WAF sites (e.g. Cloudflare): retry once with Firecrawl stealth proxy.
+            usedStealthProxy = true;
+            response = await this.request("/scrape", {
+              url,
+              formats: [...lightweightFormats, "branding"],
+              proxy: "stealth",
+              waitFor: 2500,
+              onlyMainContent: true,
+              onlyCleanContent: false,
+              blockAds: true,
+              removeBase64Images: true,
+              timeout: 35_000,
+            });
+          }
         }
       } else if (
         error instanceof BusinessResearchError &&
-        error.code === "FIRECRAWL_TIMEOUT"
+        (error.code === "FIRECRAWL_TIMEOUT" ||
+          error.code === "FIRECRAWL_INVALID_RESPONSE")
       ) {
+        usedStealthProxy = error.code === "FIRECRAWL_INVALID_RESPONSE";
         response = await this.request("/scrape", {
           url,
           formats: lightweightFormats,
+          ...(usedStealthProxy ? { proxy: "stealth", waitFor: 2500 } : {}),
           onlyMainContent: true,
           onlyCleanContent: false,
           blockAds: true,
           removeBase64Images: true,
-          timeout: 25_000,
+          timeout: 30_000,
         });
       } else {
         throw error;
@@ -594,7 +632,48 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
         "The research service returned no page data.",
         false,
       );
-    const data = response.data;
+
+    // If Firecrawl succeeded with HTTP 200 but the page is a Cloudflare/WAF challenge shell,
+    // retry once with Firecrawl stealth proxy so bot-protected small-business sites still scan cleanly.
+    let data = response.data;
+    const initialMd = typeof data.markdown === "string" ? data.markdown : "";
+    const initialMeta = this.record(data.metadata);
+    const initialTitle =
+      typeof initialMeta.title === "string" ? initialMeta.title : undefined;
+    if (
+      !usedStealthProxy &&
+      looksLikeBotChallengeOrBlocked(initialMd, initialTitle)
+    ) {
+      try {
+        const stealthResponse = await this.request("/scrape", {
+          url,
+          formats: [...lightweightFormats, "branding"],
+          proxy: "stealth",
+          waitFor: 2500,
+          onlyMainContent: true,
+          onlyCleanContent: false,
+          blockAds: true,
+          removeBase64Images: true,
+          timeout: 35_000,
+        });
+        const stealthMd =
+          typeof stealthResponse.data?.markdown === "string"
+            ? stealthResponse.data.markdown
+            : "";
+        if (
+          stealthResponse.data &&
+          stealthMd.trim().length > initialMd.trim().length
+        ) {
+          data = stealthResponse.data;
+          usedStealthProxy = true;
+          usedStructuredJson = false;
+          usedSpecialisedJson = false;
+        }
+      } catch {
+        // Keep initial response if stealth retry fails
+      }
+    }
+
     const metadata = this.record(data.metadata);
     const finalUrl =
       absoluteUrl(
@@ -665,6 +744,7 @@ export class FirecrawlBusinessResearchProvider implements BusinessResearchProvid
       branding,
       warnings: [
         ...(markdown ? [] : ["BUSINESS_CONTENT_INSUFFICIENT"]),
+        ...(usedStealthProxy ? ["FIRECRAWL_STEALTH_PROXY_USED"] : []),
         ...strings(data.warning),
         ...(options.structuredJson && !firecrawlExtraction
           ? ["FIRECRAWL_STRUCTURED_JSON_EMPTY"]

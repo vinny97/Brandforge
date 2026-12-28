@@ -2497,6 +2497,9 @@ async function runCreativeGenerationInternal(input: {
                 brandName: brand.name,
                 headline: displayHeadline,
                 cta: brief.callToAction,
+                primaryColor: brand.primary_colour,
+                accentColor: brand.accent_colour,
+                brandTone: [brand.tone_of_voice, brand.industry].filter(Boolean).join(" — ") || null,
                 engine: "ai_reference_recreate",
               });
               console.info("[onboarding-vision-qa]", {
@@ -2535,6 +2538,9 @@ async function runCreativeGenerationInternal(input: {
                       brandName: brand.name,
                       headline: displayHeadline,
                       cta: brief.callToAction,
+                      primaryColor: brand.primary_colour,
+                      accentColor: brand.accent_colour,
+                      brandTone: [brand.tone_of_voice, brand.industry].filter(Boolean).join(" — ") || null,
                       engine: "ai_reference_recreate",
                     });
                     console.info("[onboarding-vision-qa-retry]", {
@@ -2622,6 +2628,9 @@ async function runCreativeGenerationInternal(input: {
             cta: brief.callToAction ?? "Learn more",
             accentColor: brand.accent_colour || "#EA5837",
             primaryColor: brand.primary_colour || "#18181B",
+            headingFont: brand.heading_font,
+            bodyFont: brand.body_font,
+            tone: [brand.tone_of_voice, brand.industry].filter(Boolean).join(" "),
             photoDataUri,
           });
           playwrightRendered = {

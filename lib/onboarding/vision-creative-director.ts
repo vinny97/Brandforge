@@ -262,18 +262,25 @@ export async function reviewRenderedPostWithVision(input: {
   brandName: string;
   headline: string;
   cta?: string | null;
+  primaryColor?: string | null;
+  accentColor?: string | null;
+  brandTone?: string | null;
   engine: "ai_reference_recreate" | "playwright_editorial";
 }): Promise<VisionQaReviewResult> {
   try {
     const thumbUri = await toThumbnailDataUri(input.renderedPngBytes, 768);
     const result = await callOpenRouterVisionJson({
       system:
-        "You are a strict agency Creative Director reviewing a finished Instagram ad before showing it to a paying client. Score it 1-10. Fail (pass: false, score < 7) if: (1) text is garbled, misspelled, or illegible, (2) the photo clearly does NOT match the headline (e.g. headline says Latte/Coffee/Brisket but photo is random people with no food/drink), (3) text blocks a person's face or the main product, or (4) copy looks robotic/broken (e.g. 'Spotlight:', 'Check the official menu', or 'Three steps' with only 2 items). Otherwise pass (score >= 7). Return valid JSON.",
+        "You are a strict agency Creative Director reviewing a finished Instagram ad before showing it to a paying client. Score it 1-10. Fail (pass: false, score < 7) if: (1) text is garbled, misspelled, or illegible, (2) the photo clearly does NOT match the headline (e.g. headline says Latte/Coffee/Brisket but photo is random people with no food/drink), (3) text blocks a person's face or the main product, (4) copy looks robotic/broken (e.g. 'Spotlight:', 'Check the official menu', or 'Three steps' with only 2 items), or (5) the visual style/colours wildly clash with the brand's tone and palette. Otherwise pass (score >= 7). Return valid JSON.",
       contentParts: [
         {
           type: "text",
           text: [
             `Brand: ${input.brandName}`,
+            input.brandTone ? `Brand tone/vibe: ${input.brandTone}` : "",
+            input.primaryColor || input.accentColor
+              ? `Brand palette: primary ${input.primaryColor || "n/a"}, accent ${input.accentColor || "n/a"}`
+              : "",
             `Intended headline: "${input.headline}"`,
             input.cta ? `Intended CTA: "${input.cta}"` : "",
             `Rendered by: ${input.engine}`,

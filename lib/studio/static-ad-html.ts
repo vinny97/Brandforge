@@ -11,9 +11,107 @@ export type StaticAdHtmlInput = {
   cta: string;
   accentColor: string;
   primaryColor?: string;
+  headingFont?: string | null;
+  bodyFont?: string | null;
+  tone?: string | null;
   photoDataUri?: string | null;
   tiktokFontUrl?: string | null;
 };
+
+const SYSTEM_OR_GENERIC_FONTS = new Set([
+  "sans-serif",
+  "serif",
+  "monospace",
+  "system-ui",
+  "-apple-system",
+  "blinkmacsystemfont",
+  "segoe ui",
+  "arial",
+  "helvetica",
+  "helvetica neue",
+  "times new roman",
+  "times",
+  "georgia",
+  "verdana",
+  "tahoma",
+  "trebuchet ms",
+  "inherit",
+  "initial",
+  "unset",
+  "auto",
+]);
+
+const SERIF_FONT_HINTS =
+  /serif|garamond|playfair|lora|merriweather|baskerville|bodoni|caslon|didot|cormorant|crimson|fraunces|eb garamond|dm serif/i;
+
+const BOLD_SANS_TONE_HINTS =
+  /bold|cheeky|playful|energetic|fun|witty|loud|street|bar|cocktail|chicken|burger|pizza|bbq|fitness|gym|sport|tech|modern|vibrant|edgy/i;
+
+function sanitizeGoogleFontName(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const first = raw
+    .split(",")[0]
+    ?.replace(/["']/g, "")
+    .trim();
+  if (!first || first.length < 2 || first.length > 48) return null;
+  if (!/^[a-zA-Z0-9\s-]+$/.test(first)) return null;
+  if (SYSTEM_OR_GENERIC_FONTS.has(first.toLowerCase())) return null;
+  return first;
+}
+
+function resolveBrandTypography(input: {
+  headingFont?: string | null;
+  bodyFont?: string | null;
+  tone?: string | null;
+}): {
+  headingFamily: string;
+  headingWeight: number;
+  headingSizeScale: number;
+  bodyFamily: string;
+  googleFontsHref: string;
+} {
+  const customHeading = sanitizeGoogleFontName(input.headingFont);
+  const customBody = sanitizeGoogleFontName(input.bodyFont);
+  const prefersBoldSans =
+    !customHeading && BOLD_SANS_TONE_HINTS.test(input.tone ?? "");
+
+  const headingName =
+    customHeading ?? (prefersBoldSans ? "Syne" : "Instrument Serif");
+  const bodyName = customBody ?? "Plus Jakarta Sans";
+
+  const isSerifHeading = SERIF_FONT_HINTS.test(headingName);
+  const headingWeight = isSerifHeading ? 400 : 800;
+  // Bold geometric sans fonts are wider than Instrument Serif, so scale slightly down to avoid crowding.
+  const headingSizeScale = isSerifHeading ? 1 : 0.82;
+
+  const families = new Map<string, string>();
+  const registerFamily = (name: string, isHeading: boolean) => {
+    const encoded = name.trim().replace(/\s+/g, "+");
+    if (name === "Instrument Serif") {
+      families.set(name, "family=Instrument+Serif:ital@0;1");
+    } else if (isHeading && !SERIF_FONT_HINTS.test(name)) {
+      families.set(name, `family=${encoded}:wght@600;700;800`);
+    } else {
+      families.set(name, `family=${encoded}:wght@400;500;600;700`);
+    }
+  };
+  registerFamily("Instrument Serif", true);
+  registerFamily("Plus Jakarta Sans", false);
+  registerFamily(headingName, true);
+  registerFamily(bodyName, false);
+
+  const googleFontsHref = `https://fonts.googleapis.com/css2?${Array.from(families.values()).join("&")}&display=swap`;
+
+  return {
+    headingFamily: isSerifHeading
+      ? `'${headingName}', 'Instrument Serif', Georgia, serif`
+      : `'${headingName}', 'Plus Jakarta Sans', -apple-system, sans-serif`,
+    headingWeight,
+    headingSizeScale,
+    bodyFamily: `'${bodyName}', 'Plus Jakarta Sans', 'TikTok Sans', -apple-system, BlinkMacSystemFont, sans-serif`,
+    googleFontsHref,
+  };
+}
 
 function escapeHtml(value: string): string {
   return value
@@ -41,6 +139,11 @@ export function buildStaticAdHtml(input: StaticAdHtmlInput): string {
   const primary = safeHex(input.primaryColor, "#18181B");
   const fontUrl = input.tiktokFontUrl?.trim() || "/fonts/TikTokSans.ttf";
   const heroPhoto = input.photoDataUri?.trim() || "/studio-previews/product-editorial.jpg";
+  const typo = resolveBrandTypography({
+    headingFont: input.headingFont,
+    bodyFont: input.bodyFont,
+    tone: input.tone,
+  });
 
   const brand = escapeHtml(input.brandName.trim() || "Brand");
   const badge = escapeHtml(input.badge.trim().toUpperCase());
@@ -81,7 +184,7 @@ export function buildStaticAdHtml(input: StaticAdHtmlInput): string {
             <span style="font-size:20px;font-weight:700;letter-spacing:0.16em;color:${accent};">${badge || "WHY PEOPLE SWITCH"}</span>
             <span style="font-size:24px;font-weight:700;letter-spacing:-0.02em;color:#18181B;">${brand}</span>
           </div>
-          <h1 style="margin:26px 0 0;font-family:'Instrument Serif',Georgia,serif;font-size:88px;line-height:0.98;letter-spacing:-0.02em;font-weight:400;color:#18181B;max-width:860px;">${headline}</h1>
+          <h1 style="margin:26px 0 0;font-family:${typo.headingFamily};font-size:${Math.round(88 * typo.headingSizeScale)}px;line-height:0.98;letter-spacing:-0.02em;font-weight:${typo.headingWeight};color:#18181B;max-width:860px;">${headline}</h1>
         </div>
 
         <!-- Bottom floating glass callout stack -->
@@ -133,7 +236,7 @@ export function buildStaticAdHtml(input: StaticAdHtmlInput): string {
           <span style="font-size:20px;font-weight:700;letter-spacing:0.15em;color:${accent};">${badge || "SIDE BY SIDE"}</span>
           <span style="font-size:24px;font-weight:700;color:#52525B;">${brand}</span>
         </div>
-        <h1 style="margin:30px 0 14px;font-family:'Instrument Serif',Georgia,serif;font-size:84px;line-height:1.0;letter-spacing:-0.02em;font-weight:400;">${headline}</h1>
+        <h1 style="margin:30px 0 14px;font-family:${typo.headingFamily};font-size:${Math.round(84 * typo.headingSizeScale)}px;line-height:1.0;letter-spacing:-0.02em;font-weight:${typo.headingWeight};">${headline}</h1>
         ${subheadline ? `<p style="margin:0 0 42px;font-size:28px;line-height:1.4;color:#52525B;">${subheadline}</p>` : ""}
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;flex:1;align-content:center;">
           <div style="background:#FFF3EF;border:2px solid ${accent};border-radius:26px;padding:28px;display:flex;flex-direction:column;gap:16px;">
@@ -163,7 +266,7 @@ export function buildStaticAdHtml(input: StaticAdHtmlInput): string {
           <span style="font-size:32px;letter-spacing:6px;color:#FBBF24;">★★★★★</span>
         </div>
         <div style="position:relative;z-index:2;background:rgba(255,255,255,0.94);backdrop-filter:blur(20px);border-radius:30px;padding:58px 54px;box-shadow:0 28px 68px rgba(0,0,0,0.28);">
-          <h1 style="margin:0;font-family:'Instrument Serif',Georgia,serif;font-size:74px;line-height:1.12;font-weight:400;color:#18181B;">${headline}</h1>
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${Math.round(74 * typo.headingSizeScale)}px;line-height:1.12;font-weight:${typo.headingWeight};color:#18181B;">${headline}</h1>
           ${subheadline ? `<p style="margin:32px 0 0;font-size:26px;line-height:1.45;color:#52525B;font-weight:500;">— ${subheadline}</p>` : ""}
         </div>
         <div style="position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;color:#FFFFFF;">
@@ -177,17 +280,21 @@ export function buildStaticAdHtml(input: StaticAdHtmlInput): string {
       </div>`;
   } else {
     // bold_offer — clean, organic full-bleed editorial Instagram post
-    // (no duplicate brand names, no fake unclickable website CTA buttons)
+    // Uses the brand's own typography and accent colour (no duplicate brand names or fake CTA buttons)
     bodyMarkup = `
       <div class="canvas" style="position:relative;color:#FFFFFF;padding:72px 76px 84px;display:flex;flex-direction:column;justify-content:space-between;">
         <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
         <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,17,20,0.34) 0%,rgba(18,17,20,0.06) 38%,rgba(18,17,20,0.22) 60%,rgba(18,17,20,0.84) 100%);"></div>
         <div style="position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;">
-          <span style="font-size:20px;font-weight:700;letter-spacing:0.16em;color:rgba(255,255,255,0.9);text-shadow:0 2px 12px rgba(0,0,0,0.35);">${badge || brand.toUpperCase()}</span>
-          ${badge ? `<span style="font-size:22px;font-weight:600;letter-spacing:-0.01em;color:rgba(255,255,255,0.82);text-shadow:0 2px 12px rgba(0,0,0,0.35);">${brand}</span>` : ""}
+          <span style="display:inline-flex;align-items:center;gap:12px;font-size:20px;font-weight:700;letter-spacing:0.16em;color:rgba(255,255,255,0.94);text-shadow:0 2px 12px rgba(0,0,0,0.35);">
+            <span style="width:10px;height:10px;border-radius:999px;background:${accent};box-shadow:0 0 0 3px rgba(255,255,255,0.25);"></span>
+            ${badge || brand.toUpperCase()}
+          </span>
+          ${badge ? `<span style="font-size:22px;font-weight:600;letter-spacing:-0.01em;color:rgba(255,255,255,0.84);text-shadow:0 2px 12px rgba(0,0,0,0.35);">${brand}</span>` : ""}
         </div>
         <div style="position:relative;z-index:2;margin-top:auto;">
-          <h1 style="margin:0;font-family:'Instrument Serif',Georgia,serif;font-size:108px;line-height:0.95;letter-spacing:-0.02em;font-weight:400;text-shadow:0 4px 24px rgba(0,0,0,0.28);">${headline}</h1>
+          <div style="width:56px;height:4px;border-radius:999px;background:${accent};margin-bottom:22px;"></div>
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${Math.round(108 * typo.headingSizeScale)}px;line-height:0.96;letter-spacing:-0.02em;font-weight:${typo.headingWeight};text-shadow:0 4px 24px rgba(0,0,0,0.28);">${headline}</h1>
           ${subheadline ? `<p style="margin:24px 0 0;font-size:30px;line-height:1.42;color:rgba(255,255,255,0.88);max-width:820px;text-shadow:0 2px 14px rgba(0,0,0,0.35);">${subheadline}</p>` : ""}
         </div>
       </div>`;
@@ -200,7 +307,7 @@ export function buildStaticAdHtml(input: StaticAdHtmlInput): string {
     <meta name="viewport" content="width=1080, height=${height}" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="${typo.googleFontsHref}" rel="stylesheet" />
     <style>
       @font-face {
         font-family: "TikTok Sans";
@@ -216,7 +323,7 @@ export function buildStaticAdHtml(input: StaticAdHtmlInput): string {
         width: 1080px;
         height: ${height}px;
         overflow: hidden;
-        font-family: "Plus Jakarta Sans", "TikTok Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+        font-family: ${typo.bodyFamily};
         -webkit-font-smoothing: antialiased;
       }
       .canvas {
