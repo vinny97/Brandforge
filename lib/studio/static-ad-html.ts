@@ -176,26 +176,19 @@ export function buildStaticAdHtml(input: StaticAdHtmlInput): string {
         </div>
       </div>`;
   } else {
-    // bold_offer — full-bleed dark editorial photo poster
+    // bold_offer — clean, organic full-bleed editorial Instagram post
+    // (no duplicate brand names, no fake unclickable website CTA buttons)
     bodyMarkup = `
-      <div class="canvas" style="position:relative;color:#FFFFFF;padding:86px 78px;display:flex;flex-direction:column;justify-content:space-between;">
+      <div class="canvas" style="position:relative;color:#FFFFFF;padding:72px 76px 84px;display:flex;flex-direction:column;justify-content:space-between;">
         <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
-        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,19,24,0.45) 0%,rgba(20,19,24,0.3) 40%,rgba(20,19,24,0.88) 100%);"></div>
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,17,20,0.34) 0%,rgba(18,17,20,0.06) 38%,rgba(18,17,20,0.22) 60%,rgba(18,17,20,0.84) 100%);"></div>
         <div style="position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;">
-          <span style="background:${accent};color:#FFFFFF;padding:12px 26px;border-radius:999px;font-size:20px;font-weight:700;letter-spacing:0.12em;">${badge || "NEW RELEASE"}</span>
-          <span style="font-size:26px;font-weight:700;color:rgba(255,255,255,0.92);">${brand}</span>
+          <span style="font-size:20px;font-weight:700;letter-spacing:0.16em;color:rgba(255,255,255,0.9);text-shadow:0 2px 12px rgba(0,0,0,0.35);">${badge || brand.toUpperCase()}</span>
+          ${badge ? `<span style="font-size:22px;font-weight:600;letter-spacing:-0.01em;color:rgba(255,255,255,0.82);text-shadow:0 2px 12px rgba(0,0,0,0.35);">${brand}</span>` : ""}
         </div>
         <div style="position:relative;z-index:2;margin-top:auto;">
-          <h1 style="margin:0;font-family:'Instrument Serif',Georgia,serif;font-size:102px;line-height:0.96;letter-spacing:-0.02em;font-weight:400;">${headline}</h1>
-          ${subheadline ? `<p style="margin:26px 0 0;font-size:30px;line-height:1.4;color:rgba(255,255,255,0.84);max-width:780px;">${subheadline}</p>` : ""}
-          <div style="margin-top:40px;display:flex;align-items:center;justify-content:space-between;padding-top:28px;border-top:1.5px solid rgba(255,255,255,0.22);">
-            <span style="font-size:26px;font-weight:600;color:rgba(255,255,255,0.88);">${brand}</span>
-            ${
-              cta
-                ? `<span style="background:#FFFFFF;color:#18181B;padding:20px 42px;border-radius:999px;font-size:25px;font-weight:700;">${cta} →</span>`
-                : ""
-            }
-          </div>
+          <h1 style="margin:0;font-family:'Instrument Serif',Georgia,serif;font-size:108px;line-height:0.95;letter-spacing:-0.02em;font-weight:400;text-shadow:0 4px 24px rgba(0,0,0,0.28);">${headline}</h1>
+          ${subheadline ? `<p style="margin:24px 0 0;font-size:30px;line-height:1.42;color:rgba(255,255,255,0.88);max-width:820px;text-shadow:0 2px 14px rgba(0,0,0,0.35);">${subheadline}</p>` : ""}
         </div>
       </div>`;
   }
