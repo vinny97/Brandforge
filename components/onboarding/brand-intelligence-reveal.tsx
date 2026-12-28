@@ -60,25 +60,25 @@ export function BrandIntelligenceReveal({
   if (returnTo) query.set("returnTo", returnTo);
 
   return (
-    <div className="mx-auto w-full max-w-2xl animate-[scan-reveal-in_380ms_ease-out] motion-reduce:animate-none">
+    <div className="mx-auto w-full max-w-5xl animate-[scan-reveal-in_380ms_ease-out] motion-reduce:animate-none">
       <div className="text-center">
         <p className="text-[12px] font-medium text-[#EA5837]">
           Your BrandForge brief
         </p>
-        <h1 className="mt-2 font-serif text-[clamp(2rem,4vw,2.85rem)] font-normal leading-[1.08] tracking-[-0.02em] text-[#18181B]">
+        <h1 className="mt-1.5 font-serif text-[clamp(1.85rem,3.4vw,2.6rem)] font-normal leading-[1.08] tracking-[-0.02em] text-[#18181B]">
           We&apos;re already building your marketing brain
         </h1>
-        <p className="mx-auto mt-3 max-w-xl text-[15px] leading-6 text-[#52525B]">
+        <p className="mx-auto mt-2 max-w-xl text-[14.5px] leading-6 text-[#52525B]">
           Here&apos;s what we confirmed for {businessName}. Next, add your own
           photos and preferences so every post feels unmistakably yours.
         </p>
       </div>
 
-      <div className="mt-6 grid gap-3 sm:mt-8">
+      <div className="mt-6 grid gap-3.5 md:grid-cols-3">
         {findings.map(({ label, detail, Icon }, index) => (
           <div
             key={label}
-            className="flex gap-3.5 rounded-2xl border border-[#18181B]/[0.09] bg-white p-4 shadow-[0_1px_2px_rgba(24,24,27,0.03)] animate-[scan-reveal-in_360ms_ease-out_both] sm:p-5"
+            className="flex flex-col gap-3 rounded-2xl border border-[#18181B]/[0.09] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.03)] animate-[scan-reveal-in_360ms_ease-out_both]"
             style={{ animationDelay: `${index * 75}ms` }}
           >
             <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#FFF3EF] text-[#EA5837]">
@@ -88,31 +88,32 @@ export function BrandIntelligenceReveal({
               <p className="text-[14px] font-semibold text-[#18181B]">
                 {label}
               </p>
-              <p className="mt-1 text-sm leading-5 text-[#52525B]">{detail}</p>
+              <p className="mt-1.5 text-sm leading-5 text-[#52525B]">{detail}</p>
             </div>
           </div>
         ))}
       </div>
 
-      <div className="mt-5 rounded-2xl border border-[#18181B]/[0.08] bg-[#F3F1EC] p-4 text-sm leading-6 text-[#52525B] sm:p-5">
-        <p className="font-semibold text-[#18181B]">What happens next</p>
-        <p className="mt-1">
-          We&apos;ll combine{" "}
-          {visualStyle ? `${visualStyle.toLowerCase()} direction, ` : ""}your
-          real visuals, commercial goal and audience into a focused strategy
-          brief before creating your first posts.
-          {hasInstagram
-            ? " We also found your public Instagram profile and will use only high-level visual cues, never copy or repost its content."
-            : ""}
-        </p>
+      <div className="mt-4 flex flex-col gap-4 rounded-2xl border border-[#18181B]/[0.08] bg-[#F3F1EC] p-5 md:flex-row md:items-center md:justify-between">
+        <div className="max-w-xl text-sm leading-6 text-[#52525B]">
+          <p className="font-semibold text-[#18181B]">What happens next</p>
+          <p className="mt-0.5">
+            We&apos;ll combine{" "}
+            {visualStyle ? `${visualStyle.toLowerCase()} direction, ` : ""}your
+            real visuals, commercial goal and audience into a focused strategy
+            brief before creating your first posts.
+            {hasInstagram
+              ? " We also found your public Instagram profile and will use only high-level style and topic cues, never copy or repost its content."
+              : ""}
+          </p>
+        </div>
+        <Link
+          href={`/app/onboarding?${query.toString()}`}
+          className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#18181B] px-6 text-sm font-semibold text-white transition hover:bg-black"
+        >
+          Choose my best visuals <ArrowRight size={17} />
+        </Link>
       </div>
-
-      <Link
-        href={`/app/onboarding?${query.toString()}`}
-        className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#18181B] px-6 text-sm font-semibold text-white transition hover:bg-black"
-      >
-        Choose my best visuals <ArrowRight size={17} />
-      </Link>
     </div>
   );
 }
