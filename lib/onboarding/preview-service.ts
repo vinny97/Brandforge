@@ -40,6 +40,7 @@ import {
 } from "@/lib/onboarding/conversion/free-preview-policy";
 import {
   analyseOnboardingInstagramVisuals,
+  instagramContentIdeaHints,
   instagramVisualCueInstruction,
 } from "@/lib/onboarding/instagram-visual-analysis";
 
@@ -392,6 +393,20 @@ export class OnboardingPreviewService {
       input.workspaceId,
       input.brandId,
     );
+    const { data: igPlanSource } = await this.database
+      .from("brand_sources")
+      .select("metadata")
+      .eq("brand_id", input.brandId)
+      .eq("source_type", "SOCIAL_PROFILE")
+      .ilike("source_url", "%instagram.com%")
+      .order("fetched_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const instagramIdeaHints = instagramContentIdeaHints(
+      (igPlanSource?.metadata as Record<string, unknown> | null)
+        ?.onboardingVisualAnalysis,
+    );
+    const combinedHints = [...instagramIdeaHints, ...(seasonalHints ?? [])].slice(0, 6);
     const builtPlan = buildPreviewContent({
       name: brand.name,
       shortDescription: brand.short_description,
@@ -404,7 +419,7 @@ export class OnboardingPreviewService {
       includeLocked: true,
       contentOpportunities: research.contentOpportunities,
       primaryOffer,
-      seasonalHints,
+      seasonalHints: combinedHints,
     });
     const previewItems = builtPlan.items;
     const plan = isPreviewPostRankingEnabled()

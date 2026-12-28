@@ -226,6 +226,8 @@ export const instagramPostAnalysisSchema = z.object({
   hashtags: cleanedStringList(60, 15).default([]),
   callToAction: nullableString(100).default(null),
   brandCues: cleanedStringList(80, 6).default([]),
+  contentTheme: nullableString(80).default(null),
+  postIdeaAngle: nullableString(140).default(null),
 });
 
 export type InstagramPostAnalysis = z.infer<typeof instagramPostAnalysisSchema>;
@@ -251,6 +253,8 @@ export type InstagramStyleSummary = {
   mood: string[];
   hashtags: string[];
   callsToAction: string[];
+  contentThemes?: string[];
+  contentIdeas?: string[];
   analysedAt: string;
   analysisVersion: string;
   policy: string;
@@ -615,6 +619,8 @@ export function aggregateInstagramStyle(input: {
   const hashtagCounts = new Map<string, number>();
   const ctaCounts = new Map<string, number>();
   const captionStyleCounts = new Map<string, number>();
+  const contentThemeCounts = new Map<string, number>();
+  const contentIdeasSet = new Set<string>();
   let postsWithText = 0;
 
   for (const { post, analysis } of items) {
@@ -643,6 +649,13 @@ export function aggregateInstagramStyle(input: {
       if (clean) increment(hashtagCounts, `#${clean}`);
     }
     if (analysis.callToAction) increment(ctaCounts, analysis.callToAction.trim());
+    if (analysis.contentTheme) {
+      increment(contentThemeCounts, analysis.contentTheme.trim());
+    }
+    if (analysis.postIdeaAngle) {
+      const cleanIdea = analysis.postIdeaAngle.trim();
+      if (cleanIdea.length >= 10) contentIdeasSet.add(cleanIdea);
+    }
   }
 
   const averageCaptionWords = total
@@ -678,10 +691,33 @@ export function aggregateInstagramStyle(input: {
     mood: topValues(moodCounts, 6),
     hashtags: topValues(hashtagCounts, 8),
     callsToAction: topValues(ctaCounts, 3),
+    contentThemes: topValues(contentThemeCounts, 6),
+    contentIdeas: [...contentIdeasSet].slice(0, 5),
     analysedAt: input.analysedAt ?? new Date().toISOString(),
     analysisVersion: ANALYSIS_VERSION,
     policy: POLICY,
   };
+}
+
+export function instagramContentIdeaHints(value: unknown): string[] {
+  if (!value || typeof value !== "object") return [];
+  const cue = value as Partial<InstagramStyleSummary>;
+  const hints: string[] = [];
+  if (Array.isArray(cue.contentIdeas)) {
+    for (const idea of cue.contentIdeas) {
+      if (typeof idea === "string" && idea.trim().length >= 8) {
+        hints.push(`Instagram feed theme: ${idea.trim()}`);
+      }
+    }
+  }
+  if (hints.length < 3 && Array.isArray(cue.contentThemes)) {
+    for (const theme of cue.contentThemes) {
+      if (typeof theme === "string" && theme.trim().length >= 4) {
+        hints.push(`Instagram recurring topic: ${theme.trim()}`);
+      }
+    }
+  }
+  return hints.slice(0, 4);
 }
 
 export function instagramVisualCueInstruction(value: unknown) {
@@ -706,8 +742,13 @@ export function instagramVisualCueInstruction(value: unknown) {
   if (Array.isArray(cue.mood) && cue.mood.length) {
     details.push(`mood: ${cue.mood.slice(0, 4).join(", ")}`);
   }
+  if (Array.isArray(cue.contentThemes) && cue.contentThemes.length) {
+    details.push(
+      `recurring post themes: ${cue.contentThemes.slice(0, 4).join(", ")}`,
+    );
+  }
   const cueSuffix = details.length ? ` Observed: ${details.join("; ")}.` : "";
-  return `Public Instagram reference: ${cue.postsAnalysed ?? "recent"} posts suggest a ${cue.visualMix}, ${cue.captionStyle} style.${cueSuffix} Use this only as an abstract original-composition cue; never copy, recreate, or claim those posts as source material.`;
+  return `Public Instagram reference: ${cue.postsAnalysed ?? "recent"} posts suggest a ${cue.visualMix}, ${cue.captionStyle} style.${cueSuffix} Use this only as an abstract original-composition and topic-direction cue; never copy, recreate, or claim those posts as source material.`;
 }
 
 function isSafeImageUrl(value: string) {
@@ -816,7 +857,9 @@ Return JSON with exactly these keys:
   "captionHook": "one-line description of the hook shape or null",
   "hashtags": ["#hashtag"],
   "callToAction": "short CTA phrase if present or null",
-  "brandCues": ["short reusable styling cue"]
+  "brandCues": ["short reusable styling cue"],
+  "contentTheme": "short 2-5 word topic theme e.g. Weekend brunch specials, Private event hire, Seasonal drinks, or null",
+  "postIdeaAngle": "one original fresh post angle inspired by this theme (never copy the caption) or null"
 }`;
 }
 
