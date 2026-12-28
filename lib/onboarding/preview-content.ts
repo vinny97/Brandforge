@@ -483,11 +483,17 @@ export function buildPreviewContent(input: {
     ],
     [
       "education",
-      "Educational tip",
-      "Share useful expertise connected to the offering",
-      `How ${input.name} approaches ${offering}`,
-      "Demonstrate expertise without making unsupported claims.",
-      "educational-tip",
+      businessType === "HOSPITALITY" ? "Signature experience" : "Educational tip",
+      businessType === "HOSPITALITY"
+        ? "Highlight the craft, atmosphere, and flavours that make guests visit in person (never DIY at-home recipes or tutorials)"
+        : "Share useful expertise connected to the offering",
+      businessType === "HOSPITALITY"
+        ? `Why locals come back for ${offering}`
+        : `How ${input.name} approaches ${offering}`,
+      businessType === "HOSPITALITY"
+        ? "Show the craft and atmosphere that makes guests choose you."
+        : "Demonstrate expertise without making unsupported claims.",
+      businessType === "HOSPITALITY" ? "product-spotlight" : "educational-tip",
       9.2,
     ],
     [

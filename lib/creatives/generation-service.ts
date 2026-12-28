@@ -2141,14 +2141,47 @@ async function runCreativeGenerationInternal(input: {
       const hashSeed = String(project.id || brief.headline || "")
         .split("")
         .reduce((acc: number, ch: string) => acc + ch.charCodeAt(0), 0);
-      // Ensure distinct real photos across the 3 onboarding posts whenever 2+ photos exist.
+      const cleanOnboardingHeadline = (raw: string) =>
+        raw
+          .replace(/^(?:spotlight|featured|educational tip|tip|promo|offer)\s*[:—–-]\s*/i, "")
+          .trim() || raw.trim();
+      const displayHeadline = cleanOnboardingHeadline(brief.headline);
+      // Match the best real photo to the post topic/headline using asset metadata/tags,
+      // while ensuring SECONDARY posts pick a distinct photo from PRIMARY whenever 2+ photos exist.
+      const topicTokens = `${displayHeadline} ${project.title ?? ""} ${brief.supportingCopy ?? ""}`
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((t) => t.length >= 3);
+      const rankedAssetIds = [...referenceAssetIds].sort((aId, bId) => {
+        const scoreAsset = (id: string) => {
+          const rec = productionAssetData?.find((a) => a.id === id) as
+            | Record<string, unknown>
+            | undefined;
+          if (!rec) return 0;
+          const hay = JSON.stringify({
+            tags: rec.subject_tags,
+            meta: rec.metadata,
+            path: rec.storage_path,
+          }).toLowerCase();
+          let s = 0;
+          for (const tok of topicTokens) {
+            if (hay.includes(tok)) s += 3;
+          }
+          // Prefer food/drink/product shots over group selfies when talking about a menu item
+          if (/coffee|latte|matcha|drink|cocktail|food|dish|plate|brisket|bbq|burger|pastry|cake|menu|product/.test(hay)) {
+            s += 2;
+          }
+          return s;
+        };
+        return scoreAsset(bId) - scoreAsset(aId);
+      });
       const chosenAssetIndex =
-        referenceAssetIds.length <= 1
+        rankedAssetIds.length <= 1
           ? 0
           : tier === "PRIMARY"
             ? 0
-            : 1 + (hashSeed % (referenceAssetIds.length - 1));
-      const referenceAssetId = referenceAssetIds[chosenAssetIndex] ?? null;
+            : 1 + (hashSeed % (rankedAssetIds.length - 1));
+      const referenceAssetId = rankedAssetIds[chosenAssetIndex] ?? null;
       const referenceAsset = referenceAssetId
         ? (productionAssetData?.find(
             (asset) => asset.id === referenceAssetId,
@@ -2270,12 +2303,16 @@ async function runCreativeGenerationInternal(input: {
             ),
         )
         .slice(0, 3);
+      // Avoid numbered callout mismatches (e.g. "Three steps..." with only 2 bullets).
+      const claimsThreeSteps = /\b(three|3)\s+(steps|ways|tips|reasons)\b/i.test(
+        displayHeadline,
+      );
+      const canUseCallouts =
+        rawBullets.length >= (claimsThreeSteps ? 3 : 2) &&
+        (goalLower.includes("educat") || goalLower.includes("product"));
       // Photo-first layouts only: never slap a fake 5-star review_card over food/products.
       const selectedLayoutKey: "bold_offer" | "product_callouts" =
-        rawBullets.length >= 2 &&
-        (goalLower.includes("educat") || goalLower.includes("product"))
-          ? "product_callouts"
-          : "bold_offer";
+        canUseCallouts ? "product_callouts" : "bold_offer";
 
       // Smart Option C: Hero Post #1 (PRIMARY tier) uses true AI Reference Recreate
       // from the 901 agency template_references + the brand's real photo via OpenRouter Riverflow.
@@ -2337,7 +2374,7 @@ async function runCreativeGenerationInternal(input: {
                   project.content_pillar?.trim() ||
                   brand.industry?.trim() ||
                   undefined,
-                headline: brief.headline,
+                headline: displayHeadline,
                 subheadline: brief.supportingCopy ?? undefined,
                 cta: brief.callToAction ?? "Learn more",
                 primaryColor: brand.primary_colour || "#18181B",
@@ -2406,7 +2443,7 @@ async function runCreativeGenerationInternal(input: {
               project.content_pillar?.trim() ||
               brand.industry?.trim() ||
               brand.name,
-            headline: brief.headline,
+            headline: displayHeadline,
             subheadline: brief.supportingCopy ?? "",
             bullets: rawBullets,
             cta: brief.callToAction ?? "Learn more",

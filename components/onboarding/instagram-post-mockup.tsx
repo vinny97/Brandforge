@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useRef } from "react";
 import {
   Bookmark,
   Heart,
@@ -28,6 +31,7 @@ export function InstagramPostMockup({
   state?: "ready" | "loading" | "failed";
   loadingLabel?: string;
 }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const name = brandName?.trim() || "Your brand";
   const initial = name.charAt(0).toLocaleUpperCase() || "B";
   const isCarousel = (format ?? "").toUpperCase().includes("CAROUSEL");
@@ -40,10 +44,22 @@ export function InstagramPostMockup({
   const isReel =
     isVideoUrl ||
     ((format ?? "").toUpperCase().includes("REEL") && !isImageUrl);
+  const videoSrc =
+    imageUrl && isReel && !imageUrl.includes("#t=")
+      ? `${imageUrl}#t=0.1`
+      : imageUrl;
   const body =
     caption?.trim() ||
     headline?.trim() ||
     "Created from what we learned about your brand.";
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || !isReel || state !== "ready" || !videoSrc) return;
+    el.muted = true;
+    el.defaultMuted = true;
+    void el.play().catch(() => {});
+  }, [isReel, state, videoSrc]);
 
   return (
     <div className="mx-auto flex w-full max-w-[360px] flex-col overflow-hidden rounded-[22px] border border-[#ddd7dc] bg-white shadow-[0_16px_40px_rgba(35,25,37,.12)] sm:max-w-[340px]">
@@ -70,13 +86,14 @@ export function InstagramPostMockup({
         {imageUrl && state === "ready" ? (
           isReel ? (
             <video
-              src={imageUrl}
+              ref={videoRef}
+              src={videoSrc ?? undefined}
               controls
               autoPlay
               playsInline
               loop
               muted
-              preload="metadata"
+              preload="auto"
               aria-label={
                 headline ? `${headline} reel preview` : "Instagram reel preview"
               }
