@@ -2181,27 +2181,122 @@ async function runCreativeGenerationInternal(input: {
           : tier === "PRIMARY"
             ? 0
             : 1 + (hashSeed % (rankedAssetIds.length - 1));
-      const referenceAssetId = rankedAssetIds[chosenAssetIndex] ?? null;
-      const referenceAsset = referenceAssetId
-        ? (productionAssetData?.find(
-            (asset) => asset.id === referenceAssetId,
-          ) ??
-          (
-            await admin
-              .from("assets")
-              .select("id,storage_path,mime_type")
-              .eq("id", referenceAssetId)
-              .eq("workspace_id", project.workspace_id)
-              .eq("brand_id", brand.id)
-              .maybeSingle()
-          ).data)
-        : null;
-      const referenceImage = referenceAsset?.storage_path
-        ? {
-            bytes: await fetchAsset(referenceAsset.storage_path),
-            mimeType: referenceAsset.mime_type,
+      let referenceAssetId = rankedAssetIds[chosenAssetIndex] ?? null;
+      let altPhotoBytes: Uint8Array | null = null;
+      const fetchedCandidatesById = new Map<
+        string,
+        { id: string; storage_path: string; mime_type: string; bytes: Uint8Array }
+      >();
+
+      // Give BrandForge real eyes: when 2+ brand photos exist, let OpenRouter Vision
+      // inspect thumbnails and pick the photo that actually matches the headline/topic.
+      if (rankedAssetIds.length >= 2 && process.env.OPENROUTER_API_KEY?.trim()) {
+        try {
+          const candidateIds = rankedAssetIds.slice(0, 6);
+          const { data: candidateRows } = await admin
+            .from("assets")
+            .select("id,storage_path,mime_type")
+            .in("id", candidateIds)
+            .eq("workspace_id", project.workspace_id)
+            .eq("brand_id", brand.id);
+          const orderedRows = candidateIds
+            .map((id) => candidateRows?.find((r) => r.id === id))
+            .filter(
+              (
+                r,
+              ): r is { id: string; storage_path: string; mime_type: string } =>
+                Boolean(r?.storage_path),
+            );
+          await Promise.all(
+            orderedRows.map(async (row) => {
+              try {
+                const bytes = await fetchAsset(row.storage_path);
+                fetchedCandidatesById.set(row.id, { ...row, bytes });
+              } catch {
+                // Skip unreadable asset
+              }
+            }),
+          );
+          const visionPool = orderedRows
+            .map((row) => fetchedCandidatesById.get(row.id))
+            .filter((item): item is NonNullable<typeof item> => Boolean(item))
+            .map((item) => ({ assetId: item.id, bytes: item.bytes }));
+          if (visionPool.length >= 2) {
+            const { pickBestPhotoForTopicWithVision } = await import(
+              "@/lib/onboarding/vision-creative-director"
+            );
+            const visionPick = await pickBestPhotoForTopicWithVision({
+              candidates: visionPool,
+              brandName: brand.name,
+              industry: brand.industry,
+              headline: displayHeadline,
+              topic: project.title,
+              supportingCopy: brief.supportingCopy,
+              tier,
+              admin,
+            });
+            if (visionPick?.usedVision) {
+              console.info("[onboarding-vision-photo-pick]", {
+                projectId: project.id,
+                tier,
+                headline: displayHeadline,
+                bestAssetId: visionPick.bestAssetId,
+                secondBestAssetId: visionPick.secondBestAssetId,
+                reason: visionPick.reason,
+              });
+              referenceAssetId =
+                tier === "PRIMARY"
+                  ? visionPick.bestAssetId
+                  : (visionPick.secondBestAssetId ?? visionPick.bestAssetId);
+              const altId =
+                tier === "PRIMARY"
+                  ? visionPick.secondBestAssetId
+                  : visionPick.bestAssetId;
+              if (altId && altId !== referenceAssetId) {
+                altPhotoBytes = fetchedCandidatesById.get(altId)?.bytes ?? null;
+              }
+            }
           }
+        } catch (visionPickErr) {
+          console.warn("[onboarding-vision-photo-pick] fallback to heuristic", {
+            projectId: project.id,
+            message:
+              visionPickErr instanceof Error ? visionPickErr.message : "unknown",
+          });
+        }
+      }
+
+      const cachedChosen = referenceAssetId
+        ? fetchedCandidatesById.get(referenceAssetId)
         : undefined;
+      const referenceAsset = cachedChosen
+        ? {
+            id: cachedChosen.id,
+            storage_path: cachedChosen.storage_path,
+            mime_type: cachedChosen.mime_type,
+          }
+        : referenceAssetId
+          ? (productionAssetData?.find(
+              (asset) => asset.id === referenceAssetId,
+            ) ??
+            (
+              await admin
+                .from("assets")
+                .select("id,storage_path,mime_type")
+                .eq("id", referenceAssetId)
+                .eq("workspace_id", project.workspace_id)
+                .eq("brand_id", brand.id)
+                .maybeSingle()
+            ).data)
+          : null;
+      const referenceImage = cachedChosen
+        ? { bytes: cachedChosen.bytes, mimeType: cachedChosen.mime_type }
+        : referenceAsset?.storage_path
+          ? {
+              bytes: await fetchAsset(referenceAsset.storage_path),
+              mimeType: referenceAsset.mime_type,
+            }
+          : undefined;
 
       const assetMap = new Map<string, Uint8Array>();
       let fallbackPrimaryAsset:
@@ -2391,6 +2486,84 @@ async function runCreativeGenerationInternal(input: {
                 modelUsed: recreated.modelUsed,
                 referenceId: chosenRef.id,
               };
+
+              // Post-render AI Creative Director QA: inspect the finished PNG
+              // and auto-fix once if text is garbled or photo mismatches headline.
+              const { reviewRenderedPostWithVision } = await import(
+                "@/lib/onboarding/vision-creative-director"
+              );
+              const qa = await reviewRenderedPostWithVision({
+                renderedPngBytes: new Uint8Array(normalizedPng),
+                brandName: brand.name,
+                headline: displayHeadline,
+                cta: brief.callToAction,
+                engine: "ai_reference_recreate",
+              });
+              console.info("[onboarding-vision-qa]", {
+                projectId: project.id,
+                pass: qa.pass,
+                score: qa.score,
+                issues: qa.issues,
+                recommendedFix: qa.recommendedFix,
+              });
+              if (!qa.pass) {
+                if (
+                  qa.recommendedFix === "retry_recreate_with_alt_photo" &&
+                  altPhotoBytes
+                ) {
+                  try {
+                    const retryRecreated = await recreateAdFromReference({
+                      referenceAdBytes: refBytes,
+                      brandPhotoBytes: new Uint8Array(altPhotoBytes),
+                      brandName: brand.name,
+                      badge:
+                        project.content_pillar?.trim() ||
+                        brand.industry?.trim() ||
+                        undefined,
+                      headline: displayHeadline,
+                      subheadline: brief.supportingCopy ?? undefined,
+                      cta: brief.callToAction ?? "Learn more",
+                      primaryColor: brand.primary_colour || "#18181B",
+                      accentColor: brand.accent_colour || "#EA5837",
+                      aspectRatio,
+                    });
+                    const retryPng = await sharp(retryRecreated.bytes)
+                      .png()
+                      .toBuffer();
+                    const retryQa = await reviewRenderedPostWithVision({
+                      renderedPngBytes: new Uint8Array(retryPng),
+                      brandName: brand.name,
+                      headline: displayHeadline,
+                      cta: brief.callToAction,
+                      engine: "ai_reference_recreate",
+                    });
+                    console.info("[onboarding-vision-qa-retry]", {
+                      projectId: project.id,
+                      pass: retryQa.pass,
+                      score: retryQa.score,
+                      issues: retryQa.issues,
+                    });
+                    if (retryQa.pass || retryQa.score > qa.score) {
+                      const retryMeta = await sharp(retryPng).metadata();
+                      heroRecreateRendered = {
+                        bytes: retryPng,
+                        mimeType: "image/png",
+                        width: retryMeta.width ?? retryRecreated.width,
+                        height: retryMeta.height ?? retryRecreated.height,
+                        modelUsed: retryRecreated.modelUsed,
+                        referenceId: chosenRef.id,
+                      };
+                    } else {
+                      heroRecreateRendered = null;
+                    }
+                  } catch {
+                    heroRecreateRendered = null;
+                  }
+                } else {
+                  // Garbled text or layout failure -> cleanly fall back to crisp Playwright bold_offer
+                  heroRecreateRendered = null;
+                }
+              }
             }
           }
         } catch (recreateErr) {
