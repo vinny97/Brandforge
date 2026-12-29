@@ -1,5 +1,11 @@
 import { Loader2, LockKeyhole, RefreshCw } from "lucide-react";
 import { InstagramPostMockup } from "@/components/onboarding/instagram-post-mockup";
+import {
+  FacebookPostMockup,
+  LinkedInPostMockup,
+  TikTokVideoMockup,
+  XPostMockup,
+} from "@/components/onboarding/platform-post-mockups";
 import { UpgradeMoment } from "@/components/onboarding/upgrade-moment";
 import { PreviewPostCarousel } from "@/components/onboarding/preview-post-carousel";
 import { canShowUpgradeMoment } from "@/lib/onboarding/conversion/quality-gate";
@@ -13,8 +19,16 @@ import { previewLoadingLabel } from "@/lib/onboarding/preview-writeback";
 import { retryOnboardingPreview } from "@/app/actions/onboarding-preview";
 import { OnboardingSubmitButton } from "@/components/onboarding/onboarding-submit-button";
 
-function isInstagramPlatform(platform?: string | null) {
-  return (platform ?? "").toUpperCase().includes("INSTAGRAM");
+function normalizedPlatform(
+  platform?: string | null,
+): "INSTAGRAM" | "TIKTOK" | "LINKEDIN" | "X" | "FACEBOOK" | "OTHER" {
+  const upper = (platform ?? "").toUpperCase();
+  if (upper.includes("TIKTOK")) return "TIKTOK";
+  if (upper.includes("LINKEDIN")) return "LINKEDIN";
+  if (upper === "X" || upper.includes("TWITTER")) return "X";
+  if (upper.includes("FACEBOOK")) return "FACEBOOK";
+  if (upper.includes("INSTAGRAM")) return "INSTAGRAM";
+  return "OTHER";
 }
 
 type PreviewItem = {
@@ -144,25 +158,39 @@ function FreePreviewCard({
     generationStatus: item.generation_status,
     projectStatus: item.project_status,
   });
-  const useInstagramMock = isInstagramPlatform(item.platform);
+  const platformKey = normalizedPlatform(item.platform);
 
   const purpose = freePreviewPurposeLabel(
     item.visual_treatment_label,
     item.content_pillar,
   );
 
-  if (useInstagramMock) {
+  if (platformKey !== "OTHER") {
+    const mockupProps = {
+      brandName,
+      imageUrl: state === "ready" ? item.image_url : null,
+      caption: item.caption,
+      headline: item.headline,
+      format: item.format,
+      state: (state === "ready" && item.image_url ? "ready" : state) as
+        | "ready"
+        | "loading"
+        | "failed",
+      loadingLabel,
+    };
     return (
       <div className="flex flex-col items-center gap-2">
-        <InstagramPostMockup
-          brandName={brandName}
-          imageUrl={state === "ready" ? item.image_url : null}
-          caption={item.caption}
-          headline={item.headline}
-          format={item.format}
-          state={state === "ready" && item.image_url ? "ready" : state}
-          loadingLabel={loadingLabel}
-        />
+        {platformKey === "TIKTOK" ? (
+          <TikTokVideoMockup {...mockupProps} />
+        ) : platformKey === "LINKEDIN" ? (
+          <LinkedInPostMockup {...mockupProps} />
+        ) : platformKey === "X" ? (
+          <XPostMockup {...mockupProps} />
+        ) : platformKey === "FACEBOOK" ? (
+          <FacebookPostMockup {...mockupProps} />
+        ) : (
+          <InstagramPostMockup {...mockupProps} />
+        )}
         {state === "failed" ? (
           <form
             action={retryOnboardingPreview}

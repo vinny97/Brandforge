@@ -2456,9 +2456,30 @@ async function runCreativeGenerationInternal(input: {
           ? primaryLayout
           : secondaryLayout;
 
-      // Post 1 (PRIMARY) and Post 2 (SECONDARY) both use true Multi-Image AI Reference
-      // Recreate via OpenRouter (Nano Banana 3 / Nano Banana 2 / GPT-5.4 Image 2)
-      // with two distinct industry-matched curated templates from `template_references`.
+      // Intelligent Path Router: decide between Multi-Image AI Reference Recreate
+      // (Nano Banana 3/2 for visual consumer brands with real photos) vs. crisp
+      // Playwright Editorial (for SaaS/B2B, LinkedIn Carousels, X visual cards, or
+      // businesses without strong real photography).
+      const { resolveIntelligentRenderPath } = await import(
+        "@/lib/onboarding/intelligent-router"
+      );
+      const intelligentRenderPath = resolveIntelligentRenderPath({
+        platform: project.platform,
+        format: project.format,
+        industry: brand.industry,
+        hasStrongRealPhoto: Boolean(sourceBytes),
+      });
+      console.info("[onboarding-intelligent-router]", {
+        projectId: project.id,
+        brandName: brand.name,
+        industry: brand.industry,
+        platform: project.platform,
+        format: project.format,
+        tier,
+        hasStrongRealPhoto: Boolean(sourceBytes),
+        renderPath: intelligentRenderPath,
+      });
+
       let heroRecreateRendered: {
         bytes: Buffer;
         mimeType: "image/png";
@@ -2468,6 +2489,7 @@ async function runCreativeGenerationInternal(input: {
         referenceId: string;
       } | null = null;
       const isAiRecreateOnboardingPost =
+        intelligentRenderPath === "ai_reference_recreate" &&
         (tier === "PRIMARY" || tier === "SECONDARY") &&
         Boolean(sourceBytes) &&
         Boolean(process.env.OPENROUTER_API_KEY?.trim());

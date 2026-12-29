@@ -407,6 +407,19 @@ export class OnboardingPreviewService {
         ?.onboardingVisualAnalysis,
     );
     const combinedHints = [...instagramIdeaHints, ...(seasonalHints ?? [])].slice(0, 6);
+    const { data: socialProfileRows } = await this.database
+      .from("brand_sources")
+      .select("source_url")
+      .eq("brand_id", input.brandId)
+      .eq("source_type", "SOCIAL_PROFILE")
+      .limit(12);
+    const { extractDetectedPlatformsFromUrls } = await import(
+      "@/lib/onboarding/intelligent-router"
+    );
+    const detectedPlatforms = extractDetectedPlatformsFromUrls(
+      (socialProfileRows ?? []).map((row) => row.source_url),
+    );
+
     const builtPlan = buildPreviewContent({
       name: brand.name,
       shortDescription: brand.short_description,
@@ -420,6 +433,7 @@ export class OnboardingPreviewService {
       contentOpportunities: research.contentOpportunities,
       primaryOffer,
       seasonalHints: combinedHints,
+      detectedPlatforms,
     });
     const previewItems = builtPlan.items;
     const plan = isPreviewPostRankingEnabled()

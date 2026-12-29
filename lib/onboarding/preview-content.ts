@@ -6,6 +6,10 @@ import {
   selectPremiumPreviewTrio,
   type PremiumPreviewRole,
 } from "./conversion/first-week-strategy";
+import {
+  resolveOnboardingPlatformPlan,
+  type DetectedSocialPlatform,
+} from "./intelligent-router";
 
 export type PreviewBusinessType =
   | "SAAS"
@@ -21,7 +25,7 @@ export type PreviewBusinessType =
 
 export type PreviewContentItem = {
   itemKey: string;
-  platform: "INSTAGRAM" | "LINKEDIN" | "FACEBOOK";
+  platform: DetectedSocialPlatform;
   format: "IMAGE_POST" | "CAROUSEL" | "SHORT_REEL";
   objective: string;
   contentPillar: string;
@@ -460,6 +464,8 @@ export function buildPreviewContent(input: {
    * Optional and fail-safe: absent hints produce the classic evidence-only plan.
    */
   seasonalHints?: string[];
+  /** Social platforms detected from the brand's website links (e.g. INSTAGRAM, TIKTOK, LINKEDIN, X). */
+  detectedPlatforms?: DetectedSocialPlatform[];
 }): {
   businessType: PreviewBusinessType;
   businessModel: BusinessModel;
@@ -688,19 +694,33 @@ export function buildPreviewContent(input: {
     allItems,
     businessModel,
   );
-  // Make the 3rd free preview a branded Hyperframes video reel with music (zero AI video).
-  const selectedWithReel: PreviewContentItem[] = selected.map((item, idx) =>
-    idx === 2
-      ? {
-          ...item,
-          platform: "INSTAGRAM" as const,
-          format: "SHORT_REEL" as const,
-          templateKey: "hyperframes-branded-reel",
-          rationale:
-            "Short-form motion reel paced to stop thumbs on Instagram and TikTok.",
-        }
-      : item,
-  );
+  const platformPlan = resolveOnboardingPlatformPlan({
+    businessType,
+    industry: input.industry,
+    detectedPlatforms: input.detectedPlatforms,
+  });
+
+  // Apply intelligent platform-matched mix to the 3 free preview slots:
+  // e.g. SaaS -> LinkedIn Carousel + X Post + Short Product Video;
+  // Café / Restaurant / Salon -> 2 Instagram Posts + TikTok Video.
+  const selectedWithReel: PreviewContentItem[] = selected.map((item, idx) => {
+    const slot = platformPlan[idx];
+    if (!slot) return item;
+    if (slot.format === "SHORT_REEL") {
+      return {
+        ...item,
+        platform: slot.platform,
+        format: "SHORT_REEL" as const,
+        templateKey: "hyperframes-branded-reel",
+        rationale: slot.rationaleHint,
+      };
+    }
+    return {
+      ...item,
+      platform: slot.platform,
+      format: slot.format,
+    };
+  });
   const freeKeys = new Set(selectedWithReel.map((item) => item.itemKey));
   const items = [...selectedWithReel, ...remaining].map((item) => ({
     ...item,
