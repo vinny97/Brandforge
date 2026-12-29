@@ -61,7 +61,22 @@ export type StaticAdLayoutKey =
   | "gallery_frame"
   | "editorial_split"
   | "magazine_top"
-  | "frosted_feature";
+  | "frosted_feature"
+  | "center_statement"
+  | "polaroid_memory"
+  | "arch_window"
+  | "minimal_border"
+  | "photo_whisper"
+  | "side_by_side"
+  | "bottom_band"
+  | "corner_ribbon"
+  | "duotone_poster"
+  | "dark_luxe_card"
+  | "quote_spotlight"
+  | "stat_callout"
+  | "checklist_clean"
+  | "spotlight_circle"
+  | "gradient_edge";
 
 export type StudioStaticAdConfig = {
   layoutKey: StaticAdLayoutKey;

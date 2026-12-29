@@ -2420,16 +2420,76 @@ async function runCreativeGenerationInternal(input: {
         /cafe|coffee|bakery|bak|florist|flower|patisserie|boutique|cake|pastry|tea|bistro/i.test(
           industryLower,
         );
-      const primaryPool: Array<
-        "gallery_frame" | "editorial_split" | "magazine_top" | "bold_offer"
-      > = prefersWarmEditorial
-        ? ["gallery_frame", "magazine_top", "bold_offer", "editorial_split"]
-        : ["editorial_split", "magazine_top", "bold_offer", "gallery_frame"];
-      const secondaryPool: Array<
-        "frosted_feature" | "editorial_split" | "gallery_frame" | "magazine_top"
-      > = prefersWarmEditorial
-        ? ["frosted_feature", "editorial_split", "magazine_top", "gallery_frame"]
-        : ["gallery_frame", "frosted_feature", "magazine_top", "editorial_split"];
+      const isB2bOrLinkedInX =
+        project.platform === "LINKEDIN" ||
+        project.platform === "X" ||
+        /saas|software|b2b|tech|agency|consult|accountant|solicitor|law|platform/i.test(
+          industryLower,
+        );
+
+      const primaryPool: import("@/lib/studio/templates").StaticAdLayoutKey[] =
+        isB2bOrLinkedInX
+          ? [
+              "stat_callout",
+              "checklist_clean",
+              "side_by_side",
+              "dark_luxe_card",
+              "duotone_poster",
+              "quote_spotlight",
+            ]
+          : prefersWarmEditorial
+            ? [
+                "photo_whisper",
+                "arch_window",
+                "polaroid_memory",
+                "gallery_frame",
+                "magazine_top",
+                "spotlight_circle",
+                "bottom_band",
+                "minimal_border",
+              ]
+            : [
+                "bold_offer",
+                "editorial_split",
+                "magazine_top",
+                "gradient_edge",
+                "minimal_border",
+                "center_statement",
+                "dark_luxe_card",
+                "corner_ribbon",
+              ];
+
+      const secondaryPool: import("@/lib/studio/templates").StaticAdLayoutKey[] =
+        isB2bOrLinkedInX
+          ? [
+              "duotone_poster",
+              "quote_spotlight",
+              "corner_ribbon",
+              "bottom_band",
+              "stat_callout",
+              "dark_luxe_card",
+            ]
+          : prefersWarmEditorial
+            ? [
+                "frosted_feature",
+                "bottom_band",
+                "center_statement",
+                "duotone_poster",
+                "minimal_border",
+                "polaroid_memory",
+                "gallery_frame",
+                "photo_whisper",
+              ]
+            : [
+                "frosted_feature",
+                "side_by_side",
+                "bottom_band",
+                "gallery_frame",
+                "polaroid_memory",
+                "spotlight_circle",
+                "photo_whisper",
+                "duotone_poster",
+              ];
 
       const brandSeed = Math.abs(
         Array.from(String(brand.id || brand.name)).reduce(
@@ -2444,17 +2504,12 @@ async function runCreativeGenerationInternal(input: {
           secondaryPool[(brandSeed + 1) % secondaryPool.length]!;
       }
 
-      const selectedLayoutKey:
-        | "bold_offer"
-        | "product_callouts"
-        | "gallery_frame"
-        | "editorial_split"
-        | "magazine_top"
-        | "frosted_feature" = canUseCallouts
-        ? "product_callouts"
-        : tier === "PRIMARY"
-          ? primaryLayout
-          : secondaryLayout;
+      const selectedLayoutKey: import("@/lib/studio/templates").StaticAdLayoutKey =
+        canUseCallouts
+          ? "product_callouts"
+          : tier === "PRIMARY"
+            ? primaryLayout
+            : secondaryLayout;
 
       // Intelligent Path Router: decide between Multi-Image AI Reference Recreate
       // (Nano Banana 3/2 for visual consumer brands with real photos) vs. crisp
