@@ -242,11 +242,18 @@ export function canShowUpgradeMoment(items: Array<{
       generationStatus === "COMPLETE" ||
       // Back-compat: image present and project ready even if write-back lagged.
       (hasMedia && projectStatus === "READY");
-    const copyOk = !isFallbackPreviewCopy({
-      headline: item.headline,
-      caption: item.caption,
-      cta: item.cta,
-    });
+    // Once real media is rendered and ready, never trap the user in a redirect loop
+    // over a short caption (< 48 chars); only reject explicit placeholder tokens.
+    const combinedText = [item.headline, item.caption, item.cta]
+      .filter(Boolean)
+      .join(" ");
+    const copyOk = generationOk
+      ? !PLACEHOLDER_PATTERNS.test(combinedText)
+      : !isFallbackPreviewCopy({
+          headline: item.headline,
+          caption: item.caption,
+          cta: item.cta,
+        });
     return hasMedia && notFailed && generationOk && copyOk;
   });
   if (!freePreviewReady(premium.length)) {

@@ -925,11 +925,19 @@ export class OnboardingPreviewService {
               return data;
             })
         ).id;
-      const { error: itemUpdateError } = await this.database
+      // Atomically claim the preview item only if no concurrent request already linked a project.
+      const { data: claimedItem, error: itemUpdateError } = await this.database
         .from("onboarding_preview_items")
         .update({ project_id: projectId, generation_status: "PLANNED" })
-        .eq("id", item.id);
+        .eq("id", item.id)
+        .is("project_id", null)
+        .select("id")
+        .maybeSingle();
       if (itemUpdateError) throw itemUpdateError;
+      if (!claimedItem) {
+        // Another concurrent request already linked a project to this preview item.
+        continue;
+      }
       const { data: upsertedJob, error: jobError } = await this.database
         .from("generation_jobs")
         .upsert(
@@ -954,9 +962,17 @@ export class OnboardingPreviewService {
       if (!jobId) {
         const { data: existingJob } = await this.database
           .from("generation_jobs")
-          .select("id,status")
+          .select("id,status,project_id")
           .eq("idempotency_key", fingerprint)
           .maybeSingle();
+        if (existingJob?.project_id && existingJob.project_id !== projectId) {
+          // Point preview item at the project that actually owns the generation job
+          // so it never orphans on a duplicate project row.
+          await this.database
+            .from("onboarding_preview_items")
+            .update({ project_id: existingJob.project_id })
+            .eq("id", item.id);
+        }
         if (existingJob?.status === "QUEUED") {
           jobId = existingJob.id;
         }
