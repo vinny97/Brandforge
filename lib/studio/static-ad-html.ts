@@ -76,13 +76,13 @@ function resolveBrandTypography(input: {
     !customHeading && BOLD_SANS_TONE_HINTS.test(input.tone ?? "");
 
   const headingName =
-    customHeading ?? (prefersBoldSans ? "Syne" : "Instrument Serif");
+    customHeading ?? (prefersBoldSans ? "Plus Jakarta Sans" : "Instrument Serif");
   const bodyName = customBody ?? "Plus Jakarta Sans";
 
   const isSerifHeading = SERIF_FONT_HINTS.test(headingName);
   const headingWeight = isSerifHeading ? 400 : 800;
-  // Bold geometric sans fonts are wider than Instrument Serif, so scale slightly down to avoid crowding.
-  const headingSizeScale = isSerifHeading ? 1 : 0.82;
+  // Geometric sans fonts are slightly wider than Instrument Serif, so scale slightly down to avoid crowding.
+  const headingSizeScale = isSerifHeading ? 1 : 0.86;
 
   const families = new Map<string, string>();
   const registerFamily = (name: string, isHeading: boolean) => {
@@ -279,23 +279,22 @@ export function buildStaticAdHtml(input: StaticAdHtmlInput): string {
         </div>
       </div>`;
   } else {
-    // bold_offer — clean, organic full-bleed editorial Instagram post
-    // Uses the brand's own typography and accent colour (no duplicate brand names or fake CTA buttons)
+    // bold_offer — clean, organic full-bleed editorial Instagram post.
+    // No top-left category pill or top-right brand name chrome (the brand's IG handle already sits above the post).
+    const DEFAULT_ACCENTS = new Set(["#EA5837", "#C45A2D", "#6F4E37"]);
+    const hasCustomBrandAccent = !DEFAULT_ACCENTS.has(accent.toUpperCase());
+    const headlineLen = input.headline.trim().length;
+    const baseHeadlinePx = headlineLen <= 18 ? 96 : headlineLen <= 32 ? 80 : 66;
+    const finalHeadlinePx = Math.round(baseHeadlinePx * typo.headingSizeScale);
+
     bodyMarkup = `
-      <div class="canvas" style="position:relative;color:#FFFFFF;padding:72px 76px 84px;display:flex;flex-direction:column;justify-content:space-between;">
+      <div class="canvas" style="position:relative;color:#FFFFFF;padding:84px 76px 88px;display:flex;flex-direction:column;justify-content:flex-end;">
         <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
-        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,17,20,0.34) 0%,rgba(18,17,20,0.06) 38%,rgba(18,17,20,0.22) 60%,rgba(18,17,20,0.84) 100%);"></div>
-        <div style="position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;">
-          <span style="display:inline-flex;align-items:center;gap:12px;font-size:20px;font-weight:700;letter-spacing:0.16em;color:rgba(255,255,255,0.94);text-shadow:0 2px 12px rgba(0,0,0,0.35);">
-            <span style="width:10px;height:10px;border-radius:999px;background:${accent};box-shadow:0 0 0 3px rgba(255,255,255,0.25);"></span>
-            ${badge || brand.toUpperCase()}
-          </span>
-          ${badge ? `<span style="font-size:22px;font-weight:600;letter-spacing:-0.01em;color:rgba(255,255,255,0.84);text-shadow:0 2px 12px rgba(0,0,0,0.35);">${brand}</span>` : ""}
-        </div>
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,17,20,0.06) 0%,rgba(18,17,20,0.02) 44%,rgba(18,17,20,0.34) 68%,rgba(18,17,20,0.86) 100%);"></div>
         <div style="position:relative;z-index:2;margin-top:auto;">
-          <div style="width:56px;height:4px;border-radius:999px;background:${accent};margin-bottom:22px;"></div>
-          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${Math.round(108 * typo.headingSizeScale)}px;line-height:0.96;letter-spacing:-0.02em;font-weight:${typo.headingWeight};text-shadow:0 4px 24px rgba(0,0,0,0.28);">${headline}</h1>
-          ${subheadline ? `<p style="margin:24px 0 0;font-size:30px;line-height:1.42;color:rgba(255,255,255,0.88);max-width:820px;text-shadow:0 2px 14px rgba(0,0,0,0.35);">${subheadline}</p>` : ""}
+          ${hasCustomBrandAccent ? `<div style="width:40px;height:3px;border-radius:999px;background:${accent};margin-bottom:20px;"></div>` : ""}
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalHeadlinePx}px;line-height:1.02;letter-spacing:-0.025em;font-weight:${typo.headingWeight};text-shadow:0 4px 28px rgba(0,0,0,0.38);max-width:880px;">${headline}</h1>
+          ${subheadline ? `<p style="margin:22px 0 0;font-size:28px;line-height:1.42;color:rgba(255,255,255,0.9);max-width:800px;text-shadow:0 2px 14px rgba(0,0,0,0.4);">${subheadline}</p>` : ""}
         </div>
       </div>`;
   }

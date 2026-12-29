@@ -103,20 +103,56 @@ export class OnboardingFingerprintService {
       throw brandError ?? sourcesError ?? assetsError;
     const evidenceIds = (sources ?? []).map((source) => source.id);
     const assetIds = (assets ?? []).map((asset) => asset.id);
+    const DEFAULT_COLOURS = new Set(["#6F4E37", "#C45A2D", "#EADFD0", "#F7F3EE", "#2B211B"]);
+    const extractedHexes = input.colours
+      .map((c) => c.trim().toUpperCase())
+      .filter((c) => /^#[0-9A-F]{6}$/.test(c) && c !== "#FFFFFF" && c !== "#000000");
+    const brandPatch: Record<string, string> = {};
+    if (
+      extractedHexes[0] &&
+      (!brand.primary_colour || DEFAULT_COLOURS.has(brand.primary_colour.toUpperCase()))
+    ) {
+      brandPatch.primary_colour = extractedHexes[0];
+    }
+    if (
+      extractedHexes[1] &&
+      (!brand.accent_colour || DEFAULT_COLOURS.has(brand.accent_colour.toUpperCase()))
+    ) {
+      brandPatch.accent_colour = extractedHexes[1];
+    }
+    if (
+      extractedHexes[2] &&
+      (!brand.secondary_colour || DEFAULT_COLOURS.has(brand.secondary_colour.toUpperCase()))
+    ) {
+      brandPatch.secondary_colour = extractedHexes[2];
+    }
+    if (!brand.heading_font && input.fonts[0]) {
+      brandPatch.heading_font = input.fonts[0];
+    }
+    if (!brand.body_font && (input.fonts[1] ?? input.fonts[0])) {
+      brandPatch.body_font = input.fonts[1] ?? input.fonts[0];
+    }
+    if (Object.keys(brandPatch).length > 0) {
+      await this.database
+        .from("brands")
+        .update(brandPatch)
+        .eq("id", input.brandId);
+    }
+
     const colours = [
       ...new Set(
         [
           ...input.colours,
-          brand.primary_colour,
-          brand.secondary_colour,
-          brand.accent_colour,
+          brandPatch.primary_colour ?? brand.primary_colour,
+          brandPatch.secondary_colour ?? brand.secondary_colour,
+          brandPatch.accent_colour ?? brand.accent_colour,
         ].filter((value): value is string => Boolean(value)),
       ),
     ];
     const fingerprint = visualFingerprint({
       colours,
-      headingFont: brand.heading_font ?? input.fonts[0],
-      bodyFont: brand.body_font ?? input.fonts[1] ?? input.fonts[0],
+      headingFont: brandPatch.heading_font ?? brand.heading_font ?? input.fonts[0],
+      bodyFont: brandPatch.body_font ?? brand.body_font ?? input.fonts[1] ?? input.fonts[0],
       style: brand.visual_style,
       assetIds,
     });

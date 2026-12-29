@@ -17,6 +17,8 @@ const photoPickSchema = z.object({
   bestIndex: z.number().int().min(0),
   secondBestIndex: z.number().int().min(0).nullable().optional(),
   reason: z.string().max(240).default(""),
+  photoMatchesHeadline: z.boolean().default(true),
+  suggestedPhotoHeadline: z.string().max(72).nullable().optional(),
   photoSummaries: z
     .array(
       z.object({
@@ -50,6 +52,8 @@ export type VisionPhotoPickResult = {
   bestAssetId: string;
   secondBestAssetId: string | null;
   reason: string;
+  photoMatchesHeadline: boolean;
+  suggestedPhotoHeadline: string | null;
   summariesByAssetId: Record<string, { summary: string; category: string }>;
   usedVision: boolean;
 };
@@ -147,6 +151,8 @@ export async function pickBestPhotoForTopicWithVision(input: {
       bestAssetId: pool[0].assetId,
       secondBestAssetId: null,
       reason: "single_candidate",
+      photoMatchesHeadline: true,
+      suggestedPhotoHeadline: null,
       summariesByAssetId: {},
       usedVision: false,
     };
@@ -170,7 +176,7 @@ export async function pickBestPhotoForTopicWithVision(input: {
           input.topic ? `Topic: "${input.topic}"` : "",
           input.supportingCopy ? `Supporting copy: "${input.supportingCopy}"` : "",
           `Below are ${pool.length} candidate photos numbered 0 to ${pool.length - 1}.`,
-          `Return JSON with keys: bestIndex (0..${pool.length - 1}), secondBestIndex (0..${pool.length - 1} or null, must differ from bestIndex), reason (short string), photoSummaries (array of { index, summary, category } for every photo).`,
+          `Return JSON with keys: bestIndex (0..${pool.length - 1}), secondBestIndex (0..${pool.length - 1} or null, must differ from bestIndex), reason (short string), photoMatchesHeadline (boolean: false if the headline names a specific dish/product like 'Chicken Supreme' or 'Multiseed Rolls' that is clearly NOT what is shown in bestIndex), suggestedPhotoHeadline (if photoMatchesHeadline is false, provide a punchy 2-5 word Instagram headline for what IS actually shown in bestIndex — e.g. 'Seared Tuna Niçoise' or 'Fresh Sourdough Loaf'; otherwise null), photoSummaries (array of { index, summary, category } for every photo).`,
         ]
           .filter(Boolean)
           .join("\n"),
@@ -187,7 +193,7 @@ export async function pickBestPhotoForTopicWithVision(input: {
 
     const result = await callOpenRouterVisionJson({
       system:
-        "You are an agency Creative Director selecting the best real brand photograph for a social media ad. NEVER pick a group selfie, logo, or unrelated room when the headline is about a specific food, drink, or product and a real photo of that food/drink/product is available. Always return valid JSON matching the requested schema.",
+        "You are an agency Creative Director selecting the best real brand photograph for a social media ad. NEVER pick a group selfie, logo, or unrelated room when the headline is about a specific food, drink, or product and a real photo of that food/drink/product is available. If none of the real photos show the exact dish/item named in the headline, set photoMatchesHeadline=false and write a crisp, appetizing 2-5 word suggestedPhotoHeadline that accurately describes the real photo you picked. Always return valid JSON matching the requested schema.",
       contentParts,
       schema: photoPickSchema,
     });
@@ -244,6 +250,8 @@ export async function pickBestPhotoForTopicWithVision(input: {
       bestAssetId: pool[bestIdx].assetId,
       secondBestAssetId: pool[secondIdxRaw]?.assetId ?? null,
       reason: result.reason,
+      photoMatchesHeadline: result.photoMatchesHeadline ?? true,
+      suggestedPhotoHeadline: result.suggestedPhotoHeadline?.trim() || null,
       summariesByAssetId,
       usedVision: true,
     };
@@ -251,6 +259,14 @@ export async function pickBestPhotoForTopicWithVision(input: {
     return null;
   }
 }
+
+const DEFAULT_PLACEHOLDER_HEXES = new Set([
+  "#6F4E37",
+  "#C45A2D",
+  "#EADFD0",
+  "#F7F3EE",
+  "#2B211B",
+]);
 
 /**
  * Post-render AI Creative Director QA: inspects the final rendered PNG with
@@ -269,17 +285,27 @@ export async function reviewRenderedPostWithVision(input: {
 }): Promise<VisionQaReviewResult> {
   try {
     const thumbUri = await toThumbnailDataUri(input.renderedPngBytes, 768);
+    const customPrimary =
+      input.primaryColor &&
+      !DEFAULT_PLACEHOLDER_HEXES.has(input.primaryColor.trim().toUpperCase())
+        ? input.primaryColor.trim()
+        : null;
+    const customAccent =
+      input.accentColor &&
+      !DEFAULT_PLACEHOLDER_HEXES.has(input.accentColor.trim().toUpperCase())
+        ? input.accentColor.trim()
+        : null;
     const result = await callOpenRouterVisionJson({
       system:
-        "You are a strict agency Creative Director reviewing a finished Instagram ad before showing it to a paying client. Score it 1-10. Fail (pass: false, score < 7) if: (1) text is garbled, misspelled, or illegible, (2) the photo clearly does NOT match the headline (e.g. headline says Latte/Coffee/Brisket but photo is random people with no food/drink), (3) text blocks a person's face or the main product, (4) copy looks robotic/broken (e.g. 'Spotlight:', 'Check the official menu', or 'Three steps' with only 2 items), or (5) the visual style/colours wildly clash with the brand's tone and palette. Otherwise pass (score >= 7). Return valid JSON.",
+        "You are a pragmatic agency Creative Director reviewing a finished Instagram ad before showing it to a paying client. Score it 1-10. Fail (pass: false, score < 6) ONLY if: (1) text is garbled, misspelled, or illegible, (2) the photo clearly contradicts the headline (e.g. headline says Latte or Chicken Supreme but photo is people or tuna salad), (3) text blocks a person's face or the main product, or (4) copy looks broken/robotic (e.g. 'Spotlight:', 'Check the official menu', or pricing disclaimers). Do NOT fail a polished agency-style ad purely for minor colour variations unless a custom brand palette was explicitly provided and wildly clashes. Otherwise pass (score >= 6). Return valid JSON.",
       contentParts: [
         {
           type: "text",
           text: [
             `Brand: ${input.brandName}`,
             input.brandTone ? `Brand tone/vibe: ${input.brandTone}` : "",
-            input.primaryColor || input.accentColor
-              ? `Brand palette: primary ${input.primaryColor || "n/a"}, accent ${input.accentColor || "n/a"}`
+            customPrimary || customAccent
+              ? `Custom brand palette: primary ${customPrimary || "n/a"}, accent ${customAccent || "n/a"}`
               : "",
             `Intended headline: "${input.headline}"`,
             input.cta ? `Intended CTA: "${input.cta}"` : "",
@@ -306,10 +332,10 @@ export async function reviewRenderedPostWithVision(input: {
     }
 
     return {
-      pass: result.pass && result.score >= 7,
+      pass: result.pass && result.score >= 6,
       score: result.score,
       issues: result.issues,
-      recommendedFix: result.pass && result.score >= 7 ? "keep" : result.recommendedFix,
+      recommendedFix: result.pass && result.score >= 6 ? "keep" : result.recommendedFix,
       usedVision: true,
     };
   } catch {

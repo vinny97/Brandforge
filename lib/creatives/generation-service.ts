@@ -2145,7 +2145,7 @@ async function runCreativeGenerationInternal(input: {
         raw
           .replace(/^(?:spotlight|featured|educational tip|tip|promo|offer)\s*[:—–-]\s*/i, "")
           .trim() || raw.trim();
-      const displayHeadline = cleanOnboardingHeadline(brief.headline);
+      let displayHeadline = cleanOnboardingHeadline(brief.headline);
       // Match the best real photo to the post topic/headline using asset metadata/tags,
       // while ensuring SECONDARY posts pick a distinct photo from PRIMARY whenever 2+ photos exist.
       const topicTokens = `${displayHeadline} ${project.title ?? ""} ${brief.supportingCopy ?? ""}`
@@ -2242,8 +2242,17 @@ async function runCreativeGenerationInternal(input: {
                 headline: displayHeadline,
                 bestAssetId: visionPick.bestAssetId,
                 secondBestAssetId: visionPick.secondBestAssetId,
+                photoMatchesHeadline: visionPick.photoMatchesHeadline,
+                suggestedPhotoHeadline: visionPick.suggestedPhotoHeadline,
                 reason: visionPick.reason,
               });
+              if (
+                !visionPick.photoMatchesHeadline &&
+                visionPick.suggestedPhotoHeadline &&
+                visionPick.suggestedPhotoHeadline.length >= 4
+              ) {
+                displayHeadline = visionPick.suggestedPhotoHeadline;
+              }
               referenceAssetId =
                 tier === "PRIMARY"
                   ? visionPick.bestAssetId

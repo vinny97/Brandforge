@@ -240,12 +240,18 @@ export type SeasonalPreviewCategory =
 
 export function classifySeasonalHint(
   hint: string,
+  now: Date = new Date(),
 ): SeasonalPreviewCategory {
   const text = hint.toLowerCase();
   if (/fixture|matchday|watch.party|live.screen|sports bar/.test(text))
     return "matchday";
-  if (/christmas|festive|yule|winter drink|holiday drink/.test(text))
-    return "festive";
+  // Never emit pre-Christmas "festive special" copy after Dec 25.
+  const isPostChristmasWindow =
+    (now.getUTCMonth() === 11 && now.getUTCDate() >= 26) ||
+    (now.getUTCMonth() === 0 && now.getUTCDate() <= 15);
+  if (/christmas|festive|yule|winter drink|holiday drink/.test(text)) {
+    return isPostChristmasWindow ? "weather-cold" : "festive";
+  }
   if (/autumn|pumpkin|spiced|fall/.test(text)) return "autumn";
   if (/warm forecast/.test(text)) return "weather-warm";
   if (/cold forecast/.test(text)) return "weather-cold";
@@ -473,9 +479,20 @@ export function buildPreviewContent(input: {
     businessModel: input.businessModel,
   });
   const businessType = previewBusinessTypeFromModel(businessModel);
-  const nonSensitiveOfferings = input.offerings.filter(
-    (item) => !isSensitiveOnboardingTopic(item),
-  );
+  const now = new Date();
+  const isPostChristmasWindow =
+    (now.getUTCMonth() === 11 && now.getUTCDate() >= 26) ||
+    (now.getUTCMonth() === 0 && now.getUTCDate() <= 15);
+  const nonSensitiveOfferings = input.offerings
+    .filter((item) => !isSensitiveOnboardingTopic(item))
+    .filter((item) =>
+      isPostChristmasWindow
+        ? !/\b(christmas|xmas|festive|boxing\s+day|santa|yule)\b/i.test(item)
+        : true,
+    )
+    .map((item) =>
+      item.replace(/^\s*\d+\s+(?=[a-zA-Z]{3,})/, "").trim() || item,
+    );
   const preferredOfferings =
     nonSensitiveOfferings.length > 0 ? nonSensitiveOfferings : input.offerings;
   const offering = firstUseful(preferredOfferings, cleanName);
