@@ -89,7 +89,10 @@ export class OpenRouterAiImageAdapter implements ImageGenerationAdapter {
   resolveProviderModelId(modelKey: ImageGenerationModelKey): string {
     const env = getServerEnvironment();
     if (modelKey === "riverflow-v2.5-fast") {
-      return env.OPENROUTER_RIVERFLOW_V25_FAST_MODEL;
+      const configured = env.OPENROUTER_RIVERFLOW_V25_FAST_MODEL;
+      return configured.startsWith("sourceful/riverflow")
+        ? "google/gemini-3.1-flash-image"
+        : configured;
     }
     if (modelKey === "flux-3-1-image") {
       return env.OPENROUTER_FLUX_31_MODEL;

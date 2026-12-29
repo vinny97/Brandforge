@@ -2488,7 +2488,7 @@ async function runCreativeGenerationInternal(input: {
             refQuery = refQuery.ilike("industry_hint", `%${industryToken}%`);
           }
           let { data: refRows } = await refQuery;
-          if (!refRows?.length) {
+          if (!refRows || refRows.length < 4) {
             const curatedRefs = await admin
               .from("template_references")
               .select("id,storage_path,industry_hint,quality_score")
@@ -2496,15 +2496,17 @@ async function runCreativeGenerationInternal(input: {
               .gte("quality_score", 70)
               .order("quality_score", { ascending: false, nullsFirst: false })
               .limit(12);
-            refRows = curatedRefs.data ?? [];
+            if (curatedRefs.data && curatedRefs.data.length >= 4) {
+              refRows = curatedRefs.data;
+            }
           }
-          if (!refRows?.length) {
+          if (!refRows || refRows.length < 4) {
             const fallbackRefs = await admin
               .from("template_references")
               .select("id,storage_path,industry_hint,quality_score")
               .not("storage_path", "is", null)
               .order("quality_score", { ascending: false, nullsFirst: false })
-              .limit(12);
+              .limit(24);
             refRows = fallbackRefs.data ?? [];
           }
           const chosenRef = refRows?.length
@@ -2523,13 +2525,8 @@ async function runCreativeGenerationInternal(input: {
                 referenceAdBytes: refBytes,
                 brandPhotoBytes: new Uint8Array(sourceBytes),
                 brandName: brand.name,
-                badge:
-                  project.content_pillar?.trim() ||
-                  brand.industry?.trim() ||
-                  undefined,
                 headline: displayHeadline,
                 subheadline: brief.supportingCopy ?? undefined,
-                cta: brief.callToAction ?? "Learn more",
                 primaryColor: brand.primary_colour || "#18181B",
                 accentColor: brand.accent_colour || "#EA5837",
                 aspectRatio,
@@ -2577,13 +2574,8 @@ async function runCreativeGenerationInternal(input: {
                       referenceAdBytes: refBytes,
                       brandPhotoBytes: new Uint8Array(altPhotoBytes),
                       brandName: brand.name,
-                      badge:
-                        project.content_pillar?.trim() ||
-                        brand.industry?.trim() ||
-                        undefined,
                       headline: displayHeadline,
                       subheadline: brief.supportingCopy ?? undefined,
-                      cta: brief.callToAction ?? "Learn more",
                       primaryColor: brand.primary_colour || "#18181B",
                       accentColor: brand.accent_colour || "#EA5837",
                       aspectRatio,

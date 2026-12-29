@@ -36,10 +36,10 @@ const OPENROUTER_RECREATE_MODELS: Array<{
   model: string;
   modalities: string[];
 }> = [
-  { model: "sourceful/riverflow-v2.5-pro", modalities: ["image"] },
-  { model: "sourceful/riverflow-v2.5-fast", modalities: ["image"] },
-  { model: "sourceful/riverflow-v2-pro", modalities: ["image"] },
-  { model: "google/gemini-2.5-flash-image-preview", modalities: ["image", "text"] },
+  { model: "google/gemini-nano-banana-3", modalities: ["image", "text"] },
+  { model: "google/gemini-3.1-flash-image", modalities: ["image", "text"] },
+  { model: "google/gemini-nano-banana-2.1", modalities: ["image", "text"] },
+  { model: "google/gemini-2.5-flash-image", modalities: ["image", "text"] },
 ];
 
 function buildReferenceRecreatePrompt(input: AiReferenceRecreateInput): string {
@@ -50,26 +50,38 @@ function buildReferenceRecreatePrompt(input: AiReferenceRecreateInput): string {
         ? "1:1 square feed post"
         : "4:5 vertical Instagram/Meta ad";
 
+  const genericCtas = new Set([
+    "learn more",
+    "discover more",
+    "find out more",
+    "click here",
+    "read more",
+  ]);
+  const cleanCta =
+    input.cta && !genericCtas.has(input.cta.trim().toLowerCase())
+      ? input.cta.trim()
+      : null;
+
   const copyLines = [
-    `Brand Name: ${input.brandName}`,
-    input.badge ? `Eyebrow / Badge: ${input.badge}` : null,
     `Headline: ${input.headline}`,
     input.subheadline ? `Subheadline: ${input.subheadline}` : null,
-    input.cta ? `CTA Button / Footer: ${input.cta}` : null,
+    input.badge ? `Short Label (optional, subtle): ${input.badge}` : null,
+    cleanCta ? `Optional Subtle Footer/CTA (only if it fits the reference naturally): ${cleanCta}` : null,
   ]
     .filter(Boolean)
     .join("\n");
 
   return [
-    `You are a senior performance ad art director recreating a high-converting ${aspectLabel}.`,
-    `IMAGE 1 is the REFERENCE AD LAYOUT: study its composition, typography hierarchy, lighting, colour balance, badges, callouts, and studio polish.`,
-    `IMAGE 2 is the CUSTOMER'S REAL BUSINESS/PRODUCT PHOTO: feature this exact real subject prominently as the hero visual (do NOT invent a different product, and do NOT keep any brand name, logo, or text from Image 1).`,
+    `You are a senior creative director designing a scroll-stopping ${aspectLabel} for ${input.brandName}.`,
+    `IMAGE 1 is the REFERENCE AD LAYOUT: borrow its visual composition, lighting polish, editorial typography hierarchy, negative space, and agency art direction.`,
+    `IMAGE 2 is the CUSTOMER'S REAL BUSINESS/PRODUCT PHOTO: make this exact real subject the unmistakable hero of the visual. Enhance lighting, depth, and colour grading to studio quality without inventing a different product or distorting the subject. Do NOT keep any brand name, logo, watermark, or text from Image 1.`,
     ``,
     `REQUIREMENTS:`,
-    `- Completely replace ALL text, logos, and products from Image 1 with ${input.brandName}'s real photo (Image 2) and exact copy below.`,
-    `- Palette guidance: primary brand colour ${input.primaryColor || "#18181B"}, accent colour ${input.accentColor || "#EA5837"}.`,
-    `- Crisp, legible, perfectly spelled editorial typography with zero gibberish or warped letters.`,
-    `- Studio-grade lighting, natural contact shadows, balanced breathing room, and agency-level art direction — NEVER a cheap translucent box over a photo.`,
+    `- Completely replace ALL text, logos, and products from Image 1 with ${input.brandName}'s real photo (Image 2) and the exact copy below.`,
+    `- Brand palette guidance: primary ${input.primaryColor || "#18181B"}, accent ${input.accentColor || "#EA5837"}. Use these tastefully (subtle editorial accents, typography contrast, or framing — never garish neon overlays).`,
+    `- Crisp, legible, perfectly spelled editorial typography with zero gibberish, doubled words, or warped letters.`,
+    `- Keep it clean and authentic to a real high-end Instagram brand feed: do NOT add random corner brand-name watermarks, category pills, or cheesy "Reserve a table" / "Learn more" buttons unless organically integrated into the design.`,
+    `- Studio-grade lighting, natural shadows, generous breathing room — NEVER a cheap translucent box slapped over a photo.`,
     input.extraDirection ? `- Extra direction: ${input.extraDirection}` : null,
     ``,
     `EXACT COPY TO RENDER:`,

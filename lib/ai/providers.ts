@@ -598,10 +598,15 @@ export class OpenRouterCreativeImageProvider implements CreativeImageProvider {
       if (!this.env.OPENROUTER_API_KEY)
         throw new Error("OpenRouter is not configured.");
 
-      const model =
+      const rawModel: string =
         this.env.RIVERFLOW_STANDARD_MODEL ||
         this.env.OPENROUTER_IMAGE_MODEL ||
-        "sourceful/riverflow-v2.5-fast";
+        "google/gemini-3.1-flash-image";
+      const model =
+        rawModel.startsWith("sourceful/riverflow") ||
+        rawModel === "google/gemini-2.5-flash-image-preview"
+          ? "google/gemini-3.1-flash-image"
+          : rawModel;
 
       const response = await fetch(
         "https://openrouter.ai/api/v1/chat/completions",
