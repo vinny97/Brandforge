@@ -19,6 +19,7 @@ export type AiReferenceRecreateInput = {
   primaryColor?: string;
   accentColor?: string;
   aspectRatio?: "4:5" | "1:1" | "9:16";
+  preferredTier?: "flagship" | "fast";
   extraDirection?: string;
   apiKey?: string;
 };
@@ -32,12 +33,24 @@ export type AiReferenceRecreateResult = {
   latencyMs: number;
 };
 
-const OPENROUTER_RECREATE_MODELS: Array<{
+const OPENROUTER_RECREATE_MODELS_FLAGSHIP: Array<{
   model: string;
   modalities: string[];
 }> = [
   { model: "google/gemini-nano-banana-3", modalities: ["image", "text"] },
   { model: "google/gemini-3.1-flash-image", modalities: ["image", "text"] },
+  { model: "openai/gpt-5.4-image-2", modalities: ["image", "text"] },
+  { model: "google/gemini-nano-banana-2.1", modalities: ["image", "text"] },
+  { model: "google/gemini-2.5-flash-image", modalities: ["image", "text"] },
+];
+
+const OPENROUTER_RECREATE_MODELS_FAST: Array<{
+  model: string;
+  modalities: string[];
+}> = [
+  { model: "google/gemini-3.1-flash-image", modalities: ["image", "text"] },
+  { model: "google/gemini-nano-banana-3", modalities: ["image", "text"] },
+  { model: "openai/gpt-5.4-image-2", modalities: ["image", "text"] },
   { model: "google/gemini-nano-banana-2.1", modalities: ["image", "text"] },
   { model: "google/gemini-2.5-flash-image", modalities: ["image", "text"] },
 ];
@@ -203,7 +216,12 @@ export async function recreateAdFromReference(
   const aspectRatio = input.aspectRatio ?? "4:5";
   const errors: string[] = [];
 
-  for (const { model, modalities } of OPENROUTER_RECREATE_MODELS) {
+  const modelChain =
+    input.preferredTier === "fast"
+      ? OPENROUTER_RECREATE_MODELS_FAST
+      : OPENROUTER_RECREATE_MODELS_FLAGSHIP;
+
+  for (const { model, modalities } of modelChain) {
     try {
       const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",

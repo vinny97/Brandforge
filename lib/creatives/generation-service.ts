@@ -2456,8 +2456,9 @@ async function runCreativeGenerationInternal(input: {
           ? primaryLayout
           : secondaryLayout;
 
-      // Smart Option C: Hero Post #1 (PRIMARY tier) uses true AI Reference Recreate
-      // from curated agency template_references + the brand's real photo via OpenRouter Riverflow.
+      // Post 1 (PRIMARY) and Post 2 (SECONDARY) both use true Multi-Image AI Reference
+      // Recreate via OpenRouter (Nano Banana 3 / Nano Banana 2 / GPT-5.4 Image 2)
+      // with two distinct industry-matched curated templates from `template_references`.
       let heroRecreateRendered: {
         bytes: Buffer;
         mimeType: "image/png";
@@ -2466,52 +2467,67 @@ async function runCreativeGenerationInternal(input: {
         modelUsed: string;
         referenceId: string;
       } | null = null;
-      const isHeroSpotlightPost =
-        tier === "PRIMARY" &&
+      const isAiRecreateOnboardingPost =
+        (tier === "PRIMARY" || tier === "SECONDARY") &&
         Boolean(sourceBytes) &&
         Boolean(process.env.OPENROUTER_API_KEY?.trim());
 
-      if (isHeroSpotlightPost && sourceBytes) {
+      if (isAiRecreateOnboardingPost && sourceBytes) {
         try {
-          const industryToken = String(brand.industry || "")
-            .trim()
-            .split(/\s+/)[0]
-            ?.toLowerCase();
-          let refQuery = admin
+          const { mapBrandIndustryToReferenceHint } = await import(
+            "@/lib/templates/auto-curate-references"
+          );
+          const industryBucket = mapBrandIndustryToReferenceHint(brand.industry);
+
+          // 1. Prefer curated high-scoring references (>= 80) matching this industry or "general"
+          const { data: industryCurated } = await admin
             .from("template_references")
             .select("id,storage_path,industry_hint,quality_score")
             .not("storage_path", "is", null)
-            .gte("quality_score", 70)
+            .gte("quality_score", 80)
+            .in("industry_hint", [industryBucket, "general"])
             .order("quality_score", { ascending: false, nullsFirst: false })
-            .limit(12);
-          if (industryToken && industryToken.length >= 3) {
-            refQuery = refQuery.ilike("industry_hint", `%${industryToken}%`);
-          }
-          let { data: refRows } = await refQuery;
-          if (!refRows || refRows.length < 4) {
-            const curatedRefs = await admin
+            .limit(16);
+
+          let refRows = industryCurated ?? [];
+
+          // 2. If fewer than 4 industry matches exist, broaden to all curated (>= 80)
+          if (refRows.length < 4) {
+            const { data: allCurated } = await admin
               .from("template_references")
               .select("id,storage_path,industry_hint,quality_score")
               .not("storage_path", "is", null)
-              .gte("quality_score", 70)
+              .gte("quality_score", 80)
               .order("quality_score", { ascending: false, nullsFirst: false })
-              .limit(12);
-            if (curatedRefs.data && curatedRefs.data.length >= 4) {
-              refRows = curatedRefs.data;
+              .limit(20);
+            if (allCurated && allCurated.length >= 2) {
+              refRows = allCurated;
             }
           }
-          if (!refRows || refRows.length < 4) {
-            const fallbackRefs = await admin
+
+          // 3. Fallback pool if curation hasn't been run yet
+          if (refRows.length < 2) {
+            const { data: fallbackRefs } = await admin
               .from("template_references")
               .select("id,storage_path,industry_hint,quality_score")
               .not("storage_path", "is", null)
               .order("quality_score", { ascending: false, nullsFirst: false })
               .limit(24);
-            refRows = fallbackRefs.data ?? [];
+            refRows = fallbackRefs ?? [];
           }
-          const chosenRef = refRows?.length
-            ? refRows[hashSeed % refRows.length]
+
+          // Guarantee Post 1 (PRIMARY) and Post 2 (SECONDARY) pick TWO DIFFERENT reference layouts
+          const primaryRefIdx = refRows.length ? brandSeed % refRows.length : 0;
+          const secondaryRefIdx =
+            refRows.length > 1
+              ? (primaryRefIdx + Math.max(1, Math.floor(refRows.length / 2))) %
+                refRows.length
+              : 0;
+          const chosenRef = refRows.length
+            ? refRows[tier === "PRIMARY" ? primaryRefIdx : secondaryRefIdx]
             : null;
+          const preferredTier = tier === "PRIMARY" ? "flagship" : "fast";
+
           if (chosenRef?.storage_path) {
             const { data: refBlob } = await admin.storage
               .from("template-references")
@@ -2530,6 +2546,7 @@ async function runCreativeGenerationInternal(input: {
                 primaryColor: brand.primary_colour || "#18181B",
                 accentColor: brand.accent_colour || "#EA5837",
                 aspectRatio,
+                preferredTier,
               });
               const normalizedPng = await sharp(recreated.bytes).png().toBuffer();
               const meta = await sharp(normalizedPng).metadata();
@@ -2559,6 +2576,9 @@ async function runCreativeGenerationInternal(input: {
               });
               console.info("[onboarding-vision-qa]", {
                 projectId: project.id,
+                tier,
+                modelUsed: recreated.modelUsed,
+                referenceId: chosenRef.id,
                 pass: qa.pass,
                 score: qa.score,
                 issues: qa.issues,
@@ -2579,6 +2599,7 @@ async function runCreativeGenerationInternal(input: {
                       primaryColor: brand.primary_colour || "#18181B",
                       accentColor: brand.accent_colour || "#EA5837",
                       aspectRatio,
+                      preferredTier,
                     });
                     const retryPng = await sharp(retryRecreated.bytes)
                       .png()
@@ -2616,7 +2637,7 @@ async function runCreativeGenerationInternal(input: {
                     heroRecreateRendered = null;
                   }
                 } else {
-                  // Garbled text or layout failure -> cleanly fall back to crisp Playwright bold_offer
+                  // Garbled text or layout failure -> cleanly fall back to crisp Playwright editorial
                   heroRecreateRendered = null;
                 }
               }
@@ -2627,14 +2648,15 @@ async function runCreativeGenerationInternal(input: {
             "Onboarding AI Reference Recreate failed; falling back to Playwright editorial",
             {
               projectId: project.id,
+              tier,
               message:
                 recreateErr instanceof Error ? recreateErr.message : "unknown",
             },
           );
         }
 
-        // Kick off strictly non-blocking Modal GPU I2V + AI vision QA bonus reel
-        if (sourceAssetId) {
+        // Kick off strictly non-blocking Modal GPU I2V + AI vision QA bonus reel (PRIMARY only)
+        if (tier === "PRIMARY" && sourceAssetId) {
           void import("@/lib/onboarding/bonus-gpu-reel")
             .then(({ tryGenerateBonusOnboardingGpuReel }) =>
               tryGenerateBonusOnboardingGpuReel({
