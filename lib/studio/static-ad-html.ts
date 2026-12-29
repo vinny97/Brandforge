@@ -278,6 +278,78 @@ export function buildStaticAdHtml(input: StaticAdHtmlInput): string {
           }
         </div>
       </div>`;
+  } else if (input.layoutKey === "gallery_frame") {
+    // Framed Gallery Print — warm paper mat + crisp inset rounded photo + refined editorial typography below.
+    // Ideal for cafés, florists, bakeries, boutiques, and lifestyle brands.
+    const DEFAULT_HEX = new Set(["#EA5837", "#C45A2D", "#6F4E37", "#18181B"]);
+    const hasCustomPrimary = !DEFAULT_HEX.has(primary.toUpperCase());
+    const surfaceBg = "#FAF8F4";
+    const headlineLen = input.headline.trim().length;
+    const basePx = headlineLen <= 20 ? 78 : headlineLen <= 36 ? 66 : 54;
+    const finalPx = Math.round(basePx * typo.headingSizeScale);
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:${surfaceBg};color:#18181B;padding:56px 56px 64px;display:flex;flex-direction:column;justify-content:space-between;">
+        <div style="position:relative;flex:1;border-radius:26px;overflow:hidden;box-shadow:0 24px 60px rgba(24,24,27,0.12);border:1px solid rgba(24,24,27,0.06);">
+          <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        </div>
+        <div style="padding:36px 8px 0;display:flex;flex-direction:column;gap:14px;">
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.04;letter-spacing:-0.025em;font-weight:${typo.headingWeight};color:${hasCustomPrimary ? primary : "#18181B"};">${headline}</h1>
+          ${subheadline ? `<p style="margin:0;font-size:26px;line-height:1.45;color:#52525B;max-width:880px;">${subheadline}</p>` : ""}
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "editorial_split") {
+    // Split Editorial 62/38 — full-width photo on top + rich dark/brand-coloured editorial panel below.
+    // Ideal for salons, fitness studios, restaurants, and cocktail bars.
+    const DEFAULT_HEX = new Set(["#6F4E37", "#C45A2D", "#EA5837"]);
+    const panelBg = !DEFAULT_HEX.has(primary.toUpperCase()) ? primary : "#18181B";
+    const headlineLen = input.headline.trim().length;
+    const basePx = headlineLen <= 20 ? 84 : headlineLen <= 36 ? 70 : 58;
+    const finalPx = Math.round(basePx * typo.headingSizeScale);
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:${panelBg};color:#FFFFFF;display:flex;flex-direction:column;">
+        <div style="position:relative;height:${Math.round(height * 0.62)}px;width:100%;overflow:hidden;">
+          <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+          <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 72%,${panelBg} 100%);"></div>
+        </div>
+        <div style="flex:1;padding:28px 72px 68px;display:flex;flex-direction:column;justify-content:center;gap:18px;">
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.02;letter-spacing:-0.025em;font-weight:${typo.headingWeight};color:#FFFFFF;">${headline}</h1>
+          ${subheadline ? `<p style="margin:0;font-size:27px;line-height:1.42;color:rgba(255,255,255,0.82);max-width:860px;">${subheadline}</p>` : ""}
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "magazine_top") {
+    // Top-Masthead Magazine Cover — crisp typography anchored at top over a soft top scrim,
+    // leaving the hero dish/product completely unobstructed across the lower 70%.
+    const headlineLen = input.headline.trim().length;
+    const basePx = headlineLen <= 18 ? 94 : headlineLen <= 32 ? 78 : 64;
+    const finalPx = Math.round(basePx * typo.headingSizeScale);
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;color:#FFFFFF;padding:84px 76px 72px;display:flex;flex-direction:column;justify-content:flex-start;">
+        <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,17,20,0.82) 0%,rgba(18,17,20,0.42) 32%,rgba(18,17,20,0.04) 58%,rgba(18,17,20,0.12) 100%);"></div>
+        <div style="position:relative;z-index:2;max-width:900px;">
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.02;letter-spacing:-0.025em;font-weight:${typo.headingWeight};text-shadow:0 4px 28px rgba(0,0,0,0.34);">${headline}</h1>
+          ${subheadline ? `<p style="margin:20px 0 0;font-size:27px;line-height:1.42;color:rgba(255,255,255,0.9);max-width:780px;text-shadow:0 2px 14px rgba(0,0,0,0.35);">${subheadline}</p>` : ""}
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "frosted_feature") {
+    // Floating Frosted Glass Card — full-bleed photo with a clean, high-contrast frosted card
+    // anchored near the bottom holding headline + subtitle (or up to 2 crisp highlights).
+    const headlineLen = input.headline.trim().length;
+    const basePx = headlineLen <= 20 ? 74 : headlineLen <= 36 ? 62 : 52;
+    const finalPx = Math.round(basePx * typo.headingSizeScale);
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;color:#18181B;padding:56px;display:flex;flex-direction:column;justify-content:flex-end;">
+        <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,17,20,0.04) 0%,rgba(18,17,20,0.22) 100%);"></div>
+        <div style="position:relative;z-index:2;background:rgba(250,249,247,0.90);backdrop-filter:blur(22px);border:1.5px solid rgba(255,255,255,0.85);border-radius:28px;padding:44px 48px;box-shadow:0 24px 64px rgba(18,17,20,0.24);">
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.05;letter-spacing:-0.025em;font-weight:${typo.headingWeight};color:#18181B;">${headline}</h1>
+          ${subheadline ? `<p style="margin:18px 0 0;font-size:26px;line-height:1.45;color:#3F3F46;">${subheadline}</p>` : ""}
+        </div>
+      </div>`;
   } else {
     // bold_offer — clean, organic full-bleed editorial Instagram post.
     // No top-left category pill or top-right brand name chrome (the brand's IG handle already sits above the post).

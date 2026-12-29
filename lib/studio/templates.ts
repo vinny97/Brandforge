@@ -57,7 +57,11 @@ export type StaticAdLayoutKey =
   | "us_vs_them"
   | "product_callouts"
   | "review_card"
-  | "bold_offer";
+  | "bold_offer"
+  | "gallery_frame"
+  | "editorial_split"
+  | "magazine_top"
+  | "frosted_feature";
 
 export type StudioStaticAdConfig = {
   layoutKey: StaticAdLayoutKey;

@@ -2414,12 +2414,50 @@ async function runCreativeGenerationInternal(input: {
       const canUseCallouts =
         rawBullets.length >= (claimsThreeSteps ? 3 : 2) &&
         (goalLower.includes("educat") || goalLower.includes("product"));
-      // Photo-first layouts only: never slap a fake 5-star review_card over food/products.
-      const selectedLayoutKey: "bold_offer" | "product_callouts" =
-        canUseCallouts ? "product_callouts" : "bold_offer";
+      // Photo-first agency layouts with guaranteed Post 1 != Post 2 visual variety.
+      const industryLower = `${brand.industry ?? ""} ${brand.tone_of_voice ?? ""}`.toLowerCase();
+      const prefersWarmEditorial =
+        /cafe|coffee|bakery|bak|florist|flower|patisserie|boutique|cake|pastry|tea|bistro/i.test(
+          industryLower,
+        );
+      const primaryPool: Array<
+        "gallery_frame" | "editorial_split" | "magazine_top" | "bold_offer"
+      > = prefersWarmEditorial
+        ? ["gallery_frame", "magazine_top", "bold_offer", "editorial_split"]
+        : ["editorial_split", "magazine_top", "bold_offer", "gallery_frame"];
+      const secondaryPool: Array<
+        "frosted_feature" | "editorial_split" | "gallery_frame" | "magazine_top"
+      > = prefersWarmEditorial
+        ? ["frosted_feature", "editorial_split", "magazine_top", "gallery_frame"]
+        : ["gallery_frame", "frosted_feature", "magazine_top", "editorial_split"];
+
+      const brandSeed = Math.abs(
+        Array.from(String(brand.id || brand.name)).reduce(
+          (acc, ch) => ((acc << 5) - acc + ch.charCodeAt(0)) | 0,
+          0,
+        ),
+      );
+      const primaryLayout = primaryPool[brandSeed % primaryPool.length]!;
+      let secondaryLayout = secondaryPool[brandSeed % secondaryPool.length]!;
+      if (secondaryLayout === primaryLayout) {
+        secondaryLayout =
+          secondaryPool[(brandSeed + 1) % secondaryPool.length]!;
+      }
+
+      const selectedLayoutKey:
+        | "bold_offer"
+        | "product_callouts"
+        | "gallery_frame"
+        | "editorial_split"
+        | "magazine_top"
+        | "frosted_feature" = canUseCallouts
+        ? "product_callouts"
+        : tier === "PRIMARY"
+          ? primaryLayout
+          : secondaryLayout;
 
       // Smart Option C: Hero Post #1 (PRIMARY tier) uses true AI Reference Recreate
-      // from the 901 agency template_references + the brand's real photo via OpenRouter Riverflow.
+      // from curated agency template_references + the brand's real photo via OpenRouter Riverflow.
       let heroRecreateRendered: {
         bytes: Buffer;
         mimeType: "image/png";
@@ -2443,12 +2481,23 @@ async function runCreativeGenerationInternal(input: {
             .from("template_references")
             .select("id,storage_path,industry_hint,quality_score")
             .not("storage_path", "is", null)
+            .gte("quality_score", 70)
             .order("quality_score", { ascending: false, nullsFirst: false })
             .limit(12);
           if (industryToken && industryToken.length >= 3) {
             refQuery = refQuery.ilike("industry_hint", `%${industryToken}%`);
           }
           let { data: refRows } = await refQuery;
+          if (!refRows?.length) {
+            const curatedRefs = await admin
+              .from("template_references")
+              .select("id,storage_path,industry_hint,quality_score")
+              .not("storage_path", "is", null)
+              .gte("quality_score", 70)
+              .order("quality_score", { ascending: false, nullsFirst: false })
+              .limit(12);
+            refRows = curatedRefs.data ?? [];
+          }
           if (!refRows?.length) {
             const fallbackRefs = await admin
               .from("template_references")
