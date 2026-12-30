@@ -1,8 +1,9 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, extname, join } from "node:path";
 import { promisify } from "node:util";
 import { BrandForgeError } from "../errors";
@@ -19,6 +20,9 @@ import type { VideoCreativeRenderer } from "./renderer";
 import { reelDuration, reelInputSchema, type ReelInput } from "./types";
 
 const execFileAsync = promisify(execFile);
+
+const GSAP_CDN_REGEX =
+  /https:\/\/cdn\.jsdelivr\.net\/npm\/gsap@[^"']+\/dist\/gsap\.min\.js/g;
 
 const CONTENT_TYPE_EXTENSIONS: Record<string, string> = {
   "image/jpeg": ".jpg",
@@ -82,10 +86,70 @@ async function stageAsset(
 }
 
 export interface HyperframesRendererOptions {
-  /** Override CLI command (defaults to the pinned local install, else npx). */
+  /** Override CLI command (defaults to bloodmotion if installed, else pinned hyperframes). */
   command?: string;
+  /** Override bloodmotion binary path (set to null to force legacy HyperFrames). */
+  bloodmotionBin?: string | null;
   /** Render timeout in milliseconds (defaults to 180s, env-overridable). */
   timeoutMs?: number;
+}
+
+/**
+ * Resolve the installed bloodmotion CLI binary (browserless HyperFrames-compatible
+ * HTML-to-video engine, 4–10x faster than Chrome-based HyperFrames).
+ */
+export function resolveBloodmotionBin(explicit?: string | null): string | null {
+  if (explicit === null) return null;
+  if (process.env.BLOODMOTION_DISABLE === "1") return null;
+
+  const candidates = [
+    explicit,
+    process.env.BLOODMOTION_BIN,
+    "/usr/local/bin/bloodmotion",
+    join(homedir(), ".local", "bin", "bloodmotion"),
+  ].filter((c): c is string => Boolean(c && c.trim().length > 0));
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolve the vendored GSAP runtime bundled inside hyperframes so bloodmotion
+ * (which reads all scripts from disk without network access) executes GSAP
+ * timelines deterministically offline.
+ */
+function resolveLocalGsapPath(): string | null {
+  try {
+    const require = createRequire(import.meta.url);
+    const packageJsonPath = require.resolve("hyperframes/package.json");
+    const gsapPath = join(
+      dirname(packageJsonPath),
+      "dist",
+      "vendor",
+      "npm",
+      "gsap@3.15.0",
+      "dist",
+      "gsap.min.js",
+    );
+    return existsSync(gsapPath) ? gsapPath : null;
+  } catch {
+    return null;
+  }
+}
+
+async function inlineLocalGsap(html: string, assetsDir: string): Promise<string> {
+  const gsapPath = resolveLocalGsapPath();
+  if (!gsapPath) return html;
+  try {
+    await copyFile(gsapPath, join(/*turbopackIgnore: true*/ assetsDir, "gsap.min.js"));
+    return html.replace(GSAP_CDN_REGEX, "assets/gsap.min.js");
+  } catch {
+    return html;
+  }
 }
 
 /**
@@ -113,12 +177,14 @@ function resolveRenderTimeoutMs(explicit?: number): number {
 }
 
 /**
- * Zero-AI-video-cost renderer built on HyperFrames (HTML/CSS/GSAP + real scraped
- * business photography + optional AI B-roll background video).
+ * Zero-AI-video-cost renderer built on bloodmotion (browserless HTML/CSS/GSAP
+ * motion engine) with automatic fallback to HyperFrames (Chrome-based) + real
+ * scraped business photography and optional AI B-roll background video.
  */
 export class HyperframesVideoCreativeRenderer implements VideoCreativeRenderer {
   private readonly command: string;
   private readonly localScript: string | null;
+  private readonly bloodmotionBin: string | null;
   private readonly timeoutMs: number;
 
   constructor(options: HyperframesRendererOptions = {}) {
@@ -129,7 +195,31 @@ export class HyperframesVideoCreativeRenderer implements VideoCreativeRenderer {
       options.command ??
       process.env.HYPERFRAMES_BIN ??
       (localScript ? process.execPath : "npx");
+    this.bloodmotionBin =
+      options.command
+        ? null
+        : resolveBloodmotionBin(options.bloodmotionBin);
     this.timeoutMs = resolveRenderTimeoutMs(options.timeoutMs);
+  }
+
+  private async runBloodmotionRender(
+    projectDir: string,
+    outputPath: string,
+    fps: number,
+  ): Promise<void> {
+    if (!this.bloodmotionBin) {
+      throw new Error("bloodmotion binary not configured");
+    }
+    await execFileAsync(
+      this.bloodmotionBin,
+      ["render", projectDir, "--fps", String(fps), "-o", outputPath],
+      {
+        cwd: projectDir,
+        timeout: this.timeoutMs,
+        maxBuffer: 10 * 1024 * 1024,
+        env: { ...process.env },
+      },
+    );
   }
 
   private async runHyperframesRender(
@@ -137,6 +227,18 @@ export class HyperframesVideoCreativeRenderer implements VideoCreativeRenderer {
     outputPath: string,
     fps: number,
   ): Promise<void> {
+    if (this.bloodmotionBin) {
+      try {
+        await this.runBloodmotionRender(projectDir, outputPath, fps);
+        return;
+      } catch (err) {
+        console.warn(
+          "[video-renderer] bloodmotion render failed; falling back to HyperFrames:",
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    }
+
     const renderArgs = ["render", "--fps", String(fps), "-o", outputPath];
     const args =
       this.command === "npx"
@@ -205,11 +307,12 @@ export class HyperframesVideoCreativeRenderer implements VideoCreativeRenderer {
         ? await stageAsset(input.audioUrl, assetsDir, "bgm")
         : null;
 
-      const html = buildHyperframesReelHtml(input, {
+      const rawHtml = buildHyperframesReelHtml(input, {
         logoSrc,
         sceneImageSrcs,
         audioSrc,
       });
+      const html = await inlineLocalGsap(rawHtml, assetsDir);
 
       await this.writeProjectMetadata(renderDirectory, input.composition);
       await writeFile(join(renderDirectory, "index.html"), html, "utf8");
@@ -251,7 +354,8 @@ export class HyperframesVideoCreativeRenderer implements VideoCreativeRenderer {
       const clipSrc =
         (await stageAsset(input.clipUrl, assetsDir, "broll")) ?? input.clipUrl;
 
-      const html = buildHyperframesAiBrollReelHtml(input, { clipSrc });
+      const rawHtml = buildHyperframesAiBrollReelHtml(input, { clipSrc });
+      const html = await inlineLocalGsap(rawHtml, assetsDir);
       await this.writeProjectMetadata(renderDirectory, "ai-video-reel");
       await writeFile(join(renderDirectory, "index.html"), html, "utf8");
       await this.runHyperframesRender(renderDirectory, output, input.fps);

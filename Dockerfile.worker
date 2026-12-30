@@ -1,18 +1,19 @@
 # Production worker container for Google Cloud Run.
-# Packages Node 22, Playwright Chromium, Sharp, and @fontsource-variable fonts
-# for BrandForge creative rendering, website scanning, and background jobs.
-FROM node:22-bookworm-slim
+# Packages Node 22 (Debian 13 Trixie, glibc 2.41 for bloodmotion), bloodmotion
+# (browserless HTML-to-video engine), Playwright Chromium, Sharp, and
+# @fontsource-variable fonts for BrandForge creative rendering and background jobs.
+FROM node:22-trixie-slim
 
 ENV PORT=8080
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 WORKDIR /app
 
-# Install ffmpeg for HyperFrames MP4 encoding plus all Node/Playwright dependencies.
+# Install ffmpeg, curl, ca-certificates, and all Node/Playwright dependencies.
 # Set NODE_ENV=production only AFTER npm ci so npm does not skip playwright.
 COPY package.json package-lock.json ./
 RUN apt-get update -qq \
-  && apt-get install -y --no-install-recommends ffmpeg \
+  && apt-get install -y --no-install-recommends ffmpeg curl ca-certificates \
   && npm ci --include=dev --no-audit --no-fund \
   && test -d node_modules/playwright \
   && ./node_modules/.bin/playwright install --with-deps chromium \
@@ -23,9 +24,18 @@ RUN apt-get update -qq \
   && test -f node_modules/hyperframes/bin/hyperframes.mjs \
   && rm -rf /var/lib/apt/lists/* /root/.npm
 
-# Bake the pinned HyperFrames browser (chrome-headless-shell) into the image so
-# reel renders never download anything at request time. HYPERFRAMES_CACHE_DIR
-# keeps build-time and runtime resolution identical.
+# Install bloodmotion (open-source browserless HyperFrames-compatible motion
+# engine, Apache-2.0) into /opt/bloodmotion for 4-10x faster reel rendering.
+ARG BLOODMOTION_VERSION=0.5.0
+ENV BLOODMOTION_BIN=/usr/local/bin/bloodmotion
+RUN curl -fsSL "https://github.com/bikinmotion/bloodmotion/releases/download/v${BLOODMOTION_VERSION}/bloodmotion-${BLOODMOTION_VERSION}-linux-x86_64.tar.gz" \
+     | tar -xz -C /opt \
+  && ln -sf /opt/bloodmotion/bloodmotion /usr/local/bin/bloodmotion \
+  && /usr/local/bin/bloodmotion --version \
+  && /usr/local/bin/bloodmotion doctor
+
+# Bake the pinned HyperFrames browser (chrome-headless-shell) as automatic fallback
+# so reel renders never download anything at request time.
 ENV HYPERFRAMES_CACHE_DIR=/opt/hyperframes-cache
 RUN mkdir -p "$HYPERFRAMES_CACHE_DIR" \
   && chmod 700 "$HYPERFRAMES_CACHE_DIR" \

@@ -4,19 +4,21 @@ import {
   type VideoCreativeRenderer,
 } from "./renderer";
 
-export type VideoRenderEngine = "hyperframes" | "remotion";
+export type VideoRenderEngine = "bloodmotion" | "hyperframes" | "remotion";
 
 export function resolveVideoRenderEngine(
   envValue: string | undefined = process.env.VIDEO_RENDER_ENGINE,
 ): VideoRenderEngine {
-  return envValue?.trim().toLowerCase() === "remotion"
-    ? "remotion"
-    : "hyperframes";
+  const normalized = envValue?.trim().toLowerCase();
+  if (normalized === "remotion") return "remotion";
+  if (normalized === "bloodmotion") return "bloodmotion";
+  return "hyperframes";
 }
 
 /**
- * Returns the configured video renderer. Defaults to HyperFrames for
- * low-cost, scraped-asset 9:16 reels and hybrid AI B-roll compositing.
+ * Returns the configured video renderer. HyperFramesVideoCreativeRenderer
+ * automatically accelerates renders with bloodmotion (browserless HTML-to-video)
+ * whenever the binary is installed, falling back seamlessly to HyperFrames.
  */
 export function createVideoCreativeRenderer(
   engine: VideoRenderEngine = resolveVideoRenderEngine(),
