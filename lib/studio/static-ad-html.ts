@@ -1128,6 +1128,442 @@ export function buildStaticAdHtml(input: StaticAdHtmlInput): string {
           ${subheadline ? `<p style="margin:18px 0 0;font-size:25px;line-height:1.42;color:#422006;font-weight:500;">${subheadline}</p>` : ""}
         </div>
       </div>`;
+  } else if (input.layoutKey === "film_strip_35mm") {
+    // 35mm Film Frame — moody matte film border with subtle frame code & warm editorial caption below.
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 22 ? 64 : headlineLen <= 38 ? 54 : 46;
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:#111113;color:#F4F1EA;padding:48px 54px 56px;display:flex;flex-direction:column;justify-content:space-between;gap:24px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;font-family:monospace;font-size:18px;letter-spacing:0.18em;color:#D97706;">
+          <span>KODAK PORTRA 400</span>
+          <span>36A · ${escapeHtml(input.brandName.toUpperCase().slice(0, 16))}</span>
+        </div>
+        <div style="position:relative;flex:1;border-radius:8px;overflow:hidden;border:2px solid rgba(255,255,255,0.12);">
+          <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        </div>
+        <div style="padding-top:8px;">
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.06;letter-spacing:-0.02em;font-weight:800;color:#FFFFFF;">${headline}</h1>
+          ${subheadline ? `<p style="margin:12px 0 0;font-size:24px;line-height:1.4;color:rgba(244,241,234,0.75);">${subheadline}</p>` : ""}
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "split_diagonal_hero") {
+    // Soft Arch Split — full-bleed photo framed cleanly above an organic curved cream bottom card.
+    const headingCol = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#18181B";
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 22 ? 68 : headlineLen <= 38 ? 56 : 48;
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:#FAF7F2;color:#18181B;display:flex;flex-direction:column;">
+        <div style="position:relative;height:${Math.round(height * 0.68)}px;width:100%;overflow:hidden;border-radius:0 0 120px 0;">
+          <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        </div>
+        <div style="flex:1;padding:42px 68px 54px;display:flex;flex-direction:column;justify-content:center;gap:14px;">
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.05;letter-spacing:-0.025em;font-weight:900;color:${headingCol};">${headline}</h1>
+          ${subheadline ? `<p style="margin:0;font-size:25px;line-height:1.42;color:#52525B;max-width:880px;">${subheadline}</p>` : ""}
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "vertical_ribbon_photo") {
+    // Side Label Photo — 90% unobstructed hero photo with crisp vertical typographic ribbon along left edge.
+    const ribbonBg = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#18181B";
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 20 ? 74 : headlineLen <= 36 ? 60 : 50;
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;display:flex;flex-direction:row;background:${ribbonBg};">
+        <div style="width:116px;background:${ribbonBg};color:#FFFFFF;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+          <div style="writing-mode:vertical-rl;transform:rotate(180deg);font-family:${typo.headingFamily};font-size:24px;font-weight:800;letter-spacing:0.24em;text-transform:uppercase;color:rgba(255,255,255,0.88);">
+            ${escapeHtml(input.brandName)}
+          </div>
+        </div>
+        <div style="position:relative;flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:64px 56px;">
+          <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+          <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0.02) 45%,rgba(0,0,0,0.78) 100%);"></div>
+          <div style="position:relative;z-index:2;color:#FFFFFF;">
+            <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.05;letter-spacing:-0.025em;font-weight:900;text-shadow:0 4px 20px rgba(0,0,0,0.35);">${headline}</h1>
+            ${subheadline ? `<p style="margin:16px 0 0;font-size:25px;line-height:1.4;color:rgba(255,255,255,0.88);">${subheadline}</p>` : ""}
+          </div>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "dual_photo_collage") {
+    // Two-Photo Story Grid (supports 2 images) — paired editorial photos + floating clean centered pill.
+    const secondPhoto = input.secondaryPhotoDataUri || heroPhoto;
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 22 ? 52 : headlineLen <= 38 ? 44 : 38;
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:#FAF8F5;padding:34px;display:flex;flex-direction:column;gap:22px;">
+        <div style="position:relative;flex:1;border-radius:24px;overflow:hidden;">
+          <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        </div>
+        <div style="position:relative;flex:1;border-radius:24px;overflow:hidden;">
+          <img src="${escapeHtml(secondPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        </div>
+        <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;background:rgba(255,255,255,0.96);border-radius:24px;padding:28px 48px;box-shadow:0 24px 60px rgba(0,0,0,0.22);text-align:center;max-width:820px;border:1px solid rgba(24,24,27,0.06);">
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.1;letter-spacing:-0.02em;font-weight:900;color:#18181B;">${headline}</h1>
+          ${subheadline ? `<p style="margin:10px 0 0;font-size:22px;line-height:1.35;color:#52525B;">${subheadline}</p>` : ""}
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "floating_polaroid_tilt") {
+    // Tilted Scrapbook — softly blurred tonal photo backdrop with a crisp tilted Polaroid print in center.
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 24 ? 50 : headlineLen <= 40 ? 42 : 36;
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;padding:72px;display:flex;align-items:center;justify-content:center;">
+        <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:-24px;width:calc(100% + 48px);height:calc(100% + 48px);object-fit:cover;filter:blur(20px) brightness(0.72);" />
+        <div style="position:relative;z-index:2;width:820px;height:1040px;background:#FFFFFF;border-radius:14px;padding:34px 34px 56px;transform:rotate(-2.2deg);box-shadow:0 36px 90px rgba(0,0,0,0.42);display:flex;flex-direction:column;justify-content:space-between;">
+          <div style="position:relative;flex:1;border-radius:6px;overflow:hidden;">
+            <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+          </div>
+          <div style="padding-top:30px;text-align:center;">
+            <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.12;letter-spacing:-0.02em;font-weight:800;color:#18181B;">${headline}</h1>
+            ${subheadline ? `<p style="margin:10px 0 0;font-size:22px;color:#52525B;">${subheadline}</p>` : ""}
+          </div>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "editorial_corner_tag") {
+    // Minimal Corner Tag — 95% unobstructed full-bleed photo with a crisp bottom-left editorial white tag.
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 22 ? 54 : headlineLen <= 38 ? 44 : 38;
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;padding:52px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;">
+        <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        <div style="position:relative;z-index:2;background:rgba(255,255,255,0.95);color:#18181B;border-radius:20px;padding:32px 42px;max-width:740px;box-shadow:0 22px 54px rgba(0,0,0,0.26);border-left:6px solid ${accent};">
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.08;letter-spacing:-0.02em;font-weight:900;color:#18181B;">${headline}</h1>
+          ${subheadline ? `<p style="margin:12px 0 0;font-size:23px;line-height:1.4;color:#52525B;">${subheadline}</p>` : ""}
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "hours_location_card") {
+    // Opening / Visit Us Card — hero venue/product photo on top + crisp lower card with hours/location details.
+    const details = (input.bullets ?? []).map((b) => b.trim()).filter(Boolean).slice(0, 3);
+    const rows = details.length ? details : ["Open Tue–Sun · 8am – 5pm", "Walk-ins always welcome", `Visit ${input.brandName}`];
+    const headingCol = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#18181B";
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:#FFFFFF;color:#18181B;display:flex;flex-direction:column;">
+        <div style="position:relative;height:${Math.round(height * 0.56)}px;width:100%;overflow:hidden;">
+          <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        </div>
+        <div style="flex:1;padding:44px 64px 52px;display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <div style="width:48px;height:4px;border-radius:999px;background:${accent};margin-bottom:16px;"></div>
+            <h1 style="margin:0;font-family:${typo.headingFamily};font-size:58px;line-height:1.06;letter-spacing:-0.025em;font-weight:900;color:${headingCol};">${headline}</h1>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:14px;margin-top:18px;">
+            ${rows
+              .map(
+                (r) => `
+              <div style="display:flex;align-items:center;gap:14px;font-size:25px;font-weight:600;color:#3F3F46;">
+                <span style="width:10px;height:10px;border-radius:999px;background:${accent};flex-shrink:0;"></span>
+                <span>${escapeHtml(r)}</span>
+              </div>`,
+              )
+              .join("")}
+          </div>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "countdown_drop_card") {
+    // New Drop / Launch Card — bold top launch pill + centered rounded hero photo + punchy bottom headline.
+    const badgeText = escapeHtml((input.badge || "JUST LAUNCHED").trim().toUpperCase());
+    const bg = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#141418";
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 22 ? 68 : headlineLen <= 38 ? 56 : 48;
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:${bg};color:#FFFFFF;padding:56px 64px 64px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;gap:30px;">
+        <span style="background:${accent};color:#FFFFFF;font-family:${typo.headingFamily};font-size:22px;font-weight:900;letter-spacing:0.14em;padding:12px 32px;border-radius:999px;">${badgeText}</span>
+        <div style="position:relative;width:100%;flex:1;border-radius:28px;overflow:hidden;border:4px solid rgba(255,255,255,0.16);box-shadow:0 28px 64px rgba(0,0,0,0.4);">
+          <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        </div>
+        <div>
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.05;letter-spacing:-0.025em;font-weight:900;color:#FFFFFF;">${headline}</h1>
+          ${subheadline ? `<p style="margin:14px auto 0;font-size:25px;line-height:1.4;color:rgba(255,255,255,0.8);max-width:820px;">${subheadline}</p>` : ""}
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "step_by_step_3") {
+    // 3-Step Process — clean 1 -> 2 -> 3 flow card with rounded visual preview (SaaS, salons, clinics, services).
+    const raw = (input.bullets ?? []).map((b) => b.trim()).filter(Boolean).slice(0, 3);
+    const steps = raw.length ? raw : ["Book in 60 seconds online", "Tailored to your exact goals", "Walk out loving the result"];
+    const headingCol = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#0F172A";
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:#F8FAFC;color:#0F172A;padding:64px 60px;display:flex;flex-direction:column;justify-content:space-between;gap:28px;">
+        <div>
+          <div style="font-size:20px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:${accent};margin-bottom:10px;">HOW IT WORKS</div>
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:62px;line-height:1.04;letter-spacing:-0.025em;font-weight:900;color:${headingCol};">${headline}</h1>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:18px;">
+          ${steps
+            .map(
+              (st, idx) => `
+            <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:22px;padding:28px 24px;display:flex;flex-direction:column;gap:14px;box-shadow:0 8px 24px rgba(15,23,42,0.05);">
+              <span style="width:46px;height:46px;border-radius:12px;background:${accent};color:#FFFFFF;font-family:${typo.headingFamily};font-size:22px;font-weight:900;display:inline-flex;align-items:center;justify-content:center;">${idx + 1}</span>
+              <span style="font-family:${typo.headingFamily};font-size:24px;line-height:1.28;font-weight:700;color:#1E293B;">${escapeHtml(st)}</span>
+            </div>`,
+            )
+            .join("")}
+        </div>
+        <div style="position:relative;height:440px;border-radius:26px;overflow:hidden;box-shadow:0 20px 50px rgba(15,23,42,0.12);">
+          <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "ingredient_macro_bar") {
+    // Signature Craft Strip — full-bleed photo + top headline + 3 crisp frosted trait pills along bottom.
+    const raw = (input.bullets ?? []).map((b) => b.trim()).filter(Boolean).slice(0, 3);
+    const pills = raw.length ? raw : ["Small Batch", "Fresh Daily", "Local Craft"];
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 20 ? 84 : headlineLen <= 34 ? 70 : 58;
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;color:#FFFFFF;padding:72px 60px 64px;display:flex;flex-direction:column;justify-content:space-between;">
+        <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(14,14,18,0.72) 0%,rgba(14,14,18,0.06) 38%,rgba(14,14,18,0.06) 66%,rgba(14,14,18,0.76) 100%);"></div>
+        <div style="position:relative;z-index:2;">
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.03;letter-spacing:-0.025em;font-weight:900;text-shadow:0 4px 24px rgba(0,0,0,0.4);max-width:900px;">${headline}</h1>
+        </div>
+        <div style="position:relative;z-index:2;display:grid;grid-template-columns:repeat(3,1fr);gap:16px;">
+          ${pills
+            .map(
+              (p) => `
+            <div style="background:rgba(255,255,255,0.92);backdrop-filter:blur(16px);color:#18181B;border-radius:18px;padding:24px 20px;text-align:center;font-family:${typo.headingFamily};font-size:23px;font-weight:800;box-shadow:0 14px 34px rgba(0,0,0,0.22);">
+              ${escapeHtml(p)}
+            </div>`,
+            )
+            .join("")}
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "event_night_poster") {
+    // Event / Live Night Poster — moody full-bleed atmospheric poster with centered typography & date strip.
+    const dateLine = escapeHtml((input.badge || "THIS WEEKEND · LIVE").trim().toUpperCase());
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 18 ? 96 : headlineLen <= 32 ? 78 : 64;
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;color:#FFFFFF;padding:84px 72px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;">
+        <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(0.68);" />
+        <div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,rgba(12,12,16,0.28) 0%,rgba(12,12,16,0.72) 100%);"></div>
+        <div style="position:relative;z-index:2;font-size:22px;font-weight:800;letter-spacing:0.22em;text-transform:uppercase;color:${accent};border:2px solid ${accent};padding:12px 32px;border-radius:999px;">
+          ${dateLine}
+        </div>
+        <div style="position:relative;z-index:2;max-width:900px;">
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:0.98;letter-spacing:-0.03em;font-weight:900;text-transform:uppercase;text-shadow:0 8px 36px rgba(0,0,0,0.5);">${headline}</h1>
+          ${subheadline ? `<p style="margin:26px auto 0;font-size:28px;line-height:1.4;color:rgba(255,255,255,0.9);max-width:760px;">${subheadline}</p>` : ""}
+        </div>
+        <div style="position:relative;z-index:2;font-family:${typo.headingFamily};font-size:24px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:rgba(255,255,255,0.85);">
+          ${escapeHtml(input.brandName)}
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "big_stat_metric") {
+    // Big Stat Metric — oversized hero metric in brand accent colour + crisp explanation + rounded photo/UI strip (LinkedIn / X).
+    const statLabel = escapeHtml((input.badge || "3.4×").trim());
+    const bg = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#0F172A";
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:${bg};color:#FFFFFF;padding:72px 68px 60px;display:flex;flex-direction:column;justify-content:space-between;gap:30px;">
+        <div>
+          <div style="font-family:${typo.headingFamily};font-size:152px;line-height:0.92;letter-spacing:-0.04em;font-weight:900;color:${accent};">${statLabel}</div>
+          <h1 style="margin:22px 0 0;font-family:${typo.headingFamily};font-size:58px;line-height:1.06;letter-spacing:-0.025em;font-weight:800;color:#FFFFFF;">${headline}</h1>
+          ${subheadline ? `<p style="margin:18px 0 0;font-size:26px;line-height:1.45;color:rgba(255,255,255,0.78);max-width:860px;">${subheadline}</p>` : ""}
+        </div>
+        <div style="position:relative;height:440px;border-radius:24px;overflow:hidden;border:1px solid rgba(255,255,255,0.14);">
+          <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "myth_vs_fact") {
+    // Myth vs. Reality — two-row editorial contrast card (SaaS, clinics, fitness, B2B).
+    const mythText = escapeHtml((input.competitorLabel || "You need a £5k/mo agency to look premium online.").trim());
+    const factText = subheadline || headline;
+    const factBg = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#0F172A";
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:#FFFFFF;display:flex;flex-direction:column;padding:56px;gap:28px;">
+        <div style="flex:1;background:#F1F5F9;border-radius:28px;padding:52px 56px;display:flex;flex-direction:column;justify-content:center;gap:20px;border:1px solid #E2E8F0;">
+          <span style="align-self:flex-start;background:#FEE2E2;color:#DC2626;font-family:${typo.headingFamily};font-size:22px;font-weight:900;letter-spacing:0.12em;padding:10px 26px;border-radius:999px;">✕ MYTH</span>
+          <p style="margin:0;font-family:${typo.headingFamily};font-size:50px;line-height:1.12;letter-spacing:-0.02em;font-weight:800;color:#475569;text-decoration:line-through;text-decoration-color:rgba(220,38,38,0.45);">${mythText}</p>
+        </div>
+        <div style="flex:1.15;background:${factBg};color:#FFFFFF;border-radius:28px;padding:52px 56px;display:flex;flex-direction:column;justify-content:center;gap:20px;box-shadow:0 24px 60px rgba(15,23,42,0.18);">
+          <span style="align-self:flex-start;background:${accent};color:#FFFFFF;font-family:${typo.headingFamily};font-size:22px;font-weight:900;letter-spacing:0.12em;padding:10px 26px;border-radius:999px;">✓ REALITY</span>
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:54px;line-height:1.1;letter-spacing:-0.025em;font-weight:900;color:#FFFFFF;">${factText}</h1>
+          <div style="font-size:22px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:rgba(255,255,255,0.65);margin-top:8px;">${escapeHtml(input.brandName)}</div>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "tweet_screenshot_card") {
+    // Founder X Post Card — viral tweet-style card floating over a subtle brand gradient (zero photo required!).
+    const handle = escapeHtml(
+      (input.reviewHandle || `@${input.brandName.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 16) || "founder"}`).startsWith("@")
+        ? (input.reviewHandle || `@${input.brandName.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 16)}`)
+        : `@${input.reviewHandle}`,
+    );
+    const initial = escapeHtml(input.brandName.trim().charAt(0).toUpperCase() || "B");
+    const bgFrom = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#0F172A";
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:linear-gradient(135deg,${bgFrom} 0%,#1E293B 60%,${accent} 145%);padding:72px;display:flex;align-items:center;justify-content:center;">
+        <div style="width:100%;background:#FFFFFF;color:#0F1419;border-radius:32px;padding:56px 56px 48px;box-shadow:0 40px 96px rgba(0,0,0,0.34);display:flex;flex-direction:column;gap:30px;">
+          <div style="display:flex;align-items:center;gap:20px;">
+            <div style="width:82px;height:82px;border-radius:999px;background:${bgFrom};color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-family:${typo.headingFamily};font-size:36px;font-weight:900;">${initial}</div>
+            <div>
+              <div style="display:flex;align-items:center;gap:10px;font-family:${typo.headingFamily};font-size:30px;font-weight:800;color:#0F1419;">
+                <span>${escapeHtml(input.brandName)}</span>
+                <span style="width:28px;height:28px;border-radius:999px;background:#1D9BF0;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;">✓</span>
+              </div>
+              <div style="font-size:24px;color:#536471;margin-top:2px;">${handle}</div>
+            </div>
+          </div>
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:48px;line-height:1.22;letter-spacing:-0.015em;font-weight:700;color:#0F1419;">${headline}</h1>
+          ${subheadline ? `<p style="margin:0;font-size:30px;line-height:1.45;color:#334155;">${subheadline}</p>` : ""}
+          <div style="padding-top:22px;border-top:1px solid #E2E8F0;display:flex;justify-content:space-between;font-size:22px;font-weight:600;color:#64748B;">
+            <span>💬 48</span><span>🔁 132</span><span>❤️ 894</span><span>📊 24.1K</span>
+          </div>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "linkedin_carousel_cover") {
+    // LinkedIn Carousel Cover — high-contrast B2B cover slide with category pill, bold display title, Swipe -> indicator & visual strip.
+    const tag = escapeHtml((input.badge || "PLAYBOOK").trim().toUpperCase());
+    const bg = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#0F172A";
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 22 ? 82 : headlineLen <= 38 ? 68 : 56;
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:${bg};color:#FFFFFF;padding:72px 68px 64px;display:flex;flex-direction:column;justify-content:space-between;gap:32px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <span style="background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.22);color:#FFFFFF;font-family:${typo.headingFamily};font-size:20px;font-weight:800;letter-spacing:0.14em;padding:10px 26px;border-radius:999px;">${tag}</span>
+          <span style="font-size:22px;font-weight:700;color:rgba(255,255,255,0.72);">${escapeHtml(input.brandName)}</span>
+        </div>
+        <div>
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.04;letter-spacing:-0.03em;font-weight:900;color:#FFFFFF;">${headline}</h1>
+          ${subheadline ? `<p style="margin:22px 0 0;font-size:27px;line-height:1.42;color:rgba(255,255,255,0.8);max-width:860px;">${subheadline}</p>` : ""}
+        </div>
+        ${
+          input.photoDataUri
+            ? `<div style="position:relative;height:380px;border-radius:22px;overflow:hidden;border:1px solid rgba(255,255,255,0.14);">
+          <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        </div>`
+            : ""
+        }
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <div style="display:flex;gap:10px;">
+            <span style="width:42px;height:10px;border-radius:999px;background:${accent};"></span>
+            <span style="width:10px;height:10px;border-radius:999px;background:rgba(255,255,255,0.3);"></span>
+            <span style="width:10px;height:10px;border-radius:999px;background:rgba(255,255,255,0.3);"></span>
+            <span style="width:10px;height:10px;border-radius:999px;background:rgba(255,255,255,0.3);"></span>
+          </div>
+          <span style="background:${accent};color:#FFFFFF;font-family:${typo.headingFamily};font-size:22px;font-weight:800;padding:12px 28px;border-radius:999px;">Swipe →</span>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "checklist_problem_solve") {
+    // Stop Doing X / Start Doing Y — high-save B2B, fitness, and skincare 2-column contrast card.
+    const stopItems = (input.competitorBullets?.filter(Boolean).length
+      ? input.competitorBullets.filter(Boolean)
+      : ["Guessing what to post", "Spending hours designing", "Inconsistent brand look"]).slice(0, 3);
+    const startItems = (input.bullets?.filter(Boolean).length
+      ? input.bullets.filter(Boolean)
+      : ["Systemised weekly content", "On-brand every post", "Ship in 10 minutes"]).slice(0, 3);
+    const headingCol = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#0F172A";
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:#FFFFFF;color:#0F172A;padding:68px 56px;display:flex;flex-direction:column;justify-content:space-between;gap:34px;">
+        <h1 style="margin:0;font-family:${typo.headingFamily};font-size:64px;line-height:1.05;letter-spacing:-0.025em;font-weight:900;text-align:center;color:${headingCol};">${headline}</h1>
+        <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:24px;">
+          <div style="background:#FFF1F2;border:2px solid #FECDD3;border-radius:28px;padding:42px 34px;display:flex;flex-direction:column;gap:28px;">
+            <div style="font-family:${typo.headingFamily};font-size:28px;font-weight:900;letter-spacing:0.1em;color:#E11D48;">STOP DOING</div>
+            ${stopItems
+              .map(
+                (s) => `
+              <div style="display:flex;align-items:flex-start;gap:14px;font-size:28px;line-height:1.3;font-weight:700;color:#881337;">
+                <span style="color:#E11D48;flex-shrink:0;">✕</span>
+                <span>${escapeHtml(s)}</span>
+              </div>`,
+              )
+              .join("")}
+          </div>
+          <div style="background:#ECFDF5;border:2px solid #A7F3D0;border-radius:28px;padding:42px 34px;display:flex;flex-direction:column;gap:28px;">
+            <div style="font-family:${typo.headingFamily};font-size:28px;font-weight:900;letter-spacing:0.1em;color:#059669;">START DOING</div>
+            ${startItems
+              .map(
+                (s) => `
+              <div style="display:flex;align-items:flex-start;gap:14px;font-size:28px;line-height:1.3;font-weight:700;color:#064E3B;">
+                <span style="color:#059669;flex-shrink:0;">✓</span>
+                <span>${escapeHtml(s)}</span>
+              </div>`,
+              )
+              .join("")}
+          </div>
+        </div>
+        <div style="text-align:center;font-family:${typo.headingFamily};font-size:22px;font-weight:800;letter-spacing:0.16em;text-transform:uppercase;color:#64748B;">${escapeHtml(input.brandName)}</div>
+      </div>`;
+  } else if (input.layoutKey === "faq_answer_card") {
+    // Quick Answer Card — bold question pill at top + crisp authoritative answer card (local services, clinics, SaaS).
+    const bg = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#18181B";
+    const answerText = subheadline || escapeHtml(`With ${input.brandName}, you get clear upfront answers, zero hidden steps, and fast turnaround from day one.`);
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:#F8FAFC;color:#0F172A;padding:72px 64px;display:flex;flex-direction:column;justify-content:center;gap:34px;">
+        <div style="background:${bg};color:#FFFFFF;border-radius:30px 30px 30px 8px;padding:44px 48px;box-shadow:0 22px 54px rgba(15,23,42,0.16);">
+          <div style="font-size:19px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:${accent};margin-bottom:14px;">MOST ASKED QUESTION</div>
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:54px;line-height:1.1;letter-spacing:-0.02em;font-weight:900;color:#FFFFFF;">“${headline}”</h1>
+        </div>
+        <div style="background:#FFFFFF;border:2px solid #E2E8F0;border-left:8px solid ${accent};border-radius:26px;padding:48px 50px;box-shadow:0 18px 44px rgba(15,23,42,0.06);">
+          <div style="font-size:19px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:#64748B;margin-bottom:16px;">THE SHORT ANSWER</div>
+          <p style="margin:0;font-size:32px;line-height:1.45;font-weight:600;color:#1E293B;">${answerText}</p>
+        </div>
+        <div style="text-align:right;font-family:${typo.headingFamily};font-size:22px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:#64748B;">${escapeHtml(input.brandName)}</div>
+      </div>`;
+  } else if (input.layoutKey === "testimonial_grid_duo") {
+    // Double Review Proof — hero photo backdrop with two staggered crisp 5-star mini review cards.
+    const reviews = (input.bullets ?? []).map((b) => b.trim()).filter(Boolean);
+    const r1 = escapeHtml(reviews[0] || subheadline || `Hands down our favourite spot — every single detail is consistently 10/10.`);
+    const r2 = escapeHtml(reviews[1] || `Warmest team and genuinely the best quality locally. Already booked again!`);
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;padding:64px 58px;display:flex;flex-direction:column;justify-content:space-between;">
+        <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(14,14,18,0.68) 0%,rgba(14,14,18,0.16) 40%,rgba(14,14,18,0.58) 100%);"></div>
+        <div style="position:relative;z-index:2;text-align:center;">
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:66px;line-height:1.05;letter-spacing:-0.025em;font-weight:900;color:#FFFFFF;text-shadow:0 4px 24px rgba(0,0,0,0.4);">${headline}</h1>
+        </div>
+        <div style="position:relative;z-index:2;display:flex;flex-direction:column;gap:22px;">
+          <div style="align-self:flex-start;width:86%;background:rgba(255,255,255,0.96);color:#18181B;border-radius:24px;padding:34px 38px;box-shadow:0 24px 54px rgba(0,0,0,0.28);">
+            <div style="color:#F59E0B;font-size:28px;letter-spacing:4px;margin-bottom:10px;">★★★★★</div>
+            <p style="margin:0;font-size:26px;line-height:1.38;font-weight:600;color:#1F2937;">“${r1}”</p>
+          </div>
+          <div style="align-self:flex-end;width:86%;background:rgba(255,255,255,0.96);color:#18181B;border-radius:24px;padding:34px 38px;box-shadow:0 24px 54px rgba(0,0,0,0.28);">
+            <div style="color:#F59E0B;font-size:28px;letter-spacing:4px;margin-bottom:10px;">★★★★★</div>
+            <p style="margin:0;font-size:26px;line-height:1.38;font-weight:600;color:#1F2937;">“${r2}”</p>
+          </div>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "pricing_tier_spotlight") {
+    // Transparent Offer Card — top hero photo + crisp offer/package summary + 3 included perks (gyms, salons, SaaS).
+    const perks = (input.bullets ?? []).map((b) => b.trim()).filter(Boolean).slice(0, 3);
+    const list = perks.length ? perks : ["No lock-in contract", "Priority booking included", "Ready from day one"];
+    const tag = escapeHtml((input.badge || "MOST POPULAR").trim().toUpperCase());
+    const headingCol = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#0F172A";
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:#F8FAFC;color:#0F172A;padding:52px;display:flex;flex-direction:column;gap:28px;">
+        <div style="position:relative;height:460px;border-radius:26px;overflow:hidden;box-shadow:0 18px 44px rgba(15,23,42,0.12);">
+          <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        </div>
+        <div style="flex:1;background:#FFFFFF;border:2px solid #E2E8F0;border-radius:28px;padding:44px 48px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 20px 50px rgba(15,23,42,0.06);">
+          <div>
+            <span style="display:inline-block;background:${accent};color:#FFFFFF;font-family:${typo.headingFamily};font-size:18px;font-weight:800;letter-spacing:0.12em;padding:8px 22px;border-radius:999px;margin-bottom:16px;">${tag}</span>
+            <h1 style="margin:0;font-family:${typo.headingFamily};font-size:56px;line-height:1.06;letter-spacing:-0.025em;font-weight:900;color:${headingCol};">${headline}</h1>
+            ${subheadline ? `<p style="margin:12px 0 0;font-size:24px;line-height:1.4;color:#475569;">${subheadline}</p>` : ""}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:14px;padding-top:20px;border-top:1px solid #E2E8F0;">
+            ${list
+              .map(
+                (p) => `
+              <div style="display:flex;align-items:center;gap:14px;font-size:25px;font-weight:700;color:#1E293B;">
+                <span style="width:28px;height:28px;border-radius:999px;background:${accent};color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;">✓</span>
+                <span>${escapeHtml(p)}</span>
+              </div>`,
+              )
+              .join("")}
+          </div>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "minimal_typographic_bold") {
+    // Pure Type Statement — zero-photo-needed high-impact typographic poster on deep brand colour.
+    const bg = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#141418";
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 22 ? 98 : headlineLen <= 40 ? 78 : 64;
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:${bg};color:#FFFFFF;padding:96px 84px;display:flex;flex-direction:column;justify-content:space-between;">
+        <div style="width:72px;height:6px;border-radius:999px;background:${accent};"></div>
+        <div>
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.02;letter-spacing:-0.03em;font-weight:900;color:#FFFFFF;">${headline}</h1>
+          ${subheadline ? `<p style="margin:32px 0 0;font-size:30px;line-height:1.45;color:rgba(255,255,255,0.78);max-width:860px;">${subheadline}</p>` : ""}
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;padding-top:32px;border-top:1px solid rgba(255,255,255,0.16);">
+          <span style="font-family:${typo.headingFamily};font-size:24px;font-weight:800;letter-spacing:0.18em;text-transform:uppercase;color:rgba(255,255,255,0.85);">${escapeHtml(input.brandName)}</span>
+          <span style="width:16px;height:16px;border-radius:999px;background:${accent};"></span>
+        </div>
+      </div>`;
   } else {
     // bold_offer — clean, organic full-bleed editorial Instagram post.
     // No top-left category pill or top-right brand name chrome (the brand's IG handle already sits above the post).

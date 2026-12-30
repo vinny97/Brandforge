@@ -89,7 +89,27 @@ export type StaticAdLayoutKey =
   | "press_quote_badge"
   | "flash_offer_ticket"
   | "founder_note_card"
-  | "ugc_sticky_postit";
+  | "ugc_sticky_postit"
+  | "film_strip_35mm"
+  | "split_diagonal_hero"
+  | "vertical_ribbon_photo"
+  | "dual_photo_collage"
+  | "floating_polaroid_tilt"
+  | "editorial_corner_tag"
+  | "hours_location_card"
+  | "countdown_drop_card"
+  | "step_by_step_3"
+  | "ingredient_macro_bar"
+  | "event_night_poster"
+  | "big_stat_metric"
+  | "myth_vs_fact"
+  | "tweet_screenshot_card"
+  | "linkedin_carousel_cover"
+  | "checklist_problem_solve"
+  | "faq_answer_card"
+  | "testimonial_grid_duo"
+  | "pricing_tier_spotlight"
+  | "minimal_typographic_bold";
 
 export type StudioStaticAdConfig = {
   layoutKey: StaticAdLayoutKey;
