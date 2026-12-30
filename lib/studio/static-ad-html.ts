@@ -15,6 +15,12 @@ export type StaticAdHtmlInput = {
   bodyFont?: string | null;
   tone?: string | null;
   photoDataUri?: string | null;
+  /** Optional second photo (e.g. generic/before photo on the left side of us_vs_them_split). */
+  secondaryPhotoDataUri?: string | null;
+  competitorLabel?: string | null;
+  competitorBullets?: string[] | null;
+  reviewHandle?: string | null;
+  highlightWord?: string | null;
   tiktokFontUrl?: string | null;
 };
 
@@ -622,6 +628,254 @@ export function buildStaticAdHtml(input: StaticAdHtmlInput): string {
         <div style="position:relative;z-index:2;max-width:680px;">
           <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.03;letter-spacing:-0.025em;font-weight:${typo.headingWeight};text-shadow:0 4px 24px rgba(0,0,0,0.38);">${headline}</h1>
           ${subheadline ? `<p style="margin:22px 0 0;font-size:27px;line-height:1.44;color:rgba(255,255,255,0.88);max-width:600px;">${subheadline}</p>` : ""}
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "callout_diagram") {
+    // Product Callout Diagram (inspired by Ryze Mushroom Coffee ad):
+    // Bold top rounded banner + studio radial backdrop + centered hero product +
+    // left & right pointer callout rows + bottom tabletop strip with CTA ribbon & brand wordmark.
+    const rawBullets = (input.bullets ?? [])
+      .map((b) => b.trim())
+      .filter(Boolean);
+    const fallbackPoints = [
+      "Small-batch: Crafted fresh daily",
+      "Real ingredients: Zero fillers or shortcuts",
+      "Balanced flavour: Smooth, rich finish",
+      "Local favourite: Loved by regulars",
+      "Fast prep: Ready in moments",
+      "Made with care: Consistent every time",
+    ];
+    const points = (rawBullets.length >= 4 ? rawBullets : fallbackPoints)
+      .slice(0, 6)
+      .map((entry, idx) => {
+        const parts = entry.split(/[:—–-]/);
+        const title = (parts[0] ?? entry).trim().toUpperCase().slice(0, 22);
+        const detail =
+          parts.length > 1
+            ? parts.slice(1).join(" ").trim().slice(0, 32)
+            : "";
+        return { title, detail, num: idx + 1 };
+      });
+    const leftPoints = points.slice(0, Math.ceil(points.length / 2));
+    const rightPoints = points.slice(Math.ceil(points.length / 2));
+    const bannerBg = accent || "#EA580C";
+    const ctaBg = primary && primary.toUpperCase() !== "#18181B" ? primary : "#1E7A2F";
+    const ctaLabel = escapeHtml((input.cta || "TRY IT").trim().toUpperCase());
+    const headlineLen = input.headline.trim().length;
+    const bannerPx = headlineLen <= 18 ? 72 : headlineLen <= 30 ? 60 : 50;
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:radial-gradient(circle at 50% 48%, #FFFFFF 0%, #EAF6FC 62%, #D4ECFA 100%);color:#111827;display:flex;flex-direction:column;justify-content:space-between;">
+        <!-- Studio tabletop floor strip -->
+        <div style="position:absolute;inset:auto 0 0 0;height:185px;background:linear-gradient(180deg,#E5E7EB 0%,#F3F4F6 26%,#D1D5DB 100%);z-index:1;"></div>
+
+        <!-- Top rounded banner header -->
+        <div style="position:relative;z-index:3;margin:0 64px;background:${bannerBg};color:#FFFFFF;border-radius:0 0 44px 44px;padding:38px 48px 44px;text-align:center;box-shadow:0 16px 36px rgba(0,0,0,0.14);">
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${bannerPx}px;line-height:1.05;letter-spacing:-0.015em;font-weight:900;text-transform:uppercase;">${headline}</h1>
+        </div>
+
+        <!-- Middle 3-column callout diagram -->
+        <div style="position:relative;z-index:3;flex:1;display:grid;grid-template-columns:285px 1fr 285px;align-items:center;padding:24px 30px 10px;gap:12px;">
+          <!-- Left Callouts -->
+          <div style="display:flex;flex-direction:column;gap:48px;">
+            ${leftPoints
+              .map(
+                (p) => `
+              <div style="display:flex;align-items:center;justify-content:flex-end;gap:12px;">
+                <div style="text-align:right;flex:1;">
+                  <div style="font-family:${typo.headingFamily};font-size:21px;font-weight:900;letter-spacing:0.01em;color:#111827;line-height:1.15;">${escapeHtml(p.title)}</div>
+                  <div style="height:2px;background:#111827;margin:8px 0;"></div>
+                  ${p.detail ? `<div style="font-size:19px;font-weight:500;color:#1F2937;line-height:1.25;">${escapeHtml(p.detail)}</div>` : ""}
+                </div>
+                <div style="width:66px;height:66px;border-radius:16px;background:#FFFFFF;border:2px solid #18181B;box-shadow:0 8px 20px rgba(0,0,0,0.12);display:flex;align-items:center;justify-content:center;font-family:${typo.headingFamily};font-size:26px;font-weight:900;color:${bannerBg};flex-shrink:0;">
+                  0${p.num}
+                </div>
+              </div>`,
+              )
+              .join("")}
+          </div>
+
+          <!-- Center Hero Product Photo -->
+          <div style="position:relative;height:760px;display:flex;align-items:center;justify-content:center;">
+            <div style="position:absolute;bottom:24px;width:340px;height:44px;border-radius:999px;background:rgba(15,23,42,0.28);filter:blur(18px);"></div>
+            <div style="position:relative;width:410px;height:670px;border-radius:30px;overflow:hidden;box-shadow:0 28px 60px rgba(15,23,42,0.26);border:6px solid #FFFFFF;background:#FFFFFF;">
+              <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+            </div>
+          </div>
+
+          <!-- Right Callouts -->
+          <div style="display:flex;flex-direction:column;gap:48px;">
+            ${rightPoints
+              .map(
+                (p) => `
+              <div style="display:flex;align-items:center;justify-content:flex-start;gap:12px;">
+                <div style="width:66px;height:66px;border-radius:16px;background:#FFFFFF;border:2px solid #18181B;box-shadow:0 8px 20px rgba(0,0,0,0.12);display:flex;align-items:center;justify-content:center;font-family:${typo.headingFamily};font-size:26px;font-weight:900;color:${bannerBg};flex-shrink:0;">
+                  0${p.num}
+                </div>
+                <div style="text-align:left;flex:1;">
+                  <div style="font-family:${typo.headingFamily};font-size:21px;font-weight:900;letter-spacing:0.01em;color:#111827;line-height:1.15;">${escapeHtml(p.title)}</div>
+                  <div style="height:2px;background:#111827;margin:8px 0;"></div>
+                  ${p.detail ? `<div style="font-size:19px;font-weight:500;color:#1F2937;line-height:1.25;">${escapeHtml(p.detail)}</div>` : ""}
+                </div>
+              </div>`,
+              )
+              .join("")}
+          </div>
+        </div>
+
+        <!-- Bottom CTA ribbon + Brand wordmark -->
+        <div style="position:relative;z-index:3;height:132px;display:flex;align-items:center;justify-content:space-between;padding-right:54px;">
+          <div style="background:${ctaBg};color:#FFFFFF;font-family:${typo.headingFamily};font-size:34px;font-weight:900;letter-spacing:0.04em;padding:20px 56px 20px 44px;border-radius:0 18px 18px 0;box-shadow:0 10px 24px rgba(0,0,0,0.16);">
+            ${ctaLabel}
+          </div>
+          <div style="font-family:${typo.headingFamily};font-size:34px;font-weight:800;letter-spacing:0.16em;text-transform:uppercase;color:#111827;">
+            ${escapeHtml(input.brandName)}
+          </div>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "us_vs_them_split") {
+    // Scalloped Us vs. Them Split (supports 2 images: Generic/Them on left, Our product on right):
+    // Muted left panel with scalloped SVG divider, floating VS badge, crisp white right panel,
+    // red X pain points on left vs green checkmarks on right.
+    const leftPhoto = input.secondaryPhotoDataUri || heroPhoto;
+    const isSamePhoto = !input.secondaryPhotoDataUri;
+    const leftTitle = escapeHtml(
+      (input.competitorLabel || "Generic Option").trim(),
+    );
+    const rightTitle = escapeHtml(input.brandName.trim() || "Us");
+    const leftPoints = (
+      input.competitorBullets?.filter(Boolean).length
+        ? input.competitorBullets.filter(Boolean)
+        : ["Inconsistent quality", "Overpriced extras", "Hard to get right"]
+    ).slice(0, 3);
+    const rightPoints = (
+      input.bullets?.filter(Boolean).length
+        ? input.bullets.filter(Boolean)
+        : ["Crafted to last", "Ready in seconds", "Loved by customers"]
+    ).slice(0, 3);
+    const rightAccent =
+      primary && primary.toUpperCase() !== "#18181B" ? primary : "#14532D";
+
+    // Build crisp scalloped vertical edge SVG along x=540
+    const scallopCount = 11;
+    const stepH = height / scallopCount;
+    const scallopPath = Array.from({ length: scallopCount }, (_, i) => {
+      const y1 = Math.round(i * stepH);
+      const yMid = Math.round((i + 0.5) * stepH);
+      const y2 = Math.round((i + 1) * stepH);
+      return `Q 572 ${yMid} 532 ${y2}`;
+    }).join(" ");
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:#FFFFFF;display:flex;flex-direction:row;">
+        <!-- Scalloped Left Background SVG -->
+        <svg viewBox="0 0 1080 ${height}" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;z-index:1;">
+          <path d="M 0 0 L 532 0 ${scallopPath} L 0 ${height} Z" fill="#82A093" />
+        </svg>
+
+        <!-- Floating VS Circle Badge -->
+        <div style="position:absolute;left:50%;top:370px;transform:translate(-50%,-50%);z-index:5;width:154px;height:154px;border-radius:999px;background:#E5E7EB;box-shadow:0 12px 30px rgba(0,0,0,0.12);display:flex;align-items:center;justify-content:center;font-family:${typo.headingFamily};font-size:52px;font-weight:900;color:${rightAccent};letter-spacing:0.02em;">
+          VS
+        </div>
+
+        <!-- Left Column (Generic / Them) -->
+        <div style="position:relative;z-index:3;width:50%;padding:68px 54px 72px 46px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;color:#FFFFFF;">
+          <h2 style="margin:0;font-family:${typo.headingFamily};font-size:48px;line-height:1.1;font-weight:900;text-align:center;color:#FFFFFF;">${leftTitle}</h2>
+          <div style="position:relative;width:320px;height:360px;border-radius:26px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,0.18);border:5px solid rgba(255,255,255,0.45);background:#6B877B;">
+            <img src="${escapeHtml(leftPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;${isSamePhoto ? "filter:grayscale(65%) contrast(0.92);" : ""}" />
+          </div>
+          <div style="width:100%;display:flex;flex-direction:column;gap:34px;padding-top:16px;">
+            ${leftPoints
+              .map(
+                (pt) => `
+              <div style="display:flex;align-items:center;gap:18px;">
+                <span style="width:54px;height:54px;border-radius:999px;background:#EF4444;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;flex-shrink:0;box-shadow:0 6px 16px rgba(239,68,68,0.3);">✕</span>
+                <span style="font-family:${typo.headingFamily};font-size:30px;line-height:1.2;font-weight:800;color:#FFFFFF;">${escapeHtml(pt)}</span>
+              </div>`,
+              )
+              .join("")}
+          </div>
+        </div>
+
+        <!-- Right Column (Us / Brand) -->
+        <div style="position:relative;z-index:3;width:50%;padding:68px 46px 72px 62px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;color:${rightAccent};">
+          <h2 style="margin:0;font-family:${typo.headingFamily};font-size:52px;line-height:1.1;font-weight:900;text-align:center;color:${rightAccent};">${rightTitle}</h2>
+          <div style="position:relative;width:320px;height:360px;border-radius:26px;overflow:hidden;box-shadow:0 22px 46px rgba(15,23,42,0.16);border:5px solid #F3F4F6;background:#FFFFFF;">
+            <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+          </div>
+          <div style="width:100%;display:flex;flex-direction:column;gap:34px;padding-top:16px;">
+            ${rightPoints
+              .map(
+                (pt) => `
+              <div style="display:flex;align-items:center;gap:18px;">
+                <span style="width:54px;height:54px;border-radius:999px;background:#4ADE80;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;flex-shrink:0;box-shadow:0 6px 16px rgba(74,222,128,0.32);">✓</span>
+                <span style="font-family:${typo.headingFamily};font-size:30px;line-height:1.2;font-weight:800;color:${rightAccent};">${escapeHtml(pt)}</span>
+              </div>`,
+              )
+              .join("")}
+          </div>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "social_review_hero") {
+    // Verified Social Review Hero (inspired by Henry Dog Bed ad):
+    // Full-bleed real photo + top bold centered headline with accent-highlighted keyword +
+    // floating white verified @handle customer review card over lower third.
+    const rawHeadline = input.headline.trim();
+    const words = rawHeadline.split(/\s+/);
+    const targetHighlight =
+      input.highlightWord?.trim() ||
+      (words.length >= 3 ? words[words.length - 2] : words[words.length - 1]) ||
+      "";
+    const highlightColour =
+      accent && accent.toUpperCase() !== "#18181B" ? accent : "#F5CBA7";
+    const styledHeadline = words
+      .map((w) => {
+        const cleanW = w.replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+        const cleanTarget = targetHighlight
+          .replace(/[^a-zA-Z0-9]/g, "")
+          .toLowerCase();
+        if (cleanTarget && cleanW === cleanTarget) {
+          return `<span style="color:${highlightColour};">${escapeHtml(w)}</span>`;
+        }
+        return escapeHtml(w);
+      })
+      .join(" ");
+
+    const handleRaw =
+      input.reviewHandle?.trim() ||
+      `@${input.brandName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "")
+        .slice(0, 14) || "happycustomer"}fan`;
+    const reviewHandle = escapeHtml(
+      handleRaw.startsWith("@") ? handleRaw : `@${handleRaw}`,
+    );
+    const reviewText =
+      subheadline ||
+      escapeHtml(
+        `Honestly the best experience we've had all year. ${input.brandName} completely nailed every detail — could not recommend more!!`,
+      );
+    const headlineLen = rawHeadline.length;
+    const finalPx = headlineLen <= 24 ? 86 : headlineLen <= 38 ? 72 : 60;
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;color:#FFFFFF;padding:68px 64px 74px;display:flex;flex-direction:column;justify-content:space-between;">
+        <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        <!-- Subtle top & bottom contrast scrim -->
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,14,18,0.72) 0%,rgba(12,14,18,0.18) 32%,rgba(12,14,18,0.04) 55%,rgba(12,14,18,0.34) 100%);"></div>
+
+        <!-- Top Bold Centered Headline with Accent Keyword -->
+        <div style="position:relative;z-index:2;text-align:center;padding:0 16px;">
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.05;letter-spacing:-0.025em;font-weight:900;text-shadow:0 6px 28px rgba(0,0,0,0.45);">${styledHeadline}</h1>
+        </div>
+
+        <!-- Floating Verified Social Review Card -->
+        <div style="position:relative;z-index:2;margin:0 auto;width:100%;max-width:860px;background:#FFFFFF;color:#111827;border-radius:22px;padding:38px 42px;box-shadow:0 28px 64px rgba(0,0,0,0.32);">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">
+            <span style="font-family:${typo.headingFamily};font-size:28px;font-weight:800;color:#111827;">${reviewHandle}</span>
+            <span style="width:28px;height:28px;border-radius:999px;background:#1D9BF0;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;">✓</span>
+          </div>
+          <p style="margin:0;font-size:29px;line-height:1.42;font-weight:500;color:#1F2937;">${reviewText}</p>
         </div>
       </div>`;
   } else {

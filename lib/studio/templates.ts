@@ -76,7 +76,10 @@ export type StaticAdLayoutKey =
   | "stat_callout"
   | "checklist_clean"
   | "spotlight_circle"
-  | "gradient_edge";
+  | "gradient_edge"
+  | "callout_diagram"
+  | "us_vs_them_split"
+  | "social_review_hero";
 
 export type StudioStaticAdConfig = {
   layoutKey: StaticAdLayoutKey;
