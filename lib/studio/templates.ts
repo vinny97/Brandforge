@@ -79,7 +79,17 @@ export type StaticAdLayoutKey =
   | "gradient_edge"
   | "callout_diagram"
   | "us_vs_them_split"
-  | "social_review_hero";
+  | "social_review_hero"
+  | "before_after_split"
+  | "five_star_hero"
+  | "notes_app_hook"
+  | "imessage_proof"
+  | "menu_feature_card"
+  | "numbered_reasons"
+  | "press_quote_badge"
+  | "flash_offer_ticket"
+  | "founder_note_card"
+  | "ugc_sticky_postit";
 
 export type StudioStaticAdConfig = {
   layoutKey: StaticAdLayoutKey;

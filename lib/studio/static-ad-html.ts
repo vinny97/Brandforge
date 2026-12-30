@@ -760,7 +760,6 @@ export function buildStaticAdHtml(input: StaticAdHtmlInput): string {
     const scallopCount = 11;
     const stepH = height / scallopCount;
     const scallopPath = Array.from({ length: scallopCount }, (_, i) => {
-      const y1 = Math.round(i * stepH);
       const yMid = Math.round((i + 0.5) * stepH);
       const y2 = Math.round((i + 1) * stepH);
       return `Q 572 ${yMid} 532 ${y2}`;
@@ -876,6 +875,257 @@ export function buildStaticAdHtml(input: StaticAdHtmlInput): string {
             <span style="width:28px;height:28px;border-radius:999px;background:#1D9BF0;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;">✓</span>
           </div>
           <p style="margin:0;font-size:29px;line-height:1.42;font-weight:500;color:#1F2937;">${reviewText}</p>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "before_after_split") {
+    // Before & After Split (2 images) — side-by-side transformation with BEFORE/AFTER pills & bold bottom headline.
+    const beforePhoto = input.secondaryPhotoDataUri || heroPhoto;
+    const isSame = !input.secondaryPhotoDataUri;
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 22 ? 66 : headlineLen <= 38 ? 56 : 48;
+    const panelBg = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#18181B";
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:${panelBg};color:#FFFFFF;display:flex;flex-direction:column;">
+        <div style="position:relative;height:${Math.round(height * 0.74)}px;display:flex;flex-direction:row;gap:6px;background:#FFFFFF;">
+          <div style="position:relative;flex:1;overflow:hidden;">
+            <img src="${escapeHtml(beforePhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;${isSame ? "filter:grayscale(70%) brightness(0.88);" : ""}" />
+            <span style="position:absolute;top:36px;left:32px;background:rgba(15,23,42,0.82);color:#FFFFFF;font-family:${typo.headingFamily};font-size:24px;font-weight:800;letter-spacing:0.08em;padding:12px 28px;border-radius:999px;">BEFORE</span>
+          </div>
+          <div style="position:relative;flex:1;overflow:hidden;">
+            <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+            <span style="position:absolute;top:36px;right:32px;background:${accent};color:#FFFFFF;font-family:${typo.headingFamily};font-size:24px;font-weight:800;letter-spacing:0.08em;padding:12px 28px;border-radius:999px;box-shadow:0 8px 20px rgba(0,0,0,0.22);">AFTER</span>
+          </div>
+        </div>
+        <div style="flex:1;padding:36px 64px 44px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:12px;">
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.06;letter-spacing:-0.025em;font-weight:900;color:#FFFFFF;">${headline}</h1>
+          ${subheadline ? `<p style="margin:0;font-size:25px;line-height:1.4;color:rgba(255,255,255,0.82);max-width:860px;">${subheadline}</p>` : ""}
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "five_star_hero") {
+    // 5-Star Review Hero — full-bleed photo + golden ★★★★★ row + bold pull-quote + verified attribution pill.
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 24 ? 76 : headlineLen <= 42 ? 62 : 52;
+    const reviewer = escapeHtml((input.reviewHandle || `Verified ${input.brandName} customer`).replace(/^@/, ""));
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;color:#FFFFFF;padding:84px 72px;display:flex;flex-direction:column;justify-content:flex-end;">
+        <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(14,14,18,0.10) 0%,rgba(14,14,18,0.18) 42%,rgba(14,14,18,0.88) 100%);"></div>
+        <div style="position:relative;z-index:2;display:flex;flex-direction:column;gap:22px;max-width:920px;">
+          <div style="font-size:44px;letter-spacing:8px;color:#FBBF24;text-shadow:0 4px 16px rgba(0,0,0,0.4);">★★★★★</div>
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.06;letter-spacing:-0.025em;font-weight:900;text-shadow:0 4px 24px rgba(0,0,0,0.4);">“${headline}”</h1>
+          ${subheadline ? `<p style="margin:0;font-size:26px;line-height:1.45;color:rgba(255,255,255,0.88);max-width:820px;">${subheadline}</p>` : ""}
+          <div style="display:inline-flex;align-items:center;gap:12px;margin-top:6px;">
+            <span style="width:10px;height:10px;border-radius:999px;background:#4ADE80;display:inline-block;"></span>
+            <span style="font-size:22px;font-weight:700;letter-spacing:0.04em;color:rgba(255,255,255,0.92);">— ${reviewer}</span>
+          </div>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "notes_app_hook") {
+    // Viral Apple Notes App Hook — authentic iOS Notes card floating cleanly over a real photo backdrop.
+    const items = (input.bullets ?? []).map((b) => b.trim()).filter(Boolean).slice(0, 4);
+    const noteItems = items.length ? items : [
+      subheadline || `Why locals keep coming back to ${input.brandName}`,
+      "Freshly prepared every single day",
+      "Zero shortcuts, 100% real craft",
+    ];
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 24 ? 54 : headlineLen <= 42 ? 46 : 40;
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;padding:64px;display:flex;align-items:center;justify-content:center;">
+        <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(0.76);" />
+        <div style="position:relative;z-index:2;width:100%;max-width:860px;background:#FFFDF7;border-radius:28px;overflow:hidden;box-shadow:0 36px 84px rgba(0,0,0,0.38);border:1px solid rgba(0,0,0,0.08);">
+          <div style="background:#FAF5E4;border-bottom:1px solid #EFE6CE;padding:24px 40px;display:flex;align-items:center;justify-content:space-between;color:#D97706;font-size:22px;font-weight:700;">
+            <span>‹ Notes</span>
+            <span style="color:#9CA3AF;font-weight:500;font-size:19px;">Today</span>
+          </div>
+          <div style="padding:48px 46px 56px;color:#18181B;">
+            <h1 style="margin:0 0 28px;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.12;letter-spacing:-0.02em;font-weight:800;color:#18181B;">${headline}</h1>
+            <div style="display:flex;flex-direction:column;gap:20px;">
+              ${noteItems
+                .map(
+                  (line) => `
+                <div style="display:flex;align-items:flex-start;gap:16px;font-size:27px;line-height:1.4;color:#27272A;">
+                  <span style="color:#D97706;font-weight:900;flex-shrink:0;">•</span>
+                  <span>${escapeHtml(line)}</span>
+                </div>`,
+                )
+                .join("")}
+            </div>
+          </div>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "imessage_proof") {
+    // Text Message Proof — real lifestyle photo backdrop with 2 authentic iMessage speech bubbles.
+    const question = escapeHtml(
+      (input.competitorLabel || `Wait where did you go for this?! Looks unreal`).trim(),
+    );
+    const reply = subheadline
+      ? subheadline
+      : escapeHtml(`${input.brandName}!! Honestly the best we've tried all year — go before the weekend rush!`);
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;padding:72px 58px;display:flex;flex-direction:column;justify-content:flex-end;">
+        <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0.08) 0%,rgba(0,0,0,0.16) 45%,rgba(0,0,0,0.68) 100%);"></div>
+        <div style="position:relative;z-index:2;display:flex;flex-direction:column;gap:20px;width:100%;">
+          <!-- Incoming grey bubble -->
+          <div style="align-self:flex-start;max-width:78%;background:rgba(243,244,246,0.96);color:#111827;border-radius:30px 30px 30px 8px;padding:26px 34px;font-size:28px;line-height:1.35;font-weight:500;box-shadow:0 16px 36px rgba(0,0,0,0.22);">
+            ${question}
+          </div>
+          <!-- Outgoing blue/brand reply bubble -->
+          <div style="align-self:flex-end;max-width:82%;background:#007AFF;color:#FFFFFF;border-radius:30px 30px 8px 30px;padding:28px 36px;font-size:28px;line-height:1.38;font-weight:600;box-shadow:0 18px 40px rgba(0,0,0,0.28);">
+            ${reply}
+          </div>
+          <div style="align-self:flex-end;font-size:19px;font-weight:600;color:rgba(255,255,255,0.8);padding-right:8px;">
+            Delivered · ${escapeHtml(input.brandName)}
+          </div>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "menu_feature_card") {
+    // Menu & Highlights Card — top hero photo + warm cream editorial menu card with 3 signature highlights.
+    const items = (input.bullets ?? []).map((b) => b.trim()).filter(Boolean).slice(0, 3);
+    const menuItems = items.length ? items : [
+      "House Signature: Freshly made to order",
+      "Seasonal Special: Limited small-batch run",
+      "Local Classic: Our #1 customer favourite",
+    ];
+    const headingCol = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#1F2937";
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:#FAF6EE;color:#1F2937;display:flex;flex-direction:column;">
+        <div style="position:relative;height:${Math.round(height * 0.50)}px;width:100%;overflow:hidden;">
+          <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        </div>
+        <div style="flex:1;padding:44px 64px 52px;display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <div style="font-size:19px;font-weight:800;letter-spacing:0.16em;text-transform:uppercase;color:${accent};margin-bottom:10px;">${escapeHtml(input.brandName)}</div>
+            <h1 style="margin:0;font-family:${typo.headingFamily};font-size:58px;line-height:1.06;letter-spacing:-0.025em;font-weight:900;color:${headingCol};">${headline}</h1>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:22px;margin-top:20px;">
+            ${menuItems
+              .map((entry, idx) => {
+                const parts = entry.split(/[:—–-]/);
+                const title = (parts[0] ?? entry).trim();
+                const desc = parts.length > 1 ? parts.slice(1).join(" ").trim() : "";
+                return `
+                <div style="display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding-bottom:16px;border-bottom:1.5px dashed rgba(31,41,55,0.2);">
+                  <div>
+                    <div style="font-family:${typo.headingFamily};font-size:27px;font-weight:800;color:#18181B;">${escapeHtml(title)}</div>
+                    ${desc ? `<div style="font-size:21px;color:#52525B;margin-top:4px;">${escapeHtml(desc)}</div>` : ""}
+                  </div>
+                  <span style="font-family:${typo.headingFamily};font-size:22px;font-weight:800;color:${accent};flex-shrink:0;">0${idx + 1}</span>
+                </div>`;
+              })
+              .join("")}
+          </div>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "numbered_reasons") {
+    // 3 Reasons Why — bold header + rounded hero photo + 3 numbered accent benefit rows.
+    const items = (input.bullets ?? []).map((b) => b.trim()).filter(Boolean).slice(0, 3);
+    const reasons = items.length ? items : [
+      "Crafted fresh with zero compromises",
+      "Friendly local service every visit",
+      "Trusted by hundreds of regulars",
+    ];
+    const headingCol = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#18181B";
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:#FFFFFF;color:#18181B;padding:64px 60px;display:flex;flex-direction:column;justify-content:space-between;gap:32px;">
+        <h1 style="margin:0;font-family:${typo.headingFamily};font-size:64px;line-height:1.04;letter-spacing:-0.025em;font-weight:900;color:${headingCol};">${headline}</h1>
+        <div style="position:relative;height:460px;border-radius:26px;overflow:hidden;box-shadow:0 20px 50px rgba(15,23,42,0.12);">
+          <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        </div>
+        <div style="display:flex;flex-direction:column;gap:22px;">
+          ${reasons
+            .map(
+              (pt, idx) => `
+            <div style="display:flex;align-items:center;gap:22px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:20px;padding:22px 28px;">
+              <span style="width:54px;height:54px;border-radius:14px;background:${accent};color:#FFFFFF;font-family:${typo.headingFamily};font-size:26px;font-weight:900;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">0${idx + 1}</span>
+              <span style="font-family:${typo.headingFamily};font-size:27px;line-height:1.25;font-weight:700;color:#1E293B;">${escapeHtml(pt)}</span>
+            </div>`,
+            )
+            .join("")}
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "press_quote_badge") {
+    // Editorial Pull-Quote — magazine-style hero photo + large serif pull-quote + italic publication bar.
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 26 ? 72 : headlineLen <= 46 ? 58 : 48;
+    const pubLabel = escapeHtml((input.badge || `${input.brandName} · Local Favourite`).trim());
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;color:#FFFFFF;padding:88px 76px;display:flex;flex-direction:column;justify-content:space-between;">
+        <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,15,18,0.42) 0%,rgba(15,15,18,0.22) 38%,rgba(15,15,18,0.88) 100%);"></div>
+        <div style="position:relative;z-index:2;align-self:flex-start;border-bottom:2px solid rgba(255,255,255,0.7);padding-bottom:10px;font-size:22px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;">
+          ${pubLabel}
+        </div>
+        <div style="position:relative;z-index:2;max-width:900px;">
+          <h1 style="margin:0;font-family:Georgia,'Playfair Display',serif;font-style:italic;font-size:${finalPx}px;line-height:1.1;letter-spacing:-0.015em;font-weight:700;text-shadow:0 4px 28px rgba(0,0,0,0.45);">“${headline}”</h1>
+          ${subheadline ? `<p style="margin:24px 0 0;font-size:25px;line-height:1.45;color:rgba(255,255,255,0.86);max-width:780px;">${subheadline}</p>` : ""}
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "flash_offer_ticket") {
+    // VIP Offer Ticket — perforated dashed-border voucher card floating cleanly over a real photo.
+    const offerBadge = escapeHtml((input.badge || "LIMITED OFFER").trim().toUpperCase());
+    const ctaText = escapeHtml((input.cta || "CLAIM THIS WEEK").trim().toUpperCase());
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 20 ? 68 : headlineLen <= 36 ? 56 : 46;
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;padding:64px;display:flex;flex-direction:column;justify-content:flex-end;">
+        <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,15,18,0.08) 0%,rgba(15,15,18,0.42) 100%);"></div>
+        <div style="position:relative;z-index:2;background:#FFFDF9;color:#18181B;border-radius:26px;padding:18px;box-shadow:0 32px 72px rgba(0,0,0,0.34);">
+          <div style="border:3px dashed ${accent};border-radius:18px;padding:42px 44px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:18px;">
+            <span style="background:${accent};color:#FFFFFF;font-family:${typo.headingFamily};font-size:20px;font-weight:800;letter-spacing:0.12em;padding:10px 26px;border-radius:999px;">${offerBadge}</span>
+            <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.05;letter-spacing:-0.025em;font-weight:900;color:#18181B;">${headline}</h1>
+            ${subheadline ? `<p style="margin:0;font-size:25px;line-height:1.42;color:#52525B;max-width:740px;">${subheadline}</p>` : ""}
+            <div style="margin-top:8px;font-family:${typo.headingFamily};font-size:22px;font-weight:800;letter-spacing:0.1em;color:${accent};">
+              ${ctaText} · ${escapeHtml(input.brandName.toUpperCase())}
+            </div>
+          </div>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "founder_note_card") {
+    // Founder Note Card — warm human editorial layout: rounded venue/team photo + personal note + brand sign-off.
+    const headingCol = primary && primary.toUpperCase() !== "#EA5837" ? primary : "#18181B";
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 24 ? 58 : headlineLen <= 40 ? 48 : 42;
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;background:#F7F3EC;color:#18181B;padding:64px;display:flex;flex-direction:column;justify-content:space-between;gap:34px;">
+        <div style="position:relative;height:560px;border-radius:28px;overflow:hidden;box-shadow:0 22px 54px rgba(24,24,27,0.14);">
+          <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        </div>
+        <div style="flex:1;background:#FFFFFF;border-radius:28px;padding:48px 52px;box-shadow:0 16px 40px rgba(24,24,27,0.06);display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.1;letter-spacing:-0.02em;font-weight:800;color:${headingCol};">${headline}</h1>
+            ${subheadline ? `<p style="margin:20px 0 0;font-size:26px;line-height:1.48;color:#3F3F46;">${subheadline}</p>` : ""}
+          </div>
+          <div style="margin-top:24px;padding-top:20px;border-top:1px solid #E4E4E7;display:flex;align-items:center;justify-content:space-between;">
+            <span style="font-family:Georgia,serif;font-style:italic;font-size:28px;font-weight:700;color:${headingCol};">— Team ${escapeHtml(input.brandName)}</span>
+            <span style="width:14px;height:14px;border-radius:999px;background:${accent};"></span>
+          </div>
+        </div>
+      </div>`;
+  } else if (input.layoutKey === "ugc_sticky_postit") {
+    // Viral Sticky Note — full-bleed real photo with an authentic slightly tilted sticky-note card pinned over lower third.
+    const headlineLen = input.headline.trim().length;
+    const finalPx = headlineLen <= 22 ? 56 : headlineLen <= 38 ? 46 : 40;
+
+    bodyMarkup = `
+      <div class="canvas" style="position:relative;padding:64px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;">
+        <img src="${escapeHtml(heroPhoto)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+        <div style="position:relative;z-index:2;width:100%;max-width:760px;background:#FEF08A;color:#18181B;border-radius:10px;padding:48px 52px;transform:rotate(-1.8deg);box-shadow:0 28px 64px rgba(0,0,0,0.34);">
+          <div style="position:absolute;top:-16px;left:50%;transform:translateX(-50%);width:130px;height:34px;background:rgba(255,255,255,0.68);border-radius:4px;box-shadow:0 2px 6px rgba(0,0,0,0.12);"></div>
+          <div style="font-size:19px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#854D0E;margin-bottom:12px;">REMINDER</div>
+          <h1 style="margin:0;font-family:${typo.headingFamily};font-size:${finalPx}px;line-height:1.1;letter-spacing:-0.02em;font-weight:900;color:#18181B;">${headline}</h1>
+          ${subheadline ? `<p style="margin:18px 0 0;font-size:25px;line-height:1.42;color:#422006;font-weight:500;">${subheadline}</p>` : ""}
         </div>
       </div>`;
   } else {
