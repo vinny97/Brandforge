@@ -154,6 +154,12 @@ export function AppNavigation({
                       icon: "templates",
                       section: "business" as const,
                     },
+                    {
+                      href: "/app/admin/instagram-templates",
+                      label: "Instagram Templates",
+                      icon: "templates",
+                      section: "business" as const,
+                    },
                   ]
                 : []),
             ]

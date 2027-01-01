@@ -110,6 +110,55 @@ const serverEnvironmentSchema = z.object({
     .string()
     .min(3)
     .default("gemini-3.1-flash-lite"),
+  /** Instaloader binary used by the daily/onboarding Instagram harvest pipeline. */
+  INSTALOADER_BIN: z.string().min(1).default("instaloader"),
+  /** Optional Instaloader session file for authenticated/private profile access. */
+  INSTALOADER_SESSIONFILE: z.string().min(1).optional(),
+  /**
+   * Base64-encoded Instaloader session file contents (useful when a mounted
+   * secret file path is not available, e.g. Cloud Run env configuration).
+   */
+  INSTALOADER_SESSIONFILE_BASE64: z.string().min(1).optional(),
+  /** Optional Instaloader login username (used with sessionfile or password). */
+  INSTALOADER_LOGIN_USERNAME: z.string().min(1).optional(),
+  /** Optional Instaloader login password (prefer a session file in production). */
+  INSTALOADER_PASSWORD: z.string().min(1).optional(),
+  /**
+   * Instagram currently redirects logged-out traffic to a login page, so
+   * anonymous Instaloader fetches fail (often slowly). Default to requiring
+   * configured credentials unless explicitly enabled for local experiments.
+   */
+  INSTALOADER_ALLOW_ANONYMOUS: z.enum(["true", "false"]).default("false"),
+  /** Per-connection Instaloader request timeout in seconds. */
+  INSTALOADER_REQUEST_TIMEOUT_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(3)
+    .max(120)
+    .default(20),
+  /** Number of newest posts downloaded per Instagram profile sync. */
+  INSTAGRAM_HARVEST_COUNT: z.coerce.number().int().min(1).max(50).default(12),
+  /** Number of newest posts analysed with vision to derive the brand style. */
+  INSTAGRAM_STYLE_ANALYSIS_POSTS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(20)
+    .default(5),
+  /** Maximum reusable templates derived from Instagram posts per sync. */
+  INSTAGRAM_DERIVED_TEMPLATE_LIMIT: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(10)
+    .default(3),
+  /** Per-profile Instaloader timeout for daily/manual/scheduled syncs (ms). */
+  INSTAGRAM_HARVEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(10000)
+    .max(900000)
+    .default(120000),
   /**
    * Primary structured text model on OpenRouter (free router by default).
    */
@@ -254,6 +303,8 @@ const serverEnvironmentSchema = z.object({
   FEATURE_ONBOARDING_INSTAGRAM_ANALYSIS: z
     .enum(["true", "false"])
     .default("false"),
+  /** Opt-in Instaloader Instagram harvesting, style analysis and template derivation. */
+  FEATURE_INSTAGRAM_HARVEST: z.enum(["true", "false"]).default("false"),
   FEATURE_ONBOARDING_SOURCE_CONFIRMATION: z
     .enum(["true", "false"])
     .default("false"),

@@ -41,6 +41,14 @@ ENV PORT=8080
 ENV HOSTNAME=0.0.0.0
 ENV DISABLE_EMBEDDED_WORKER=true
 ENV FEATURE_CLOUD_RUN_JOBS=true
+ENV INSTALOADER_BIN=/usr/local/bin/instaloader
+
+# Instaloader powers the daily/onboarding Instagram harvest cron route.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates python3 python3-pip \
+  && python3 -m pip install --no-cache-dir --break-system-packages instaloader==4.16.2 \
+  && rm -rf /var/lib/apt/lists/* \
+  && /usr/local/bin/instaloader --version
 
 RUN addgroup --system --gid 1001 nodejs \
   && adduser --system --uid 1001 --ingroup nodejs nextjs

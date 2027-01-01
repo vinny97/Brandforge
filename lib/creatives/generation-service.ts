@@ -17,6 +17,8 @@ import { assertWithinGenerationLimit } from "@/lib/domain/policies";
 import { ensureSocialPostForVersion } from "@/lib/content/post-service";
 import { ensureCampaignSocialPostForVersion } from "@/lib/campaigns/post-service";
 import { BrandService } from "@/lib/brand-knowledge/brand-service";
+import { loadInstagramDerivedTemplate } from "@/lib/instagram/derived-templates";
+import { loadInstagramStyleInstruction } from "@/lib/instagram/style-context";
 import {
   isCreativeSourceAuditEnabled,
   isCreativeSourceResolverProductionEnabled,
@@ -28,6 +30,7 @@ import {
   isStrategyPackEngineEnabled,
   isTemplateImagePipelineV1Enabled,
   isLayeredHtmlRendererEnabled,
+  isInstagramHarvestEnabled,
 } from "@/lib/config/features";
 import { BusinessClassificationService } from "@/lib/content-intelligence/classification-service";
 import {
@@ -958,6 +961,7 @@ async function generateAndPersistCreativeStrategy(input: {
     visual_style: string | null;
   };
   settings: ProductionCreativeSettings;
+  instagramStyleInstruction?: string;
 }) {
   const admin = createSupabaseAdminClient();
   const [
@@ -1009,7 +1013,12 @@ async function generateAndPersistCreativeStrategy(input: {
     audience:
       input.project.audience_override ?? "The brand's intended audience",
     offer: input.project.offer ?? undefined,
-    instructions: input.project.additional_instructions ?? undefined,
+    instructions: [
+      input.project.additional_instructions,
+      input.instagramStyleInstruction,
+    ]
+      .filter(Boolean)
+      .join("\n") || undefined,
     brand: {
       name: input.brand.name,
       industry: input.brand.industry,
@@ -1383,6 +1392,14 @@ async function runCreativeGenerationInternal(input: {
   const brandKnowledge = isBrandKnowledgeV2Enabled()
     ? await new BrandService(admin).getBrandKnowledge(brand.id)
     : undefined;
+  // Steer future posts toward the client's observed Instagram style (from
+  // Instaloader onboarding/daily analysis). Best-effort; never blocks a render.
+  const instagramStyleInstruction = isInstagramHarvestEnabled()
+    ? await loadInstagramStyleInstruction(admin, brand.id).catch(() => "")
+    : "";
+  const brandVisualStyle = [brand.visual_style, instagramStyleInstruction]
+    .filter((value): value is string => Boolean(value?.trim()))
+    .join(" ") || null;
   const { data: creativeSettings, error: creativeSettingsError } = await admin
     .from("workspace_settings")
     .select(
@@ -1482,6 +1499,7 @@ async function runCreativeGenerationInternal(input: {
           project,
           brand,
           settings: productionSettings,
+          instagramStyleInstruction,
         })
       : null;
     let creativeStrategy = persistedStrategy?.strategy;
@@ -1525,6 +1543,7 @@ async function runCreativeGenerationInternal(input: {
         additionalInstructions: [
           project.additional_instructions,
           strategyCopyInstructions,
+          instagramStyleInstruction,
         ]
           .filter(Boolean)
           .join("\n"),
@@ -1894,8 +1913,18 @@ async function runCreativeGenerationInternal(input: {
             height: usablePhotoRecord.height ?? 1350,
           };
         }
+        const derivedTemplate =
+          isInstagramHarvestEnabled() && templateKey.startsWith("ig-")
+            ? await loadInstagramDerivedTemplate(admin, {
+                workspaceId: project.workspace_id,
+                templateKey,
+              })
+            : null;
         const storedResult = await renderStoredLayeredTemplate({
           templateKey,
+          ...(derivedTemplate
+            ? { renderSchema: derivedTemplate.renderSchema }
+            : {}),
           format: project.output_format as OutputFormat,
           brand: {
             name: brand.name,
@@ -1964,7 +1993,7 @@ async function runCreativeGenerationInternal(input: {
             foregroundColour: brand.light_background_colour,
             detectedHeadingFont: brand.heading_font,
             detectedBodyFont: brand.body_font,
-            visualStyle: brand.visual_style,
+            visualStyle: brandVisualStyle,
             industry: brand.industry,
           },
           ...(usablePhotoRecord
@@ -2058,7 +2087,7 @@ async function runCreativeGenerationInternal(input: {
           outputFormat: project.output_format,
           brand: {
             name: brand.name,
-            visualStyle: brand.visual_style,
+            visualStyle: brandVisualStyle,
             primaryColour: brand.primary_colour,
             accentColour: brand.accent_colour,
           },
@@ -2331,7 +2360,7 @@ async function runCreativeGenerationInternal(input: {
           outputFormat: project.output_format,
           brand: {
             name: brand.name,
-            visualStyle: brand.visual_style,
+            visualStyle: brandVisualStyle,
             primaryColour: brand.primary_colour,
             accentColour: brand.accent_colour,
           },
@@ -2938,7 +2967,7 @@ async function runCreativeGenerationInternal(input: {
             foregroundColour: brand.light_background_colour,
             detectedHeadingFont: brand.heading_font,
             detectedBodyFont: brand.body_font,
-            visualStyle: brand.visual_style,
+            visualStyle: brandVisualStyle,
             industry: brand.industry,
           },
           protectedRegions: protectedRegionsFromAsset(selectedRecord),
@@ -3019,7 +3048,7 @@ async function runCreativeGenerationInternal(input: {
           foregroundColour: brand.light_background_colour,
           detectedHeadingFont: brand.heading_font,
           detectedBodyFont: brand.body_font,
-          visualStyle: brand.visual_style,
+          visualStyle: brandVisualStyle,
           industry: brand.industry,
         },
         recentTemplateIds: previousTemplateIdFromGenerationMetadata(
@@ -3271,7 +3300,7 @@ async function runCreativeGenerationInternal(input: {
             foregroundColour: brand.light_background_colour,
             detectedHeadingFont: brand.heading_font,
             detectedBodyFont: brand.body_font,
-            visualStyle: brand.visual_style,
+            visualStyle: brandVisualStyle,
             industry: brand.industry,
           },
           recentTemplateIds: previousTemplateIdFromGenerationMetadata(
@@ -4015,7 +4044,7 @@ async function runCreativeGenerationInternal(input: {
               foregroundColour: brand.light_background_colour,
               detectedHeadingFont: brand.heading_font,
               detectedBodyFont: brand.body_font,
-              visualStyle: brand.visual_style,
+              visualStyle: brandVisualStyle,
               industry: brand.industry,
             },
             recentTemplateIds: [
@@ -4047,7 +4076,7 @@ async function runCreativeGenerationInternal(input: {
               foregroundColour: brand.light_background_colour,
               detectedHeadingFont: brand.heading_font,
               detectedBodyFont: brand.body_font,
-              visualStyle: brand.visual_style,
+              visualStyle: brandVisualStyle,
               industry: brand.industry,
             },
             recentTemplateIds: [

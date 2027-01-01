@@ -26,7 +26,8 @@ set -euo pipefail
 #   NEXT_PUBLIC_UMAMI_SCRIPT_URL    Optional analytics script URL
 #   NEXT_PUBLIC_UMAMI_WEBSITE_ID    Optional analytics website ID
 #   CRON_SECRET                     Optional: if set, creates Cloud Scheduler cron jobs for
-#                                   /api/cron/publish (5m) and /api/cron/autopilot (06:00 UTC)
+#                                   /api/cron/publish (5m), /api/cron/autopilot (06:00 UTC),
+#                                   and /api/cron/instagram-harvest (daily 04:30 UTC)
 
 : "${GOOGLE_CLOUD_PROJECT:?Set GOOGLE_CLOUD_PROJECT before running this script.}"
 : "${NEXT_PUBLIC_SUPABASE_URL:?Set NEXT_PUBLIC_SUPABASE_URL before running this script.}"
@@ -227,6 +228,23 @@ if [[ -n "${CRON_SECRET:-}" ]]; then
     gcloud scheduler jobs update http "${AUTOPILOT_JOB}" "${AUTOPILOT_ARGS[@]}"
   else
     gcloud scheduler jobs create http "${AUTOPILOT_JOB}" "${AUTOPILOT_ARGS[@]}"
+  fi
+
+  INSTAGRAM_JOB="${SERVICE}-instagram-harvest"
+  echo "==> Ensuring Cloud Scheduler job (${INSTAGRAM_JOB}, daily 04:30 UTC)..."
+  INSTAGRAM_ARGS=(
+    --location="${REGION}"
+    --schedule="30 4 * * *"
+    --time-zone="Etc/UTC"
+    --uri="${WEB_URL}/api/cron/instagram-harvest"
+    --http-method=POST
+    --headers="Authorization=Bearer ${CRON_SECRET}"
+    --attempt-deadline=1800s
+  )
+  if gcloud scheduler jobs describe "${INSTAGRAM_JOB}" --location="${REGION}" >/dev/null 2>&1; then
+    gcloud scheduler jobs update http "${INSTAGRAM_JOB}" "${INSTAGRAM_ARGS[@]}"
+  else
+    gcloud scheduler jobs create http "${INSTAGRAM_JOB}" "${INSTAGRAM_ARGS[@]}"
   fi
 fi
 

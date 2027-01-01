@@ -6,6 +6,7 @@ import {
   isFirecrawlCompetitorDiscoveryEnabled,
   isFirecrawlExternalMonitorEnabled,
   isFirecrawlWebsiteMonitorEnabled,
+  isInstagramHarvestEnabled,
 } from "@/lib/config/features";
 
 /**
@@ -208,6 +209,39 @@ export async function startPostPaymentOnboardingJobs(input: {
           });
         } catch (error) {
           console.warn("Post-pay external search monitor setup failed", {
+            brandId: input.brandId,
+            reason: error instanceof Error ? error.message : "UNKNOWN",
+          });
+        }
+      })(),
+    );
+  }
+
+  // Instagram onboarding harvest: resolve handle, download last 12 posts,
+  // analyse last 5 and derive reusable templates. Non-blocking + fail-open.
+  if (isInstagramHarvestEnabled()) {
+    tasks.push(
+      (async () => {
+        try {
+          const { syncOnboardingInstagram } = await import(
+            "@/lib/instagram/onboarding"
+          );
+          const { data: brand } = await input.database
+            .from("brands")
+            .select("website_url")
+            .eq("id", input.brandId)
+            .maybeSingle();
+          await syncOnboardingInstagram({
+            database: input.database,
+            workspaceId: input.workspaceId,
+            brandId: input.brandId,
+            websiteUrl:
+              typeof brand?.website_url === "string"
+                ? brand.website_url
+                : null,
+          });
+        } catch (error) {
+          console.warn("Post-pay Instagram harvest failed", {
             brandId: input.brandId,
             reason: error instanceof Error ? error.message : "UNKNOWN",
           });

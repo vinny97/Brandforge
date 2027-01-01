@@ -47,6 +47,15 @@ export function isOnboardingInstagramAnalysisEnabled() {
   return process.env.FEATURE_ONBOARDING_INSTAGRAM_ANALYSIS === "true";
 }
 
+/**
+ * Enables the Instaloader Instagram harvest pipeline: daily sync of tracked
+ * profiles, onboarding download of the last 12 posts, vision style analysis
+ * of the last 5 posts, and workspace-scoped derived templates.
+ */
+export function isInstagramHarvestEnabled() {
+  return process.env.FEATURE_INSTAGRAM_HARVEST === "true";
+}
+
 /** Releases quick-scan content previews independently from legacy onboarding. */
 export function isOnboardingPreviewPostsEnabled() {
   return process.env.FEATURE_ONBOARDING_PREVIEW_POSTS_V1 === "true";

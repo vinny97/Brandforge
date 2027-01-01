@@ -23,6 +23,7 @@ const VISION_CONCURRENCY = 4;
 const ANALYSIS_CACHE_DAYS = 7;
 const MAX_IMAGE_BYTES = 8_000_000;
 const ANALYSIS_VERSION = "instagram-style-gemini-v3";
+export const INSTAGRAM_STYLE_ANALYSIS_VERSION = ANALYSIS_VERSION;
 
 const POLICY =
   "Abstract public visual cues only. Do not reuse post imagery, captions, people, logos or claims.";
@@ -751,6 +752,43 @@ export function instagramVisualCueInstruction(value: unknown) {
   return `Public Instagram reference: ${cue.postsAnalysed ?? "recent"} posts suggest a ${cue.visualMix}, ${cue.captionStyle} style.${cueSuffix} Use this only as an abstract original-composition and topic-direction cue; never copy, recreate, or claim those posts as source material.`;
 }
 
+/**
+ * Stronger content-generation steering built from the stored Instagram style
+ * summary. Injected into creative strategy, brief copy and visual prompts so
+ * future posts match the client's observed style without reusing their media
+ * or captions.
+ */
+export function instagramStylePromptInstruction(value: unknown): string {
+  const base = instagramVisualCueInstruction(value);
+  if (!base) return "";
+  const cue = value as Partial<InstagramStyleSummary>;
+  const extras: string[] = [];
+  if (typeof cue.captionStyle === "string") {
+    extras.push(
+      `Match the ${cue.captionStyle} caption style${
+        typeof cue.averageCaptionWords === "number"
+          ? ` (average ~${cue.averageCaptionWords} words)`
+          : ""
+      }.`,
+    );
+  }
+  if (Array.isArray(cue.callsToAction) && cue.callsToAction.length) {
+    extras.push(`Recurring CTA language: ${cue.callsToAction.slice(0, 3).join(", ")}.`);
+  }
+  if (Array.isArray(cue.hashtags) && cue.hashtags.length) {
+    extras.push(`Recurring hashtags: ${cue.hashtags.slice(0, 6).join(", ")}.`);
+  }
+  if (cue.mediaMix && typeof cue.mediaMix === "object") {
+    const mix = Object.entries(cue.mediaMix)
+      .filter(([, count]) => typeof count === "number" && count > 0)
+      .sort((a, b) => Number(b[1]) - Number(a[1]))
+      .slice(0, 4)
+      .map(([type, count]) => `${type.toLowerCase()} ${count}`);
+    if (mix.length) extras.push(`Observed media mix: ${mix.join(", ")}.`);
+  }
+  return [base, ...extras].join(" ");
+}
+
 function isSafeImageUrl(value: string) {
   try {
     const url = new URL(value);
@@ -770,6 +808,28 @@ function isSafeImageUrl(value: string) {
     return true;
   } catch {
     return false;
+  }
+}
+
+async function compressImageBytesToInlineData(
+  bytes: Buffer,
+  contentType: string,
+): Promise<{ mimeType: string; data: string }> {
+  if (bytes.length > MAX_IMAGE_BYTES) {
+    throw new Error("Instagram image exceeds the analysis size limit.");
+  }
+  try {
+    const compressed = await sharp(bytes)
+      .rotate()
+      .resize({ width: 768, height: 960, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 72 })
+      .toBuffer();
+    return { mimeType: "image/jpeg", data: compressed.toString("base64") };
+  } catch {
+    return {
+      mimeType: contentType || "image/jpeg",
+      data: bytes.toString("base64"),
+    };
   }
 }
 
@@ -794,22 +854,7 @@ async function imageToInlineData(url: string): Promise<{
     throw new Error("Instagram image exceeds the analysis size limit.");
   }
   const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length > MAX_IMAGE_BYTES) {
-    throw new Error("Instagram image exceeds the analysis size limit.");
-  }
-  try {
-    const compressed = await sharp(bytes)
-      .rotate()
-      .resize({ width: 768, height: 960, fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 72 })
-      .toBuffer();
-    return { mimeType: "image/jpeg", data: compressed.toString("base64") };
-  } catch {
-    return {
-      mimeType: contentType || "image/jpeg",
-      data: bytes.toString("base64"),
-    };
-  }
+  return compressImageBytesToInlineData(bytes, contentType);
 }
 
 function parseJsonContent(content: string) {
@@ -1010,9 +1055,14 @@ async function analysePostWithVision(
     vertex: { apiKey: string; project: string; location: string } | null;
     model: string;
   },
+  imageOverride?: { mimeType: string; data: string },
 ): Promise<InstagramPostAnalysis> {
-  if (!post.imageUrl) throw new Error("Post has no image or poster frame.");
-  const image = await imageToInlineData(post.imageUrl);
+  if (!post.imageUrl && !imageOverride) {
+    throw new Error("Post has no image or poster frame.");
+  }
+  const image =
+    imageOverride ??
+    (await imageToInlineData(post.imageUrl as string));
   const model = geminiModelId(context.model);
   const userText = visionUserPrompt(post, post.caption.slice(0, 800));
   const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
@@ -1061,6 +1111,50 @@ async function analysePostWithVision(
   throw lastError instanceof Error
     ? lastError
     : new Error("No vision provider is configured for Instagram analysis.");
+}
+
+/**
+ * Analyzes a downloaded/uploaded Instagram post image with the same vision
+ * providers and schema used by onboarding. Accepts local bytes (from
+ * Instaloader) or falls back to the post's public image URL.
+ */
+export async function analyseInstagramPostVisual(input: {
+  post: InstagramPost;
+  imageBytes?: Uint8Array;
+  mimeType?: string;
+}): Promise<InstagramPostAnalysis> {
+  const env = getServerEnvironment();
+  const studioKey = env.GEMINI_API_KEY?.trim() || undefined;
+  const vertexKey = env.GOOGLE_API_KEY?.trim();
+  const vertexProject = env.GOOGLE_CLOUD_PROJECT?.trim();
+  const vertexAuth =
+    vertexKey && vertexProject
+      ? {
+          apiKey: vertexKey,
+          project: vertexProject,
+          location: env.GOOGLE_CLOUD_LOCATION?.trim() || "global",
+        }
+      : null;
+  if (!studioKey && !vertexAuth && !process.env.OPENROUTER_API_KEY?.trim()) {
+    throw new Error(
+      "GEMINI_API_KEY (or GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT) is not configured for vision analysis.",
+    );
+  }
+  const image = input.imageBytes
+    ? await compressImageBytesToInlineData(
+        Buffer.from(input.imageBytes),
+        (input.mimeType ?? "image/jpeg").toLowerCase(),
+      )
+    : undefined;
+  return analysePostWithVision(
+    input.post,
+    {
+      studioApiKey: studioKey,
+      vertex: vertexAuth,
+      model: env.INSTAGRAM_ANALYSIS_VISION_MODEL,
+    },
+    image,
+  );
 }
 
 async function mapWithConcurrency<T, R>(
@@ -1327,7 +1421,7 @@ async function persistPostSources(input: {
   }
 }
 
-async function recordInstagramVisualFingerprint(input: {
+export async function recordInstagramVisualFingerprint(input: {
   database: SupabaseClient;
   workspaceId?: string;
   brandId: string;
@@ -1380,6 +1474,61 @@ async function recordInstagramVisualFingerprint(input: {
       reason: error instanceof Error ? error.message : "UNKNOWN",
     });
   }
+}
+
+/**
+ * Persists an aggregated Instagram style summary into brand_sources and the
+ * latest VISUAL brand fingerprint (same shape as onboarding analysis). Safe to
+ * call from the Instaloader pipeline as well as the legacy fallback.
+ */
+export async function persistInstagramStyleSummary(input: {
+  database: SupabaseClient;
+  workspaceId?: string;
+  brandId: string;
+  profileUrl: string;
+  summary: InstagramStyleSummary;
+  provider: string;
+  postUrls: string[];
+  sourceTitle?: string;
+}) {
+  const profileHash = recordHash(`instagram-profile:${input.profileUrl}`);
+  const analysedAt = input.summary.analysedAt || new Date().toISOString();
+  const { error } = await input.database.from("brand_sources").upsert(
+    {
+      brand_id: input.brandId,
+      source_type: "SOCIAL_PROFILE",
+      source_url: input.profileUrl,
+      source_title:
+        input.sourceTitle ?? "Instagram profile — abstract visual analysis",
+      extracted_text: null,
+      content_hash: profileHash,
+      fetched_at: analysedAt,
+      metadata: {
+        onboardingVisualAnalysis: input.summary,
+        postUrls: input.postUrls,
+        analysisVersion: ANALYSIS_VERSION,
+        analysisProvider: {
+          posts: input.provider,
+          vision: process.env.GEMINI_API_KEY?.trim()
+            ? "gemini_api_with_vertex_fallback"
+            : "google_vertex",
+          visionModel: geminiModelId(
+            process.env.INSTAGRAM_ANALYSIS_VISION_MODEL ||
+              "gemini-3.1-flash-lite",
+          ),
+        },
+      },
+    },
+    { onConflict: "brand_id,source_type,content_hash" },
+  );
+  if (error) throw error;
+  await recordInstagramVisualFingerprint({
+    database: input.database,
+    workspaceId: input.workspaceId,
+    brandId: input.brandId,
+    summary: input.summary,
+  });
+  return { profileHash };
 }
 
 /**

@@ -43,6 +43,7 @@ import {
   instagramContentIdeaHints,
   instagramVisualCueInstruction,
 } from "@/lib/onboarding/instagram-visual-analysis";
+import { syncOnboardingInstagram } from "@/lib/instagram/onboarding";
 
 type ResearchRunForPreview = {
   id: string;
@@ -541,12 +542,32 @@ export class OnboardingPreviewService {
     });
     // Opt-in and fail-open: public Instagram style cues should be available
     // before previews are materialised, but must never block a result.
+    let instagramHarvestSynced = false;
     try {
-      await analyseOnboardingInstagramVisuals({
-        database: this.database,
+      instagramHarvestSynced = Boolean(
+        await syncOnboardingInstagram({
+          database: this.database,
+          workspaceId: input.workspaceId,
+          brandId: input.brandId,
+          timeoutMs: 45_000,
+        }),
+      );
+    } catch (error) {
+      console.warn("Onboarding Instaloader sync was unavailable", {
         brandId: input.brandId,
-        workspaceId: input.workspaceId,
+        reason: error instanceof Error ? error.message : "UNKNOWN",
       });
+    }
+    try {
+      // Legacy Firecrawl/Graph fallback only when Instaloader did not already
+      // download and analyse the profile's recent posts.
+      if (!instagramHarvestSynced) {
+        await analyseOnboardingInstagramVisuals({
+          database: this.database,
+          brandId: input.brandId,
+          workspaceId: input.workspaceId,
+        });
+      }
     } catch (error) {
       console.warn("Onboarding Instagram visual analysis was unavailable", {
         brandId: input.brandId,

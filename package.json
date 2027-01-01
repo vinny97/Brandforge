@@ -31,6 +31,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "templates:qualify": "tsx scripts/qualify-internal-templates.ts",
+    "instagram:harvest": "node --conditions=react-server --import tsx scripts/instagram-harvest.ts",
     "templates:gallery:clinical": "node --conditions=react-server --import tsx scripts/render-clinical-before-after-grid-fixtures.ts",
     "experiment:reference-ai": "node --conditions=react-server --import tsx scripts/run-reference-ai-experiment.ts",
     "experiment:reference-ai:run": "node --conditions=react-server --import tsx scripts/run-reference-ai-experiment.ts --run-ai",
