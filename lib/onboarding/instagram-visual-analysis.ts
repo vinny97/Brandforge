@@ -1178,7 +1178,7 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
-async function fetchAlexandriaPosts(input: {
+export async function fetchAlexandriaPosts(input: {
   handle: string;
   apiKey: string;
   nextMaxId?: string | null;

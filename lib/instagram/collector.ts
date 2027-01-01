@@ -18,6 +18,7 @@ import {
 } from "@/lib/onboarding/instagram-visual-analysis";
 import { convertImageToBlueprint } from "@/lib/templates/vision-blueprint-converter";
 import { saveInstagramDerivedTemplate } from "@/lib/instagram/derived-templates";
+import { collectFirecrawlProfilePosts } from "@/lib/instagram/firecrawl";
 import { collectInstaloaderProfilePosts } from "@/lib/instagram/instaloader";
 import { canonicalInstagramProfileUrl } from "@/lib/instagram/resolve-profile";
 
@@ -36,6 +37,40 @@ export type InstagramSyncResult = {
   templatesSkipped: number;
   styleSummary: InstagramStyleSummary | null;
   runId: string | null;
+};
+
+type InstagramHarvestProvider = "instaloader" | "firecrawl_alexandria";
+
+type HarvestPost = {
+  shortcode: string;
+  mediaId: string | null;
+  url: string;
+  caption: string;
+  mediaType: InstagramMediaType;
+  productType: string | null;
+  takenAt: string | null;
+  imageUrl: string | null;
+  localPath: string | null;
+  remoteImageUrl: string | null;
+  width: number | null;
+  height: number | null;
+  videoDurationSeconds: number | null;
+  likeCount: number | null;
+  commentCount: number | null;
+  playCount: number | null;
+  isVideo: boolean;
+};
+
+type HarvestProfile = {
+  username: string | null;
+  userId: string | null;
+  fullName: string | null;
+  biography: string | null;
+  followers: number | null;
+  following: number | null;
+  postCount: number | null;
+  isPrivate: boolean | null;
+  isVerified: boolean | null;
 };
 
 type PostRow = {
@@ -110,13 +145,36 @@ async function downloadMediaBytes(
   }
 }
 
-async function processPostImage(input: {
+async function fetchRemoteImageBytes(url: string): Promise<Buffer | null> {
+  try {
+    const response = await fetch(url, {
+      headers: {
+        "user-agent":
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+      },
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!response.ok) return null;
+    const contentLength = Number(response.headers.get("content-length") ?? 0);
+    if (contentLength > 12_000_000) return null;
+    const arrayBuffer = await response.arrayBuffer();
+    if (!arrayBuffer.byteLength || arrayBuffer.byteLength > 12_000_000) {
+      return null;
+    }
+    return Buffer.from(arrayBuffer);
+  } catch {
+    return null;
+  }
+}
+
+async function processPostImageBytes(input: {
   database: SupabaseClient;
   workspaceId: string;
   brandId: string;
   handle: string;
   shortcode: string;
-  localPath: string | null;
+  raw: Buffer | null;
   fallbackWidth: number | null;
   fallbackHeight: number | null;
 }): Promise<{
@@ -126,7 +184,7 @@ async function processPostImage(input: {
   width: number | null;
   height: number | null;
 }> {
-  if (!input.localPath) {
+  if (!input.raw) {
     return {
       bytes: null,
       storagePath: null,
@@ -136,7 +194,7 @@ async function processPostImage(input: {
     };
   }
   try {
-    const raw = await readFile(input.localPath);
+    const raw = input.raw;
     const rotated = sharp(raw).rotate();
     const info = await rotated.metadata();
     const converted = await sharp(raw)
@@ -269,42 +327,135 @@ export async function syncInstagramProfilePosts(input: {
 
   let collected: Awaited<ReturnType<typeof collectInstaloaderProfilePosts>> | null =
     null;
+  let fallbackResult: Awaited<
+    ReturnType<typeof collectFirecrawlProfilePosts>
+  > | null = null;
+  let fallbackReason: string | null = null;
   try {
-    collected = await collectInstaloaderProfilePosts({
-      handle,
-      count,
-      workDir: input.workDir,
-      timeoutMs: input.timeoutMs ?? env.INSTAGRAM_HARVEST_TIMEOUT_MS,
-    });
-
-    if (collected.profile) {
-      const profileData = collected.profile;
-      await database
-        .from("instagram_profiles")
-        .update({
-          instagram_user_id: profileData.userId,
-          full_name: profileData.fullName,
-          biography: profileData.biography,
-          followers: profileData.followers,
-          following: profileData.following,
-          post_count: profileData.postCount,
-          is_private: profileData.isPrivate,
-          is_verified: profileData.isVerified,
-        })
-        .eq("id", profileId);
+    try {
+      collected = await collectInstaloaderProfilePosts({
+        handle,
+        count,
+        workDir: input.workDir,
+        timeoutMs: input.timeoutMs ?? env.INSTAGRAM_HARVEST_TIMEOUT_MS,
+      });
+    } catch (instaloaderError) {
+      const instaloaderMessage =
+        instaloaderError instanceof Error
+          ? instaloaderError.message.slice(0, 500)
+          : "Instaloader failed";
+      if (
+        env.INSTAGRAM_HARVEST_FIRECRAWL_FALLBACK !== "true" ||
+        !env.FIRECRAWL_API_KEY?.trim()
+      ) {
+        throw instaloaderError;
+      }
+      try {
+        fallbackResult = await collectFirecrawlProfilePosts({
+          handle,
+          count,
+        });
+        fallbackReason = instaloaderMessage;
+        console.warn(
+          "Instaloader failed; using Firecrawl public Instagram fallback",
+          { handle, reason: instaloaderMessage.slice(0, 200) },
+        );
+      } catch (fallbackError) {
+        const fallbackMessage =
+          fallbackError instanceof Error
+            ? fallbackError.message.slice(0, 500)
+            : "Firecrawl fallback failed";
+        throw new Error(
+          `Instaloader failed (${instaloaderMessage.slice(0, 220)}); Firecrawl fallback failed (${fallbackMessage.slice(0, 220)})`,
+        );
+      }
     }
+
+    const provider: InstagramHarvestProvider = fallbackResult
+      ? "firecrawl_alexandria"
+      : "instaloader";
+    const profileData: HarvestProfile | null =
+      collected?.profile ?? fallbackResult?.profile ?? null;
+    if (profileData) {
+      const profileUpdate: Record<string, unknown> = {};
+      if (profileData.userId) profileUpdate.instagram_user_id = profileData.userId;
+      if (profileData.fullName) profileUpdate.full_name = profileData.fullName;
+      if (profileData.biography) profileUpdate.biography = profileData.biography;
+      if (profileData.followers !== null)
+        profileUpdate.followers = profileData.followers;
+      if (profileData.following !== null)
+        profileUpdate.following = profileData.following;
+      if (profileData.postCount !== null)
+        profileUpdate.post_count = profileData.postCount;
+      if (profileData.isPrivate !== null)
+        profileUpdate.is_private = profileData.isPrivate;
+      if (profileData.isVerified !== null)
+        profileUpdate.is_verified = profileData.isVerified;
+      if (Object.keys(profileUpdate).length) {
+        await database
+          .from("instagram_profiles")
+          .update(profileUpdate)
+          .eq("id", profileId);
+      }
+    }
+
+    const harvestPosts: HarvestPost[] = collected
+      ? collected.posts.map((post) => ({
+          shortcode: post.shortcode,
+          mediaId: post.mediaId,
+          url: post.url,
+          caption: post.caption,
+          mediaType: post.mediaType,
+          productType: post.productType,
+          takenAt: post.takenAt,
+          imageUrl: post.imageUrl,
+          localPath: post.localImagePaths[0] ?? null,
+          remoteImageUrl: null,
+          width: post.width,
+          height: post.height,
+          videoDurationSeconds: post.videoDurationSeconds,
+          likeCount: post.likeCount,
+          commentCount: post.commentCount,
+          playCount: post.playCount,
+          isVideo: post.isVideo,
+        }))
+      : (fallbackResult?.posts ?? []).map((post) => ({
+          shortcode: post.code,
+          mediaId: post.id,
+          url: post.url,
+          caption: post.caption,
+          mediaType: post.mediaType,
+          productType: post.productType,
+          takenAt: post.takenAt,
+          imageUrl: post.imageUrl,
+          localPath: null,
+          remoteImageUrl: post.imageUrl,
+          width: null,
+          height: null,
+          videoDurationSeconds: post.videoDurationSeconds,
+          likeCount: post.likeCount,
+          commentCount: post.commentCount,
+          playCount: post.playCount,
+          isVideo: post.mediaType === "VIDEO" || post.mediaType === "REEL",
+        }));
 
     const localBytes = new Map<string, Buffer>();
     let postsUpserted = 0;
 
-    for (const post of collected.posts) {
-      const processedImage = await processPostImage({
+    for (const post of harvestPosts) {
+      let rawImage: Buffer | null = null;
+      if (post.localPath) {
+        rawImage = await readFile(post.localPath).catch(() => null);
+      } else if (post.remoteImageUrl) {
+        rawImage = await fetchRemoteImageBytes(post.remoteImageUrl);
+      }
+      const processedImage = await processPostImageBytes({
         database,
         workspaceId: input.workspaceId,
         brandId: input.brandId,
         handle,
         shortcode: post.shortcode,
-        localPath: post.localImagePaths[0] ?? null,
+        raw: rawImage,
         fallbackWidth: post.width,
         fallbackHeight: post.height,
       });
@@ -328,11 +479,11 @@ export async function syncInstagramProfilePosts(input: {
         comment_count: post.commentCount,
         play_count: post.playCount,
         metadata: {
-          source: "instaloader",
+          source: provider,
           isVideo: post.isVideo,
           imageUrl: post.imageUrl,
           imageUrlExpires: true,
-          localImageCount: post.localImagePaths.length,
+          localImageCount: post.localPath ? 1 : 0,
         },
       };
       if (processedImage.storagePath) {
@@ -440,11 +591,14 @@ export async function syncInstagramProfilePosts(input: {
         brandId: input.brandId,
         profileUrl,
         summary: styleSummary,
-        provider: "instaloader",
+        provider,
         postUrls: newestRows
           .map((row) => row.permalink)
           .filter((url): url is string => Boolean(url)),
-        sourceTitle: "Instagram profile — Instaloader style analysis",
+        sourceTitle:
+          provider === "instaloader"
+            ? "Instagram profile — Instaloader style analysis"
+            : "Instagram profile — public fallback style analysis",
       });
     }
 
@@ -519,7 +673,7 @@ export async function syncInstagramProfilePosts(input: {
         .from("instagram_harvest_runs")
         .update({
           status: "COMPLETED",
-          posts_fetched: collected.posts.length,
+          posts_fetched: harvestPosts.length,
           posts_upserted: postsUpserted,
           posts_analysed: postsAnalysed,
           templates_created: templatesCreated,
@@ -527,6 +681,8 @@ export async function syncInstagramProfilePosts(input: {
             analysisCount,
             templateLimit,
             templatesSkipped,
+            provider,
+            fallbackReason,
             style: styleSummary,
           },
           completed_at: completedAt,
@@ -538,7 +694,7 @@ export async function syncInstagramProfilePosts(input: {
       profileId,
       handle,
       profileUrl,
-      postsFetched: collected.posts.length,
+      postsFetched: harvestPosts.length,
       postsUpserted,
       postsAnalysed,
       templatesCreated,

@@ -9,7 +9,10 @@ import {
   extractInstagramHandlesFromHtml,
   normaliseInstagramHandle,
 } from "@/lib/instagram/resolve-profile";
-import { instagramStylePromptInstruction } from "@/lib/onboarding/instagram-visual-analysis";
+import {
+  instagramStylePromptInstruction,
+  normaliseInstagramPosts,
+} from "@/lib/onboarding/instagram-visual-analysis";
 
 describe("Instaloader wrapper helpers", () => {
   it("builds download arguments for the newest posts with optional auth", () => {
@@ -143,6 +146,63 @@ describe("Instaloader wrapper helpers", () => {
       isPrivate: false,
       isVerified: true,
       profilePicUrl: null,
+    });
+  });
+});
+
+describe("Firecrawl public fallback normalisation", () => {
+  it("normalises Alexandria/ScrapeCreators posts with caption objects", () => {
+    const posts = normaliseInstagramPosts(
+      [
+        {
+          id: "4057823823800012857_71618190935",
+          code: "DhQSUS6t5A5",
+          url: "https://www.instagram.com/p/DhQSUS6t5A5/",
+          caption: { text: "Festive cocktails and New Year's Eve." },
+          media_type: 1,
+          product_type: "feed",
+          taken_at: 1_797_950_427,
+          like_count: 88,
+          comment_count: 4,
+          image_versions2: {
+            candidates: [
+              { url: "https://cdn.example.com/small.jpg", width: 320, height: 400 },
+              { url: "https://cdn.example.com/large.jpg", width: 1080, height: 1350 },
+            ],
+          },
+        },
+        {
+          id: "4058124273796097747_21423116996",
+          code: "DhRWoayAabT",
+          url: "https://www.instagram.com/reel/DhRWoayAabT/",
+          caption: null,
+          media_type: 2,
+          product_type: "clips",
+          taken_at: 1_797_986_136,
+          video_duration: 17.5,
+          play_count: 420,
+          display_uri: "https://cdn.example.com/poster.jpg",
+        },
+      ],
+      12,
+    );
+    expect(posts).toHaveLength(2);
+    expect(posts[0]).toMatchObject({
+      code: "DhQSUS6t5A5",
+      caption: "Festive cocktails and New Year's Eve.",
+      mediaType: "IMAGE",
+      imageUrl: "https://cdn.example.com/large.jpg",
+      likeCount: 88,
+      commentCount: 4,
+    });
+    expect(posts[0]?.takenAt).toBe(new Date(1_797_950_427_000).toISOString());
+    expect(posts[1]).toMatchObject({
+      code: "DhRWoayAabT",
+      caption: "",
+      mediaType: "REEL",
+      imageUrl: "https://cdn.example.com/poster.jpg",
+      videoDurationSeconds: 17.5,
+      playCount: 420,
     });
   });
 });

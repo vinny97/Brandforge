@@ -11,6 +11,7 @@ Daily and onboarding pipeline that downloads a customer's recent Instagram posts
    - Runs `instaloader --no-videos --no-captions --no-compress-json --count N --dirname-pattern {target} --filename-pattern {shortcode}` in a temp directory.
    - Supports optional auth via `INSTALOADER_SESSIONFILE`, `INSTALOADER_LOGIN_USERNAME`, `INSTALOADER_PASSWORD`.
    - Parses Instaloader post JSON sidecars (both legacy GraphQL and normalized Polaris fields).
+   - If Instaloader is redirected to Instagram's login page (common for datacenter egress IPs such as Cloud Run without a session file) and `INSTAGRAM_HARVEST_FIRECRAWL_FALLBACK=true`, falls back to public profile posts through Firecrawl Alexandria (`lib/instagram/firecrawl.ts`, requires `FIRECRAWL_API_KEY`). The fallback stores the same 12 posts/media, analyses the newest 5, and derives the same templates; run summaries record `provider: "firecrawl_alexandria"` and `fallbackReason`.
 3. **Store posts** (`lib/instagram/collector.ts`)
    - Normalises and uploads JPEG media to the private `instagram-media` bucket at `<workspace>/<brand>/<handle>/<shortcode>.jpg`.
    - Upserts `instagram_posts` keyed by `(profile_id, shortcode)`; records each run in `instagram_harvest_runs`.
@@ -57,6 +58,7 @@ Requires Next server env vars (for example `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE
 | `INSTAGRAM_STYLE_ANALYSIS_POSTS` | `5` | Newest posts analysed for style |
 | `INSTAGRAM_DERIVED_TEMPLATE_LIMIT` | `3` | Max new templates derived per sync |
 | `INSTAGRAM_HARVEST_TIMEOUT_MS` | `120000` | Per-profile Instaloader timeout (daily cron rotates 10 profiles/run) |
+| `INSTAGRAM_HARVEST_FIRECRAWL_FALLBACK` | `true` | Use Firecrawl Alexandria public posts when Instaloader hits Instagram's login redirect |
 | `INSTAGRAM_ANALYSIS_VISION_MODEL` | `gemini-3.1-flash-lite` | Vision model |
 
 ## Data model

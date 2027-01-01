@@ -160,6 +160,15 @@ const serverEnvironmentSchema = z.object({
     .max(900000)
     .default(120000),
   /**
+   * When Instaloader cannot reach Instagram (for example, datacenter IPs
+   * redirected to the login page and no session/login is configured), fall
+   * back to public profile posts via Firecrawl Alexandria when
+   * FIRECRAWL_API_KEY is configured. Instaloader remains the primary provider.
+   */
+  INSTAGRAM_HARVEST_FIRECRAWL_FALLBACK: z
+    .enum(["true", "false"])
+    .default("true"),
+  /**
    * Primary structured text model on OpenRouter (free router by default).
    */
   OPENROUTER_TEXT_MODEL: z.string().min(3).default("openrouter/free"),
