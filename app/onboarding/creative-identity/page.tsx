@@ -3,7 +3,7 @@
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { BrandMark } from "@/components/brandforge/brand-mark";
-import type { AttributeKey, VOICES } from "@/lib/creative-dna/schemas";
+import type { AttributeKey } from "@/lib/creative-dna/schemas";
 import { ATTRIBUTES, VOICES, emptyDNA, dnaToPrompt } from "@/lib/creative-dna/schemas";
 
 type DNAState = Record<AttributeKey, string | null>;
@@ -14,9 +14,6 @@ export default function CreativeIdentityPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const params = new URLSearchParams(window.location.search);
-  const workspaceId = params.get("workspaceId");
-
   const handleSelect = useCallback((attribute: AttributeKey, optionId: string) => {
     setDna((prev) => ({ ...prev, [attribute]: prev[attribute] === optionId ? null : optionId }));
   }, []);
@@ -25,16 +22,29 @@ export default function CreativeIdentityPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isComplete || !workspaceId) return;
+    if (!isComplete) return;
+
+    // Read the workspace from the query string at submit time (an event
+    // handler), so this never runs during build-time prerendering.
+    const workspaceId = new URLSearchParams(window.location.search).get(
+      "workspaceId",
+    );
+    if (!workspaceId) {
+      setError(
+        "This setup link is missing its workspace. Please restart onboarding.",
+      );
+      return;
+    }
 
     setSaving(true);
     setError(null);
 
     try {
-      const token = document.cookie.split("sb-auth-token=")[1]?.split(";")[0] || "";
+      // Same-origin fetch sends the Supabase session cookie automatically; the
+      // API route authenticates from the cookie, so no manual token is needed.
       const res = await fetch("/api/brand/create-dna", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ workspaceId, selections: dna }),
       });
       const data = await res.json();
@@ -50,7 +60,7 @@ export default function CreativeIdentityPage() {
   return (
     <div className="min-h-screen bg-neutral-950 text-white">
       <header className="border-b border-white/10 px-6 py-4 flex items-center gap-3">
-        <BrandMark size="sm" />
+        <BrandMark />
         <h1 className="text-lg font-semibold tracking-tight">Creative Identity</h1>
       </header>
 
@@ -82,9 +92,9 @@ export default function CreativeIdentityPage() {
               {error && <span className="text-red-400 text-sm">{error}</span>}
               <button
                 type="submit"
-                disabled={!isComplete || saving || !workspaceId}
+                disabled={!isComplete || saving}
                 className={`px-6 py-2.5 rounded-full text-sm font-medium transition-all ${
-                  isComplete && workspaceId
+                  isComplete
                     ? "bg-white text-black hover:bg-neutral-200"
                     : "bg-white/10 text-neutral-500 cursor-not-allowed"
                 }`}

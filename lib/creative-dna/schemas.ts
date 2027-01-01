@@ -80,9 +80,11 @@ export const emptyDNA: CreativeDNAState = {
 
 const singleChoiceSchema = z
   .record(z.enum(ATTRIBUTES.map((a) => a.key)), z.string().min(1))
-  .strict()
   .refine(
-    (state) => Object.keys(emptyDNA).every((key) => state[key as AttributeKey] !== undefined),
+    (state) =>
+      Object.keys(emptyDNA).every(
+        (key) => state[key as AttributeKey] !== undefined,
+      ),
     { message: "Every attribute must have exactly one selection." },
   );
 

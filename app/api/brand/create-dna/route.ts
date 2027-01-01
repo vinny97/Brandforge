@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { createCreativeDNASchema } from "@/lib/creative-dna/schemas";
-import { getSupabaseServer } from "@/lib/auth/supabase-server";
-import { logger } from "@/lib/logger";
+import { getOptionalUser } from "@/lib/auth/require-user";
+import { requireWorkspaceAccess } from "@/lib/auth/workspace-access";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /**
  * POST /api/brand/create-dna — Save CreativeDNA profile for a brand.
@@ -9,18 +10,14 @@ import { logger } from "@/lib/logger";
  * into image/video generation prompts and autopilot strategy.
  */
 export async function POST(req: Request) {
-  const authHeader = req.headers.get("authorization");
-  if (!authHeader?.startsWith("Bearer ")) {
-    return NextResponse.json({ error: "Missing token" }, { status: 401 });
+  // Cookie-based session (the onboarding page is a same-origin fetch), so the
+  // browser's Supabase auth cookie authenticates the request.
+  const user = await getOptionalUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   try {
-    const supabase = await getSupabaseServer();
-    if (supabase.error) throw new Error(supabase.error);
-
-    const { data: { user } } = await supabase.client.auth.getUser();
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
     const body = await req.json();
     const validated = createCreativeDNASchema.safeParse(body);
     if (!validated.success) {
@@ -31,40 +28,49 @@ export async function POST(req: Request) {
     }
 
     const { workspaceId, selections } = validated.data;
+    const database = createSupabaseAdminClient();
 
-    // Verify workspace belongs to this user
-    const { data: _workspace, error: wErr } = await supabase.client
-      .from("workspaces")
-      .select("id")
-      .eq("id", workspaceId)
-      .eq("owner_user_id", user.id)
-      .single();
-
-    if (wErr || !_workspace) {
-      logger.warn("CreativeDNA write rejected — workspace not found or unauthorized", {
-        userId: user.id,
-        workspaceId,
-      });
-      return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
+    // Verify this user may act on the workspace (membership + role, not a raw
+    // owner column — workspaces ownership is tracked via workspace_members).
+    try {
+      await requireWorkspaceAccess(user.id, workspaceId, ["OWNER", "ADMIN"]);
+    } catch {
+      console.warn(
+        "CreativeDNA write rejected — workspace not found or unauthorized",
+        { userId: user.id, workspaceId },
+      );
+      return NextResponse.json(
+        { error: "Workspace not found" },
+        { status: 404 },
+      );
     }
 
     // Find the brand for this workspace (one brand per workspace)
-    const { data: brand, error: bErr } = await supabase.client
+    const { data: brand, error: bErr } = await database
       .from("brands")
       .select("id")
       .eq("workspace_id", workspaceId)
       .maybeSingle();
 
     if (bErr) {
-      logger.error("Failed to lookup brand for workspace", { userId: user.id, workspaceId, err: bErr.message });
-      return NextResponse.json({ error: "Could not find brand" }, { status: 500 });
+      console.error("Failed to lookup brand for workspace", {
+        userId: user.id,
+        workspaceId,
+        err: bErr.message,
+      });
+      return NextResponse.json(
+        { error: "Could not find brand" },
+        { status: 500 },
+      );
     }
+
+    let brandId = brand?.id ?? null;
 
     if (!brand) {
       // Brand doesn't exist yet — this means onboarding hasn't created it.
       // Create the brand record first, then set creative_dna.
       const now = new Date().toISOString();
-      const { data: newBrand, error: cErr } = await supabase.client
+      const { data: newBrand, error: cErr } = await database
         .from("brands")
         .insert({
           workspace_id: workspaceId,
@@ -74,44 +80,66 @@ export async function POST(req: Request) {
           accent_colour: "#C45A2D",
           light_background_colour: "#FFFDF9",
           dark_background_colour: "#211A17",
-          onboarding_status: "CREATIVE_DNA_SET",
           updated_at: now,
         })
         .select("id")
         .single();
 
       if (cErr || !newBrand) {
-        logger.error("Failed to create brand during CreativeDNA onboarding", {
+        console.error("Failed to create brand during CreativeDNA onboarding", {
           userId: user.id,
           workspaceId,
           err: cErr?.message,
         });
-        return NextResponse.json({ error: "Failed to initialise brand" }, { status: 500 });
+        return NextResponse.json(
+          { error: "Failed to initialise brand" },
+          { status: 500 },
+        );
       }
 
+      brandId = newBrand.id;
+
       // Store creative_dna on the newly created brand
-      await supabase.client
+      await database
         .from("brands")
         .update({ creative_dna: selections, updated_at: now })
         .eq("id", newBrand.id);
     } else {
       // Brand exists — just update the creative_dna column
-      const { error: dbErr } = await supabase.client
+      const { error: dbErr } = await database
         .from("brands")
-        .update({ creative_dna: selections, updated_at: new Date().toISOString() })
+        .update({
+          creative_dna: selections,
+          updated_at: new Date().toISOString(),
+        })
         .eq("id", brand.id);
 
       if (dbErr) {
-        logger.error("Failed to save CreativeDNA", { userId: user.id, brandId: brand.id, err: dbErr.message });
-        return NextResponse.json({ error: "Failed to save preferences" }, { status: 500 });
+        console.error("Failed to save CreativeDNA", {
+          userId: user.id,
+          brandId: brand.id,
+          err: dbErr.message,
+        });
+        return NextResponse.json(
+          { error: "Failed to save preferences" },
+          { status: 500 },
+        );
       }
     }
 
-    logger.info("CreativeDNA saved", { userId: user.id, workspaceId, brandId: brand.id, attributes: Object.keys(selections).length });
+    console.info("CreativeDNA saved", {
+      userId: user.id,
+      workspaceId,
+      brandId,
+      attributes: Object.keys(selections).length,
+    });
 
     return NextResponse.json({ success: true, selections });
   } catch (err) {
-    logger.error("CreativeDNA POST unexpected error", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    console.error("CreativeDNA POST unexpected error", err);
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 },
+    );
   }
 }
