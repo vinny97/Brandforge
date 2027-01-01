@@ -65,7 +65,11 @@ async function recordWebhookFailure(eventId: string, error: unknown) {
     .from("stripe_webhook_events")
     .update({
       processing_error:
-        error instanceof Error ? error.message.slice(0, 2_000) : String(error),
+        (error instanceof Error
+          ? error.message
+          : error && typeof error === "object"
+            ? JSON.stringify(error)
+            : String(error)).slice(0, 2_000),
     })
     .eq("stripe_event_id", eventId);
 }
@@ -196,7 +200,12 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     console.error("Stripe webhook signature verification failed", {
-      error: error instanceof Error ? error.message : String(error),
+      error:
+        error instanceof Error
+          ? error.message
+          : error && typeof error === "object"
+            ? JSON.stringify(error)
+            : String(error),
     });
     return NextResponse.json(
       { error: "Invalid webhook signature." },
@@ -216,7 +225,12 @@ export async function POST(request: NextRequest) {
     console.error("Stripe webhook processing failed", {
       eventId: event.id,
       eventType: event.type,
-      error: error instanceof Error ? error.message : String(error),
+      error:
+        error instanceof Error
+          ? error.message
+          : error && typeof error === "object"
+            ? JSON.stringify(error)
+            : String(error),
     });
     return NextResponse.json(
       { error: "Webhook processing failed." },

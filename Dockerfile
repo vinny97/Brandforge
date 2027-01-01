@@ -42,6 +42,7 @@ ENV HOSTNAME=0.0.0.0
 ENV DISABLE_EMBEDDED_WORKER=true
 ENV FEATURE_CLOUD_RUN_JOBS=true
 ENV INSTALOADER_BIN=/usr/local/bin/instaloader
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 # Instaloader powers the daily/onboarding Instagram harvest cron route.
 RUN apt-get update \
@@ -56,6 +57,12 @@ RUN addgroup --system --gid 1001 nodejs \
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+
+# The standalone tracer can omit Playwright's browser manifest and runtime files.
+COPY --from=deps /app/node_modules/playwright ./node_modules/playwright
+COPY --from=deps /app/node_modules/playwright-core ./node_modules/playwright-core
+RUN node node_modules/playwright/cli.js install --with-deps chromium \
+  && chmod -R a+rX /ms-playwright
 
 USER nextjs
 

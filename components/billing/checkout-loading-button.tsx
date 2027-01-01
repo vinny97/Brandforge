@@ -25,7 +25,6 @@ export function CheckoutLoadingButton({
     <Button
       type="submit"
       variant={variant}
-      disabled={pending}
       aria-busy={pending || undefined}
       onClick={() => setPending(true)}
       className={cn("w-full", pending && "cursor-wait", className)}

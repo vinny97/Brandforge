@@ -5,7 +5,7 @@ export async function getCampaignAutopilotForBrand(brandId: string) {
   const admin = createSupabaseAdminClient();
   const { data: campaign, error } = await admin
     .from("campaigns")
-    .select("id,name,status,workspace_id,brand_id,campaign_channels(id,provider,status,effective_publishing_mode),campaign_activity_events(id,message,created_at)")
+    .select("id,name,status,workspace_id,brand_id,campaign_channels!campaign_channels_campaign_scope_fk(id,provider,status,effective_publishing_mode),campaign_activity_events(id,message,created_at)")
     .eq("brand_id", brandId)
     .in("status", ["ACTIVE", "PAUSED"])
     .order("updated_at", { ascending: false })

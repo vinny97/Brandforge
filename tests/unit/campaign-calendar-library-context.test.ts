@@ -11,10 +11,15 @@ describe("Campaign context in calendar and library", () => {
 
     expect(query).toContain("campaign_id,campaign_channel_id");
     expect(query).toContain("campaigns(id,name,status)");
-    expect(query).toContain("campaign_channels(provider)");
-    expect(query).toContain("campaignName: campaign?.name ?? null");
+    // The relation is FK-disambiguated so Supabase resolves the right join.
     expect(query).toContain(
-      "provider: campaignChannel?.provider ?? connection?.provider ?? \"INSTAGRAM\"",
+      "campaign_channels!social_posts_campaign_channel_id_fkey(provider)",
+    );
+    expect(query).toContain("campaignName: campaign?.name ?? null");
+    // Match the fallback chain itself (the `provider:` key may sit on its own
+    // line depending on formatting).
+    expect(query).toContain(
+      "campaignChannel?.provider ?? connection?.provider ?? \"INSTAGRAM\"",
     );
   });
 

@@ -163,6 +163,8 @@ export async function POST(request: NextRequest) {
         customer: customerId,
         client_reference_id: membership.workspace_id,
         line_items: [{ price: priceId, quantity: 1 }],
+        automatic_tax: { enabled: true },
+        billing_address_collection: "required",
         // Paid plans bill immediately; BrandForge never provides an unrestricted
         // free workspace or free trial period.
         payment_method_collection: "always",

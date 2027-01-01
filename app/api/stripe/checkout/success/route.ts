@@ -7,6 +7,24 @@ import { getPublicOrigin } from "@/lib/http/public-origin";
 
 export const runtime = "nodejs";
 
+async function syncCompletedCheckoutWithRetry(
+  session: Parameters<typeof syncCheckoutSession>[0],
+) {
+  // Stripe can deliver the subscription and invoice webhooks while the
+  // customer is returning from Checkout. Retry a transient database conflict
+  // before sending a paid customer to the processing screen.
+  const delays = [0, 500, 1_000, 2_000, 3_000];
+  for (const [attempt, delay] of delays.entries()) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    try {
+      await syncCheckoutSession(session);
+      return;
+    } catch (error) {
+      if (attempt === delays.length - 1) throw error;
+    }
+  }
+}
+
 export async function GET(request: NextRequest) {
   const user = await requireUser();
   const publicOrigin = getPublicOrigin(request);
@@ -36,7 +54,7 @@ export async function GET(request: NextRequest) {
       );
     }
     await requireWorkspaceAccess(user.id, workspaceId, ["OWNER", "ADMIN"]);
-    await syncCheckoutSession(session);
+    await syncCompletedCheckoutWithRetry(session);
 
     // Conversion onboarding: a paid customer can enter the app immediately.
     const { createSupabaseAdminClient } = await import("@/lib/supabase/admin");
@@ -77,7 +95,12 @@ export async function GET(request: NextRequest) {
     );
   } catch (error) {
     console.error("Stripe Checkout completion failed", {
-      error: error instanceof Error ? error.message : String(error),
+      error:
+        error instanceof Error
+          ? error.message
+          : error && typeof error === "object"
+            ? JSON.stringify(error)
+            : String(error),
     });
     return NextResponse.redirect(
       new URL(
