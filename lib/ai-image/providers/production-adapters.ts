@@ -248,6 +248,8 @@ export function resolveProductionImageProviderChain(input: {
     environment.IMAGE_PROVIDER,
   );
 
+  if (configuredImageProvider==="comfyui" && environment.COMFYUI_LOCAL_ONLY==="true")
+    return [createComfyUiProductionAdapter(environment)]
   // Explicit overrides still win for the first hop(s); auto fill rest as
   // riverflow → gemini → openai without promoting Vertex/Google to primary.
   let preferred: ImageGenerationProviderName[];

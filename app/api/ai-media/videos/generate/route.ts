@@ -9,7 +9,11 @@ import {
   requireWorkspaceAccess,
 } from "@/lib/auth/workspace-access";
 import { InsufficientCreditsError } from "@/lib/billing/credits";
-import { canUseVideoGeneration, isPlanKey, type PlanKey } from "@/lib/billing/plans";
+import {
+  canUseVideoGeneration,
+  isPlanKey,
+  type PlanKey,
+} from "@/lib/billing/plans";
 import { getWorkspaceBilling } from "@/lib/billing/stripe";
 import { isInternalTestWorkspace } from "@/lib/internal-testing/billing";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -23,6 +27,7 @@ import {
 } from "@/lib/ai-media/types";
 
 const generateVideoSchema = z.object({
+  workflow: z.literal("ugc").optional(),
   workspaceId: z.string().uuid().optional(),
   brandId: z.string().uuid().optional(),
   modelKey: z.enum(VIDEO_GENERATION_MODEL_KEYS).default("veo-3.1-fast"),
@@ -61,9 +66,23 @@ export async function POST(request: NextRequest) {
 
     // Only internal admins may pick a model; everyone else is auto-routed
     // by the backend (see lib/ai-media/auto-routing.ts).
-    const modelKey = isInternalAdminEmail(user.email)
-      ? parsed.data.modelKey
-      : AUTO_ROUTED_VIDEO_MODEL;
+    if (
+      parsed.data.workflow === "ugc" &&
+      (!parsed.data.brandId ||
+        !parsed.data.sourceAssetId ||
+        parsed.data.durationSeconds !== 5 ||
+        parsed.data.aspectRatio !== "9:16")
+    )
+      return NextResponse.json(
+        { error: "Choose a brand image for a five-second portrait clip." },
+        { status: 400 },
+      );
+    const modelKey =
+      parsed.data.workflow === "ugc"
+        ? "ltx-video-modal"
+        : isInternalAdminEmail(user.email)
+          ? parsed.data.modelKey
+          : AUTO_ROUTED_VIDEO_MODEL;
 
     // Respect existing BrandForge subscription plan entitlements
     const isTestWs = await isInternalTestWorkspace(membership.workspace_id);
@@ -86,9 +105,18 @@ export async function POST(request: NextRequest) {
     let resolvedBrandId = parsed.data.brandId;
     let brandName: string | undefined;
     if (resolvedBrandId) {
-      const {data:brand}=await admin.from("brands").select("name").eq("id",resolvedBrandId).eq("workspace_id",membership.workspace_id).maybeSingle()
-      if(!brand)return NextResponse.json({error:"Brand unavailable."},{status:404})
-      brandName=brand.name
+      const { data: brand } = await admin
+        .from("brands")
+        .select("name")
+        .eq("id", resolvedBrandId)
+        .eq("workspace_id", membership.workspace_id)
+        .maybeSingle();
+      if (!brand)
+        return NextResponse.json(
+          { error: "Brand unavailable." },
+          { status: 404 },
+        );
+      brandName = brand.name;
     } else {
       const { data: brand } = await admin
         .from("brands")
@@ -108,12 +136,21 @@ export async function POST(request: NextRequest) {
     }
 
     if (isGpuModel(modelKey)) {
-      if (parsed.data.mode !== "image_to_video") return NextResponse.json({ error: "This deployment supports image-to-video only." }, { status: 400 });
+      if (parsed.data.mode !== "image_to_video")
+        return NextResponse.json(
+          { error: "This deployment supports image-to-video only." },
+          { status: 400 },
+        );
       const generation = await enqueueGpuJob({
-        workspaceId: membership.workspace_id, brandId: resolvedBrandId, userId: user.id,
-        modelKey, prompt: parsed.data.prompt, aspectRatio: parsed.data.aspectRatio,
+        workspaceId: membership.workspace_id,
+        brandId: resolvedBrandId,
+        userId: user.id,
+        modelKey,
+        prompt: parsed.data.prompt,
+        aspectRatio: parsed.data.aspectRatio,
         seed: parsed.data.seed,
-        sourceAssetId: parsed.data.sourceAssetId, durationSeconds: parsed.data.durationSeconds,
+        sourceAssetId: parsed.data.sourceAssetId,
+        durationSeconds: parsed.data.durationSeconds,
         idempotencyKey: parsed.data.idempotencyKey ?? `gpu:${randomUUID()}`,
       });
       return NextResponse.json({ generation }, { status: 202 });

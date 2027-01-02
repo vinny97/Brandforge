@@ -6,6 +6,7 @@ import {
 } from "@/lib/marketing-workflows/core";
 import { collect } from "@/lib/marketing-workflows/sources";
 import { mirrorAsset } from "@/lib/storage/r2";
+vi.mock("@/lib/social/composio",()=>({searchReddit:async()=>{throw Error("Account unavailable")}}))
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -70,7 +71,7 @@ describe("Marketing workflows", () => {
           searchSite: "sc-domain:example.com",
           posthogKey: "key",
           posthogProject: "123",
-          redditToken: "test",
+          redditComposioAccount: "test",
         },
       }),
     );

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { runNative } from "./comfy-native";
 import sharp from "sharp";
 import {
   ProductionImageProviderError,
@@ -25,28 +26,47 @@ export function createComfyUiProductionAdapter(
         );
       const startedAt = Date.now();
       try {
-        const response = await fetch(`${endpoint.replace(/\/$/, "")}/brandforge/generate`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(environment.COMFYUI_API_TOKEN
-              ? { Authorization: `Bearer ${environment.COMFYUI_API_TOKEN}` }
-              : {}),
-          },
-          body: JSON.stringify({
-            workflowId: environment.COMFYUI_WORKFLOW_ID,
-            request: {
-              prompt: request.prompt,
-              restrictions: request.restrictions,
-              width: request.width,
-              height: request.height,
-              aspectRatio: request.aspectRatio,
-              purpose: request.purpose,
-              idempotencyKey: request.idempotencyKey,
+        if (environment.COMFYUI_API_WORKFLOW) {
+          const { bytes, id } = await runNative(endpoint, environment, request);
+          const { data, info } = await sharp(bytes)
+            .png()
+            .toBuffer({ resolveWithObject: true });
+          return {
+            provider: "comfyui",
+            providerModel: environment.COMFYUI_WORKFLOW_ID || "native",
+            imageBuffer: data,
+            mimeType: "image/png",
+            width: info.width,
+            height: info.height,
+            latencyMs: Date.now() - startedAt,
+            metadata: { jobId: id },
+          };
+        }
+        const response = await fetch(
+          `${endpoint.replace(/\/$/, "")}/brandforge/generate`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(environment.COMFYUI_API_TOKEN
+                ? { Authorization: `Bearer ${environment.COMFYUI_API_TOKEN}` }
+                : {}),
             },
-          }),
-          signal: AbortSignal.timeout(300_000),
-        });
+            body: JSON.stringify({
+              workflowId: environment.COMFYUI_WORKFLOW_ID,
+              request: {
+                prompt: request.prompt,
+                restrictions: request.restrictions,
+                width: request.width,
+                height: request.height,
+                aspectRatio: request.aspectRatio,
+                purpose: request.purpose,
+                idempotencyKey: request.idempotencyKey,
+              },
+            }),
+            signal: AbortSignal.timeout(300_000),
+          },
+        );
         if (!response.ok) {
           const transient = response.status === 429 || response.status >= 500;
           throw new ProductionImageProviderError(
@@ -63,20 +83,32 @@ export function createComfyUiProductionAdapter(
         };
         let bytes: Buffer;
         if (payload.imageBase64) {
-          bytes = Buffer.from(payload.imageBase64.replace(/^data:[^,]+,/, ""), "base64");
+          bytes = Buffer.from(
+            payload.imageBase64.replace(/^data:[^,]+,/, ""),
+            "base64",
+          );
         } else if (payload.imageUrl) {
           const imageResponse = await fetch(payload.imageUrl, {
             signal: AbortSignal.timeout(60_000),
           });
           if (!imageResponse.ok)
-            throw new ProductionImageProviderError("TRANSIENT", "Could not download the ComfyUI result.");
+            throw new ProductionImageProviderError(
+              "TRANSIENT",
+              "Could not download the ComfyUI result.",
+            );
           bytes = Buffer.from(await imageResponse.arrayBuffer());
         } else {
-          throw new ProductionImageProviderError("FAILED", "ComfyUI returned no image output.");
+          throw new ProductionImageProviderError(
+            "FAILED",
+            "ComfyUI returned no image output.",
+          );
         }
         const metadata = await sharp(bytes).metadata();
         if (!metadata.width || !metadata.height)
-          throw new ProductionImageProviderError("FAILED", "ComfyUI returned an unreadable image.");
+          throw new ProductionImageProviderError(
+            "FAILED",
+            "ComfyUI returned an unreadable image.",
+          );
         return {
           provider: "comfyui",
           providerModel: payload.model ?? "workflow-defined",
@@ -85,7 +117,10 @@ export function createComfyUiProductionAdapter(
           width: metadata.width,
           height: metadata.height,
           latencyMs: Date.now() - startedAt,
-          metadata: { jobId: payload.jobId, workflowId: environment.COMFYUI_WORKFLOW_ID },
+          metadata: {
+            jobId: payload.jobId,
+            workflowId: environment.COMFYUI_WORKFLOW_ID,
+          },
         };
       } catch (error) {
         if (error instanceof ProductionImageProviderError) throw error;
