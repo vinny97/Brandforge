@@ -114,6 +114,7 @@ export default async function SettingsPage({
 
   return (
     <div className="max-w-4xl">
+      <Link href="/app/integrations" className="mb-5 inline-block rounded-lg border bg-white px-4 py-3 font-medium">Integrations → Connect Shopify</Link>
       <Card className="p-6">
         <p className="text-xs font-semibold uppercase tracking-wider text-[#77736b]">
           Signed in as
