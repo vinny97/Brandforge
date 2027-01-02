@@ -1,4 +1,5 @@
 import "server-only";
+import { mirrorAsset } from "./r2";
 import { extname } from "node:path";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getServerEnvironment } from "@/lib/config/env";
@@ -41,6 +42,9 @@ export class SupabaseAssetStorage implements AssetStorage {
         cacheControl: "31536000",
       });
     if (error) throw new AssetUploadError();
+    await mirrorAsset(path, input).catch(() =>
+      console.warn("R2 mirror upload failed", input.assetId),
+    );
     return { bucket: this.bucket, path };
   }
 
@@ -59,6 +63,7 @@ export class SupabaseAssetStorage implements AssetStorage {
   }
 
   async delete({ path }: { path: string }) {
+    await mirrorAsset(path);
     const { error } = await createSupabaseAdminClient()
       .storage.from(this.bucket)
       .remove([path]);

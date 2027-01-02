@@ -1,5 +1,6 @@
 "use client";
 
+import {Storyboard,type StudioContext} from "./storyboard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Film,
@@ -75,11 +76,11 @@ type EditVersionItem = {
   signedUrl: string | null;
 };
 
-export function AiMediaStudio() {
+export function AiMediaStudio({studio,startUgc}:{studio?:StudioContext;startUgc?:boolean}={}) {
   const imageRequestKey = useRef<string | null>(null);
   const videoRequestKey = useRef<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"images" | "edit" | "video">(
-    "images",
+  const [activeTab, setActiveTab] = useState<"images" | "edit" | "video" | "ugc">(
+    startUgc ? "ugc" : "images",
   );
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -88,7 +89,7 @@ export function AiMediaStudio() {
 
   // Image Generation state
   const [imgPrompt, setImgPrompt] = useState("");
-  const [imgModel, setImgModel] = useState("qwen-image-3");
+  const [preferredImgModel, setImgModel] = useState("qwen-image-3");
   const [imgAspect, setImgAspect] = useState("4:5");
   const [imgQuality, setImgQuality] = useState("standard");
   const [imgLoading, setImgLoading] = useState(false);
@@ -110,10 +111,10 @@ export function AiMediaStudio() {
   const [videoMode, setVideoMode] = useState<"image_to_video" | "text_to_video">(
     "image_to_video",
   );
-  const [videoModel, setVideoModel] = useState("veo-3.1-fast");
+  const [preferredVideoModel, setVideoModel] = useState("veo-3.1-fast");
   const [videoPrompt, setVideoPrompt] = useState("");
-  const [videoAspect, setVideoAspect] = useState("9:16");
-  const [videoDuration, setVideoDuration] = useState(6);
+  const [preferredVideoAspect, setVideoAspect] = useState("9:16");
+  const [preferredVideoDuration, setVideoDuration] = useState(6);
   const [videoSourceAssetId, setVideoSourceAssetId] = useState("");
   const [videoLoading, setVideoLoading] = useState(false);
   const [videoHistory, setVideoHistory] = useState<GenerationItem[]>([]);
@@ -136,33 +137,22 @@ export function AiMediaStudio() {
   }, []);
 
   useEffect(() => {
-    void loadHistory();
+    const timer = setTimeout(() => {
+      void loadHistory().catch(() => setError("Unable to load media history."));
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadHistory]);
 
-  useEffect(() => {
-    if (!catalog) return;
-    const selectedImage = catalog.imageGenerationModels.find((model) => model.key === imgModel);
-    if (!selectedImage?.available) {
-      const available = catalog.imageGenerationModels.find((model) => model.available);
-      if (available) setImgModel(available.key);
-    }
-    const selectedVideo = catalog.videoGenerationModels.find((model) => model.key === videoModel);
-    if (!selectedVideo?.available) {
-      const available = catalog.videoGenerationModels.find((model) => model.available);
-      if (available) setVideoModel(available.key);
-    }
-  }, [catalog, imgModel, videoModel]);
-
-  useEffect(() => {
-    const selected = catalog?.videoGenerationModels.find((model) => model.key === videoModel);
-    if (!selected) return;
-    if (!selected.supportedDurationsSeconds.includes(videoDuration)) {
-      setVideoDuration(selected.defaultDurationSeconds);
-    }
-    if (!selected.supportedAspectRatios.includes(videoAspect)) {
-      setVideoAspect(selected.supportedAspectRatios[0] ?? "9:16");
-    }
-  }, [catalog, videoModel, videoDuration, videoAspect]);
+  const imageChoice = catalog?.imageGenerationModels.find(m => m.available && m.key === preferredImgModel)
+    ?? catalog?.imageGenerationModels.find(m => m.available);
+  const videoChoice = catalog?.videoGenerationModels.find(m => m.available && m.key === preferredVideoModel)
+    ?? catalog?.videoGenerationModels.find(m => m.available);
+  const imgModel = imageChoice?.key ?? preferredImgModel;
+  const videoModel = videoChoice?.key ?? preferredVideoModel;
+  const videoDuration = videoChoice && !videoChoice.supportedDurationsSeconds.includes(preferredVideoDuration)
+    ? videoChoice.defaultDurationSeconds : preferredVideoDuration;
+  const videoAspect = videoChoice && !videoChoice.supportedAspectRatios.includes(preferredVideoAspect)
+    ? videoChoice.supportedAspectRatios[0] ?? "9:16" : preferredVideoAspect;
 
   useEffect(() => {
     if (![...imgHistory, ...videoHistory].some(item => ["QUEUED", "PROCESSING"].includes(item.status))) return;
@@ -362,8 +352,10 @@ export function AiMediaStudio() {
           >
             <Film className="h-3.5 w-3.5" /> Video Generation
           </button>
+          {studio && <button type="button" aria-pressed={activeTab==="ugc"} className="rounded-full px-4 py-1.5 text-xs font-semibold aria-pressed:bg-black aria-pressed:text-white" onClick={()=>setActiveTab("ugc")}>UGC Studio</button>}
         </div>
       </div>
+      {studio && <div hidden={activeTab!=="ugc"}><Storyboard studio={studio} video={catalog?.videoGenerationModels.find(m=>m.key==="veo-3.1-fast")} history={videoHistory} refresh={loadHistory}/></div>}
 
       {error ? (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">

@@ -1,4 +1,5 @@
 "use client";
+import { trackedLink } from "@/lib/marketing-workflows/core";
 import { createCreativeEditorLaunchHref } from "@/lib/creative-editor/launch-context";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -153,11 +154,10 @@ export function ReviewDeck({
             <div className="space-y-1">
               <p className="font-semibold">Review complete</p>
               <p className="text-sm text-[#6c6962]">
-                {cards.filter((c) => c.status === "SCHEDULED").length}{" "}
-                scheduled ·{" "}
-                {cards.filter((c) => c.status === "SKIPPED").length} saved for
-                later ·{" "}
-                {cards.filter((c) => c.status === "PUBLISHED").length} published
+                {cards.filter((c) => c.status === "SCHEDULED").length} scheduled
+                · {cards.filter((c) => c.status === "SKIPPED").length} saved for
+                later · {cards.filter((c) => c.status === "PUBLISHED").length}{" "}
+                published
               </p>
             </div>
           )}
@@ -219,6 +219,7 @@ function ReviewCard({
   awaiting: number;
   alternatives: Card[];
 }) {
+  const [linkError, setLinkError] = useState("");
   const [mode, setMode] = useState("review"),
     [copy, setCopy] = useState(c.caption),
     [reason, setReason] = useState("");
@@ -228,9 +229,7 @@ function ReviewCard({
   );
   const expired = Date.parse(c.shown) <= now;
   const touch = useRef<{ x: number; y: number } | null>(null);
-  const [dragIntent, setDragIntent] = useState<
-    "approve" | "swap" | null
-  >(null);
+  const [dragIntent, setDragIntent] = useState<"approve" | "swap" | null>(null);
   function approve() {
     if (disabled || !c.asset) return;
     if (expired && mode !== "time") {
@@ -283,7 +282,10 @@ function ReviewCard({
           className="relative"
           style={{ touchAction: "pan-y" }}
           onTouchStart={(e) => {
-            touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            touch.current = {
+              x: e.touches[0].clientX,
+              y: e.touches[0].clientY,
+            };
           }}
           onTouchMove={(e) => {
             if (!touch.current) return;
@@ -394,6 +396,44 @@ function ReviewCard({
             >
               Edit design
             </Link>
+            <form
+              className="flex flex-wrap gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const raw = String(new FormData(e.currentTarget).get("link"));
+                try {
+                  const link = trackedLink(
+                    raw,
+                    c.provider,
+                    c.campaign && c.campaign !== "Campaign"
+                      ? c.campaign
+                      : c.channel,
+                    c.post,
+                  );
+                  const text = copy.trimEnd() + "\n" + link;
+                  if (text.length > 2200) {
+                    setLinkError("Shorten your caption to fit the link.");
+                    return;
+                  }
+                  setCopy(text);
+                  setLinkError("");
+                  e.currentTarget.reset();
+                } catch {
+                  setLinkError("Enter an http or https link.");
+                }
+              }}
+            >
+              <input
+                className="min-w-0 flex-1 rounded border px-2"
+                type="url"
+                required
+                name="link"
+                aria-label="Campaign destination"
+                placeholder="https://your-site.com/offer"
+              />
+              <button className={button}>Add tracked link</button>
+              {linkError && <span role="alert">{linkError}</span>}
+            </form>
             <textarea
               aria-label="Caption"
               className="w-full rounded border p-3"

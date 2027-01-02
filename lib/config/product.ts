@@ -31,7 +31,7 @@ export const appNavigation = [
   { href: "/app/ideas", label: "Ideas", icon: "ideas", section: "main" },
   {
     href: "/app/inspiration",
-    label: "Instagram inspiration",
+    label: "Inspiration & insights",
     icon: "inspiration",
     section: "main",
   },

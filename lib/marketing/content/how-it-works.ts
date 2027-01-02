@@ -6,8 +6,8 @@ export const howItWorksContent = {
   },
   hero: {
     badge: "How it works",
-    title: "From website to approved content",
-    body: "Enter your website. Review your brand profile. Receive your first platform-specific posts. Then schedule, publish or automate with controls that keep you in charge.",
+    title: "How your AI marketing department works",
+    body: "Give BrandForge your website. Check the details it finds, review the posts it creates for each channel and decide when to publish.",
     ctaLabel: "Generate my first posts",
     image: "/marketing/how-it-works-hero.webp",
     imageAlt:

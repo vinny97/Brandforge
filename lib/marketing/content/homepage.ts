@@ -2,17 +2,17 @@ import { platformTeasers } from "./platforms";
 
 export const homepageContent = {
   meta: {
-    title: "Social media that keeps up with your business — BrandForge",
+    title: "Your AI marketing department for social media | BrandForge",
     description:
       "Enter your website for an instant brand preview. Early customers lock in Starter at £11.99/mo for life — platform-specific posts, scheduling and publishing with approval controls.",
   },
   hero: {
     badge: "Founding rate · Starter locked at £11.99/mo for life",
-    titleLead: "Social media that",
-    titleAccent: "keeps up with your business.",
+    titleLead: "Your AI marketing",
+    titleAccent: "department.",
     outcome:
       "Enter your website for an instant preview. Lock in Starter at £11.99/mo for life.",
-    body: "BrandForge learns what you sell, prepares platform-specific posts, and puts them in a calendar you control. Preview your brand free right here, then subscribe to schedule, publish and keep generating.",
+    body: "Turn your website into a week of social posts. BrandForge plans the topics, designs the visuals and writes each caption. You choose what goes live.",
     inputPlaceholder: "yourbusiness.com",
     ctaLabel: "Generate my first posts",
     secondaryCta: "See how it works",
@@ -42,7 +42,7 @@ export const homepageContent = {
     badge: "How it works",
     title: "Three steps to your first posts",
     subtitle:
-      "A short conversion path for people running a business, not a content department. The deeper system is on How it works.",
+      "See what BrandForge learns from your site, then review your first drafts.",
     items: [
       {
         number: "01",

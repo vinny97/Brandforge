@@ -115,6 +115,12 @@ export default async function VisualStudioPage() {
         </div>
       </header>
 
+      <Link
+        href="/app/ai-studio?tab=ugc"
+        className="inline-flex rounded-full bg-zinc-900 px-5 py-2 text-sm font-medium text-white"
+      >
+        Plan a UGC video →
+      </Link>
       <VisualStudioGallery
         workspaceId={membership.workspace_id}
         brandName={brand.name}

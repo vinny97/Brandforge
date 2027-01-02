@@ -1,3 +1,6 @@
+import { shortlist } from "@/lib/marketing-workflows/core";
+import { PatternBatch } from "@/components/inspiration/pattern-batch";
+import { Insights } from "@/components/inspiration/insights";
 import Link from "next/link";
 
 import {
@@ -361,6 +364,21 @@ export default async function InspirationPage({
               </Link>
             </div>
 
+            <Insights
+              memory={
+                !!process.env.BRAND_REFERENCE_EMBEDDING_KEY &&
+                !!process.env.BRAND_REFERENCE_IDS?.split(",").includes(brand.id)
+              }
+              key={brand.id}
+              brand={brand.id}
+            />
+            <PatternBatch
+              key={brand.id + "-batch"}
+              brand={brand.id}
+              patterns={shortlist(isCreativeIntelligenceEnabled() ? patternRows : [], preferences).map(
+                ({ id, name }) => ({ id, name }),
+              )}
+            />
             <div className="mt-4 space-y-3">
               {patternRows.length ? (
                 patternRows.map((pattern) => (
@@ -418,18 +436,20 @@ export default async function InspirationPage({
                         {/* Match reasons */}
                         {pattern.reasons.length > 0 && (
                           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
-                            {pattern.reasons.slice(0, 3).map((reason: string) => (
-                              <span
-                                key={reason}
-                                className="inline-flex items-center gap-1.5 text-[12px] text-[#52525B]"
-                              >
-                                <Check
-                                  size={12}
-                                  className="shrink-0 text-emerald-600"
-                                />
-                                {reason}
-                              </span>
-                            ))}
+                            {pattern.reasons
+                              .slice(0, 3)
+                              .map((reason: string) => (
+                                <span
+                                  key={reason}
+                                  className="inline-flex items-center gap-1.5 text-[12px] text-[#52525B]"
+                                >
+                                  <Check
+                                    size={12}
+                                    className="shrink-0 text-emerald-600"
+                                  />
+                                  {reason}
+                                </span>
+                              ))}
                           </div>
                         )}
                       </div>
@@ -617,9 +637,7 @@ export default async function InspirationPage({
                             <span className="rounded bg-[#F3F1EC] px-1.5 py-0.5 text-[#52525B]">
                               {creative.media_type}
                             </span>
-                            {analysis?.format && (
-                              <span>{analysis.format}</span>
-                            )}
+                            {analysis?.format && <span>{analysis.format}</span>}
                             <span>·</span>
                             <span
                               className={

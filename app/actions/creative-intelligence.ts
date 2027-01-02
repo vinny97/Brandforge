@@ -1,5 +1,6 @@
 "use server";
 
+import { shortlist } from "@/lib/marketing-workflows/core";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -32,24 +33,18 @@ import { createQuickCreateProposal } from "@/lib/quick-create/planning-service";
 import { confirmQuickCreateProposal } from "@/lib/quick-create/generation-service";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-const optionalUrl = z.preprocess(
-  (value) => {
+const optionalUrl = z.preprocess((value) => {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length ? trimmed : undefined;
+}, z.string().url().max(500).optional());
+
+const optionalText = (max: number) =>
+  z.preprocess((value) => {
     if (typeof value !== "string") return undefined;
     const trimmed = value.trim();
     return trimmed.length ? trimmed : undefined;
-  },
-  z.string().url().max(500).optional(),
-);
-
-const optionalText = (max: number) =>
-  z.preprocess(
-    (value) => {
-      if (typeof value !== "string") return undefined;
-      const trimmed = value.trim();
-      return trimmed.length ? trimmed : undefined;
-    },
-    z.string().max(max).optional(),
-  );
+  }, z.string().max(max).optional());
 
 const sourceSchema = z.object({
   brandId: z.string().uuid(),
@@ -183,12 +178,8 @@ export async function addCreativeSource(
         keyword: input.keyword,
         country_code: input.countryCode ?? "GB",
         exact_page_resolved: Boolean(resolvedMetaPageId),
-        page_resolution_method: resolvedMetaPageId
-          ? "CUSTOMER_PROVIDED"
-          : null,
-        page_resolved_at: resolvedMetaPageId
-          ? new Date().toISOString()
-          : null,
+        page_resolution_method: resolvedMetaPageId ? "CUSTOMER_PROVIDED" : null,
+        page_resolved_at: resolvedMetaPageId ? new Date().toISOString() : null,
         collection_enabled: competitorReady,
       })
       .select("id")
@@ -400,9 +391,7 @@ export async function startPatternGeneration(
   mode: "SINGLE" | "THREE_VARIATIONS" = "SINGLE",
 ) {
   const id = z.string().uuid().parse(patternId);
-  const generationMode = z
-    .enum(["SINGLE", "THREE_VARIATIONS"])
-    .parse(mode);
+  const generationMode = z.enum(["SINGLE", "THREE_VARIATIONS"]).parse(mode);
   const { user, membership, database } = await member();
   await requireWorkspaceAccess(user.id, membership.workspace_id, [
     "OWNER",
@@ -633,7 +622,9 @@ export async function confirmOnboardingCompetitors(formData: FormData) {
     .map(String)
     .filter(Boolean);
   const customName = String(formData.get("customCompetitorName") ?? "").trim();
-  const customDomain = String(formData.get("customCompetitorDomain") ?? "").trim();
+  const customDomain = String(
+    formData.get("customCompetitorDomain") ?? "",
+  ).trim();
   const customHandle = String(
     formData.get("customCompetitorHandle") ?? "",
   ).trim();
@@ -770,4 +761,69 @@ export async function skipOnboardingCompetitors(formData: FormData) {
   const destination =
     returnTo === "/app" ? "/app?welcome=ready&prepared=1" : returnTo;
   redirect(`/app/subscribe?returnTo=${encodeURIComponent(destination)}`);
+}
+
+export async function planPatternBatch(brandId: string, ids: string[]) {
+  const { membership, user, database } = await member();
+  const workspaceId = membership.workspace_id;
+  await requireWorkspaceAccess(user.id, workspaceId, [
+    "OWNER",
+    "ADMIN",
+    "EDITOR",
+  ]);
+  z.string().uuid().parse(brandId);
+  z.array(z.string().uuid()).length(3).parse(ids);
+  const settings = await database
+    .from("workspace_settings")
+    .select("creative_pattern_preferences")
+    .eq("workspace_id", workspaceId)
+    .maybeSingle();
+  if (settings.error) throw settings.error;
+  const prefs = parseCreativePatternPreferences(
+    settings.data?.creative_pattern_preferences,
+  );
+  const patterns = await database
+    .from("creative_patterns")
+    .select("id,family,status")
+    .in("id", ids);
+  if (patterns.error || shortlist(patterns.data, prefs).length !== 3)
+    throw Error("Refresh your recommendations.");
+  const plans = [];
+  for (const creativePatternId of ids) {
+    const p = await createQuickCreateProposal({
+      workspaceId,
+      brandId,
+      userId: user.id,
+      source: "CREATIVE_PATTERN",
+      prompt: "Create an original post from this pattern",
+      platform: "INSTAGRAM",
+      format: "AUTO",
+      selectedAssetIds: [],
+      context: { creativePatternId },
+    });
+    plans.push({
+      id: p.id,
+      credits: p.estimatedCredits,
+      title: p.headlineDirection,
+    });
+  }
+  return plans;
+}
+
+export async function confirmPatternDraft(brandId: string, proposalId: string) {
+  const { membership, user, database } = await member();
+  const { data, error } = await database
+    .from("quick_create_proposals")
+    .select("id")
+    .eq("workspace_id", membership.workspace_id)
+    .eq("brand_id", brandId)
+    .eq("id", proposalId)
+    .eq("created_by_user_id", user.id)
+    .maybeSingle();
+  if (error || !data) throw Error("Plan unavailable");
+  const result = await confirmQuickCreateProposal({
+    proposalId,
+    userId: user.id,
+  });
+  return result.projectId;
 }

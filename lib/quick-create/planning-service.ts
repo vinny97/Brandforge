@@ -31,6 +31,7 @@ import {
 
 const planInputSchema = z.object({
   workspaceId: z.string().uuid(),
+  brandId: z.string().uuid().optional(),
   userId: z.string().uuid(),
   source: z.enum([
     "HEADER",
@@ -122,12 +123,14 @@ export async function createQuickCreateProposal(
     );
 
   const database = createSupabaseAdminClient();
-  const { data: brand, error: brandError } = await database
+  const brandQuery = database
     .from("brands")
     .select("*")
     .eq("workspace_id", input.workspaceId)
     .in("onboarding_status", ["REVIEW_REQUIRED", "COMPLETE"])
-    .order("updated_at", { ascending: false })
+    .order("updated_at", { ascending: false });
+  if (input.brandId) brandQuery.eq("id", input.brandId);
+  const { data: brand, error: brandError } = await brandQuery
     .limit(1)
     .maybeSingle();
   if (brandError) throw brandError;
@@ -416,8 +419,7 @@ export async function createQuickCreateProposal(
       source: input.source,
       prompt,
       platform: effectivePlatform,
-      requested_format:
-        effectiveFormat === "AUTO" ? "IMAGE" : effectiveFormat,
+      requested_format: effectiveFormat === "AUTO" ? "IMAGE" : effectiveFormat,
       output_format: outputFormat,
       selected_asset_ids: selectedAssetIds,
       recommended_asset_ids: assetSelection.assets.map((asset) => asset.id),

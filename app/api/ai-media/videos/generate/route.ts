@@ -85,7 +85,11 @@ export async function POST(request: NextRequest) {
     const admin = createSupabaseAdminClient();
     let resolvedBrandId = parsed.data.brandId;
     let brandName: string | undefined;
-    if (!resolvedBrandId) {
+    if (resolvedBrandId) {
+      const {data:brand}=await admin.from("brands").select("name").eq("id",resolvedBrandId).eq("workspace_id",membership.workspace_id).maybeSingle()
+      if(!brand)return NextResponse.json({error:"Brand unavailable."},{status:404})
+      brandName=brand.name
+    } else {
       const { data: brand } = await admin
         .from("brands")
         .select("id,name")
