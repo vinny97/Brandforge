@@ -46,7 +46,7 @@ export function Storyboard({
   async function generate(i: number) {
     setBusy(true);
     setError("");
-    const key = keys[i] ?? crypto.randomUUID();
+    const key = keys[i] || crypto.randomUUID();
     setKeys((prev) => ({ ...prev, [i]: key }));
     try {
       const response = await fetch("/api/ai-media/videos/generate", {
@@ -55,11 +55,12 @@ export function Storyboard({
         body: JSON.stringify({
           workspaceId: studio.workspace,
           brandId: brand,
-          modelKey: "veo-3.1-fast",
+          workflow: "ugc",
+          modelKey: "ltx-video-modal",
           idempotencyKey: key,
-          mode: image ? "image_to_video" : "text_to_video",
+          mode: "image_to_video",
           sourceAssetId: image || undefined,
-          durationSeconds: 6,
+          durationSeconds: 5,
           aspectRatio: "9:16",
           prompt:
             "Vertical creator video. " +
@@ -92,7 +93,7 @@ export function Storyboard({
     <section className="rounded-2xl border border-zinc-200 bg-white p-5">
       <h2 className="text-xl font-semibold">UGC storyboard</h2>
       <p className="mb-4 text-sm text-zinc-600">
-        Plan three independent 6-second clips. Approval is free. Each render
+        Plan three independent 5-second clips. Approval is free. Each render
         uses credits. Presenter styles guide the model, so faces may vary.
       </p>
       <fieldset disabled={busy} className="space-y-5">
@@ -147,17 +148,15 @@ export function Storyboard({
           />
         </label>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm">Starting frame</span>
-          <button
-            className="rounded border p-2 text-xs aria-pressed:border-orange-600"
-            aria-pressed={!image}
-            onClick={() => {
-              reset();
-              setImage("");
-            }}
-          >
-            Text only
-          </button>
+          <span className="text-sm">
+            Choose a starting image for all three clips. Use a photo of the
+            presenter with the product.
+          </span>
+          {!studio.refs.some((r) => r.brand === brand) && (
+            <a className="underline" href="/app/brand/assets">
+              Add a brand photo
+            </a>
+          )}
           {studio.refs
             .filter((r) => r.brand === brand)
             .map((r, i) => (
@@ -180,7 +179,15 @@ export function Storyboard({
           {beats.map((beat, i) => {
             const clip = history.find((c) => c.id === clips[i]?.id) ?? clips[i];
             const working =
-              clip && ["QUEUED", "PROCESSING", "PENDING"].includes(clip.status);
+              clip &&
+              [
+                "QUEUED",
+                "PROCESSING",
+                "PENDING",
+                "RUNNING",
+                "UNKNOWN",
+                "STORED",
+              ].includes(clip.status);
             return (
               <div className="space-y-3 rounded-xl bg-zinc-50 p-3" key={beat}>
                 <label>
@@ -188,7 +195,7 @@ export function Storyboard({
                   <textarea
                     className={field}
                     rows={4}
-                    maxLength={900}
+                    maxLength={520}
                     placeholder={
                       [
                         "What catches their attention?",
@@ -233,6 +240,7 @@ export function Storyboard({
           className={button}
           disabled={
             !brand ||
+            !image ||
             !product.trim() ||
             lines.some((l) => !l.trim()) ||
             approved

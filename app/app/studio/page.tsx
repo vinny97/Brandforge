@@ -121,6 +121,7 @@ export default async function VisualStudioPage() {
       >
         Plan a UGC video →
       </Link>
+      <Link href="/app/studio/director" className="inline-flex rounded-full bg-orange-600 px-5 py-2 text-sm font-medium text-white">Open Creative Director →</Link>
       <VisualStudioGallery
         workspaceId={membership.workspace_id}
         brandName={brand.name}

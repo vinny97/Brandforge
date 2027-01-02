@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import {dnaToPrompt,emptyDNA} from "@/lib/creative-dna/schemas";
 import { createCreativeProviders } from "@/lib/ai/providers";
 import { AssetSelectionService } from "@/lib/assets/asset-selection-service";
 import { creditCost } from "@/lib/billing/credit-costs";
@@ -337,6 +338,8 @@ export async function createQuickCreateProposal(
           ? `Avoid repeating wording or openings from these recent captions:\n${recentCaptions.map((caption, index) => `${index + 1}. ${caption}`).join("\n")}`
           : "",
         conceptInstructions,
+        dnaToPrompt({...emptyDNA,...brand.creative_dna}),
+        input.selectedAssetIds.length?"Keep the selected subject, packaging, labels and product colours intact. Direct the layout around the original photo.":"",
       ]
         .filter(Boolean)
         .join("\n\n"),
@@ -527,6 +530,7 @@ export async function createQuickCreateProposal(
     productionStyle: "BRANDFORGE_DESIGN" as const,
     creativeAngle: brief.visualConcept,
     headlineDirection: brief.headline,
+    caption: brief.caption,
     callToAction: brief.callToAction,
     approvalRequired,
     estimatedCredits,

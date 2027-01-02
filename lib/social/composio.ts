@@ -731,3 +731,16 @@ export async function proxySocialGraph(input: {
   });
   return proxyData(response);
 }
+
+/** Connected account is read only from server-managed per-brand configuration. */
+export async function searchReddit(connectedAccountId:string,topic:string){
+ const apiKey=getServerEnvironment().COMPOSIO_API_KEY
+ if(!apiKey)throw Error("Missing Composio key")
+ const client=new Composio({apiKey})
+ const response=await client.tools.proxyExecute({
+ connectedAccountId,method:"GET",endpoint:"https://oauth.reddit.com/search",
+ parameters:Object.entries({q:topic,sort:"top",t:"month",limit:"8",include_over_18:"off"}).map(([name,value])=>({in:"query" as const,name,value}))
+ })
+ if(response.status!==200)throw Error("Reddit search unavailable")
+ return response.data as {data:{children:{data:{title:string;subreddit:string;over_18:boolean}}[]}}
+}

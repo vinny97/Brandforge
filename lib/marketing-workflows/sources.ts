@@ -36,7 +36,7 @@ const configSchema = z.object({
   posthogProject: z.string().regex(/^\d+$/).optional(),
   posthogKey: z.string().optional(),
   posthogRegion: z.enum(["eu", "us"]).default("eu"),
-  redditToken: z.string().optional(),
+  redditComposioAccount: z.string().optional(),
   country: z
     .string()
     .regex(/^[A-Z]{2}$/)
@@ -175,15 +175,10 @@ export async function collect(brand: string, topic: string) {
           ),
         );
     };
-    if (c.redditToken)
+    if (c.redditComposioAccount)
       sources.Reddit = async () => {
-        const data = await (
-          await get(
-            "https://oauth.reddit.com/search?sort=top&t=month&limit=3&q=" +
-              encodeURIComponent(topic),
-            c.redditToken,
-          )
-        ).json();
+        const { searchReddit } = await import("@/lib/social/composio");
+        const data = await searchReddit(c.redditComposioAccount!, topic);
         return data.data.children
           .map(
             (r: {

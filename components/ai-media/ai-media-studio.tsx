@@ -355,7 +355,7 @@ export function AiMediaStudio({studio,startUgc}:{studio?:StudioContext;startUgc?
           {studio && <button type="button" aria-pressed={activeTab==="ugc"} className="rounded-full px-4 py-1.5 text-xs font-semibold aria-pressed:bg-black aria-pressed:text-white" onClick={()=>setActiveTab("ugc")}>UGC Studio</button>}
         </div>
       </div>
-      {studio && <div hidden={activeTab!=="ugc"}><Storyboard studio={studio} video={catalog?.videoGenerationModels.find(m=>m.key==="veo-3.1-fast")} history={videoHistory} refresh={loadHistory}/></div>}
+      {studio && <div hidden={activeTab!=="ugc"}><Storyboard studio={studio} video={catalog?.videoGenerationModels.find(m=>m.key==="ltx-video-modal")} history={videoHistory} refresh={loadHistory}/></div>}
 
       {error ? (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
